@@ -1,0 +1,415 @@
+# Rip design
+
+Decision record and working design for the rip: the engine's estimate of a
+recording in its own vocabulary, voices, patterns, a key and a tempo, that a
+player can edit and the sequencer can play. [Audio library
+§9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording) describes what runs today;
+this document is where it is going and why.
+
+## 1. Purpose
+
+A recording comes in; what comes out is what stapes could have authored: the
+tonal voices the notes were played with, the drum hits and the notes as patterns
+on the sixteenth grid, the key, the chord each bar leans on, and the tempo. The
+engine is the ground truth of its own vocabulary, so a rip is good when the engine
+playing its output sounds like the recording, and that is the loop everything
+below closes.
+
+## 2. Stages
+
+Stages 1 to 3, and the renders, distances and grouping the later stages call,
+are the audio library's ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)); stapes
+joins them in its searches: the voice fit, the dictionary's matching and the
+refinement.
+
+```mermaid
+flowchart LR
+    A["recording"] --> B["features: log-mel frames"]
+    B --> C["front end: analysis or ripmodel"]
+    C --> D["decoders: tempo, beats, bars, key, hits, notes"]
+    D --> E["voices: genes per note, clustered, fitted"]
+    E --> F["patterns: dictionary, matching, compression"]
+    F --> G["engine render"]
+    G --> H["compare with the recording"]
+    H --> E
+```
+
+1. **Features** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). `MelFrames` makes the log-mel frames a model hears: the rip's own
+   grid, 22.05 kHz, 93 ms windows every 11.6 ms, 229 bands from 30 Hz up, under a
+   semitone apart from A3, the
+   recording's peak at one. The model reads each band on a true logarithm, in dB
+   over a floor 80 dB down less the frame's mean, and the mean as one more input:
+   a frame's loudness apart from a level-free shape, the cepstrum's amplitude
+   normalization, so a phrase 20 dB softer reaches it as clearly (`log1p(100 ×
+   energy)`, the frames' stored form, kept 0.3% of a loud note's contrast for
+   notes 18 dB down, the log 59%). The built-in analysis works from the same
+   spectrogram, split into a harmonic and a percussive part by medians. Features
+   are computed in Go on both sides of training, so the model sees in stapes
+   exactly what it saw in the trainer.
+2. **Front end** (`RipFrontEnd`, [library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). It hears a recording into `RipFrames`: the
+   strength of any onset, of each drum's, each pitch's salience, each register's
+   chroma, and, from a model, the wave and voice genes the note under each frame
+   is played with and how surely each pitch is struck there. Two front ends fill it: `analysis`, the package's signal
+   processing, and `ripmodel`, a transformer over the mel frames whose heads are
+   those fields. The seam is the frames, so the decoders never know which heard.
+3. **Decoders** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). Classical, shared, cheap and explainable: tempo by
+   autocorrelation under a prior, beats by dynamic programming, the bar line by
+   the kick, the snare on two and four, the key's root in the bass and the
+   chroma's change, the key and chords by chroma, hits by peak picking, notes by a
+   Viterbi path through the salience, cut and quantized to the grid with the
+   notes' median lag against the beats taken out, the recording's tuning read
+   first so the pitch table sits where its notes do, a pickup bar opened before
+   the first full bar when sound leads into it, the bass
+   register's salience from a window four times the rip's and the rip's own
+   together (the long one's semitones at 110 Hz, the short one's onsets), the
+   melody register as two lines at once, a hidden path over pairs of pitches
+   where each line pays its own costs of moving and of starting or ending, no
+   pair a unison, a semitone or a harmonic interval apart, and the first line
+   paying `cross` a frame to be the quieter, so it is the line the ear follows
+   and the second the one under it, through a crossing or a rest shorter than
+   changing places would cost; the second line's notes are kept above a share
+   of the register's strength. The decoder follows the louder line, and the
+   lead is often the softer, so the notes are parted again into two lines by
+   what a line keeps, its pitch from note to note, the length of its notes,
+   their strength and no two at once, and the lead is the line a rule names,
+   the busier by default (`Ripper.Lead`). From a front end that hears
+   each pitch struck, the melody register's notes are read from the strikes
+   instead: a note starts where its pitch's strike peaks over `strike`, as hard
+   as the model heard it struck, and lasts while its salience holds, until the
+   model hears it let go over `release` or until it is struck again over
+   `strike_again`, any number at once, so the notes a pedal leaves ringing do
+   not hide the next one struck, which a path through the salience, preferring
+   what sounds strongest, stays on; the lines are parted from them as before.
+   A pitch let go rings on as far as this goes: while its salience holds only
+   the higher bar starts it again. A new note's attack sets off strikes on the
+   pitches still ringing, weaker
+   ones across the register and as sure as its own a semitone or a tone away,
+   so a ringing pitch is renewed only over the higher bar and by the surest
+   strike within a tone. A strike starts no note when its pitch
+   never sounds strongly (`strike_hold` of the reference within the shortest
+   note), when a stronger strike in the register within two frames sits an
+   octave, a twelfth or two octaves under it (a partial of that note), or when
+   it follows the pitch's last within `strike_gap`. The bass is decoded up to A3, over
+   the melody's lowest rows, which count for three quarters against the bass
+   rows' own reference; a reached note the bass line does not continue, its
+   nearest other bass note more than an octave away, is not the bass's, and a
+   note both registers hear goes to the line it continues, the one whose
+   nearest other note is nearer in pitch, the bass when they tie. `RipParams`
+   holds their thresholds as data a search tunes (`tune`).
+4. **Voices.** Each note carries the genes the front end heard it played with
+   (`VoiceDef.Genes`, thirty-two parameters in [0, 1] on perceptual scales, and a
+   wave class); a register's notes average into one voice. A register the front
+   end heard no voice for, every register under the built-in analysis, gets one
+   fitted by analysis-by-synthesis (stapes' `rip`, and `fit` again with more
+   generations): the rip's transcript (`Rip.Notes`) gives the register's longest
+   and loudest notes, the engine renders a candidate voice at each note's pitch,
+   loudness and length at the recording's tuning (`RenderNoteAt`), the render's
+   mel frames are compared with the recording's around the note (`MelDistance`), and a search over the
+   thirty-two genes and the wave, seeded with every registered voice and run
+   under an adaptive step with its evaluations cached, closes the distance. The
+   recording around a note holds the other voices too, so the fit is to the mix
+   there; a trained front end narrows that. The melody register's second line
+   gets a voice of its own (`Rip.UnderVoice`), fitted to its notes alone, so a
+   violin under a pluck is not played through the pluck's voice. Next, notes
+   cluster by their genes into as many voices as a line has. The model
+   proposes; the engine disposes.
+5. **Patterns and the dictionary.** Notes and hits fall into bars. `rip` writes
+   windows of up to four bars as patterns, the estimate heard first; `compress`
+   writes the dictionary: per part (beat, melody, bass) the bars that stand for
+   the others, each a pattern of one bar (`<name>_<part>_a`, `_b`, ...), and the
+   song, which bar plays which at the recording's tempo, key and tuning
+   (`SongDef`, a `[[song]]` in the pattern document). Matching assigns each bar to a member: today by `BarDistance`, the
+   steps two bars do not share over the steps either has, a hit by drum and step
+   and a note by step and pitch, an accidental keeping a note off the key; next by reconstruction, the rip of the
+   member's render against the bar's.
+6. **Compression.** Bars within a threshold of one another, a few per cent of
+   their steps, merge into one member. The mechanical pass runs first
+   (`Cluster`: each bar its own group, the two nearest groups merged by their
+   mean distance while it holds within the threshold, the medoid standing for
+   each), then a search over the assignment refines it: a genome of each bar's
+   representative under `CategoricalPerturbator`, scored by the representatives
+   in use, heavily by any bar farther from its own than the threshold and
+   lightly by the mean distance, seeded with the mechanical answer and taken only
+   when better. On a test recording the search rarely beats the greedy pass
+   under this distance; it earns its place when the distance is reconstruction,
+   which is why it is there.
+7. **The loop.** The song is rendered (`RenderTimeline`) and ripped back on its
+   own grid (`Ripper.Grid`: the tempo and the downbeat pinned, the decoders of
+   both skipped), since the tempo decoder hears a clean render of
+   sixteenth-dense patterns a metrical level away as readily as the recording
+   (a recording's 86 bpm came back as 115) and the bar-line decoder a beat late
+   when the render's downbeat carries no kick; that rip is compared with the
+   recording's (`CompareRips`), and the score `compress` prints is how much of
+   the rip survives as the song, drums, melody and bass apart: a grade of the
+   fitted voices and the dictionary, with those decoders graded by `tune`.
+   `refine` then moves the voices and the steps in turn, judged not by that
+   rip-back, which cannot see the rip's own mistakes (a note misheard in the
+   recording is misheard the same way in the render), but by `Fidelity`: the
+   render and the recording heard through one front end (`Ripper.Sound`), their
+   pitch salience, log-mel bands and onset strength compared bar by bar on each
+   one's own beats. The voices are searched by the genetic engine; the steps
+   are swept, each tried a semitone and an octave either way, the recording's
+   strongest pitch at its step, a step earlier and later, longer and shorter,
+   and silent, judged on the bars that play its pattern, the best move kept
+   when it gains, since a move touches one note's frames in a thousand and a
+   search over every step's genes at once saw nothing of it in its budget;
+   then a step a line leaves empty tries that strongest pitch, the one way in
+   for a note the rip missed; a round is one search and one sweep, until a
+   round gains nothing. Next, the model hearing the render too, so
+   its voice estimate of the render against its estimate of the recording is a
+   second, cheaper distance for the voice search.
+
+The output is a sound document of voices, a pattern document of patterns and the
+song, which bar plays which at what tempo and in what key. The song is the form
+the engine lacked, the conductor placing patterns by tier, not by bar; stapes
+plays one through the live sequencer (`song <name> play`), each bar's patterns
+scheduled to land on its bar line while the one before plays, and renders one
+offline (`song <name> <file.wav>`).
+
+## 3. Learning
+
+- **Corpus.** The engine renders it (`corpus`): loops of the registered rhythm,
+  melody and bass patterns across tempos and keys, each with its WAV, its mel
+  frames and its events in frames, with the wave and genes of the voice each note
+  was played with. Labels cost nothing and are exact. What it lacks, in order of
+  need: a mix, a room and a codec between the render and the frames (impulse
+  convolution, noise, equalisation, a low-pass), voices beyond the shipped five
+  (random genes), chance steps as optional targets, and real recordings with
+  hand-checked notes held out for validation, so neither a model nor a tuned set
+  learns the synthesizer. The generative lead is left out: the sequencer writes
+  its notes bar by bar as it plays, so no label read off the pattern holds them.
+- **Augmentation.** `corpus ... aug` puts a room and a mix behind each loop,
+  drawn per loop: a gain and a swell of up to 6 dB, for half the loops a
+  one-pole low-pass at 4 to 11 kHz, two equaliser bands within 6 dB from 80 Hz
+  to 8 kHz, for a third a soft clip (drive 1.5 to 3.5), the saturation a mix is
+  thickened with, which piles harmonics on every note and sum and difference
+  tones between notes, for half a compressor, a booth's Schroeder reverb or for
+  a third a hall's, and for half a noise floor 40 to 65 dB down, a loop past
+  full scale turned down rather than clipped. It redraws each tonal track's
+  voice near the registered one, a third of the time on another wave, in a
+  third of the loops with every release but the bass's three to ten times as
+  long, a pedal's ringing, all labelled as played, and renders the loop off
+  A440 by up to a quarter tone either way (`SetTuning`), since recordings are;
+  `gen` draws beats, melodies and bass lines from the key for three loops in
+  five per part, since the bank alone repeats its few melodies and a model
+  trained on it learns them, not pitch, and for three loops in five an
+  accompaniment in the free slot, a broken chord in eighths or sixteenths
+  changing pitch from note to note under a melody that is a slow line of longer
+  notes in half the loops: a lead over an arpeggio, which the rip has to part.
+  A third of the generated melodies and accompaniments play half their length
+  6 to 18 dB softer, as a phrase played softly, and `codec` sends a third of
+  the loops through Opus, MP3 or AAC and back. Some voices are driven hard, as a
+  guitar through an amp. A generated loop leaves out its drums three times
+  in ten and its bass once in seven, so a line is heard bare too. Both draw
+  from streams of their own, so a loop's bank patterns and key are the same
+  with and without them.
+- **Harness.** `tool/rip-train/pipeline.sh` runs the corpus, the training, the
+  bench and the install with every knob an environment variable, the corpus in
+  `PARTS` exports at once, each keeping the loops already on disk, and a focus
+  script run before the corpus turns a run toward a kind of music (`focus/`:
+  vocals as lines, plucked instruments); a training round spreads a run over
+  several machines, shards from one start averaged into the next (`shard`,
+  `merge`); `tool/rip-train/README.md` is the guide. A voice carries a vibrato and a vowel's formants for the vocal focus,
+  neither a gene, kept by the augmentation when it draws voices near a
+  registered one.
+- **Model** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). `ripmodel.Spec`: 230 inputs (229 bands and the level), width 256, eight heads of 32,
+  four layers, feed-forward 1024, a window of 64 frames either side, 3.2
+  million weights (12.8 MB), four times the first five runs' width 128 and four
+  heads; heads for the onset, the three drums, the sixty-nine pitches, voicing,
+  the five waves, the thirty-two genes, and the sixty-nine pitches struck, let
+  go, and how hard each was struck. Attention carries ALiBi biases, a
+  slope per head on the frame distance, so the model has no positions to learn
+  and generalises past the training window. A file may put convolutions over
+  frames and bands before the input layer, each pooled over the bands
+  (`transformer.Conv`), and split the layers into towers over the shared input
+  layer, each computing a run of the heads (`transformer.Tower`), so the drums
+  need not share the pitch's layers. `tool/rip-train` is its PyTorch
+  twin and writes the weight file `lixenwraith/transformer` loads
+  ([format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md));
+  the instructions are its README.
+- **Inference** is pure Go, float32, no CGO, the same on every host to float32
+  rounding. A three-minute song is 15500 frames, 26 GFLOP a layer at the
+  default width: 70 seconds on one core of a 2017 laptop's i7-7700HQ, against
+  20 at width 128, and the width and depth are the file's to choose. The analysis stays the
+  default front end: stapes hears with the model when its root holds
+  `ripmodel.bin`.
+
+## 4. Layout
+
+- `lixenwraith/audio`: the rip, its parameters, the decoders, the built-in
+  analysis, the features, the truth (`ExpectedRip`, `ExpectedEvents`) and the
+  score (`CompareRips`), the offline renders (`RenderMusic`, `RenderTimeline`,
+  `RenderNote`), the distances (`MelDistance`, `BarDistance`), the mechanical
+  clustering (`Cluster`) and the song (`SongDef`). Imports only `toml`. The
+  searches stay out of it, so it stands alone, a module of its own.
+- `lixenwraith/audio/ripmodel`: the learned front end, `Spec` and `Hear`.
+  Imports `audio` and `transformer`.
+- `lixenwraith/transformer`: inference over frames and the weight file, a
+  module of its own. Standard library only.
+- `lixenwraith/genetic`: the searches, over `RipParams`, over voice genes and
+  over bar-to-pattern assignments, with seeds, a schedule, a checkpoint, a
+  cache and a categorical operator for them. Standard library only.
+- `lixenwraith/stapes`, this module: the verbs that drive it all (`rip`, `fit`,
+  `compress`, `song`, `render`, `corpus`, `tune`), the documents the results
+  land in, and the files overlay (`^O`) that loads, rips and saves them.
+- `tool/rip-train`: the trainer, Python, beside the Go module.
+
+## 5. Budgets and determinism
+
+The analysis runs about forty-five times real time on one desktop core, the model
+adds seconds per minute of audio at the default width, and memory is a few floats
+per frame per pitch: tens of megabytes for a song. Every render and draw is
+seeded, the searches run on fixed streams, and the model is float32 arithmetic in
+a fixed order, so a rip of one recording with one weight file and one parameter
+set is the same rip on every host.
+
+## 6. What `lixenwraith/genetic` gave the searches
+
+The voice fit and the dictionary matching asked for what the parameter search
+did not, and the generational engine now has it:
+
+- assignment genomes: a `[]int` of each bar's representative under
+  `CategoricalPerturbator`, which moves an element to another of its categories,
+  and `UniformCombiner` over ints; a move, a swap, a split and a merge are all
+  reachable by it, and the size term in the score does the merging, so the
+  dedicated operators waited and were not missed;
+- the fitness with a size term and a constraint is a scalarization in stapes'
+  `compress`, not a `fitness` bundle: three terms, one line, and a search that
+  changes its distance changes that line;
+- an adaptive step: `SetSchedule` with `AdaptiveStrength`, the one-fifth rule,
+  so the voice fit widens its step while it improves and narrows while it stalls;
+- evaluation caching: `Memoize` wraps an evaluator with a cache by genome key,
+  safe under parallel scoring, so a render is paid once per candidate;
+- a checkpoint for the batch engine: `Checkpoint` and `Restore` carry the pool,
+  the history, the knobs in force and the random stream's position, and a
+  restored run ends where an unbroken one ends;
+- seeding from several candidates: `SetSeeds` opens the first generation with
+  them, every registered voice for the fit, the mechanical grouping for the
+  matching.
+
+What it does not have and may yet need: a covariance step (CMA-ES) if the voice
+fit stalls on correlated genes once its distance is the model's, and a
+reconstruction-scored matching that renders per candidate, where `Memoize`
+and the checkpoint earn their keep.
+
+## 7. Plan
+
+1. Done: the analysis and the decoders; parameters as data and their search;
+   the offline render, the truth and the score; the transformer, `ripmodel`,
+   the corpus, the trainer and training in rounds across machines; the voice
+   fit by analysis-by-synthesis; the dictionary, matching and compression; the
+   song document, rendered offline, a line at a time, and conducted live; the
+   augmented, detuned, saturated corpus with generated parts, a lead over an
+   arpeggio; `bench`, loop by loop; the refinement loop judged by `Fidelity`
+   with the voices held to the fit; the recording's tuning, a pickup bar, the
+   notes' lag, accidentals; the two melody lines decoded together and parted
+   by their character under a lead rule; the bass decoded to A3; a note's
+   brightness; the truths: transcripts corrected by hand, rhythms tapped out,
+   MIDI files, and two rips of one piece as witnesses; and the model at four
+   times the size, its sixth run passing the engine's loops and losing the
+   recordings.
+2. Next: a default lead rule, or the brightness as one more thing a line
+   keeps, once enough recordings with truths say which; the pedal, a third
+   line or the chord a line rings under, which two lines cannot hold; the
+   decoder's and the parting's constants tuned against truths rather than
+   rendered loops (`tune` taking `truth` files as its score); real recordings
+   with their notes in the corpus, since the sixth run's held-out line was
+   flat while the recordings' truths favoured the analysis, and the model's
+   next run on them, measured by `bench` and by the truths and shipped only
+   when it beats the analysis on both.
+3. Then: tuned parameters and weights shipped as data, and the rip on Android
+   under the mobile budget.
+
+## 8. Decisions
+
+- **The decoders stay classical.** Tempo, beats and note cutting are solved
+  problems with cheap, inspectable solutions; a model earns its place at the
+  perceptual front end, where hand-made features fail on real instruments.
+- **Features are computed in Go for training too.** A second implementation of
+  the mel frames would have to match bit for bit; the corpus carries the frames
+  Go made instead.
+- **Relative positions by ALiBi, windows by a band.** No learned positions, no
+  limit from the training length, attention cost linear in the recording.
+- **Voices as genes.** One vector serves the model's regression head, the
+  search's genome and the document, on the scales the ear hears.
+- **The engine labels its own corpus.** Exact labels for free, with the
+  synthesizer's domain as the cost to pay down with augmentation and held-out
+  recordings.
+- **The model is optional.** The analysis ships and works everywhere; a weight
+  file in the root upgrades the hearing without a build.
+- **Pure Go inference.** No CGO, no runtime to ship, the same path on the
+  desktop, the browser and the phone.
+- **The searches live in stapes.** `lixenwraith/audio` holds the primitives,
+  a render, a distance, a mechanical grouping, and `lixenwraith/genetic` the
+  engine; stapes joins them, so `audio` is a module of its own without
+  `genetic`.
+- **The song is a document.** `[[song]]` beside the patterns, names not ids, a
+  tempo and a key of its own, so a ripped song is edited, saved and played like
+  anything else authored, and the conductor's tiers stay the game's.
+- **The score is the rip of the render.** A song is as good as the rip it rips
+  back to; the same `CompareRips` grades a parameter set, a model and a
+  compression, so their numbers compare.
+- **The judge is the recording itself.** The rip-back is blind to the rip's
+  own errors, so a search on it polishes a wrong transcript; `refine` judges a
+  render by `Fidelity`, its frames against the recording's through one front
+  end, so a wrong note costs what the ear hears, and the rip-back stays the
+  number that compares across passes.
+- **Accidentals, not a chromatic scale.** A step keeps its degree in the key
+  and carries the semitones left as `acc`, so the harmony, the chord following
+  and the editor's rows keep their meaning while a transcript loses no note.
+- **The front end reads the tuning.** A440 is an assumption a recording need
+  not share: forty cents off put every pitch between two salience rows, and no
+  decoder downstream could have repaired the wobble that made.
+  And the engine renders at it: a song played at A440 beside a recording forty
+  cents flat sounds sharpened, a stretched string, before any note is judged.
+- **Two lines are one decoder, not the louder and the rest.** The louder
+  pitch of each frame is not a line: a lead and a counter line a few notes
+  apart trade places wherever one is momentarily louder, and a second pass
+  over what the first left finds fragments; the ninth pass assigned concurrent
+  notes by pitch order, which only holds while the lead stays the upper.
+  Decoded together, each line keeps its own continuity, and which is the lead
+  is a cost, not a rule: the first line pays a little each frame to be the
+  quieter, so it follows the louder line through a crossing and gives it up
+  only over a rest or an inversion that lasts. A stream assignment after the
+  fact, by pitch, timbre and level over the notes both passes had cut, was
+  tried first and made the two recordings of the piece agree less: the notes
+  were already cut wrong.
+- **The lead is a line's character, named by a rule.** Decoded together, the
+  two lines are continuous, but the decoder's first line is the louder, and
+  the lead a listener hears may be the softer: a steady line of short notes
+  under a counter line of held notes. So the notes are parted again by what
+  each line keeps, pitch, length, strength and no two at once, which the
+  decoder's loudness tie-break cannot see, and which line is
+  the melody is a rule the listener can set, the busier by default, since no
+  one cue holds for all music: loudness failed here, pitch order failed in
+  the ninth pass. A note's strength is weighed against the register's
+  reference, not raw: raw, it outweighed every other cue by a hundred times
+  and the first parting followed loudness alone.
+- **Ground truth is a transcript corrected by hand; two rips are two
+  witnesses.** The numbers so far grade the mix, not the melody; what the
+  user hears as the lead has no number. `truth` scores a rip against notes
+  given in the `notes` verb's own text, which a listener corrects by hand, by
+  the longest common subsequence of each line's pitches in time order under
+  the transposition that matches most, so a tempo that drifts or a phrase
+  played freer, a live take against a studio one, does not break the match;
+  `agree` holds two rips of one piece to each other the same way where no
+  score is to hand, by line and with the melody register as one, since the
+  two may part its lines differently.
+- **A rhythm tapped out is a truth.** A listener can write a piece's
+  structure down by ear, the lead's note lengths and that the second line
+  runs in eighths, but not the pitches of a fast line under others. A truth
+  without pitches, `unit eighth` and `(1-2-3---4-56---)x3 a-a-a-a-a-a-a`,
+  is matched by when its notes start, and it answers the questions the
+  renders left open: which line is the lead, how many of its notes the rip
+  cuts or merges, and how far the lead rule's default is from the ear. It is
+  the number to chase while the pitches stay the ear's.
+- **A refined voice stays near the fit.** The song's score is of the whole
+  mix, and a bright voice fills a mix better than the voice that sounds like
+  the line, so `refine` drifted every voice toward a driven saw while the
+  number rose: the renders sounded electronic where the fit's had sounded like
+  the recording. Each voice now has a tonal floor, its distance from the
+  recording's notes as the fit measures it, and the search hears no candidate
+  past the floor by more than a tenth; the score picks among voices that sound
+  like the notes. The sweep's proposals keep within a fifth of their track's
+  nearest note for the same reason: a pitch the mix is strongest at is not
+  thereby the line's.

@@ -76,11 +76,11 @@ front-end seam. What remains, in the design's order:
    rather than swept by hand. Towers (7d: no gain for 43% more weights) are
    tried again once the heads compete with the strike head. For a rip of live
    music: a bench of the loops through a phone mic, a room and crowd noise at 20
-   to 0 dB, the same chain in the corpus, PCEN in place of the static logarithm,
-   and a rip over a moving window. Also: the fit gave the piano recording's bass
-   a non-piano voice, with the drive trap under it.
-   Then: real recordings with their notes in the corpus (item 1: `corpus <dir>
-   from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
+   to 0 dB, the same chain in the corpus, and a rip over a moving window. Also:
+   the fit gave the piano recording's bass a non-piano voice, with the drive
+   trap under it. Then: real recordings with their notes in the corpus (item 1:
+   `corpus
+   <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
    held-out score for a `from` corpus, E-GMD's ET split being the clean one,
    drum velocity in the labels, a check that drops a render whose hits draw no
    onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced

@@ -223,7 +223,10 @@ offline (`song <name> <file.wav>`).
   frames and bands before the input layer, each pooled over the bands
   (`transformer.Conv`), and split the layers into towers over the shared input
   layer, each computing a run of the heads (`transformer.Tower`), so the drums
-  need not share the pitch's layers. `tool/rip-train` is its PyTorch
+  need not share the pitch's layers, and give the model a second input
+  channel (`transformer.Config.Channels`): each band's PCEN and their mean,
+  in which what a room or a microphone holds steady fades and a strike stands
+  out at any level. `tool/rip-train` is its PyTorch
   twin and writes the weight file `lixenwraith/transformer` loads
   ([format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md));
   the instructions are its README.

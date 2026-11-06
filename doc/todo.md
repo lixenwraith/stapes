@@ -73,23 +73,24 @@ front-end seam. What remains, in the design's order:
    not on the recordings (0.650). Next for it: real recorded notes as voices of
    the corpus, since better synthesis alone has not closed the gap; the corpus's
    pedal varied by the bar; the constants tuned by `tune` against the truths
-   rather than swept by hand. Towers (7d: no gain for 43% more weights) are tried
-   again once the heads compete with the strike head. For a rip of live music: a
-   bench of the loops through a phone mic, a room and crowd noise at 20 to 0 dB,
-   the same chain in the corpus, and a rip over a moving window. Also: the fit
-   gave the piano recording's bass a non-piano voice, with the drive trap under
-   it. Then: real recordings with their notes in the corpus (item 1: `corpus
+   rather than swept by hand. Towers (7d: no gain for 43% more weights) are
+   tried again once the heads compete with the strike head. For a rip of live
+   music: a bench of the loops through a phone mic, a room and crowd noise at 20
+   to 0 dB, the same chain in the corpus, and a rip over a moving window. Also:
+   the fit gave the piano recording's bass a non-piano voice, with the drive
+   trap under it. Then: real recordings with their notes in the corpus (item 1:
+   `corpus
    <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
-   held-out score for a `from` corpus, E-GMD's ET split being the clean one, drum
-   velocity in the labels, a check that drops a render whose hits draw no onset;
-   NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced and
-   multiphonic filters `examples.json` allows and a pipeline bench on the 53
+   held-out score for a `from` corpus, E-GMD's ET split being the clean one,
+   drum velocity in the labels, a check that drops a render whose hits draw no
+   onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
+   and multiphonic filters `examples.json` allows and a pipeline bench on the 53
    held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
-   FFN=1536`, 7 million weights), each measured by `bench` on clean and augmented
-   loops and by the truths on the recordings, and shipped only when it beats the
-   analysis on both; a hundredfold or more needs a GPU to train and would not run
-   in the engine's budget. A vocal line is a line like any other to the rip; a
-   voice has a vibrato and a vowel's formants now
+   FFN=1536`, 7 million weights), each measured by `bench` on clean and
+   augmented loops and by the truths on the recordings, and shipped only when it
+   beats the analysis on both; a hundredfold or more needs a GPU to train and
+   would not run in the engine's budget. A vocal line is a line like any other
+   to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
    and the model's voice head do not search them: genes for both once a
    corpus with them has trained, and a real vocal recording held out. Tonal
@@ -178,11 +179,6 @@ rip are in place; what remains:
    nearer, and a line named as the lead, kept as files beside the truths; a
    few dozen such pairs would set the weights of `Fidelity`'s three terms and
    the lead rule's default by what ears prefer rather than by hand.
-
-9. The notes model in Go: `train.py --pitchnet` writes a `.pt` only PyTorch reads, so its
-   rounds are scored through dumped output. The smallest close: an export, its forward pass
-   and harmonic stack in Go, and a second file beside `ripmodel.bin` that gives the note
-   heads while `ripmodel.bin` keeps drums and voices.
 
 ## Files and banks
 

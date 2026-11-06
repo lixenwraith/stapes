@@ -291,8 +291,8 @@ To write your own:
   whose MIDI sits off their audio. A batch run into the same directory joins
   it, numbered after the loops there, so a batch's recordings can be deleted
   once it is in.
-  Weights trained on a corpus carry its credit (E-GMD's CC BY 4.0 asks for one).
-  A recording without its MIDI is held out, judged by ear and by the two-witness
+  Weights trained on a corpus carry its credit (E-GMD's CC BY 4.0 asks for one). A
+  recording without its MIDI is held out, judged by ear and by the two-witness
   check (two recordings of one piece, their transcripts compared).
 - **Phones.** A phone that hears a laptop's speaker cuts the lows and the highs
   and holds a room's noise far nearer the music than a corpus's, which sits 40
@@ -362,6 +362,10 @@ distance, attention banded to the window, and the output layer's slices as the
 heads, in `ripmodel.HEADS` order. `export` writes the tensors by the names and in
 the order `lixenwraith/transformer` reads them, with an FNV-1a 64 trailer the
 loader checks ([format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md)).
+`--pitchnet` builds the convolutions-only model of [Rip training](../../doc/rip-training.md)
+§7 and writes a `.pt`, as Go doesn't read that model yet. `--shuffle <share>` and
+`--extra <dir>:<share>,...` are `train.py` flags with no `pipeline.sh` setting.
+
 It writes the file's version 3, the channels after the inputs, which needs
 transformer v0.2.0 or later (audio v0.2.0): a stapes built on an older audio
 refuses it, of one channel or two.

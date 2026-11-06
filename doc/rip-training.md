@@ -14,7 +14,8 @@ Where each part stands:
 - **In released code:** `MelFrames`, the first and second input planes, the heads,
   weight file version 3, `corpus`, `corpus <dir> from`, `corpus ... sampled`, `--mix`,
   `--channel`, `--over` with its heard-hit rule, draws by length, `skip.txt`,
-  `make_noise.py`.
+  `make_noise.py`, `corpus ... midi`, `--pitchnet`, `--shuffle`, `--extra`.
+- **In the trainer alone:** `--pitchnet`'s model, which writes a `.pt` until Go reads it.
 
 ## 1. The path
 
@@ -217,6 +218,12 @@ Over corpus frames, plane 2 averages 0.16, its 99.9th percentile is 2.4, and its
 value is about 4, close enough to plane 1's scale to need no rescaling. A model with one
 channel reads plane 1 alone, 230 values.
 
+`--pitchnet` reads both planes through a harmonic stack it computes itself. A plane's bands
+are read on a log-frequency axis of 36 bins an octave, by interpolation. Each plane then
+gives 8 channels, one per harmonic of 0.5, 1 and 2 to 7, each shifted by -36, 0, 36, 57, 72,
+84, 93 or 101 bins, so a pitch's harmonics line up at its own bin. That's 213 bins from MIDI
+27 in 16 channels, each channel ending in its plane's scalar.
+
 ## 5. The targets
 
 `Label.window(a, b)` builds what each head should say for frames a to b. A note's pitch
@@ -274,8 +281,8 @@ spread (0.91 of its mean at 57 Hz, 0.32 at 10 kHz). `room`, 229 float32, is a re
 room's band shape in dB about its mean, as a phone hears it. `make_noise.py` builds it
 from a WAV of the room.
 
-A corpus's own noise sits 40 to 65 dB under the loop. Loop 000's first 512 frames as
-stored and through three draws, the mean per band in dB:
+A corpus's own noise sits 40 to 65 dB under the loop. Loop 000's first 512 frames as stored
+and through three draws, the mean per band in dB:
 
 ```
 Hz          60     110     200     400     800    1600    3200    6400   10000
@@ -296,6 +303,12 @@ of the loop's own level, had drums a median 13.4 dB under the loop against the b
 recording's -0.3 dB, labelled whether heard or not, and it reported drums on bass notes.
 
 **`--mix dir:share`** draws a share of the windows from another corpus as it stands.
+`--extra dir:share,...` does the same for any number of corpora.
+
+**`--shuffle share`** splices a share of the windows from chunks of a second, each two clips
+from random places summed, the second at -6 to +6 dB of the first's power. Notes keep their
+labels, a drum hit counts where it stands out of the other clip, and wave and voice go
+unasked.
 
 Draws from both are by length, since E-GMD's recordings run from 2 seconds to 10
 minutes: 521 of its first batch's 819 are shorter than a window but hold only 4.8% of
@@ -342,6 +355,21 @@ offset    size  head       read as
 ```
 
 A file may lack the last 3 heads and still load.
+
+`--pitchnet` builds another model on the same heads: convolutions only, the same weights at
+every pitch, 169,862 weights in all.
+
+```
+input          B x T x 460              the two planes
+stack          B x 16 x T x 214         the harmonic stack of section 4
+reduce         B x 8 x T x 213          1x1, GELU, the scalars set aside
+wide           B x 16 x T x 213         3x39, thirteen semitones, GELU
+cells          B x 32 x T x 71          7x3, stride 3 over features, one cell a semitone, GELU
+near           B x 32 x T x 71          7x3 with a residual, GELU
+notes          B x 4 x T x 69           1x1: pitch, strike, release, velocity
+frame          B x T x 39               wide pooled to 16 regions plus the scalars, a 1D conv of 5
+                                        and one of 9 dilated by 2, linear: the other heads
+```
 
 ## 8. A training step
 
@@ -495,18 +523,36 @@ from the phones.
 - **PCEN** is 12a against 12b: +0.024 clean.
 - **The channel** is 12b against 11a: +0.011 clean.
 - **The bench's drums** fell with both, from 0.66 (11a) to 0.56 (12b) to 0.47 (12a), yet
-  real recordings improved. The bench's engine drums aren't the
-  target.
+  real recordings improved. The bench's engine drums aren't the target.
 - **Real drums** are 16b against 12a: kits 0.659 to 0.826 (0.876 at bar 0.3) for 0.008
   clean.
-- **The labels' audibility** is 16a against 14a: clean +0.006 and `bench sampled`
-  augmented 0.421 to 0.487.
+- **The labels' audibility** is 16a against 14a: clean +0.006 and `bench sampled` augmented
+  0.421 to 0.487.
 - **More steps** don't pay: 16b continued at half the rate moved its held-out decoders'
   loss from 0.994 to 0.985 by step 14000, then stayed flat.
 - **Basic Pitch** on the same clips and scorer, at its default thresholds and its
   best: clean 0.727 and 0.778. Its lead is the piano recording alone, 0.828 against
   12a's 0.721, and it trained on real piano. Its own decoder on 12a's heads scores
   0.619 clean against ours at 0.704, so that gap is the model's.
+
+`--pitchnet` rounds run 20,000 steps at rate 1e-3 with the channel, `--over` and `--mix` of
+16b, decoded at strike 0.7, strike_again 0.9, release 0.9 and voicing 0.6. Their frame heads
+stay weak, so these rounds are about notes.
+
+```
+round  corpus                       clean
+22a    11                           0.774
+24a    14                           0.807
+24b    11, MusicNet 20%, GuitarSet  0.764
+```
+
+- **Weights shared across pitches** are 22a against 19a, the same stack fed to the model of
+  section 7 on 3.7M weights: 0.693 clean. The stack alone gains nothing.
+- **Attention beside them** lost: both paths in one model of 3.4M weights scored 0.751
+  clean, below 22a there and on seven rendered instruments, so notes get a
+  model of their own and that path was not kept.
+- **Real arrangements** are 24a against 22a: clean +0.033.
+- **Real recordings** at that mix are 24b against 22a: lower nearly everywhere.
 
 To repeat 12a from a checkout with the trainer's changes:
 

@@ -36,11 +36,8 @@ an entry here that names one links there.
 
 ## L
 
-**lead rule** (also: `rip ... lead`) — Which of the melody register's two lines a **rip** calls
-the melody, the audio library's rule ([audio
-terms](https://github.com/lixenwraith/audio/blob/main/doc/term-index.md#l)), which `rip ...
-lead` names. [Stapes §4](stapes.md#4-the-rips-verbs) · [Rip design
-§8](rip-design.md#8-decisions) · `stapes` `cmdRip`
+**lead rule** (also: `rip ... lead`) — Which of the melody register's two lines a **rip** calls the melody, the audio library's rule ([audio terms](https://github.com/lixenwraith/audio/blob/main/doc/term-index.md#l)), which `rip ... lead` names. [Stapes §4](stapes.md#4-the-rips-verbs) · [Rip design §8](rip-design.md#8-decisions)
+· `stapes` `cmdRip`
 
 ## M
 
@@ -62,7 +59,10 @@ lead` names. [Stapes §4](stapes.md#4-the-rips-verbs) · [Rip design
 
 **bend** (also: glide, cents head) — A step's `bend`, the semitones its pitch reaches by its end from `bend_at`, a share of its length; the notes model's cents head labels it, [Rip design §7](rip-design.md#7-plan).
 
-**instrument model** (also: family head, unknown) — The frame model's role after the audit: per frame a family with an unknown class, the genes, the drums and the onset from the raw planes, [Rip design §7](rip-design.md#7-plan); [todo](todo.md#the-instrument-model). The corpus labels each event's **family** and the trainer's family head learns it ([Rip training §5](rip-training.md#5-the-targets)); no decoder reads it yet.
+**instrument model** (also: the voice of every note, family head, unknown) — What plays, heard per pitch on the notes model: a **family**, a wave and the genes of each cell's note, a name only where one is sure and `unknown` the lack of one, [Rip design §7](rip-design.md#7-plan); [todo](todo.md#the-instrument-model). The corpus labels each event's family and the frame model's family head, a frame's highest note alone, learns it ([Rip training §5](rip-training.md#5-the-targets)); no decoder reads it yet.
+**by pitch and onset** (also: within lines) — How a rip's notes are counted against a **truth** where a number picks anything: a note right when its pitch and its onset are, whatever line holds it; within lines, as the matcher pairs them, a right note on another line is a miss and an extra, [Rip design §7](rip-design.md#7-plan).
+**judge** (also: the accounting) — The decoder's stage that keeps or drops each strike the notes model hears, by evidence fitted on recordings and checked on a condition left out, in place of a bar set by hand, [Rip design §7](rip-design.md#7-plan).
+**section** (also: part of a song) — A stretch of a recording between two boundaries where its tempo, density, level or harmony change by more than they vary inside it; tempo, meter, key, the judge's level and the voices are decided within one and never carried across, [Rip design §7](rip-design.md#7-plan).
 **live rip** (also: `RipStream`, `Bars`, `Close`, `Final`, frozen bar) — The library's rip that follows a recording as it plays, each bar frozen once two follow it from the sixth bar on, `Final` the whole rip afterwards, [Rip design §7](rip-design.md#7-plan); the host to come is vif's Android app.
 
 **validation corpus** (also: `--validate`, `~/ripcorpus-val`) — Recordings none of the tests hold (GuitarSet's player 04, 19 MusicNet pieces), cut into fixed windows and scored every `--every` steps; the exported step is the best by that loss, a notes model's by its strikes' F1 there (`struck`: the strike head's peaks over the decoder's bars against the labelled strikes within four frames), [Rip training §8](rip-training.md#8-a-training-step); [Rip design §3](rip-design.md#3-learning).
@@ -72,13 +72,8 @@ lead` names. [Stapes §4](stapes.md#4-the-rips-verbs) · [Rip design
 
 **PitchNet** (also: harmonic stack, `--pitchnet`, notes model, `ripnotes.bin`) — The rip's convolutions-only model, the same weights at every pitch, over both input planes stacked by harmonic, [Rip training §4 and §7](rip-training.md#7-the-model); `ripmodel.py`'s `PitchNet`. Its weight file, the **root**'s `ripnotes.bin`, gives the notes beside `ripmodel.bin`, [Rip training §9](rip-training.md#9-the-weight-file); audio's `ripmodel.NotesSpec`.
 
-**PCEN** (also: `--pcen`, `PCEN`, `WARM`) — The rip model's optional second input channel, each
-band's per-channel energy normalization and their mean, the audio library's ([audio
-terms](https://github.com/lixenwraith/audio/blob/main/doc/term-index.md#p)): `train.py --pcen`,
-`PCEN=pcen` to the pipeline, trains a model of two channels, reading 128 frames before each
-window (`WARM`) so the average has settled where the window starts. See also **ripmodel**,
-**channel**. [rip-train README](../tool/rip-train/README.md) · [Rip training
-§4](rip-training.md#4-the-input-two-planes) · `tool/rip-train` `ripmodel.features`
+**PCEN** (also: `--pcen`, `PCEN`, `WARM`) — The rip model's optional second input channel, each band's per-channel energy normalization and their mean, the audio library's ([audio terms](https://github.com/lixenwraith/audio/blob/main/doc/term-index.md#p)): `train.py --pcen`, `PCEN=pcen` to the pipeline, trains a model of two
+channels, reading 128 frames before each window (`WARM`) so the average has settled where the window starts. See also **ripmodel**, **channel**. [rip-train README](../tool/rip-train/README.md) · [Rip training §4](rip-training.md#4-the-input-two-planes) · `tool/rip-train` `ripmodel.features`
 
 ## R
 

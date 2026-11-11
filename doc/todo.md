@@ -60,9 +60,9 @@ front-end seam. What remains, in the design's order:
    the analysis on drums (the band recording's false kicks a third) and lost on
    melodies (a test recording's register 34 of 83 tapped notes against 50, the
    piano recording's 266 of 869 against 444). Round seven (229 bands, a corpus
-   nearer a real mix, convolutions) and round eight (a strike head per pitch, an
-   input in dB against the frame's own level) brought the model level with or
-   past the analysis on most of the recordings' lines and past it on the
+   nearer a real mix, convolutions) and round eight (a strike head per pitch,
+   an input in dB against the frame's own level) brought the model level with
+   or past the analysis on most of the recordings' lines and past it on the
    bench; the eighth's strike decoder hears nearly every note at a low
    threshold and five times too many, and at its best threshold (0.9) keeps a
    fifth of the softest notes. Filtering the strikes (a pitch that never
@@ -71,27 +71,27 @@ front-end seam. What remains, in the design's order:
    within a tone) brought the three recordings' pooled F1 to 0.678 at 0.8
    (the analysis 0.633). The release and velocity heads gained on the bench and
    not on the recordings (0.650). Next for it: real recorded notes as voices of
-   the corpus, since better synthesis alone has not closed the gap; the corpus's
-   pedal varied by the bar; the constants tuned by `tune` against the truths
-   rather than swept by hand. Towers (7d: no gain for 43% more weights) are
-   tried again once the heads compete with the strike head. For a rip of live
-   music: a bench of the loops through a phone mic, a room and crowd noise at 20
-   to 0 dB, the same chain in the corpus, and the live rip in the hands
-   (`RipStream` is the library's; its host is vif's Android app, and a verb over
-   a file in stapes the step before it). Also: the fit gave the piano
-   recording's bass a non-piano voice, with the drive trap under it.
-   Then: real recordings with their notes in the corpus (item 1: `corpus <dir>
-   from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
+   the corpus, since better synthesis alone has not closed the gap; the
+   corpus's pedal varied by the bar; the constants tuned by `tune` against the
+   truths rather than swept by hand. Towers (7d: no gain for 43% more weights)
+   are tried again once the heads compete with the strike head. For a rip of
+   live music: a bench of the loops through a phone mic, a room and crowd noise
+   at 20 to 0 dB, the same chain in the corpus, and the live rip in the hands
+   (`RipStream` is the library's; its host is vif's Android app, and a verb
+   over a file in stapes the step before it). Also: the fit gave the piano
+   recording's bass a non-piano voice, with the drive trap under it. Then: real
+   recordings with their notes in the corpus (item 1: `corpus
+   <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
    held-out score for a `from` corpus, E-GMD's ET split being the clean one,
    drum velocity in the labels, a check that drops a render whose hits draw no
    onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
-   and multiphonic filters `examples.json` allows and a pipeline bench on the 53
-   held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
+   and multiphonic filters `examples.json` allows and a pipeline bench on the
+   53 held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
    FFN=1536`, 7 million weights), each measured by `bench` on clean and
-   augmented loops and by the truths on the recordings, and shipped only when it
-   beats the analysis on both; a hundredfold or more needs a GPU to train and
-   would not run in the engine's budget. A vocal line is a line like any other
-   to the rip; a voice has a vibrato and a vowel's formants now
+   augmented loops and by the truths on the recordings, and shipped only when
+   it beats the analysis on both; a hundredfold or more needs a GPU to train
+   and would not run in the engine's budget. A vocal line is a line like any
+   other to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
    and the model's voice head do not search them: genes for both once a
    corpus with them has trained, and a real vocal recording held out. Tonal
@@ -147,12 +147,29 @@ front-end seam. What remains, in the design's order:
    - A corpus scoop rises over its note's whole length, since a step's bend
      ends with its note: a scoop that settles early, as a singer's does, needs
      audio's step to glide to a share of its length (audio's todo).
-   - The labels know where an engine voice sits and not a recorded note:
-     `sampled` lines and `from` recordings ask the head nothing, and
-     `--validate` on recordings prints only the error it states there. The
-     trainer already reads a `cents` list on a recorded note; `corpus ... from`
-     writing one from a pitch track of the recording (vocadito's f0 files, or
-     pYIN on a solo line) would train and score the head on real singing.
+   - A recorded note is placed where its list's `pitch` column names the
+     recording's pitch track
+     ([Rip training §3](rip-training.md#a-recordings-pitch-track)), and
+     `--validate` then prints its gliding, steady and beside rows; left:
+     - The runs: GuitarSet's and vocadito's tracks into their corpora, the
+       cents head read on that playing, then trained on it (`--mix`), and the
+       labels pass over corpus 17.
+     - A collection with no pitch annotation (MusicNet) stays unplaced. A track
+       estimated from the audio (pYIN on a solo line) was not taken: its errors
+       would be taught as the label.
+     - `sampled` lines still ask the head nothing: where an NSynth note sits
+       in its cell after its shift is not in its label.
+     - A recorded note's readings are gliding when its track spans half a
+       cell over the note. Not taken: the engine's rule, a frame unlike its
+       neighbour, which a tracker's jitter meets at every frame (258 of 258
+       readings of a jittered track, against 172 gliding and 86 steady by the
+       span), so the steady row would be empty; and a frame moving faster
+       than a rate, which would leave a scoop's settled frames steady, where
+       the span calls the whole note gliding, but needs a rate and a
+       smoothing set by hand. The rate is next if settled frames fill the
+       gliding row on real singing.
+     - Two strings holding one pitch at one onset, a unison, give both of the
+       score's notes the first string's contour.
 6. The decoder's and the parting's constants tuned against truths: `tune`
    searches `RipParams` over rendered loops whose truth is the render's; with
    `truth` files (rhythms, corrected transcripts, MIDI) on real recordings,

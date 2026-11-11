@@ -51,7 +51,7 @@ it there in the same PR.
 - A script's relative paths are read from the script's own folder, a nested
   `run`'s from its own.
 - A corpus or a fit's list holds recorded sets, renders and the engine's own
-  mixes.
+  mixes, and a round's notes name the collections it took, for the credits.
 
 ## Scope
 

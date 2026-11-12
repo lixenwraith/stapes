@@ -181,8 +181,8 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 **29a**
 - 25a's recipe with four more convolutions over the cells, dilated 3, 9, 27 and 81 frames: each note head sees ±1.5 s instead of ±80 ms. 207,000 weights, a new weight file version.
 - Goal: a strike knows what is already ringing. Held-out loss much lower (.863 against .947), real takes
-  mixed: through the accounting stage better on the hardest guitar (.833 against .817) and singing (.551 against .500, octave errors 80 to 23), worse on clean
-  (.838 against .857) and clean renders by about .01.
+  mixed: through the accounting stage better on the hardest guitar (.833 against .817) and singing (.551
+  against .500, octave errors 80 to 23), worse on clean (.838 against .857) and clean renders by about .01.
 
 **27a**
 - 25a's mix with real singing from `~/ripcorpus-vocal` at 5% of the windows, half shuffled, sung windows unmasked for voicing.
@@ -190,8 +190,8 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 
 **29b** (installed as `ripnotes.bin`, 7 to 8 November)
 - 29a with its longest layer gone: +-0.5 s, 197,606 weights.
-- Goal: keep the reach's gains and clean's notes. Best overall on the wide test: solo guitar .812, vocadito .616 with octave errors 73 to 12. The band recording's
-  bass the one loss, F#1 for F#2 on kick hits.
+- Goal: keep the reach's gains and clean's notes. Best overall on the wide test: solo guitar .812, vocadito
+  .616 with octave errors 73 to 12. The band recording's bass the one loss, F#1 for F#2 on kick hits.
 
 **30a**
 - 27a's recipe with a body's ring at every attack, unlabelled, 70 to 400 Hz at -15 to 0 dB of the attack's rise.
@@ -203,7 +203,8 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 
 **32a** (Sheet 15's model, installed as `ripnotes.bin` 8 November)
 - 31a with the narrower ring (70 to 160 Hz, -25 to -8 dB, a quarter of the windows).
-- Better than 31a on every real set but the renders: clean .832, comp .582, solo .821 (low extras 424 to 362), MusicNet .610, vocadito .682.
+- Better than 31a on every real set but the renders: clean .832, comp .582, solo .821 (low extras 424 to
+  362), MusicNet .610, vocadito .682.
 
 **32b**
 - 32a with NSynth's recorded notes (corpus 12) at a quarter of the windows.
@@ -211,7 +212,8 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 
 **32c, 32d**
 - From 32a on corpus 15 in 15,000 steps, 32d training only the heads Go reads from a notes model, 32c every head as the control. On the steady check (audio v0.8.8):
-  32c renders .930, clean .828, comp .593, solo .816, MusicNet .615, vocadito .698; 32d .931, .839, .573, .796, .613, .685.
+  32c renders .930, clean .828, comp .593, solo .816, MusicNet .615, vocadito .698; 32d .931, .839, .573,
+  .796, .613, .685.
 - The heads Go never reads still teach the shared layers: every head stays, and 33b (the same test on corpus 16) was dropped.
 
 **Drums from the notes model** (8 November)
@@ -224,18 +226,21 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 
 **33a, 33b, 33c**
 - From 32b on corpus 16 with 15, 14, 11 and singing, every head: 33a as such; 33b with GuitarSet's and MusicNet's training recordings; 33c, 33a fine-tuned 7,000 steps at rate 3e-4 with E-GMD under half the drumless windows.
-- None beat 32a or 32c. Mean of nine sets .717 each against 32a's .722 and 32c's .724; 33b's solo .829 the best yet; 33c's drums moved under .005.
+- None beat 32a or 32c. Mean of nine sets .717 each against 32a's .722 and 32c's .724; 33b's solo .829 the
+  best yet; 33c's drums moved under .005.
 
 **34a, 34b** (the width test)
 - From scratch, 20,000 steps on corpus 16's mix: 34a with 48 channels at each cell (264,566 weights), 34b with 32.
-- 34a's held-out loss 1.043 against 1.077; the mean .718 against .717: clean .845 (the best yet), solo -.024. The rip takes 25% longer on one core (74.0 s against
-  59.4 s on the clean take).
+- 34a's held-out loss 1.043 against 1.077; the mean .718 against .717: clean .845 (the best yet), solo
+  -.024. The rip takes 25% longer on one core (74.0 s against 59.4 s on the clean take).
 - Width doesn't pay under the real-time budget. Both from scratch land near 32a's .722: the data sets the level, not the size or the rounds behind a model.
 
 **34c, 34d**
-- 32c fine-tuned 15,000 steps at rate 3e-4 on corpus 16's mix; 34d adds `--dip 0.5`, a 6 to 20 dB dip centred 100 to 500 Hz in a quarter of the windows.
+- 32c fine-tuned 15,000 steps at rate 3e-4 on corpus 16's mix; 34d adds `--dip 0.5`, a 6 to 20 dB dip
+  centred 100 to 500 Hz in a quarter of the windows.
 - GuitarSet's low extras: comp 1370 and 1417, solo 440 and 415.
-- F1, 34c then 34d: renders .933, .929; clean .829, .832; comp .575, .596; solo .807, .808; MusicNet .616, .616; vocadito .693, .688.
+- F1, 34c then 34d: renders .933, .929; clean .829, .832; comp .575, .596; solo .807, .808; MusicNet .616,
+  .616; vocadito .693, .688.
 - The dip lifts strummed guitar, but 34d still trails 32a on solo guitar. Neither installed; 32a stays.
 
 **Soups** (8 November)
@@ -244,8 +249,9 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 **37a, 37b, 37c, 37d** (11 November, the glides)
 - 32a fine-tuned 3,000 steps at rate 3e-4 on its recipe with the cents head, validated on `~/ripcorpus-val37`: 37a with the plain small corpus first among the extras at 0.6, 37b the glide one, 37c 37b with `--even-glides`, 37d with no small corpus.
 - The glide corpus taught the head a cent: gliding readings 18.2 off against 37a's 19.2 on the glide loops neither trained on (25 for a head that knows nothing), both too sure there (51% and 47% within). `--even-glides` made the head state its error (62%) and read 16.9 off, and split sung notes: vocadito .615 against .687, fragments 165 against 143.
-- Every arm lost to 32a on the clean take (.78 to .80 against .835), 37d too, whose strikes scored above 32a's on the validation corpus (.523 against .515): under
-  scores set with 32a's heads, a change to the heads reads as a loss. None installed.
+- Every arm lost to 32a on the clean take (.78 to .80 against .835), 37d too, whose strikes scored above
+  32a's on the validation corpus (.523 against .515): under scores set with 32a's heads, a change to the
+  heads reads as a loss. None installed.
 
 **38a, 38b** (12 November, the probe)
 - From 32a with `--probe`, 3,000 steps at rate 1e-3 on its recipe over the corpora that name what plays (17 for 15, 11f for 11, 14, the singing corpus, GuitarSet's training players): only the three heads of what plays each pitch train. 38b holds the guitar out, which measures the share a name must pass: .674, 12% of the other families' notes past it and 71% of those right.
@@ -258,12 +264,25 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 - Not starved: a batch asks 21.6 piano notes, 23.7 guitar, 25.2 bass. The names conflict: an engine voice far from the bank is asked `synth`, 41% of the asked cells, so a modal sound is asked piano, bass or synth and a string sound guitar or synth. Singing, named one way in every corpus, is the family named.
 - 38c under a judge of its own fitted on the fit list and the engine's mixes is level with 32a under one of the same sources (mean of nine .761 against .763), short on the clean take (.823 against .840).
 
+**41c, 42a, 44a** (12 November, R1: the notes model under the rule)
+- The rule asks a family only of a note an instrument played: in 150 batches of R1's mix no cell of a note the engine rendered is asked one (0 of 1,353,333).
+- 41c (3,000 steps from 32a, R1's recipe): nothing is called synth any more; on NSynth's held-out instruments every family but bass (.94 sure) and singing is called piano at a top share near .35.
+- 42a (R1, 20,000 steps from 32a, `--validate` on val37): its names came with length (guitar .65, piano .35,
+  voice .97, winds .20 of the validation's notes at its last step) while the validation's strikes' F1 fell
+  from .499 at step 1,000, its pick, to .440. Under a judge of its own on the wide test it holds 32a's notes
+  on the recorded sets: GuitarSet comp .755 to .767 at its pick and .778 at its last step, solo .927 to .939
+  and .922, MusicNet .736 to .728 and .735. Its file names nothing: the run that measures a name's share
+  (42b) was held.
+- 44a (3,000 steps, the heads of what plays each pitch on 32a's held body): only the commonest names (NSynth's guitar .016, strings and winds none; val37's guitar 2.6%, piano 56%, voice 96%), so the names need a body of their own.
+- Not installed: the notes model is trained again from no weights (`claude/rip-round-48`).
+
 ## Decoder changes that moved scores without training
 
-- Audio v0.5.1 reads low notes by strikes, the old bass line only where no strike sounds. 22a to .784; 24a to .821. Much of the gap to Basic Pitch under E4 was
-  the decoder.
+- Audio v0.5.1 reads low notes by strikes, the old bass line only where no strike sounds. 22a to .784; 24a
+  to .821. Much of the gap to Basic Pitch under E4 was the decoder.
 - Audio v0.5.1 also keeps a drum silent when the frame model is never sure of it, and gives each register one lasting voice.
-- Audio v0.7.0 holds the notes to the recording (the accounting stage). 25a to .825 at its bars; the piano piece on the renders up .03 to .06.
+- Audio v0.7.0 holds the notes to the recording (the accounting stage). 25a to .825 at its bars; the piano
+  piece on the renders up .03 to .06.
 
 ## What has held up
 

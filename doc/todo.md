@@ -63,10 +63,10 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    the analysis on drums (the band recording's false kicks a third) and lost on
    melodies (a test recording's register 34 of 83 tapped notes against 50, the
    piano recording's 266 of 869 against 444). Round seven (229 bands, a corpus
-   nearer a real mix, convolutions) and round eight (a strike head per pitch,
-   an input in dB against the frame's own level) brought the frame model level
-   with or past the analysis on most of the recordings' lines and past it on
-   the bench; the eighth's strike decoder hears nearly every note at a low
+   nearer a real mix, convolutions) and round eight (a strike head per pitch, an
+   input in dB against the frame's own level) brought the frame model level with
+   or past the analysis on most of the recordings' lines and past it on the
+   bench; the eighth's strike decoder hears nearly every note at a low
    threshold and five times too many, and at its best threshold (0.9) keeps a
    fifth of the softest notes. Filtering the strikes (a pitch that never
    sounds, a stronger strike's partial in the register, a repeat within
@@ -74,27 +74,27 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    within a tone) brought the three recordings' pooled F1 to 0.678 at 0.8
    (the analysis 0.633). The release and velocity heads gained on the bench and
    not on the recordings (0.650). Next for it: real recorded notes as voices of
-   the corpus, since better synthesis alone has not closed the gap; the
-   corpus's pedal varied by the bar; the constants tuned by `tune` against the
-   truths rather than swept by hand. Towers (7d: no gain for 43% more weights)
-   are tried again once the heads compete with the strike head. For a rip of
-   live music: a bench of the loops through a phone mic, a room and crowd noise
-   at 20 to 0 dB, the same chain in the corpus, and the live rip in the hands
-   (`RipStream` is the library's; its host is vif's Android app, and a verb
-   over a file in stapes the step before it). Also: the fit gave the piano
-   recording's bass a non-piano voice, with the drive trap under it. Then: real
-   recordings with their notes in the corpus (item 1: `corpus
-   <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
+   the corpus, since better synthesis alone has not closed the gap; the corpus's
+   pedal varied by the bar; the constants tuned by `tune` against the truths
+   rather than swept by hand. Towers (7d: no gain for 43% more weights) are
+   tried again once the heads compete with the strike head. For a rip of live
+   music: a bench of the loops through a phone mic, a room and crowd noise at 20
+   to 0 dB, the same chain in the corpus, and the live rip in the hands
+   (`RipStream` is the library's; its host is vif's Android app, and a verb over
+   a file in stapes the step before it). Also: the fit gave the piano
+   recording's bass a non-piano voice, with the drive trap under it.
+   Then: real recordings with their notes in the corpus (item 1: `corpus <dir>
+   from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
    held-out score for a `from` corpus, E-GMD's ET split being the clean one,
    drum velocity in the labels, a check that drops a render whose hits draw no
    onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
-   and multiphonic filters `examples.json` allows and a pipeline bench on the
-   53 held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
+   and multiphonic filters `examples.json` allows and a pipeline bench on the 53
+   held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
    FFN=1536`, 7 million weights), each measured by `bench` on clean and
-   augmented loops and by the truths on the recordings, and shipped only when
-   it beats the analysis on both; a hundredfold or more needs a GPU to train
-   and would not run in the engine's budget. A vocal line is a line like any
-   other to the rip; a voice has a vibrato and a vowel's formants now
+   augmented loops and by the truths on the recordings, and shipped only when it
+   beats the analysis on both; a hundredfold or more needs a GPU to train and
+   would not run in the engine's budget. A vocal line is a line like any other
+   to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
    and the models' voice heads do not search them: genes for both once a
    corpus with them has trained, and a real vocal recording held out. Tonal
@@ -250,10 +250,13 @@ list's `beats` column, the mask, the loss with no weight, each head's F1 on the
 lines ([Rip training §3, §5 and §8](rip-training.md#the-two-heads-on-a-small-run),
 [rip-train](../tool/rip-train/README.md#the-beat-and-the-bar-line)). One small
 run on rendered loops holds it together and no more: its heads read the bars of
-56 of 160 held-out loops right through v0.24.0, and of 85 through the decoders
-audio's branch `claude/audio-fixes` mended to read them by rank, as audio has
-since v0.24.1 (not read again on a tag), where the same weights' cues read 124.
-What is left is the reading on trained weights:
+56 of 160 held-out loops right through v0.24.0, and of 85 by rank, as audio read
+them from v0.24.1 to v0.25.0 (on its branch before the tag), where the same
+weights' cues read 124. On GuitarSet's 120 clips no round met, 40a's heads read
+24 right by rank and 39 through a plain tracker, where the same weights' cues
+read 32 and 12a's 37; since v0.25.2 audio reads the heads by level as that
+tracker does, the downbeat head beside the cues. What is left is the reading on
+trained weights:
 
 - **A round with the heads**, from the installed frame model through `--init`,
   on `meters` corpora and on recordings whose lists name their beats
@@ -269,9 +272,9 @@ What is left is the reading on trained weights:
   more bars right than its cues.
 - **What the small run says a round must change.** It was read twice: through
   audio v0.24.0 ([Rip training §8](rip-training.md#the-two-heads-on-a-small-run)),
-  and through the decoders mended on audio's branch `claude/audio-fixes`,
-  which read the heads by rank, as audio has since v0.24.1, and leave a clip
-  they give no reading of to the cues. Mended, the heads' own grid stands on
+  and by rank, through the decoders of v0.24.1 to v0.25.0 on audio's branch
+  before the tag, which leave a clip they give no reading of to the cues;
+  v0.25.2's are not read on it. By rank, the heads' own grid stands on
   139 of the 160 loops and is right on 74, where the cues are right on 113 of
   those; the other 21 are the cues' rips, 11 right. In the order of what is
   left:
@@ -282,20 +285,21 @@ What is left is the reading on trained weights:
     drums 0.40, 0.48 and 0.47. Of the 65 loops still wrong on the heads' own
     grid, 44 count another note as the beat: 9 of 6/8's 14 with drums, 16 of
     4/4's 23 without. No decoder reads a level the head does not state:
-    mended, 14 loops of 4/4 are read as bars of four eighths, where v0.24.0
+    by rank, 14 loops of 4/4 are read as bars of four eighths, where v0.24.0
     read 2 so. The meter is to be heard before the beat is, and a model's
     reach is 2.97 s either side, a bar or two.
   - 4/4's line against its third beat, less than it first read. The
     generated beats kick on both; on the loops' own beats the line tops its
     bar's beats in 76 bars of a hundred with drums and three in 21, and the
-    line elsewhere is 7 loops of 71 mended, where it was 21 of 78. By rank
+    line elsewhere is 7 loops of 71 by rank, where it was 21 of 78. By rank
     on the right beats the downbeat head has the line in most bars of 123 of
     the 160 loops, 33 of the 53 without drums; the cues read 124 and 28
     right. So the downbeat head is near the cues once it has the beats.
   - A quiet downbeat head is no longer a round's to mend: it said 0.28 on a
-    drumless line, v0.24.0 took the longest bar offered for it, and by rank
-    it is read where it is right. What the drumless loops still want is the
-    first point, and recordings with their beats.
+    drumless line, v0.24.0 took the longest bar offered for it, by rank it
+    is read where it is right, and v0.25.2 weighs its sum at a place against
+    its own mean beat, which no scale moves. What the drumless loops still
+    want is the first point, and recordings with their beats.
 - Left open by what landed, each with the option not taken:
   - The two losses count once each in the total, beside ten heads' losses
     that sum to ten times theirs or more, and a bar line's mark is under 2
@@ -341,10 +345,10 @@ reaches (`--family-holdout`, the measure the weight file carries). What
 remains: real notes labelled by the fit, an instrument of NSynth's at a time;
 the frame model's planes as context to those heads, measured as a pair; and the
 round, judged on NSynth's held-out instruments by each family's recall a note
-and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and
-the band recording's kicks unmoved. Then lines by voice: notes gathered by
-their voices and their continuity, first inside the three lines a rip holds,
-then as many as were heard, through the song and the game.
+and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and the
+band recording's kicks unmoved. Then lines by voice: notes gathered by their
+voices and their continuity, first inside the three lines a rip holds, then as
+many as were heard, through the song and the game.
 
 Left open by what landed, each with the option not taken:
 

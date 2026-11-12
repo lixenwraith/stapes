@@ -82,10 +82,13 @@ flowchart TD
      pulses scored on the cues (the kick, the snare on the backbeats, the key's
      root in the bass, the chroma's change), the meter a choice among readings
      of the pulses, a pickup bar where sound leads into the first. Where the
-     frames carry the beat and the downbeat head, the beats are tracked on the
-     beat head and a line falls every bar's beats from the phase the downbeat
-     head marks highest in the most bars, every decision by the heads' ranks,
-     never their level, and a clip they give no reading of is the cues'. The
+     frames carry the beat and the downbeat head, they are read by their level
+     as a plain tracker reads them: the tempo is how the beat head repeats,
+     under the same prior, and the beats are tracked on it; a line falls every
+     bar's beats from the place where the downbeat head, summed over the whole
+     clip, stands highest over its mean beat, weighed beside the cues, which
+     decide where its margin is small. The meter and the pickup stay the
+     decoders' own, and a clip the heads give no reading of is the cues'. The
      key and each bar's chord come from the chroma, the hits from each drum's
      onsets, a drum the frame model is never sure of silent.
    - **The notes.** Where the front end hears each pitch struck, both
@@ -238,8 +241,8 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   notes in half the loops: a lead over an arpeggio, which the rip has to part.
   A third of the generated melodies and accompaniments play half their length
   6 to 18 dB softer, as a phrase played softly, and `codec` sends a third of
-  the loops through Opus, MP3 or AAC and back. Some voices are driven hard, as a
-  guitar through an amp. A generated loop leaves out its drums three times
+  the loops through Opus, MP3 or AAC and back. Some voices are driven hard, as
+  a guitar through an amp. A generated loop leaves out its drums three times
   in ten and its bass once in seven, so a line is heard bare too. `glide`
   moves pitch as a singer or a string player does: a fifth of the generated
   notes bend into the note that follows at once, over their last 60 to 250
@@ -362,7 +365,7 @@ What is trained and what is only written, on 12 November 2026:
 
 - The frame model 12a and the notes model 32a are installed, and rounds at
   their own length are the next step for both.
-- No weights have the beat and downbeat heads.
+- The beat and downbeat heads are on 40a, a frame model not installed.
 - The heads of what plays each pitch were trained in round 38
   ([rounds](rip-rounds.md#rounds)), first as a probe on the notes model's held
   body (38a, 38b) and then with the body free (38c to 38e), and name only bass
@@ -374,20 +377,20 @@ What is trained and what is only written, on 12 November 2026:
   it is installed.
 - The judge had a first fit read that day, not installed.
 
-1. Done: the analysis and the decoders; parameters as data and their search; the
-   offline render, the truth and the score; the transformer, `ripmodels`, the
-   corpus, the trainer and training in rounds across machines; the voice fit by
-   analysis-by-synthesis; the dictionary, matching and compression; the song
-   document, rendered offline, a line at a time, and conducted live; the
+1. Done: the analysis and the decoders; parameters as data and their search;
+   the offline render, the truth and the score; the transformer, `ripmodels`,
+   the corpus, the trainer and training in rounds across machines; the voice
+   fit by analysis-by-synthesis; the dictionary, matching and compression; the
+   song document, rendered offline, a line at a time, and conducted live; the
    augmented, detuned, saturated corpus with generated parts, a lead over an
    arpeggio; `bench`, loop by loop; the refinement loop judged by `Fidelity`
    with the voices held to the fit; the recording's tuning, a pickup bar, the
    notes' lag, accidentals; the two melody lines decoded together and parted by
    their character under a lead rule; the bass decoded to A3; a note's
-   brightness; the truths: transcripts corrected by hand, rhythms
-   tapped out, MIDI files, and two rips of one piece as witnesses; and the frame
-   model at four times the size, its sixth run passing the engine's loops and
-   losing the recordings.
+   brightness; the truths: transcripts corrected by hand, rhythms tapped out,
+   MIDI files, and two rips of one piece as witnesses; and the frame model at
+   four times the size, its sixth run passing the engine's loops and losing the
+   recordings.
 2. Landed from the audit of 9 November (its measurements are in the audit
    doc, its tools under vif's `tmp/audit`): the bar line's cue that counts the
    silence before a recording (audio v0.8.9, GuitarSet's downbeats within an
@@ -461,14 +464,15 @@ What is trained and what is only written, on 12 November 2026:
      120 GuitarSet clips no round met, and of 58 with the truth's beats given: a
      guitar alone has no kick, no snare and no bass. Landed: a beat and a
      downbeat head on the frame model, read as §2 says (audio v0.24.0, by their
-     ranks since v0.24.1), and their trainer: a rendered loop's targets from its
-     own grid, a recording's from its list's `beats` column, a loss with no
-     weight on a beat, and each head's F1 on the lines ([Rip training §5 and
-     §8](rip-training.md#the-two-heads-on-a-small-run)). A small model on
-     rendered loops hears the beat where a drum marks it and the line less:
-     through v0.24.0 its heads read the bars of 56 of 160 held-out loops right
-     and the same weights' cues 124. No round is trained, and no file is
-     installed on its heads' word before they read more bars right than its cues
+     ranks from v0.24.1, by their level beside the cues since v0.25.2), and
+     their trainer: a rendered loop's targets from its own grid, a recording's
+     from its list's `beats` column, a loss with no weight on a beat, and each
+     head's F1 on the lines ([Rip training §5 and
+     §8](rip-training.md#the-two-heads-on-a-small-run)). 40a's heads read the
+     bars of 24 of the 120 through the ranks and 39 through a plain tracker,
+     where the same weights' cues read 32: the ranks lost what the heads hold,
+     and v0.25.2 reads them as that tracker does. No file is installed on its
+     heads' word before they read more bars right than its cues
      ([todo](todo.md#teach-the-frame-model-the-beat-and-the-bar-line)).
    Then, each waiting on recordings, on a thread above or on a design agreed:
    - **The voice of every note.** Heard per pitch cell on the notes model, not

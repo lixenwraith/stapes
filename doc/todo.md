@@ -63,10 +63,10 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    the analysis on drums (the band recording's false kicks a third) and lost on
    melodies (a test recording's register 34 of 83 tapped notes against 50, the
    piano recording's 266 of 869 against 444). Round seven (229 bands, a corpus
-   nearer a real mix, convolutions) and round eight (a strike head per pitch, an
-   input in dB against the frame's own level) brought the frame model level with
-   or past the analysis on most of the recordings' lines and past it on the
-   bench; the eighth's strike decoder hears nearly every note at a low
+   nearer a real mix, convolutions) and round eight (a strike head per pitch,
+   an input in dB against the frame's own level) brought the frame model level
+   with or past the analysis on most of the recordings' lines and past it on
+   the bench; the eighth's strike decoder hears nearly every note at a low
    threshold and five times too many, and at its best threshold (0.9) keeps a
    fifth of the softest notes. Filtering the strikes (a pitch that never
    sounds, a stronger strike's partial in the register, a repeat within
@@ -74,27 +74,27 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    within a tone) brought the three recordings' pooled F1 to 0.678 at 0.8
    (the analysis 0.633). The release and velocity heads gained on the bench and
    not on the recordings (0.650). Next for it: real recorded notes as voices of
-   the corpus, since better synthesis alone has not closed the gap; the corpus's
-   pedal varied by the bar; the constants tuned by `tune` against the truths
-   rather than swept by hand. Towers (7d: no gain for 43% more weights) are
-   tried again once the heads compete with the strike head. For a rip of live
-   music: a bench of the loops through a phone mic, a room and crowd noise at 20
-   to 0 dB, the same chain in the corpus, and the live rip in the hands
-   (`RipStream` is the library's; its host is vif's Android app, and a verb over
-   a file in stapes the step before it). Also: the fit gave the piano
-   recording's bass a non-piano voice, with the drive trap under it.
-   Then: real recordings with their notes in the corpus (item 1: `corpus <dir>
-   from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
+   the corpus, since better synthesis alone has not closed the gap; the
+   corpus's pedal varied by the bar; the constants tuned by `tune` against the
+   truths rather than swept by hand. Towers (7d: no gain for 43% more weights)
+   are tried again once the heads compete with the strike head. For a rip of
+   live music: a bench of the loops through a phone mic, a room and crowd noise
+   at 20 to 0 dB, the same chain in the corpus, and the live rip in the hands
+   (`RipStream` is the library's; its host is vif's Android app, and a verb
+   over a file in stapes the step before it). Also: the fit gave the piano
+   recording's bass a non-piano voice, with the drive trap under it. Then: real
+   recordings with their notes in the corpus (item 1: `corpus
+   <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
    held-out score for a `from` corpus, E-GMD's ET split being the clean one,
    drum velocity in the labels, a check that drops a render whose hits draw no
    onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
-   and multiphonic filters `examples.json` allows and a pipeline bench on the 53
-   held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
+   and multiphonic filters `examples.json` allows and a pipeline bench on the
+   53 held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
    FFN=1536`, 7 million weights), each measured by `bench` on clean and
-   augmented loops and by the truths on the recordings, and shipped only when it
-   beats the analysis on both; a hundredfold or more needs a GPU to train and
-   would not run in the engine's budget. A vocal line is a line like any other
-   to the rip; a voice has a vibrato and a vowel's formants now
+   augmented loops and by the truths on the recordings, and shipped only when
+   it beats the analysis on both; a hundredfold or more needs a GPU to train
+   and would not run in the engine's budget. A vocal line is a line like any
+   other to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
    and the models' voice heads do not search them: genes for both once a
    corpus with them has trained, and a real vocal recording held out. Tonal
@@ -341,10 +341,10 @@ reaches (`--family-holdout`, the measure the weight file carries). What
 remains: real notes labelled by the fit, an instrument of NSynth's at a time;
 the frame model's planes as context to those heads, measured as a pair; and the
 round, judged on NSynth's held-out instruments by each family's recall a note
-and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and the
-band recording's kicks unmoved. Then lines by voice: notes gathered by their
-voices and their continuity, first inside the three lines a rip holds, then as
-many as were heard, through the song and the game.
+and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and
+the band recording's kicks unmoved. Then lines by voice: notes gathered by
+their voices and their continuity, first inside the three lines a rip holds,
+then as many as were heard, through the song and the game.
 
 Left open by what landed, each with the option not taken:
 
@@ -358,6 +358,12 @@ Left open by what landed, each with the option not taken:
   and the reach of notes outside the eight families on a validation corpus,
   NSynth's mallets and organs, which would measure the shipped run itself and
   wants those notes in `--validate`'s list first.
+- An engine voice far from the bank is asked `synth` whatever it sounds like,
+  41% of the asked cells, beside piano, bass and guitar for the same modal and
+  string sounds: with the body free and at full weight the heads named bass
+  and the synths alone, and solo singing, named one way everywhere, on 96% of
+  its notes. Not taken yet: an engine voice named by what it sounds nearest,
+  its wave and genes against the families', or asked nothing far from the bank.
 - A cell two events sound in is asked nothing, 4% of the sounding cells. Not
   taken: asking it where the two are one voice, a twentieth of those, a second
   rule for a fifth of a percent; and asking it both names, which a softmax

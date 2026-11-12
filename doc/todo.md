@@ -23,10 +23,10 @@ on Android, which vif's app is to host.
 `RipSamples` ([Audio library
 §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)) reads tempo, bars, key,
 drums, melody and bass off a recording under `RipParams`, through the built-in
-analysis or `ripmodel`; [Rip design](rip-design.md) is the whole plan.
+analysis or `ripmodels`; [Rip design](rip-design.md) is the whole plan.
 The search over the parameters is in place (`tune`), as are the corpus the
-engine exports (`corpus`), the model, its trainer (`tool/rip-train`) and the
-front-end seam. What remains, in the design's order:
+engine exports (`corpus`), the frame model and the notes model, their trainer
+(`tool/rip-train`) and the front-end seam. What remains, in the design's order:
 
 1. A corpus beyond the shipped bank: `corpus ... aug gen` puts a room, a mix,
    saturation and a tuning off A440 behind each loop and draws beats,
@@ -47,7 +47,7 @@ front-end seam. What remains, in the design's order:
    are snapped to the strike peaks; a note left unsnapped (`"snap": false`) is
    still to be masked out of the strike loss and the strikes' F1, its pitch's
    target within eight frames of the label.
-2. The model's pitch: on 20000 loops over 20000 steps the held-out decoders'
+2. The frame model's pitch: on 20000 loops over 20000 steps the held-out decoders'
    loss was still falling (1.04) and the fourth run passed the analysis on
    augmented loops (0.51 against 0.48) on its drums while losing clean loops
    on tempo and both on pitch (melody 0.11 against 0.17); 300 loops
@@ -63,8 +63,8 @@ front-end seam. What remains, in the design's order:
    the analysis on drums (the band recording's false kicks a third) and lost on
    melodies (a test recording's register 34 of 83 tapped notes against 50, the
    piano recording's 266 of 869 against 444). Round seven (229 bands, a corpus
-   nearer a real mix, convolutions) and round eight (a strike head per pitch,
-   an input in dB against the frame's own level) brought the model level with
+   nearer a real mix, convolutions) and round eight (a strike head per pitch, an
+   input in dB against the frame's own level) brought the frame model level with
    or past the analysis on most of the recordings' lines and past it on the
    bench; the eighth's strike decoder hears nearly every note at a low
    threshold and five times too many, and at its best threshold (0.9) keeps a
@@ -74,29 +74,29 @@ front-end seam. What remains, in the design's order:
    within a tone) brought the three recordings' pooled F1 to 0.678 at 0.8
    (the analysis 0.633). The release and velocity heads gained on the bench and
    not on the recordings (0.650). Next for it: real recorded notes as voices of
-   the corpus, since better synthesis alone has not closed the gap; the
-   corpus's pedal varied by the bar; the constants tuned by `tune` against the
-   truths rather than swept by hand. Towers (7d: no gain for 43% more weights)
-   are tried again once the heads compete with the strike head. For a rip of
-   live music: a bench of the loops through a phone mic, a room and crowd noise
-   at 20 to 0 dB, the same chain in the corpus, and the live rip in the hands
-   (`RipStream` is the library's; its host is vif's Android app, and a verb
-   over a file in stapes the step before it). Also: the fit gave the piano
-   recording's bass a non-piano voice, with the drive trap under it. Then: real
-   recordings with their notes in the corpus (item 1: `corpus
-   <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
+   the corpus, since better synthesis alone has not closed the gap; the corpus's
+   pedal varied by the bar; the constants tuned by `tune` against the truths
+   rather than swept by hand. Towers (7d: no gain for 43% more weights) are
+   tried again once the heads compete with the strike head. For a rip of live
+   music: a bench of the loops through a phone mic, a room and crowd noise at 20
+   to 0 dB, the same chain in the corpus, and the live rip in the hands
+   (`RipStream` is the library's; its host is vif's Android app, and a verb over
+   a file in stapes the step before it). Also: the fit gave the piano
+   recording's bass a non-piano voice, with the drive trap under it.
+   Then: real recordings with their notes in the corpus (item 1: `corpus <dir>
+   from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
    held-out score for a `from` corpus, E-GMD's ET split being the clean one,
    drum velocity in the labels, a check that drops a render whose hits draw no
    onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
-   and multiphonic filters `examples.json` allows and a pipeline bench on the
-   53 held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
+   and multiphonic filters `examples.json` allows and a pipeline bench on the 53
+   held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
    FFN=1536`, 7 million weights), each measured by `bench` on clean and
-   augmented loops and by the truths on the recordings, and shipped only when
-   it beats the analysis on both; a hundredfold or more needs a GPU to train
-   and would not run in the engine's budget. A vocal line is a line like any
-   other to the rip; a voice has a vibrato and a vowel's formants now
+   augmented loops and by the truths on the recordings, and shipped only when it
+   beats the analysis on both; a hundredfold or more needs a GPU to train and
+   would not run in the engine's budget. A vocal line is a line like any other
+   to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
-   and the model's voice head do not search them: genes for both once a
+   and the models' voice heads do not search them: genes for both once a
    corpus with them has trained, and a real vocal recording held out. Tonal
    round two's voices (a pizzicato bass whose thump the analysis takes for a
    kick at times, drifting saws) cost the analysis a little on clean loops
@@ -109,8 +109,8 @@ front-end seam. What remains, in the design's order:
    kept for a recording nothing tuned for.
 3. A bass attack reads as a kick and a chord's attack as a snare in the analysis:
    a harmonic check on the hit (a percussive rise with a pitched tail is a note)
-   until the model takes the front end.
-4. Key changes within a recording are outside the model: a key per phrase (a
+   until the frame model takes the front end.
+4. Key changes within a recording are outside the rip: a key per phrase (a
    chromatic note is an accidental on its step now). Through the analysis two
    voices in one register are decoded together; from a model's strikes any
    number of notes sound at once, parted into two lines, so a chord's inner
@@ -179,27 +179,27 @@ front-end seam. What remains, in the design's order:
    the same search can take their agreement as its score, and the stream
    costs (`streamJump`, `streamLength`, `streamLevel`, `streamSwitch`), the
    lead rule's default and `cross` would be tuned on music rather than set by
-   hand. On a test recording the rhythm truth has the lead at 17 of 25 notes,
-   8 missed, 10 extra and 7 cut in two, the half notes among them: the cut
-   half notes are the first thing to chase, note by note, with the `truth`
-   listing of which were cut. The model path's thresholds (`strike`,
-   `strike_low`, `strike_again`, `release`, `voicing`) were swept by hand per
-   weight file; `tune ... truth <list>` searches them through the model by
-   pitch and onset, as the mean over its list's conditions under a guard, the
-   frames kept between runs ([Rip design §7](rip-design.md#7-plan)). Left of
-   it: the real validation list (`~/data/rip/val-list.tsv`, GuitarSet's
-   player 04; the MusicNet pieces join it once their audio is on disk again)
-   names no condition and is guitar alone, so it wants a condition a kind, of
-   the collections and renders a fit may hold, and `timed` on GuitarSet's
-   lines, before a run after every round writes a `rip.toml`; a timed truth's
-   drum hits still pass through `MatchHits`' own map; and kept frames outlive
-   a change to the model's code, which their names do not hold. A bar-phase
-   score belongs beside it: the note scorer's time map never sees a bar line,
-   and the rip's lines fall within an eighth of a bar of GuitarSet's
-   downbeats on 72% of them after audio v0.8.9, 63% before. When `tune ...
-   truth` scores the bars too (`MatchBars`), the tempo and beat genes
-   (`tempo_prior`, `tempo_width`, `tightness`) join `modelGenes`, which stays
-   a list, not a rule.
+   hand. On a test recording the rhythm truth has the lead at 17 of 25 notes, 8
+   missed, 10 extra and 7 cut in two, the half notes among them: the cut half
+   notes are the first thing to chase, note by note, with the `truth` listing
+   of which were cut. The models' thresholds (`strike`, `strike_low`,
+   `strike_again`, `release`, `voicing`) were swept by hand per weight file;
+   `tune ... truth <list>` searches them through the loaded models by pitch and
+   onset, as the mean over its list's conditions under a guard, the frames
+   kept between runs ([Rip design §7](rip-design.md#7-plan)). Left of it: the
+   real validation list (`~/data/rip/val-list.tsv`, GuitarSet's player 04;
+   the MusicNet pieces join it once their audio is on disk again) names no
+   condition and is guitar alone, so it wants a condition a kind, of the
+   collections and renders a fit may hold, and `timed` on GuitarSet's lines,
+   before a run after every round writes a `rip.toml`; a timed truth's drum
+   hits still pass through `MatchHits`' own map; and kept frames outlive a
+   change to the models' code, which their names do not hold. A bar-phase score
+   belongs beside it: the note scorer's time map never sees a bar line, and the
+   rip's lines fall within an eighth of a bar of GuitarSet's downbeats on 72%
+   of them after audio v0.8.9, 63% before. When `tune ... truth` scores the
+   bars too (`MatchBars`), the tempo and beat genes (`tempo_prior`,
+   `tempo_width`, `tightness`) join `modelGenes`, which stays a list, not a
+   rule.
 7. The pedal: a piano arpeggio under pedal rings three or four notes at once,
    and the analysis's two lines hold two; the second line's eighths read as
    held notes (30 of 58 heard, 11 spanning two). A model's strikes start every
@@ -222,7 +222,7 @@ front-end seam. What remains, in the design's order:
      recording it reports as many low notes with eight fewer right, and on
      vocadito the fit holding everything reports 400 notes for
      742, which the row's next version, with the note's voice, is for.
-   - `bench` grades the model under the installed scores whatever the root
+   - `bench` grades the loaded models under the installed scores whatever the root
      holds, as a round is benched before a judge is fitted on its weights.
      Once a judge is accepted it should grade what `rip` hears.
    - `rows` knows a recording by its audio's checksum, so a truth corrected
@@ -250,8 +250,9 @@ list's `beats` column, the mask, the loss with no weight, each head's F1 on the
 lines ([Rip training §3, §5 and §8](rip-training.md#the-two-heads-on-a-small-run),
 [rip-train](../tool/rip-train/README.md#the-beat-and-the-bar-line)). One small
 run on rendered loops holds it together and no more: its heads read the bars of
-56 of 160 held-out loops right, and of 85 through the decoders as audio's
-branch `claude/audio-fixes` mends them, where the same weights' cues read 124.
+56 of 160 held-out loops right through v0.24.0, and of 85 through the decoders
+audio's branch `claude/audio-fixes` mended to read them by rank, as audio has
+since v0.24.1 (not read again on a tag), where the same weights' cues read 124.
 What is left is the reading on trained weights:
 
 - **A round with the heads**, from the installed frame model through `--init`,
@@ -269,10 +270,11 @@ What is left is the reading on trained weights:
 - **What the small run says a round must change.** It was read twice: through
   audio v0.24.0 ([Rip training §8](rip-training.md#the-two-heads-on-a-small-run)),
   and through the decoders mended on audio's branch `claude/audio-fixes`,
-  which read the heads by rank and leave a clip they give no reading of to
-  the cues. Mended, the heads' own grid stands on 139 of the 160 loops and is
-  right on 74, where the cues are right on 113 of those; the other 21 are
-  the cues' rips, 11 right. In the order of what is left:
+  which read the heads by rank, as audio has since v0.24.1, and leave a clip
+  they give no reading of to the cues. Mended, the heads' own grid stands on
+  139 of the 160 loops and is right on 74, where the cues are right on 113 of
+  those; the other 21 are the cues' rips, 11 right. In the order of what is
+  left:
   - Which note is the beat. The beat head marks an eighth that holds an
     onset about alike whatever the meter. With drums it says 0.16 halfway
     between 4/4's beats and 0.31 between 3/4's, where no beat is, and 0.30
@@ -322,7 +324,7 @@ What is left is the reading on trained weights:
 
 - Priority: P1
 - Affected files: `tune.go` (`corpus`), `tool/rip-train`, `lixenwraith/audio`
-  (`ripmodel`, `rip.go`)
+  (`ripmodels`, `rip.go`)
 
 What plays is heard per pitch, on the notes model, from the first round ([Rip
 design §7](rip-design.md#7-plan)): a family, a wave and the genes of each pitch
@@ -339,10 +341,10 @@ reaches (`--family-holdout`, the measure the weight file carries). What
 remains: real notes labelled by the fit, an instrument of NSynth's at a time;
 the frame model's planes as context to those heads, measured as a pair; and the
 round, judged on NSynth's held-out instruments by each family's recall a note
-and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and
-the band recording's kicks unmoved. Then lines by voice: notes gathered by
-their voices and their continuity, first inside the three lines a rip holds,
-then as many as were heard, through the song and the game.
+and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and the
+band recording's kicks unmoved. Then lines by voice: notes gathered by their
+voices and their continuity, first inside the three lines a rip holds, then as
+many as were heard, through the song and the game.
 
 Left open by what landed, each with the option not taken:
 
@@ -363,7 +365,7 @@ Left open by what landed, each with the option not taken:
   earn on the held-out family.
 - An embedding with linear readouts in place of the heads: no better at any
   width, short of the genes under 16 values, and its readouts need a place in
-  the weight file ([Rip training §7](rip-training.md#7-the-model)). It is the
+  the weight file ([Rip training §7](rip-training.md#7-the-models)). It is the
   way if audio must tell every pitch of a frame its voice, not twelve.
 - The measure rides in the weight file as a frame head of no weights, and a
   measure a family would fit the same head at eight values. Not taken: named
@@ -390,7 +392,7 @@ Left open by what landed, each with the option not taken:
   which moves the shares the measure reads.
 - The lines count a note told on any frame: one never among a frame's twelve
   most salient pitches is in no share, so the count of notes moves a little
-  with the model's salience from step to step.
+  with the notes model's salience from step to step.
 - `test_train.py` runs by hand: CI has no PyTorch.
 
 ### A live rip

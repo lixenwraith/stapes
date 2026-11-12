@@ -25,7 +25,7 @@ refinement.
 ```mermaid
 flowchart LR
     A["recording"] --> B["features: log-mel frames"]
-    B --> C["front end: analysis or ripmodel"]
+    B --> C["front end: analysis or ripmodels"]
     C --> D["decoders: tempo, beats, bars, key, hits, notes"]
     D --> E["voices: genes per note, clustered, fitted"]
     E --> F["patterns: dictionary, matching, compression"]
@@ -37,20 +37,20 @@ flowchart LR
 1. **Features** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). `MelFrames` makes the log-mel frames a model hears: the rip's own
    grid, 22.05 kHz, 93 ms windows every 11.6 ms, 229 bands from 30 Hz up, under a
    semitone apart from A3, the
-   recording's peak at one. The model reads each band on a true logarithm, in dB
+   recording's peak at one. The frame model reads each band on a true logarithm, in dB
    over a floor 80 dB down less the frame's mean, and the mean as one more input:
    a frame's loudness apart from a level-free shape, the cepstrum's amplitude
    normalization, so a phrase 20 dB softer reaches it as clearly (`log1p(100 ×
    energy)`, the frames' stored form, kept 0.3% of a loud note's contrast for
    notes 18 dB down, the log 59%). The built-in analysis works from the same
    spectrogram, split into a harmonic and a percussive part by medians. Features
-   are computed in Go on both sides of training, so the model sees in stapes
-   exactly what it saw in the trainer.
+   are computed in Go on both sides of training, so the models see in stapes
+   exactly what they saw in the trainer.
 2. **Front end** (`RipFrontEnd`, [library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). It hears a recording into `RipFrames`: the
    strength of any onset, of each drum's, each pitch's salience, each register's
    chroma, and, from a model, the wave and voice genes the note under each frame
    is played with and how surely each pitch is struck there. Two front ends fill it: `analysis`, the package's signal
-   processing, and `ripmodel`: a transformer over the mel frames for the onsets,
+   processing, and `ripmodels`: a transformer over the mel frames for the onsets,
    the drums, the wave and voice genes and, since audio v0.11.0, the family
    playing the highest note (`RipFrames.Family`, nine families with unknown,
    which no decoder reads yet), and beside it the notes model, a cell net over
@@ -81,8 +81,8 @@ flowchart LR
    the busier by default (`Ripper.Lead`). From a front end that hears
    each pitch struck, the melody register's notes are read from the strikes
    instead: a note starts where its pitch's strike peaks over `strike`, as hard
-   as the model heard it struck, and lasts while its salience holds, until the
-   model hears it let go over `release` or until it is struck again over
+   as the models heard it struck, and lasts while its salience holds, until the
+   models hear it let go over `release` or until it is struck again over
    `strike_again`, any number at once, so the notes a pedal leaves ringing do
    not hide the next one struck, which a path through the salience, preferring
    what sounds strongest, stays on; the lines are parted from them as before.
@@ -126,8 +126,8 @@ flowchart LR
    there; a trained front end narrows that. The melody register's second line
    gets a voice of its own (`Rip.UnderVoice`), fitted to its notes alone, so a
    violin under a pluck is not played through the pluck's voice. Next, notes
-   cluster by their genes into as many voices as a line has. The model
-   proposes; the engine disposes.
+   cluster by their genes into as many voices as a line has. The models
+   propose; the engine disposes.
 5. **Patterns and the dictionary.** Notes and hits fall into bars. `rip` writes
    windows of up to four bars as patterns, the estimate heard first; `compress`
    writes the dictionary: per part (beat, melody, bass) the bars that stand for
@@ -173,7 +173,7 @@ flowchart LR
    search over every step's genes at once saw nothing of it in its budget;
    then a step a line leaves empty tries that strongest pitch, the one way in
    for a note the rip missed; a round is one search and one sweep, until a
-   round gains nothing. Next, the model hearing the render too, so
+   round gains nothing. Next, the models hearing the render too, so
    its voice estimate of the render against its estimate of the recording is a
    second, cheaper distance for the voice search.
 
@@ -250,7 +250,7 @@ offline (`song <name> <file.wav>`).
   for the run that sets unknown's bar; and `tune ... truth <list>` searches
   the decoders' thresholds against real recordings' truths through the loaded
   model, each heard once, writing the `rip.toml` that ships beside the weights.
-- **Model** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). `ripmodel.Spec`: 230 inputs (229 bands and the level), width 256, eight heads of 32,
+- **The frame model** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). `ripmodels.FrameSpec`: 230 inputs (229 bands and the level), width 256, eight heads of 32,
   four layers, feed-forward 1024, a window of 64 frames either side, 3.3
   million weights (13.2 MB), four times the first five runs' width 128 and four
   heads, and 3.7 million (14.9 MB) with the three convolutions the rounds since
@@ -260,12 +260,12 @@ offline (`song <name> <file.wav>`).
   of the highest note, and whether a beat and a bar line fall on the frame,
   from which a rip reads its tempo, meter and bars where a file has both. Attention
   carries ALiBi biases, a
-  slope per head on the frame distance, so the model has no positions to learn
+  slope per head on the frame distance, so the frame model has no positions to learn
   and generalises past the training window. A file may put convolutions over
   frames and bands before the input layer, each pooled over the bands
   (`transformer.Conv`), and split the layers into towers over the shared input
   layer, each computing a run of the heads (`transformer.Tower`), so the drums
-  need not share the pitch's layers, and give the model a second input
+  need not share the pitch's layers, and give the frame model a second input
   channel (`transformer.Config.Channels`): each band's PCEN and their mean,
   in which what a room or a microphone holds steady fades and a strike stands
   out at any level. `tool/rip-train` is its PyTorch
@@ -277,8 +277,8 @@ offline (`song <name> <file.wav>`).
   rounding. A three-minute song is 15500 frames, 26 GFLOP a layer at the
   default width: 70 seconds on one core of a 2017 laptop's i7-7700HQ, against
   20 at width 128, and the width and depth are the file's to choose. The analysis stays the
-  default front end: stapes hears with the model when its root holds
-  `ripmodel.bin`.
+  default front end: stapes hears with the frame model when its root holds
+  `ripframe.bin`.
 
 ## 4. Layout
 
@@ -291,8 +291,8 @@ offline (`song <name> <file.wav>`).
   `ReadJAMSBeats`), `ReadMIDI` with every part's notes and programs, and the
   rip that follows a recording as it plays (`RipStream`). Imports only `toml`.
   The searches stay out of it, so it stands alone, a module of its own.
-- `lixenwraith/audio/ripmodel`: the learned front end, `Spec` and `Hear`.
-  Imports `audio` and `transformer`.
+- `lixenwraith/audio/ripmodels`: the learned front end, `FrameSpec`, `NotesSpec`
+  and `Hear`. Imports `audio` and `transformer`.
 - `lixenwraith/transformer`: inference over frames and the weight file, a
   module of its own. Standard library only.
 - `lixenwraith/genetic`: the searches, over `RipParams`, over voice genes and
@@ -308,10 +308,10 @@ offline (`song <name> <file.wav>`).
 
 ## 5. Budgets and determinism
 
-The analysis runs about forty-five times real time on one desktop core, the model
-adds seconds per minute of audio at the default width, and memory is a few floats
+The analysis runs about forty-five times real time on one desktop core, the models
+add seconds per minute of audio at the default width, and memory is a few floats
 per frame per pitch: tens of megabytes for a song. Every render and draw is
-seeded, the searches run on fixed streams, and the model is float32 arithmetic in
+seeded, the searches run on fixed streams, and the models are float32 arithmetic in
 a fixed order, so a rip of one recording with one weight file and one parameter
 set is the same rip on every host.
 
@@ -340,26 +340,26 @@ did not, and the generational engine now has it:
   matching.
 
 What it does not have and may yet need: a covariance step (CMA-ES) if the voice
-fit stalls on correlated genes once its distance is the model's, and a
+fit stalls on correlated genes once its distance is a model's, and a
 reconstruction-scored matching that renders per candidate, where `Memoize`
 and the checkpoint earn their keep.
 
 ## 7. Plan
 
-1. Done: the analysis and the decoders; parameters as data and their search;
-   the offline render, the truth and the score; the transformer, `ripmodel`,
-   the corpus, the trainer and training in rounds across machines; the voice
-   fit by analysis-by-synthesis; the dictionary, matching and compression; the
-   song document, rendered offline, a line at a time, and conducted live; the
+1. Done: the analysis and the decoders; parameters as data and their search; the
+   offline render, the truth and the score; the transformer, `ripmodels`, the
+   corpus, the trainer and training in rounds across machines; the voice fit by
+   analysis-by-synthesis; the dictionary, matching and compression; the song
+   document, rendered offline, a line at a time, and conducted live; the
    augmented, detuned, saturated corpus with generated parts, a lead over an
    arpeggio; `bench`, loop by loop; the refinement loop judged by `Fidelity`
    with the voices held to the fit; the recording's tuning, a pickup bar, the
-   notes' lag, accidentals; the two melody lines decoded together and parted
-   by their character under a lead rule; the bass decoded to A3; a note's
-   brightness; the truths: transcripts corrected by hand, rhythms tapped out,
-   MIDI files, and two rips of one piece as witnesses; and the model at four
-   times the size, its sixth run passing the engine's loops and losing the
-   recordings.
+   notes' lag, accidentals; the two melody lines decoded together and parted by
+   their character under a lead rule; the bass decoded to A3; a note's
+   brightness; the truths: transcripts corrected by hand, rhythms
+   tapped out, MIDI files, and two rips of one piece as witnesses; and the frame
+   model at four times the size, its sixth run passing the engine's loops and
+   losing the recordings.
 2. Landed from the audit of 9 November (its measurements are in the audit
    doc, its tools under vif's `tmp/audit`): the bar line's cue that counts the
    silence before a recording (audio v0.8.9, GuitarSet's downbeats within an
@@ -413,7 +413,7 @@ and the checkpoint earn their keep.
      those errors and keeps a step that lands. Through a small model (360
      loops, 3,000 steps) a rendered bend, scoop and short slide each came out
      as one note carrying its motion, stubs without the head, and a fall of
-     three semitones was cut by a strike the model was sure of. A full round
+     three semitones was cut by a strike the notes model was sure of. A full round
      is not trained: vocadito stands at .69 under a ceiling of .77 to .90,
      and its truth holds 241 legato steps a merger by adjacency would eat.
    - **The stream read from outside, and `live`.** Landed: `RipStream` gives
@@ -422,7 +422,7 @@ and the checkpoint earn their keep.
      over a file and measures it against the offline rip.
    - **Each frame once.** Landed: a stream in `transformer` runs each frame
      through each layer once and gives the pass over the whole when it waits
-     the model's reach, which the ear does (2.97 s for the frame model), and
+     a model's reach, which the ear does (2.97 s for the frame model), and
      the GELU runs over a row in the kernels. Through 12a and 32a on twelve
      recordings a second of audio costs the offline rip 0.17 s of a core
      where it cost 0.46, and the stream 0.24 where it cost 1.37, the offline
@@ -432,17 +432,18 @@ and the checkpoint earn their keep.
    - **The beat and the bar line heard.** The cues' rules read the bars of 37
      of 120 GuitarSet clips no round met, and of 58 with the truth's beats
      given: a guitar alone has no kick, no snare and no bass. Landed: a beat
-     and a downbeat head on the frame model, which audio's decoders read as
-     posteriors in the cues' place where a file has both (v0.24.0), and their
-     trainer: a rendered loop's targets from its own grid, a recording's from
-     its list's `beats` column, a loss with no weight on a beat, and each
-     head's F1 on the lines ([Rip training §5 and
+     and a downbeat head on the frame model, which audio's decoders read in
+     the cues' place where a file has both (v0.24.0), by their ranks since
+     v0.24.1, which leave a clip the heads give no reading of to the cues,
+     and their trainer: a rendered loop's targets from its own grid, a
+     recording's from its list's `beats` column, a loss with no weight on a
+     beat, and each head's F1 on the lines ([Rip training §5 and
      §8](rip-training.md#the-two-heads-on-a-small-run)). A small model on
      rendered loops hears the beat where a drum marks it and the line less:
-     its heads read the bars of 56 of 160 held-out loops right and the same
-     weights' cues 124. No round is trained, and no file is installed on its
-     heads' word before they read more bars right than its cues
-     ([todo](todo.md#teach-the-frame-model-the-beat-and-the-bar-line)).
+     through v0.24.0 its heads read the bars of 56 of 160 held-out loops right
+     and the same weights' cues 124. No round is trained, and no file is
+     installed on its heads' word before they read more bars right than its
+     cues ([todo](todo.md#teach-the-frame-model-the-beat-and-the-bar-line)).
    Then, each waiting on recordings, on a thread above or on a design agreed:
    - **The voice of every note.** Heard per pitch cell on the notes model, not
      per frame: a family, a wave and the genes of what plays that pitch,
@@ -534,12 +535,12 @@ and the checkpoint earn their keep.
   Go made instead.
 - **Relative positions by ALiBi, windows by a band.** No learned positions, no
   limit from the training length, attention cost linear in the recording.
-- **Voices as genes.** One vector serves the model's regression head, the
+- **Voices as genes.** One vector serves the models' regression heads, the
   search's genome and the document, on the scales the ear hears.
 - **The engine labels its own corpus.** Exact labels for free, with the
   synthesizer's domain as the cost to pay down with augmentation and held-out
   recordings.
-- **The model is optional.** The analysis ships and works everywhere; a weight
+- **The models are optional.** The analysis ships and works everywhere; a weight
   file in the root upgrades the hearing without a build.
 - **Pure Go inference.** No CGO, no runtime to ship, the same path on the
   desktop, the browser and the phone.

@@ -137,27 +137,27 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    `release`, `voicing`) are searched by `tune ... truth <list>` through the
    loaded models by pitch and onset, as the mean over its list's conditions
    under a guard, the frames kept between runs ([Rip design
-   §7](rip-design.md#7-plan)). Left of it: the real validation list
-   (`~/data/rip/val-list.tsv`, GuitarSet's player 04) names no condition and
-   is guitar alone, so it wants a condition a kind, of the collections and
-   renders a fit may hold, `timed` on GuitarSet's lines and `drumless` on every
-   line no drum plays in (a `.mid` says nothing of drums without it, and the
-   phantom hits on a guitar or a singer alone are then unseen), before a run
-   after every round writes a `rip.toml`; a timed truth's drum hits still pass
-   through `MatchHits`' own map; and kept frames outlive a change to the
-   models' code, which their names do not hold. It scores the drums and the
-   bars beside the notes where a truth gives them, a hit heard where a truth
-   knows no drum plays against the drums, and then searches `onset_min` and
-   the tempo's, the beats' and the bars' parameters (`drumGenes`, `barGenes`);
-   bars come from a corpus label alone, so a recording's want its list's beats
-   in a label (`corpus <dir> from`), and a `.jams` truth, beats and no notes,
-   is not read yet. It has run on no generated truth of every meter: that run
-   sets the bars' weights audio still holds at the values they were written
-   with. Nor on loops cut off the bar line: some fit loops are to start a
-   quarter to three quarters of a bar in, their beats and lines given as a
-   recording's are, so the bars' weights do not learn a rendered loop's start
-   ([agent notes](agent-notes.md#the-rip-and-its-truths)); the table reads bars
-   on such loops beside the whole ones.
+   §7](rip-design.md#7-plan)). Left of it: the real validation list,
+   GuitarSet's player 04, is guitar alone, so it wants a condition a kind, of
+   the collections and renders a fit may hold, `timed` on GuitarSet's lines and
+   `drumless` on every line no drum plays in (a `.mid` says nothing of drums
+   without it, and the phantom hits on a guitar or a singer alone are then
+   unseen), before a run after every round writes a `rip.toml`; a timed truth's
+   drum hits still pass through `MatchHits`' own map; and kept frames outlive a
+   change to the models' code, which their names do not hold. It scores the
+   drums and the bars beside the notes where a truth gives them, a hit heard
+   where a truth knows no drum plays against the drums, and then searches
+   `onset_min` and the tempo's, the beats' and the bars' parameters
+   (`drumGenes`, `barGenes`); bars come from a corpus label alone, so a
+   recording's want its list's beats in a label (`corpus <dir> from`), and a
+   `.jams` truth, beats and no notes, is not read yet. It has run on no
+   generated truth of every meter: that run sets the bars' weights audio still
+   holds at the values they were written with. Nor on loops cut off the bar
+   line: some fit loops are to start a quarter to three quarters of a bar in,
+   their beats and lines given as a recording's are, so the bars' weights do
+   not learn a rendered loop's start ([agent
+   notes](agent-notes.md#the-rip-and-its-truths)); the table reads bars on
+   such loops beside the whole ones.
 7. The pedal: a piano arpeggio under pedal rings three or four notes at once,
    and the analysis's two lines hold two, so the second line's eighths read as
    held notes. A model's strikes start every note struck however many ring;

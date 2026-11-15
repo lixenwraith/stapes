@@ -443,9 +443,10 @@ What is trained and what is only written, on 12 November 2026:
    - What is decided of a part of a song, its tempo, meter and key, its
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
-   - A corpus or a fit takes recorded sets, renders and the engine's own
-     mixes, and a round's notes name every collection it took, for the
-     credits. Code alone, a thread each, in parallel:
+   - A corpus or a fit takes the engine's generated parts and mixes, the
+     public-domain scores it renders and the CC BY sets. A round's notes name
+     every collection it took, for the credits.
+   Code alone, a thread each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`
      matches a truth on the recording's own clock without a map (`timed`);
@@ -535,9 +536,9 @@ What is trained and what is only written, on 12 November 2026:
      it never met is level to +.05, bar singing (up to .04 down) and a bass
      line under drums, which it keeps only when its fit is the engine's own
      mixes. So the judge is a small trained stage whose reach is its fit's
-     breadth: fitted first on the notes model in use, which needs no round,
-     from every recorded set with truths, renders and the engine's mixes;
-     refitted after each round, reading the note's voice once notes
+     breadth: fitted on the notes model in use, from every CC BY
+     collection with truths, renders and the engine's mixes; refitted
+     after each round, reading the note's voice once notes
      carry one; and installed only when no collection left out of the fit
      scores under the installed rip by more than its spread, singing apart,
      which is reported and holds no stage back. A recording is judged in one

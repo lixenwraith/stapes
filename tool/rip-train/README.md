@@ -325,10 +325,9 @@ To write your own:
   whose MIDI sits off their audio. A batch run into the same directory joins
   it, numbered after the loops there, so a batch's recordings can be deleted
   once it is in.
-  Weights trained on a corpus carry its credit (E-GMD's CC BY 4.0 asks for
-  one). A recording without its MIDI is held out, judged by ear and by the
-  two-witness check (two recordings of one piece, their transcripts
-  compared).
+  Weights trained on a corpus carry its credits ([CREDITS](../../CREDITS.md)).
+  A recording without its MIDI is held out, judged by ear and by the
+  two-witness check (two recordings of one piece, their transcripts compared).
 - **Phones.** A phone that hears a laptop's speaker cuts the lows and the highs
   and holds a room's noise far nearer the music than a corpus's, which sits 40
   to 65 dB down. `CHANNEL=noise.npz:0.5` hears half the windows through a
@@ -472,10 +471,11 @@ go run ./cmd/stapes -headless -config-dir "$dir/root" -s "$dir/rows.slab"       
 python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$dir/root/ripjudge.bin"
 ```
 
-- **What a fit may take.** Recorded sets with truths, renders, and the
-  engine's own mixes (a corpus written with its audio, `WAV=` empty). A recording
-  that only measures is read under a judge with `rip` and `truth`, or listed under
-  a condition every fit leaves out.
+- **What a fit may take.** The CC BY collections with truths, the engine's
+  renders of public-domain scores, and its own mixes (a corpus written with
+  its audio, `WAV=` empty). A recording that only measures is read under a
+  judge with `rip` and `truth`, or listed under a condition every fit
+  leaves out.
 - **Rows.** `rows <dir> from <list>` rips each recording of a truth list, the
   lines `tune ... truth` reads, and `rows <dir> from <corpus dir>` each loop
   of a corpus that kept its audio, against its label, the corpus one condition

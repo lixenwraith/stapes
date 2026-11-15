@@ -41,9 +41,9 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    their MIDI in the corpus and held out: a
    loader for a WAV beside a MIDI file (`ReadMIDI` reads the notes; the
    frames and labels a loop carries are what `corpus` writes) and a few
-   recordings the user plays with their scores, so neither a model
-   nor a tuned set learns the synthesizer. Public sets with aligned MIDI
-   (MAESTRO's piano, GuitarSet) fit the same loader. MusicNet's labels
+   recordings the user plays from public-domain scores, with the scores, so
+   neither a model nor a tuned set learns the synthesizer. Public sets with
+   aligned MIDI (GuitarSet) fit the same loader. MusicNet's labels
    are snapped to the strike peaks; a note left unsnapped (`"snap": false`) is
    still to be masked out of the strike loss and the strikes' F1, its pitch's
    target within eight frames of the label.
@@ -63,10 +63,10 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    the analysis on drums (the band recording's false kicks a third) and lost on
    melodies (a test recording's register 34 of 83 tapped notes against 50, the
    piano recording's 266 of 869 against 444). Round seven (229 bands, a corpus
-   nearer a real mix, convolutions) and round eight (a strike head per pitch, an
-   input in dB against the frame's own level) brought the frame model level with
-   or past the analysis on most of the recordings' lines and past it on the
-   bench; the eighth's strike decoder hears nearly every note at a low
+   nearer a real mix, convolutions) and round eight (a strike head per pitch,
+   an input in dB against the frame's own level) brought the frame model level
+   with or past the analysis on most of the recordings' lines and past it on
+   the bench; the eighth's strike decoder hears nearly every note at a low
    threshold and five times too many, and at its best threshold (0.9) keeps a
    fifth of the softest notes. Filtering the strikes (a pitch that never
    sounds, a stronger strike's partial in the register, a repeat within
@@ -74,27 +74,27 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    within a tone) brought the three recordings' pooled F1 to 0.678 at 0.8
    (the analysis 0.633). The release and velocity heads gained on the bench and
    not on the recordings (0.650). Next for it: real recorded notes as voices of
-   the corpus, since better synthesis alone has not closed the gap; the corpus's
-   pedal varied by the bar; the constants tuned by `tune` against the truths
-   rather than swept by hand. Towers (7d: no gain for 43% more weights) are
-   tried again once the heads compete with the strike head. For a rip of live
-   music: a bench of the loops through a phone mic, a room and crowd noise at 20
-   to 0 dB, the same chain in the corpus, and the live rip in the hands
-   (`RipStream` is the library's; its host is vif's Android app, and a verb over
-   a file in stapes the step before it). Also: the fit gave the piano
-   recording's bass a non-piano voice, with the drive trap under it.
-   Then: real recordings with their notes in the corpus (item 1: `corpus <dir>
-   from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
+   the corpus, since better synthesis alone has not closed the gap; the
+   corpus's pedal varied by the bar; the constants tuned by `tune` against the
+   truths rather than swept by hand. Towers (7d: no gain for 43% more weights)
+   are tried again once the heads compete with the strike head. For a rip of
+   live music: a bench of the loops through a phone mic, a room and crowd noise
+   at 20 to 0 dB, the same chain in the corpus, and the live rip in the hands
+   (`RipStream` is the library's; its host is vif's Android app, and a verb
+   over a file in stapes the step before it). Also: the fit gave the piano
+   recording's bass a non-piano voice, with the drive trap under it. Then: real
+   recordings with their notes in the corpus (item 1: `corpus
+   <dir> from` writes E-GMD's, `train.py --mix` mixes them in; still lacking a
    held-out score for a `from` corpus, E-GMD's ET split being the clean one,
    drum velocity in the labels, a check that drops a render whose hits draw no
    onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
-   and multiphonic filters `examples.json` allows and a pipeline bench on the 53
-   held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
+   and multiphonic filters `examples.json` allows and a pipeline bench on the
+   53 held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
    FFN=1536`, 7 million weights), each measured by `bench` on clean and
-   augmented loops and by the truths on the recordings, and shipped only when it
-   beats the analysis on both; a hundredfold or more needs a GPU to train and
-   would not run in the engine's budget. A vocal line is a line like any other
-   to the rip; a voice has a vibrato and a vowel's formants now
+   augmented loops and by the truths on the recordings, and shipped only when
+   it beats the analysis on both; a hundredfold or more needs a GPU to train
+   and would not run in the engine's budget. A vocal line is a line like any
+   other to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
    and the models' voice heads do not search them: genes for both once a
    corpus with them has trained, and a real vocal recording held out. Tonal
@@ -155,8 +155,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
      ([Rip training §3](rip-training.md#a-recordings-pitch-track)), and
      `--validate` then prints its gliding, steady and beside rows; left:
      - The runs: GuitarSet's and vocadito's tracks into their corpora, the
-       cents head read on that playing, then trained on it (`--mix`), and the
-       labels pass over corpus 17.
+       cents head read on that playing, then trained on it (`--mix`).
      - A collection with no pitch annotation (MusicNet) stays unplaced. A track
        estimated from the audio (pYIN on a solo line) was not taken: its errors
        would be taught as the label.
@@ -205,8 +204,8 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    generated truth of every meter: that run sets the bars' weights audio still
    holds at the values they were written with. Nor on loops cut off the bar
    line: some fit loops are to start a quarter to three quarters of a bar in,
-   their beats and lines given as a recording's are, so the bars' weights do not
-   learn a rendered loop's start ([agent
+   their beats and lines given as a recording's are, so the bars' weights do
+   not learn a rendered loop's start ([agent
    notes](agent-notes.md#the-rip-and-its-truths)); the table reads bars on
    such loops beside the whole ones.
 7. The pedal: a piano arpeggio under pedal rings three or four notes at once,
@@ -224,13 +223,14 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    none is fitted on recordings or installed: `rows`, `tool/rip-train`'s
    `judge.py` and the root's `ripjudge.bin`
    ([a judge](../tool/rip-train/README.md#a-judge)). Left:
-   - The fit: recorded sets, renders and the engine's mixes, read with a
-     collection left out, singing reported and never a gate; and a bass line
-     under drums when recordings are in the fit. The first, on 32a's rows,
-     passed with each collection left out and is not installed: on the band
-     recording it reports as many low notes with eight fewer right, and on
-     vocadito the fit holding everything reports 400 notes for
-     742, which the row's next version, with the note's voice, is for.
+   - The fit: the CC BY collections, renders and the engine's mixes, read
+     with a collection left out, singing reported and never
+     a gate; and a bass line under drums when recordings are in the fit. The
+     first, on 32a's rows, passed with each collection left out and is not
+     installed: on the band recording it reports as many low notes with
+     eight fewer right, and on vocadito the fit holding everything reports
+     400 notes for 742, which the row's next version, with the note's voice,
+     is for.
    - `bench` grades the loaded models under the installed scores whatever the root
      holds, as a round is benched before a judge is fitted on its weights.
      Once a judge is accepted it should grade what `rip` hears.
@@ -267,15 +267,15 @@ read 32 and 12a's 37; since v0.25.2 audio reads the heads by level as that
 tracker does, the downbeat head beside the cues. What is left is the reading on
 trained weights:
 
-- **A round with the heads**, from the installed frame model through `--init`,
-  on `meters` corpora and on recordings whose lists name their beats
-  (GuitarSet's JAMS files, E-GMD's own MIDI). `--probe` first: it trains the
-  two heads alone and cannot cost the heads the decoders read, and says
-  whether the installed model's features hold the beat at all; a fine-tune
-  only if they do not. Then the 120 GuitarSet clips no
-  round met (37 right through the cues, 58 under perfect beats), the piano
-  recording's takes and the stream's twelve recordings, each with the heads and
-  with the same weights' heads left out, and what [audio's
+- **A round with the heads**, from the frame model trained again (below)
+  through `--init`, on `meters` corpora and on recordings whose lists name
+  their beats (GuitarSet's JAMS files, E-GMD's own MIDI). `--probe` first: it
+  trains the two heads alone and cannot cost the heads the decoders read, and
+  says whether that model's features hold the beat at all; a fine-tune
+  only if they do not. Then the 120 GuitarSet clips no round met (37 right
+  through the cues, 58 under perfect beats), the piano recording's takes and
+  the stream's twelve recordings, each with the heads and with the
+  same weights' heads left out, and what [audio's
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#hear-the-beat-and-the-bar-line-on-trained-weights)
   leaves to them, read by [the rule](rip-training.md#reading-a-candidate). Run
   as R2 (39a, 40a; [Rip training
@@ -363,10 +363,10 @@ where no family's share passes what a family held out reaches
 remains: real notes labelled by the fit, an instrument of NSynth's at a time;
 the frame model's planes as context to those heads, measured as a pair; and the
 round, judged on NSynth's held-out instruments by each family's recall a note
-and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and the
-band recording's kicks unmoved. Then lines by voice: notes gathered by their
-voices and their continuity, first inside the three lines a rip holds, then as
-many as were heard, through the song and the game.
+and the rip's voice over the fit's distance (2.3 now), with E-GMD's kits and
+the band recording's kicks unmoved. Then lines by voice: notes gathered by
+their voices and their continuity, first inside the three lines a rip holds,
+then as many as were heard, through the song and the game.
 
 Left open by what landed, each with the option not taken:
 
@@ -431,6 +431,24 @@ Left open by what landed, each with the option not taken:
   with the notes model's salience from step to step.
 - `test_train.py` runs by hand: CI has no PyTorch.
 
+### Train both models again
+
+- Priority: P1
+- Affected files: `tool/rip-train` (the rounds' recipes), `doc/rip-rounds.md`,
+  `CREDITS.md`
+
+The frame and notes models train again from nothing, on the engine's generated
+parts and mixes, the public-domain scores it renders and the CC BY sets. No
+generated corpus plays a note under MIDI 32, and among the recordings only
+MusicNet's piano and double bass reach them (about 4,800 notes), so the
+generator writes the low keys before a line is asked to learn them. What
+closes it: both models trained from nothing and installed, their rounds naming
+every collection they took, and CREDITS.md crediting exactly those.
+
+The snapped MusicNet corpora and val37's MusicNet pieces hold onsets moved to
+32a's strike peaks: before the first round they are snapped again with the new
+notes model, or their labels are used unsnapped.
+
 ### Train the piano's pitches
 
 - Priority: P1
@@ -458,6 +476,18 @@ lines in training are still E1 to C7. What is left:
   and an octave off more often. Finer low bands or a longer window is a new
   front end, every corpus rendered again and both models trained from
   nothing: decide that once, before a bass under E1 is a goal.
+
+### Gather the scores `corpus ... midi` plays
+
+- Priority: P2
+- Affected files: `CREDITS.md`, `doc/rip-training.md` and `doc/rip-rounds.md`
+  (the corpus's entries)
+
+The folder `midi <dir>` names may hold generated MIDI and public-domain
+scores. A score's file joins only in the public domain or under CC BY, listed
+with its source for the [credits](../CREDITS.md). What closes it: such a
+folder, and the next corpus with `midi` rendered from it, its notes past E1 to
+C7 kept (the item above).
 
 ### A live rip
 
@@ -640,3 +670,21 @@ about as long as the heaviest test
   a branch before its pull request opens.
 - A job uses one core of four: tests run one at a time while a session
   registers in the audio module's process-wide registries.
+
+## The repository
+
+### Carry Go's notice with every binary
+
+- Priority: P1
+- Affected files: `Makefile` (`install`), a notices file; vif's app
+
+A stapes binary links Go's standard library and golang.org/x/sys and x/term,
+whose BSD 3-Clause licence (`$(go env GOROOT)/LICENSE`, the same in each
+module's folder under `go env GOMODCACHE`) asks that a binary reproduce the Go
+Authors' notice, conditions and disclaimer. The other modules in `go.mod`,
+lixenwraith's audio, color, genetic, terminal, toml and transformer, carry
+stapes' own `LICENSE` word for word, which `make install` installs; nothing
+carries Go's. What closes it: a notices file with Go's licence, installed
+beside `LICENSE` and put in every desktop archive, and the About screen of
+vif's app, which hosts the Android build, listing both; each is checked
+against `go list -deps ./...` when `go.mod` changes.

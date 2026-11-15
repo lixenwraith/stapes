@@ -3,7 +3,6 @@
 Every corpus and training round so far, what each was for and what came of it. How
 the data and the models work byte by byte is in `rip-training.md`, the reasoning in
 `rip-design.md`. A score here is pooled F1 of notes over the test recordings.
-Weights of deleted corpora are in `~/ripcorpus-archive`.
 
 ## Corpora
 
@@ -271,8 +270,7 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
   only 40a), the body holds (16 against 11) with 12a's notes. Neither is installed: the heads lose bars, and
   the body gains on real kits alone (drums' F1 on E-GMD's test kits .733 against .629) and loses under a mix
   (the band recording's intro: 76 false kicks and 106 false snares against 6 and 5), which the round never
-  heard; 40a's last step starts the frame model's next round ([Rip training
-  §8](rip-training.md#the-two-heads-on-12a-the-probe-and-the-round)).
+  heard ([Rip training §8](rip-training.md#the-two-heads-on-12a-the-probe-and-the-round)).
 
 **41c, 42a, 44a** (12 November, R1: the notes model under the rule)
 - The rule asks a family only of a note an instrument played: in 150 batches of R1's mix no cell of a note the engine rendered is asked one (0 of 1,353,333).
@@ -306,7 +304,7 @@ Weights of deleted corpora are in `~/ripcorpus-archive`.
 - On a fixed generated evaluation (800 held-out loops clean, 800 through a room, a mix and a codec): notes .570 and .462 against .570 and .450 (one truth a frame and pitch, two parts in unison being one onset to hear); drums at the built-in bar .72 with 113 false hits a minute against .91 and 34, a sure head let through by a bar relative to the loudest (31 a minute and .82 at `onset_min` 0.7, which the search cannot reach yet); bars right on 35% against 60%: the bar's length right on 339 of the 728 clean 4/4 loops against 509, six beats a bar stated on 192 and three on 69, the decoder's meter with the heads.
 - Names: on val37's recordings guitar .94, voice .99, piano .90; on NSynth's held-out instruments guitar .05 and voice .04, called piano. They tell a recording from an engine's sample, not one instrument from another.
 - Singing, vocadito 31 to 40 against annotator A1: right on 71% of the notes it reports and 71% of those sung (the installed pair 64% and 74%), a harmonic taken for a note under 1% (4 of 637).
-- Not installed: both lines go forward from their last steps.
+- Not installed.
 
 The mix test's figures above, from 43a on, are as read again on 13 November: its ten MusicNet mixes had been rendered silent (the pieces' samples are floats and were scaled as integers), leaving 2,157 of its 14,970 hits in no sound, and a unison of two parts had counted as two onsets in the generated evaluation's truth. Each now counts as it sounds.
 

@@ -50,8 +50,9 @@ it there in the same PR.
   a verb or a flag names. Never add a working-directory probe.
 - A script's relative paths are read from the script's own folder, a nested
   `run`'s from its own.
-- A corpus or a fit's list holds recorded sets, renders and the engine's own
-  mixes, and a round's notes name the collections it took, for the credits.
+- What trains or fits the rip: the engine's generated parts and mixes,
+  public-domain scores it renders, and the CC BY sets. A round's notes name the
+  collections it took, for the [credits](CREDITS.md).
 
 ## Scope
 

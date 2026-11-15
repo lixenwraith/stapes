@@ -230,8 +230,8 @@ proves wrong or that a document now states, and link the document instead.
   cut). Read bars on cut loops beside whole ones: a search fitted on whole
   loops alone can learn the lean.
 - Write a truth from a score or a MIDI file, never from memory: a remembered
-  riff had its first note an octave low, the synthesizer's doubling
-  the analysis hears, and turned a 96-to-94 tie into a 110-to-84 loss.
+  riff had its first note an octave low, the synthesizer's doubling the analysis
+  hears, and turned a 96-to-94 tie into a 110-to-84 loss.
 - Score the three recordings pooled (every note once) beside their mean: two of
   them have 83 notes each, where five notes move F1 by 0.06.
 - The test loop scores 0.98 under `DefaultRipParams` and loops of the shipped bank
@@ -334,8 +334,10 @@ proves wrong or that a document now states, and link the document instead.
   evaluation's loop can share a stretch of a score with a training loop, so
   after a round read whether such loops pull ahead, naming every corpus
   trained on.
-- **What trains.** The engine's renders and the CC BY sets. At a fresh start,
-  list every input with where it came from.
+- **What trains.** Generated parts, public-domain scores the engine renders and
+  the CC BY sets. At a fresh start, list every input with where it came from.
+- A set a round adds joins [CREDITS](../CREDITS.md) with its title, creators,
+  link, licence and what stapes changed in it.
 - **`rows` knows a recording by its audio alone**: its files are named by
   the first eight bytes of the WAV's SHA-256, the name `frames <dir>` starts
   with. Two list lines over one WAV write one recording, under the first
@@ -707,8 +709,8 @@ proves wrong or that a document now states, and link the document instead.
   bass line (`strike_low` to .99): its own score rose .608 to .670 and solo
   guitar .06 by pitch and onset, while the renders, the clean take and
   MusicNet fell .02 to .04 and the band recording's bass from 111 right to 93.
-  The guard refuses that only for conditions its list names: list every kind a
-  fit may hold, and decode a tuned `rip.toml` over every condition before it
+  The guard refuses that only for conditions its list names: list every kind
+  a fit may hold, and decode a tuned `rip.toml` over every condition before it
   ships; no change of one bar from the hand-swept five gained the mean of
   twenty conditions.
 - `tune ... truth` weighs a condition, not a recording: a set scores the plain
@@ -823,4 +825,5 @@ proves wrong or that a document now states, and link the document instead.
   other ten heads' losses print to the digit as the start's, and its file
   ripped with the two heads left out is the start's row for row. It was run
   only from a model cut from one trained with the heads, whose features hold
-  the beat already; what a probe reaches on the installed model is unmeasured.
+  the beat already; what a probe reaches on a model trained without the heads is
+  unmeasured.

@@ -252,17 +252,18 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   voice near the registered one, a third of the time on another wave, in a
   third of the loops with every release but the bass's three to ten times as
   long, a pedal's ringing, all labelled as played, and renders the loop off
-  A440 by up to a quarter tone either way (`SetTuning`), since recordings are;
-  `gen` draws beats, melodies and bass lines from the key for three loops in
-  five per part, since the bank alone repeats its few melodies and a model
-  trained on it learns them, not pitch, and for three loops in five an
-  accompaniment in the free slot, a broken chord in eighths or sixteenths
-  changing pitch from note to note under a melody that is a slow line of longer
-  notes in half the loops: a lead over an arpeggio, which the rip has to part.
+  A440 by up to a quarter tone either way (`SetTuning`), since recordings
+  are; `gen` draws beats, melodies
+  and bass lines from the key for three loops in five per part, since the bank
+  alone repeats its few melodies and a model trained on it learns them, not
+  pitch, and for three loops in five an accompaniment in the free slot, a
+  broken chord in eighths or sixteenths changing pitch from note to note under
+  a melody that is a slow line of longer notes in half the loops, a lead over
+  an arpeggio, which the rip has to part.
   A third of the generated melodies and accompaniments play half their length
   6 to 18 dB softer, as a phrase played softly, and `codec` sends a third of
-  the loops through Opus, MP3 or AAC and back. Some voices are driven hard, as
-  a guitar through an amp. A generated loop leaves out its drums three times
+  the loops through Opus, MP3 or AAC and back. Some voices are driven hard, as a
+  guitar through an amp. A generated loop leaves out its drums three times
   in ten and its bass once in seven, so a line is heard bare too. `glide`
   moves pitch as a singer or a string player does: a fifth of the generated
   notes bend into the note that follows at once, over their last 60 to 250
@@ -284,18 +285,16 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   `merge`); `tool/rip-train/README.md` is the guide. A voice carries a vibrato and a vowel's formants for the vocal focus,
   neither a gene, kept by the augmentation when it draws voices near a
   registered one. The step exported is the best by `--validate`, a corpus of
-  recordings none of the tests hold (`~/ripcorpus-val`: GuitarSet's player 04
-  and 19 MusicNet pieces), a notes model's by its strikes' F1 there, since the
-  rendered loops' held-out loss stopped predicting recordings at round 32; `--family-holdout` leaves a family out
+  recordings none of the tests hold (GuitarSet's player 04 and 19 MusicNet
+  pieces), a notes model's by its strikes' F1 there, since the rendered loops'
+  held-out loss need not predict recordings; `--family-holdout` leaves a family out
   for the run that sets unknown's bar; and `tune ... truth <list>` searches
   the decoders' thresholds against real recordings' truths through the loaded
   model, each heard once, writing the `rip.toml` that ships beside the weights.
 - **The frame model** ([library §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)). `ripmodels.FrameSpec`: 230 inputs
   (229 bands and the level), width 256, eight heads of 32, four layers,
   feed-forward 1024, a window of 64 frames either side, 3.3 million weights
-  (13.2 MB), four times the first five runs' width 128 and four heads, and 3.7
-  million (14.9 MB) with the three convolutions the rounds since 11a put before
-  the input layer; its heads are §2's, of three drums, its pitches (the
+  (13.2 MB); its heads are §2's, of three drums, its pitches (the
   piano's eighty-eight, sixty-nine in a file of E1 to C7), five waves,
   thirty-two genes and nine families. Attention carries ALiBi biases, a
   slope per head on the frame distance, so it has no positions to learn and
@@ -313,8 +312,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   the data byte by byte from a loop's frames to the weight file.
 - **Inference** is pure Go, float32, no CGO, the same on every host to float32
   rounding. A three-minute song is 15500 frames, 26 GFLOP a layer at the
-  default width: 70 seconds on one core of a 2017 laptop's i7-7700HQ, against
-  20 at width 128, and the width and depth are the file's to choose.
+  default width, and the width and depth are the file's to choose.
 
 ## 4. Layout
 
@@ -382,22 +380,6 @@ and the checkpoint earn their keep.
 
 ## 7. Plan
 
-What is trained and what is only written, on 12 November 2026:
-
-- The frame model 12a and the notes model 32a are installed, and rounds at
-  their own length are the next step for both.
-- The beat and downbeat heads are on 40a, a frame model not installed.
-- The heads of what plays each pitch were trained in round 38
-  ([rounds](rip-rounds.md#rounds)), first as a probe on the notes model's held
-  body (38a, 38b) and then with the body free (38c to 38e), and name only bass
-  and synth on NSynth's held-out instruments (.86 to .88 of their notes with
-  the body free, piano and guitar under .01, strings and winds none), because
-  an engine voice is asked a family by the name it was drawn under: one far
-  from the bank is asked `synth`, 41% of the asked cells, while solo singing,
-  named one way in every corpus, is named on .96 of its notes (38e). Nothing of
-  it is installed.
-- The judge had a first fit read that day, not installed.
-
 1. Done: the analysis and the decoders; parameters as data and their search;
    the offline render, the truth and the score; the transformer, `ripmodels`,
    the corpus, the trainer and training in rounds across machines; the voice
@@ -406,33 +388,25 @@ What is trained and what is only written, on 12 November 2026:
    augmented, detuned, saturated corpus with generated parts, a lead over an
    arpeggio; `bench`, loop by loop; the refinement loop judged by `Fidelity`
    with the voices held to the fit; the recording's tuning, a pickup bar, the
-   notes' lag, accidentals; the two melody lines decoded together and parted by
-   their character under a lead rule; the bass decoded to A3; a note's
-   brightness; the truths: transcripts corrected by hand, rhythms tapped out,
-   MIDI files, and two rips of one piece as witnesses; and the frame model at
-   four times the size, its sixth run passing the engine's loops and losing the
-   recordings.
-2. Landed from the audit of 9 November (its measurements are in the audit
-   doc, its tools under vif's `tmp/audit`): the bar line's cue that counts the
-   silence before a recording (audio v0.8.9, GuitarSet's downbeats within an
-   eighth of a bar 63% to 72%); the bar phase scored against a score's or a
-   JAMS annotation's downbeats (`MatchBars`, `truth`'s bars row); a step's
+   notes' lag, accidentals; the two melody lines decoded together and parted
+   by their character under a lead rule; the bass decoded to A3; a note's
+   brightness; and the truths: transcripts corrected by hand, rhythms tapped
+   out, MIDI files, and two rips of one piece as witnesses.
+2. Landed: the bar line's cue that counts the silence before a recording; the
+   bar phase scored against a score's or a JAMS annotation's downbeats
+   (`MatchBars`, `truth`'s bars row); a step's
    `bend`, played by every voice and written and read as MIDI pitch bend; the
    family of every corpus event and the frame model's family head with
    `--family-holdout`; every part of a recording's MIDI in its labels and its
    truth, each note with its program; `--validate` and the validation corpus;
    `tune ... truth`; and `RipStream`, bars frozen two behind the sound from the
    sixth bar on, `Final` the whole rip afterwards.
-3. Landed from the second audit, of 10 November (its doc holds the
-   measurements, vif's `tmp/audit2` its tools, the agent notes what it
-   learned): `--validate` picks a notes model's step by its strikes' F1 at the
+3. Landed: `--validate` picks a notes model's step by its strikes' F1 at the
    decoder's bars; `rip` fits every line's voice, the voice a model heard its
    first seed; and `corpus` takes every word its usage names.
-4. Next, from that audit and the answers to it. Five rules hold for all of
-   it:
+4. Next. Five rules hold for all of it:
    - A number that picks anything counts a note right by its pitch and onset,
-     whatever line holds it. Within lines strummed guitar read .58 for .79 and
-     rounds were ranked by where they filed a note.
+     whatever line holds it.
    - No constant is turned by hand until a set scores well. It is fitted from
      data by a stated procedure and checked on a condition left out of the
      fit, or it is read from the recording itself, which the rip may loop
@@ -444,8 +418,10 @@ What is trained and what is only written, on 12 November 2026:
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
    - A corpus or a fit takes the engine's generated parts and mixes, the
-     public-domain scores it renders and the CC BY sets. A round's notes name
-     every collection it took, for the credits.
+     public-domain scores it renders and the CC BY sets: E-GMD, VocalSet, NSynth
+     and GuitarSet train, and MusicNet and vocadito only measure
+     ([credits](../CREDITS.md)). A round's notes name every collection it took,
+     for the credits.
    Code alone, a thread each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`
@@ -453,22 +429,15 @@ What is trained and what is only written, on 12 November 2026:
      `truth` leads with that row; `tune ... truth` scores by it as the mean
      over the conditions its list names, refuses a set that costs any
      condition more than its guard, keeps the frames it heard (`frames
-     <dir>`) and starts its pool at the thresholds it is improving. It has
-     not run on recordings since: the validation list wants its conditions
-     first ([todo](todo.md#tune-the-rip)). Nothing it writes is installed
-     before every condition has decoded under it: tuned on guitar alone it
-     gave solo guitar .06 and took .02 to .04 from the pianos and
-     MusicNet.
+     <dir>`) and starts its pool at the thresholds it is improving. The
+     validation list wants its conditions first
+     ([todo](todo.md#tune-the-rip)). Nothing it writes is installed before
+     every condition has decoded under it.
    - **Glides.** Landed: the corpus labels a moving note's cents at every
      frame and `glide` bends, scoops and sways generated notes; a cents head
      on the notes model gives each pitch's offset and the error it states for
      it; the decoder joins two cells where they name one frequency within
-     those errors and keeps a step that lands. Through a small model (360
-     loops, 3,000 steps) a rendered bend, scoop and short slide each came out
-     as one note carrying its motion, stubs without the head, and a fall of
-     three semitones was cut by a strike the notes model was sure of. A full round
-     is not trained: vocadito stands at .69 under a ceiling of .77 to .90,
-     and its truth holds 241 legato steps a merger by adjacency would eat.
+     those errors and keeps a step that lands.
    - **The stream read from outside, and `live`.** Landed: `RipStream` gives
      the frames heard since a frame with the spectrum they were read from
      (`Frames`) and its open bars as last laid out (`Open`); `live` drives it
@@ -476,30 +445,16 @@ What is trained and what is only written, on 12 November 2026:
    - **Each frame once.** Landed: a stream in `transformer` runs each frame
      through each layer once and gives the pass over the whole when it waits
      a model's reach, which the ear does (2.97 s for the frame model), and
-     the GELU runs over a row in the kernels. Through 12a and 32a on twelve
-     recordings a second of audio costs the offline rip 0.17 s of a core
-     where it cost 0.46, and the stream 0.24 where it cost 1.37, the offline
-     rip's note count unchanged on each. Waiting half a second instead leaves
-     the pitched heads as they are and moves the frame model's, the drums by
-     three tenths of their rms. So the reach is the default.
-   - **The beat and the bar line heard.** The cues' rules read the bars of 37 of
-     120 GuitarSet clips no round met, and of 58 with the truth's beats given: a
-     guitar alone has no kick, no snare and no bass. Landed: a beat and a
-     downbeat head on the frame model, read as §2 says (audio v0.24.0, by their
-     ranks from v0.24.1, by their level beside the cues since v0.25.2), and
-     their trainer: a rendered loop's targets from its own grid, a recording's
-     from its list's `beats` column, a loss with no weight on a beat, and each
-     head's F1 on the lines ([Rip training §5 and
-     §8](rip-training.md#the-two-heads-on-a-small-run)). 40a's heads read the
-     bars of 24 of the 120 through the ranks and 39 through a plain tracker,
-     where the same weights' cues read 32: the ranks lost what the heads hold,
-     and v0.25.2 reads them as that tracker does. 48a's heads then read 38,
-     and stated six or three beats on 267 of 728 generated loops in 4/4: its
-     downbeat head marks the half bar as it marks the line. Audio v0.26.0's
-     rules of the meter (§2) leave 29 and read 40 of the 120; the place of the
-     line on those loops is what is left, 56% of their bars right where the
-     same frames' cues read 67% ([audio's
-     todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md)). No file is installed on its
+     the GELU runs over a row in the kernels. Waiting half a second instead
+     leaves the pitched heads as they are and moves the frame model's, so the
+     reach is the default.
+   - **The beat and the bar line heard.** A guitar alone has no kick, no snare
+     and no bass for the cues' rules to read its bars by. Landed: a beat and a
+     downbeat head on the frame model, read as §2 says, and their trainer: a
+     rendered loop's targets from its own grid, a recording's from its list's
+     `beats` column, a loss with no weight on a beat, and each head's F1 on the
+     lines ([Rip training §5](rip-training.md#5-the-targets) and
+     [§8](rip-training.md#8-a-training-step)). No file is installed on its
      heads' word before they read more bars right than its cues
      ([todo](todo.md#teach-the-frame-model-the-beat-and-the-bar-line)).
    Then, each waiting on recordings, on a thread above or on a design agreed:
@@ -522,31 +477,20 @@ What is trained and what is only written, on 12 November 2026:
    - **Lines by voice.** Notes gather into lines by their voices and their
      continuity, a line opening when a voice enters and closing when it
      stops: first inside the three lines a rip holds today, then the rip, the
-     song and the game with as many as were heard. Interleaved lines, a solo
-     cello filed on two and a guitar's notes on a bass line wait on it.
-   - **The judge.** Nearly a quarter of the truth's notes are strikes over a
-     half that the decoder drops; a right verdict on each of them and on each
-     reported note would score .96 by pitch and onset where the rip scores .74
-     (427 recordings of five collections; 32a had met thirty, vocadito's first
-     clips, in its singing corpus). The accounting's evidence does not reach
-     that: its logistics fitted again on those recordings, every strike over a
-     half judged, score .739 on the mean of conditions against .744. A small
-     network on the heads around a strike, beside that evidence, takes guitar
-     from .73 to .84 with the player left out of its fit, and on a collection
-     it never met is level to +.05, bar singing (up to .04 down) and a bass
-     line under drums, which it keeps only when its fit is the engine's own
-     mixes. So the judge is a small trained stage whose reach is its fit's
-     breadth: fitted on the notes model in use, from every CC BY
-     collection with truths, renders and the engine's mixes; refitted
-     after each round, reading the note's voice once notes
-     carry one; and installed only when no collection left out of the fit
-     scores under the installed rip by more than its spread, singing apart,
-     which is reported and holds no stage back. A recording is judged in one
-     pass. The decoder then says what it kept and dropped, the live view's
-     last read. The stage stands since audio v0.22.0 and stapes v0.19.0, with
-     no fit installed: the row and the judge's file (library §9), `rows`,
-     `judge.py` and the root's `ripjudge.bin`
-     ([a judge](../tool/rip-train/README.md#a-judge)).
+     song and the game with as many as were heard. A song's interleaved
+     lines, a solo cello filed on two and a guitar's notes on a bass line wait
+     on it.
+   - **The judge.** A small trained stage whose reach is its fit's breadth:
+     fitted on the notes model in use, from the CC BY collections with truths
+     that train, renders and the engine's mixes; refitted after each round,
+     reading the note's voice once notes carry one; and installed only when no
+     collection left out of the fit scores under the installed rip by more
+     than its spread, singing apart, which is reported and holds no stage
+     back. A recording is judged in one pass. The decoder then says what it
+     kept and dropped, the live view's last read. The stage stands since audio
+     v0.22.0 and stapes v0.19.0, with no fit installed: the row and the
+     judge's file (library §9), `rows`, `judge.py` and the root's
+     `ripjudge.bin` ([a judge](../tool/rip-train/README.md#a-judge)).
    - **Sections.** A recording is read in parts, a boundary where tempo,
      density, level or harmony change by more than they vary inside a part;
      tempo, meter, phase and key are decided a part at a time, in the stream
@@ -557,30 +501,26 @@ What is trained and what is only written, on 12 November 2026:
      models are given, the heads, the judge's verdicts, the grid, and the
      bars in a compact lane that a line or a part filters.
    Put off: a second piece of music under the first, which wants the judge to
-   follow instruments as it follows notes. How a round is judged from here:
-   each set by pitch and onset against its own spread (.01 on the renders, the
-   clean take, MusicNet and the mean, .02 on guitar, .03 on
-   vocadito), a pair sharing all but the one change; the bars row; the
-   strikes' F1 on a validation corpus with a condition a kind; vocadito's
-   fragments, wrong cells and repeats with the legato steps kept; each
-   family's recall on NSynth's held-out instruments and the rip's voice over
-   the fit's distance there (2.3 now); the band recording's bass and kicks;
-   and `bench`. Dropped by measurement: padding or mirroring a recording's
-   edges (the strike head at a loop's first frame scores as mid-song; silence
-   before it and the mirror both cost); more width (34a); soups of rounds;
-   rounds of one recipe plus one augmentation judged by the mean; a step
-   picked by the validation loss, most of which is a head Go never reads; a
-   `rip.toml` tuned on one instrument; `strike_again` or `strike_low` moved by
-   hand for a set, each measured to trade one set for another; a recording's
+   follow instruments as it follows notes. How a round is judged: each set by
+   pitch and onset against its own spread, a pair sharing all but the one
+   change; the bars row; the strikes' F1 on a validation corpus with a
+   condition a kind; vocadito's fragments, wrong cells and repeats with the
+   legato steps kept; each family's recall on NSynth's held-out instruments
+   and the rip's voice over the fit's distance there; a test recording's bass
+   and kicks; and `bench`.
+   Dropped by measurement: padding or mirroring a recording's edges (the
+   strike head at a loop's first frame scores as mid-song; silence before it
+   and the mirror both cost); more width; soups of rounds; rounds of one
+   recipe plus one augmentation judged by the mean; a step picked by the
+   validation loss, most of which is a head Go never reads; a `rip.toml`
+   tuned on one instrument; `strike_again` or `strike_low` moved by hand for
+   a set, each measured to trade one set for another; a recording's
    thresholds searched against `Fidelity`, which puts no price on a wrong
-   note (a third of a right one's worth to it) and so ranks a recording's
-   decodes at chance against their truth: 54 in a hundred of the pairs .02
-   apart in F1, over 91 recordings under eleven threshold sets; the
-   accounting's logistics refitted on more recordings; and a second pass
+   note and so ranks a recording's decodes at chance against their truth;
+   the accounting's logistics refitted on more recordings; and a second pass
    over a recording, its evidence read against its own notes, its fit bent
-   to its sure verdicts or its bar set by its own odds, each within .006 of
-   the single pass on the mean of conditions and trading one family for
-   another.
+   to its sure verdicts or its bar set by its own odds, each trading one
+   family for another.
 5. Then: the weights shipped as data with the `rip.toml` they were judged
    under.
 
@@ -622,37 +562,35 @@ What is trained and what is only written, on 12 November 2026:
   and carries the semitones left as `acc`, so the harmony, the chord following
   and the editor's rows keep their meaning while a transcript loses no note.
 - **The front end reads the tuning.** A440 is an assumption a recording need
-  not share: forty cents off put every pitch between two salience rows, and no
-  decoder downstream could have repaired the wobble that made.
+  not share: forty cents off puts every pitch between two salience rows, and
+  no decoder downstream can repair the wobble that makes.
   And the engine renders at it: a song played at A440 beside a recording forty
   cents flat sounds sharpened, a stretched string, before any note is judged.
 - **Two lines are one decoder, not the louder and the rest.** The louder
   pitch of each frame is not a line: a lead and a counter line a few notes
   apart trade places wherever one is momentarily louder, and a second pass
-  over what the first left finds fragments; the ninth pass assigned concurrent
-  notes by pitch order, which only holds while the lead stays the upper.
+  over what the first left finds fragments, and concurrent notes assigned by
+  pitch order hold only while the lead stays the upper.
   Decoded together, each line keeps its own continuity, and which is the lead
   is a cost, not a rule: the first line pays a little each frame to be the
   quieter, so it follows the louder line through a crossing and gives it up
   only over a rest or an inversion that lasts. A stream assignment after the
-  fact, by pitch, timbre and level over the notes both passes had cut, was
-  tried first and made the two recordings of the piece agree less: the notes
-  were already cut wrong.
+  fact, by pitch, timbre and level over the notes two passes of one line had
+  cut, cannot mend them: those notes are already cut wrong.
 - **The lead is a line's character, named by a rule.** Decoded together, the
   two lines are continuous, but the decoder's first line is the louder, and
   the lead a listener hears may be the softer: a steady line of short notes
-  under a counter line of held notes. So the notes are parted again by what
-  each line keeps, pitch, length, strength and no two at once, which the
-  decoder's loudness tie-break cannot see, and which line is
+  under a counter line of held notes. So the notes are
+  parted again by what each line keeps, pitch, length, strength and no two at
+  once, which the decoder's loudness tie-break cannot see, and which line is
   the melody is a rule the listener can set, the busier by default, since no
-  one cue holds for all music: loudness failed here, pitch order failed in
-  the ninth pass. A note's strength is weighed against the register's
-  reference, not raw: raw, it outweighed every other cue by a hundred times
-  and the first parting followed loudness alone.
+  one cue holds for all music, neither loudness nor pitch order. A note's
+  strength is weighed against the register's reference, not raw: raw, it
+  outweighs every other cue and the parting follows loudness alone.
 - **What plays is said a pitch, and named only where a name is sure.** A head
-  a frame names one note of it, the highest, so the bass was asked on 2.6% of
-  a corpus's frames and a line under the melody never; and `unknown` taught as
-  a class was a third of the labels, every engine voice far from the bank. A
+  a frame names one note of it, the highest, so the bass is seldom asked and
+  a line under the melody never; and `unknown` taught as a class takes every
+  engine voice far from the bank. A
   head a pitch says what plays each note, a line under another as the one
   over it, and a voice of genes is what every note gets, a name being extra:
   given where its share over the note passes what the notes of a family the

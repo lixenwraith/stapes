@@ -151,18 +151,17 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    without it, and the phantom hits on a guitar or a singer alone are then
    unseen), before a run after every round writes a `rip.toml`; a timed truth's
    drum hits still pass through `MatchHits`' own map; and kept frames outlive a
-   change to the models' code, which their names do not hold. It scores the
-   drums and the bars beside the notes where a truth gives them, a hit heard
-   where a truth knows no drum plays against the drums, and then searches
-   `onset_min` and the tempo's, the beats' and the bars' parameters
-   (`drumGenes`, `barGenes`); bars come from a corpus label alone, so a
-   recording's want its list's beats in a label (`corpus <dir> from`), and a
-   `.jams` truth, beats and no notes, is not read yet. It has run on no
-   generated truth of every meter: that run sets the bars' weights audio still
-   holds at the values they were written with. Nor on loops cut off the bar
-   line: some fit loops are to start a quarter to three quarters of a bar in,
-   their beats and lines given as a recording's are, so the bars' weights do not
-   learn a rendered loop's start ([agent
+   change to the models' code, which their names do not hold. It scores the drums
+   and the bars beside the notes where a truth gives them, a hit heard where a
+   truth knows no drum plays against the drums, and then searches `onset_min` and
+   the tempo's, the beats' and the bars' parameters (`drumGenes`, `barGenes`);
+   bars come from a corpus label alone, so a recording's want its list's beats in
+   a label (`corpus <dir> from`), and a `.jams` truth, beats and no notes, is not
+   read yet. It has run on no generated truth of every meter: that run sets the
+   bars' weights audio still holds at the values they were written with. Nor
+   on loops cut off the bar line: some fit loops are to start a quarter to
+   three quarters of a bar in, their beats and lines given as a recording's
+   are, so the bars' weights do not learn a rendered loop's start ([agent
    notes](agent-notes.md#the-rip-and-its-truths)); the table reads bars on
    such loops beside the whole ones.
 7. The pedal: a piano arpeggio under pedal rings three or four notes at once,
@@ -387,6 +386,39 @@ Left open by what landed, each with the option not taken:
   most salient pitches is in no share, so the count of notes moves a little
   with the notes model's salience from step to step.
 - `test_train.py` runs by hand: CI has no PyTorch.
+
+### Hear what is struck
+
+- Priority: P1
+- Affected files: `kit.go`, `tool/rip-train`, `tool/rip-lab/audit`, `lixenwraith/audio`
+  (`ripmodels`, the decoder)
+
+A hit is to be described by what it sounds like, not named. Landed: `corpus ... gen
+kits` plays an arranged loop's drums on a kit of two to ten struck sounds drawn over
+audio's struck genome, each strike labelled with its piece and the loop with each
+piece's genes and band ([Rip training §3](rip-training.md#a-loops-kit)). What
+remains, each read before the next:
+
+- The count of 200 loops with the word, by `corpuscount.py` and `corpusheard.py`,
+  and a listening sample of kits of two, five and ten pieces.
+- The places: a grouping of the bands, which the count's share of same-frame strikes
+  that share a place, for each count of places, decides.
+- The heads that say a strike's place and genes, and the trainer that reads `piece`
+  and `kit`; the decoder and `tune` reading strikes so.
+- A recorded kit's labels by piece: E-GMD's hits keep their keys' drums.
+
+Left open by what landed:
+
+- A piece's level is drawn and not labelled: a strike says its velocity, not where
+  its piece sits in the mix.
+- A strike its loop hides is labelled all the same. `corpusheard.py` names the
+  pieces never heard; whether such a strike leaves its label, as a recording's
+  silent hit does (`left.tsv`), waits on the count.
+- A piece costs 0.4 s of a loop's render, most of it the engine rendering all 18
+  of its takes, whichever the loop plays.
+- A sound's takes are seeded by its name, so the pieces numbered alike share their
+  noise and their takes' spread from loop to loop: a seed of the loop's wants audio
+  to take one.
 
 ### Train both models again
 

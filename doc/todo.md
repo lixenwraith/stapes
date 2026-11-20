@@ -149,21 +149,20 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    the collections and renders a fit may hold, `timed` on GuitarSet's lines and
    `drumless` on every line no drum plays in (a `.mid` says nothing of drums
    without it, and the phantom hits on a guitar or a singer alone are then
-   unseen), before a run after every round writes a `rip.toml`; a timed truth's
-   drum hits still pass through `MatchHits`' own map; and kept frames outlive a
-   change to the models' code, which their names do not hold. It scores the drums
-   and the bars beside the notes where a truth gives them, a hit heard where a
-   truth knows no drum plays against the drums, and then searches `onset_min` and
-   the tempo's, the beats' and the bars' parameters (`drumGenes`, `barGenes`);
-   bars come from a corpus label alone, so a recording's want its list's beats in
-   a label (`corpus <dir> from`), and a `.jams` truth, beats and no notes, is not
-   read yet. It has run on no generated truth of every meter: that run sets the
-   bars' weights audio still holds at the values they were written with. Nor
-   on loops cut off the bar line: some fit loops are to start a quarter to
-   three quarters of a bar in, their beats and lines given as a recording's
-   are, so the bars' weights do not learn a rendered loop's start ([agent
-   notes](agent-notes.md#the-rip-and-its-truths)); the table reads bars on
-   such loops beside the whole ones.
+   unseen), before a run after every round writes a `rip.toml`; and kept frames
+   outlive a change to the models' code, which their names do not hold. It scores
+   the drums and the bars beside the notes where a truth gives them, a hit heard
+   where a truth knows no drum plays against the drums, and then searches
+   `onset_min` and the tempo's, the beats' and the bars' parameters (`drumGenes`,
+   `barGenes`); bars come from a corpus label alone, so a recording's want its
+   list's beats in a label (`corpus <dir> from`), and a `.jams` truth, beats and
+   no notes, is not read yet. It has run on no generated truth of every meter:
+   that run sets the bars' weights audio still holds at the values they were
+   written with. Nor on loops cut off the bar line: some fit loops are to start a
+   quarter to three quarters of a bar in, their beats and lines given as a
+   recording's are, so the bars' weights do not learn a rendered loop's start
+   ([agent notes](agent-notes.md#the-rip-and-its-truths)); the table reads bars
+   on such loops beside the whole ones.
 7. The pedal: a piano arpeggio under pedal rings three or four notes at once,
    and the analysis's two lines hold two, so the second line's eighths read as
    held notes. A model's strikes start every note struck however many ring;
@@ -242,9 +241,12 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
       with the strings' partials, ends and levels as their shape is the way left;
       the set's original, not debleeded, by-string archive would say whether the
       debleeding adds to the stray.
-    - A placed start still lights the onset head's target and a placed end the
-      release head's, where the alignment puts them (`placed` asks the strike
-      head alone nothing); the same mask on those two heads is a line each.
+    - A placed end still lights the release head's target where the alignment
+      puts it; a placed start asks a rise within its reach. The head
+      learns the alignment's miss if, on the engine-shapes takes placed as a
+      label is, its peaks agree better with the placed ends than with the known
+      ones, and more so pass on pass; then an end's own reach, measured as a
+      start's is, asks it one rise within it.
     - E-GMD's list says `none`, so its hits are labelled at -1: a kit's law
       is not the engine's. An empty cell would label each hit at its file's
       n/127, the engine's kits' measure; whether the lab's list says so waits

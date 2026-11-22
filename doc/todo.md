@@ -146,29 +146,34 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    costs (`streamJump`, `streamLength`, `streamLevel`, `streamSwitch`), the
    lead rule's default and `cross` would be tuned on music rather than set by
    hand. The models' thresholds (`strike`, `strike_low`, `strike_again`,
-   `release`, `voicing`) are searched by `tune ... truth <list>` through the
-   loaded models by pitch and onset, as the mean over its list's conditions
-   under a guard, the frames kept between runs ([Rip design
-   §7](rip-design.md#7-plan)). Left of it: the real validation list,
-   GuitarSet's player 04, is guitar alone, so it wants a condition a kind, of
-   the collections and renders a fit may hold, `timed` on GuitarSet's lines and
-   `drumless` on every line no drum plays in (a `.mid` says nothing of drums
-   without it, and the phantom hits on a guitar or a singer alone are then
-   unseen), before a run after every round writes a `rip.toml`; and kept frames
-   outlive a change to the models' code, which their names do not hold. It scores
-   the drums and the bars beside the notes where a truth gives them, a hit heard
-   where a truth knows no drum plays against the drums, and then searches
-   `onset_min` and the tempo's, the beats' and the bars' parameters (`drumGenes`,
-   `barGenes`); bars come from a corpus label alone, so a recording's want its
-   list's beats in a label (`corpus <dir> from`), and a `.jams` truth, beats and
-   no notes, is not read yet. It has run on no generated truth of every meter:
-   that run sets the bars' weights audio still holds at the values they were
-   written with. Its bars score is the mean of the downbeats on a line, given
-   only where the bar is the truth's length, and the beats on a beat
-   (`MatchBars`), so the tempo's prior, combs and cuts move it on truths of every
-   meter, the guitar's where they are the sheets' labels and not their MIDI
-   files. A beat finer than the truth's falls on all its beats: a 3/4 read over
-   its eighths as 6/8 scores in full, its meter's name alone wrong. Nor
+   `strike_alone`, `release`, `voicing`, `start` and its window) are searched
+   by `tune ... truth <list>` through the loaded models by pitch and onset, as
+   the mean over its list's conditions under a guard, the frames kept between
+   runs ([Rip design §7](rip-design.md#7-plan)). The trainer's `READ` and
+   `--validate`'s pick leave out the notes model's onset head, which audio
+   reads beside the strikes since v0.39.0: the smallest close, `onset` in
+   `READ[True]` and the placed starts' F1 beside the strikes' in the pick,
+   once a round's starts are read on recordings. Left of it: the real
+   validation list, GuitarSet's player 04, is guitar alone, so it wants a
+   condition a kind, of the collections and renders a fit may hold,
+   `timed` on GuitarSet's lines and `drumless` on every line no drum plays
+   in (a `.mid` says nothing of drums without it, and the phantom hits on a
+   guitar or a singer alone are then unseen), before a run after every round
+   writes a `rip.toml`; and kept frames outlive a change to the models'
+   code, which their names do not hold. It scores the drums and the bars
+   beside the notes where a truth gives them, a hit heard where a truth
+   knows no drum plays against the drums, and then searches `onset_min` and
+   the tempo's, the beats' and the bars' parameters (`drumGenes`, `barGenes`); bars come from
+   a corpus label alone, so a recording's want its list's beats in a label
+   (`corpus <dir> from`), and a `.jams` truth, beats and no notes, is not read
+   yet. It has run on no generated truth of every meter: that run sets the
+   bars' weights audio still holds at the values they were written with. Its
+   bars score is the mean of the downbeats on a line, given only where the bar
+   is the truth's length, and the beats on a beat (`MatchBars`), so the tempo's
+   prior, combs and cuts move it on truths of every meter, the guitar's where
+   they are the sheets' labels and not their MIDI files. A beat finer than the
+   truth's falls on all its beats: a 3/4 read over its eighths as 6/8 scores in
+   full, its meter's name alone wrong. Nor
    on loops cut off the bar line: some fit loops are to start a quarter to
    three quarters of a bar in, their beats and lines given as a recording's
    are, so the bars' weights do not learn a rendered loop's start ([agent

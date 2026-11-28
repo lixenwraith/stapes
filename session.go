@@ -749,6 +749,21 @@ func (s *Session) applyName(name string) error {
 	return fmt.Errorf("%q: not in any document", name)
 }
 
+// applyVoicesOf applies, quietly, the dirty voices a pattern's tracks name,
+// before the pattern applies to play or render: a load leaves what it brings
+// unapplied, and a pattern naming a voice the registry lacks is refused
+func (s *Session) applyVoicesOf(pd *audio.PatternDef) error {
+	for _, t := range pd.Track {
+		if v, ok := s.voices.get(t.Instr); ok && s.voices.isDirty(t.Instr) {
+			if _, err := s.eng.DefineVoice(v.Clone()); err != nil {
+				return fmt.Errorf("voice %q: %w", t.Instr, err)
+			}
+			s.voices.clearDirty(t.Instr)
+		}
+	}
+	return nil
+}
+
 // applyAll flushes dirty entries only; re-rendering clean sounds would burn
 // full variant-set renders for nothing.
 func (s *Session) applyAll() error {

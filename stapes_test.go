@@ -1961,7 +1961,8 @@ func TestCompressMergesScatteredFalseHitsNotNotes(t *testing.T) {
 
 // TestCompressPlaysTheRecordingsDrums: compress registers each drum the rip read
 // matched to the recording's, the song names them in its kit and plays on them,
-// and the sounds and the song saved load into a fresh session that plays the same
+// and the sounds and the song saved load into a fresh session that plays the
+// same with no apply typed
 func TestCompressPlaysTheRecordingsDrums(t *testing.T) {
 	dir := t.TempDir()
 	doc, wav, sounds, music := filepath.Join(dir, "kit.toml"), filepath.Join(dir, "beat.wav"), filepath.Join(dir, "sounds.toml"), filepath.Join(dir, "music.toml")
@@ -1998,7 +1999,7 @@ event = [{pos = 0, vel = 0.6}, {pos = 2, vel = 0.6}, {pos = 4, vel = 0.6}, {pos 
 	s = newTestSession(t, &out)
 	defer teardown(t, s)
 	s.ticked = true
-	runOrFatal(t, s, &out, fmt.Sprintf("load sound %s\nload pattern %s\napply all\nsong beat %s\nsong beat play\nmusic stop\n", sounds, music, wav))
+	runOrFatal(t, s, &out, fmt.Sprintf("load sound %s\nload pattern %s\nsong beat %s\nsong beat play\nmusic stop\n", sounds, music, wav))
 	if !reflect.DeepEqual(s.kit, want) {
 		t.Errorf("the saved song plays the kit %v:\n%s", s.kit, out.String())
 	}
@@ -4285,8 +4286,9 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 // TestRipFitsVoicesAndCompressesToASong is the second stage's rule: a rip of the
 // engine's own render fits a voice to each register it heard, compress matches
 // its bars to a dictionary of one-bar patterns and a song that plays them,
-// scored by ripping the song back, the song renders, saves with the patterns and
-// loads back, and play conducts it through the live sequencer to its end.
+// scored by ripping the song back, the song renders, saved with the patterns and
+// sounds it renders alike in a fresh session with no apply typed, and play
+// conducts it through the live sequencer to its end.
 func TestRipFitsVoicesAndCompressesToASong(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -4306,7 +4308,7 @@ func TestRipFitsVoicesAndCompressesToASong(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	wav, song, file := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "song.wav"), filepath.Join(dir, "patterns.toml")
+	wav, song, file, sounds := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "song.wav"), filepath.Join(dir, "patterns.toml"), filepath.Join(dir, "sounds.toml")
 	writeWAV(t, wav, buf)
 	runOrFatal(t, s, &out, fmt.Sprintf(`
 rip %s loop
@@ -4317,7 +4319,12 @@ song loop
 ! song loop_x                        # no such song
 song loop %s
 save pattern %s
-`, wav, song, file))
+save sound %s
+`, wav, song, file, sounds))
+	rendered, err := os.ReadFile(song)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if names, _ := s.voices.names("loop_*"); len(names) == 0 || !strings.Contains(out.String(), "voice:") {
 		t.Fatalf("no voice fitted:\n%s", out.String())
 	}
@@ -4558,13 +4565,18 @@ save pattern %s
 	}
 	teardown(t, s)
 
-	// the document carries the song to the next session
+	// the documents carry the song to the next session, which renders it as
+	// this one did, the voices and sounds a load leaves unapplied applied
 	var out2 bytes.Buffer
 	s2 := newTestSession(t, &out2)
 	defer teardown(t, s2)
-	runOrFatal(t, s2, &out2, "load pattern "+file+"\nsong loop\nls song\n")
+	again := filepath.Join(dir, "again.wav")
+	runOrFatal(t, s2, &out2, fmt.Sprintf("load sound %s\nload pattern %s\nsong loop\nls song\nsong loop %s\n", sounds, file, again))
 	if d2, ok := s2.songs.get("loop"); !ok || !reflect.DeepEqual(d2.Bars, saved.Bars) || !strings.Contains(out2.String(), "song(s)") {
 		t.Fatalf("the song did not load back:\n%s", out2.String())
+	}
+	if got, err := os.ReadFile(again); err != nil || !bytes.Equal(got, rendered) {
+		t.Fatalf("the loaded song renders %d bytes where %d (%v):\n%s", len(got), len(rendered), err, out2.String())
 	}
 }
 

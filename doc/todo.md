@@ -818,20 +818,6 @@ then names that folder.
 - A comment inside an entry is lost, which is the library's to keep ([its
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#keep-a-comment-inside-an-entry-through-a-save)).
 
-## The session
-
-### Keep the slots through `music reset`
-
-- Priority: P2
-- Affected files: `cmd_audio.go`, `tui.go`
-
-`music reset`, which the browser's `m` runs to bring the music back to its first
-bar, resets the sequencer, and that empties every slot, while the session's
-`slots` keep what `slot` last asked: the music then plays nothing, `render` still
-renders the old slots, and a slot's track mutes wait for their pattern to be put
-back. The fix is reset slotting the session's patterns again, or a sequencer
-reset that keeps them.
-
 ## Android
 
 ### Build stapes mobile

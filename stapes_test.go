@@ -1601,6 +1601,29 @@ apply trio
 	}
 }
 
+// TestAResetKeepsTheSlotsAndTheirMutes: music reset brings the transport back to
+// its first bar with the patterns the session's slots hold, a slot's mute and its
+// pattern's track mutes as they were.
+func TestAResetKeepsTheSlotsAndTheirMutes(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	runOrFatal(t, s, &out, trioScript+"mute track 1 2 on\nmute slot 1 on\nmusic start")
+	trio := audio.PatternIDByName("trio")
+	waitFor(t, func() bool {
+		bar, step, _ := s.eng.Transport()
+		return s.eng.SlotPattern(1) == trio && bar+int64(step) > 0
+	}, "slot 1 never played trio on a moving transport")
+	runOrFatal(t, s, &out, "music reset")
+	waitFor(t, func() bool { _, _, running := s.eng.Transport(); return !running }, "the reset never stopped the transport")
+	waitFor(t, func() bool { return s.eng.SlotPattern(1) == trio }, "slot 1 never played trio again after the reset")
+	out.Reset()
+	runOrFatal(t, s, &out, "where")
+	if want := "bar 0 step 0 of 4/4 (stopped)  slot0=-  slot1=trio (muted, track 2 muted)  slot2=-"; !strings.Contains(out.String(), want) {
+		t.Fatalf("want %q in:\n%s", want, out.String())
+	}
+}
+
 // TestMixerAndGridMuteTheCursorsTrack: on a track row the mixer's m and space mute
 // the track and s solos it, and the grid's m mutes its cursor's track, through the
 // commands a script runs.

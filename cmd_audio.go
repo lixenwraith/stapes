@@ -130,8 +130,12 @@ func cmdSlot(s *Session, a []string) error {
 	if a[1] != "-" {
 		// Silently playing a stale registration is worse than an implicit
 		// apply the user can see.
-		if s.pats.has(a[1]) && s.pats.isDirty(a[1]) {
-			if err := s.applyName(a[1]); err != nil {
+		if pd, ok := s.pats.get(a[1]); ok && s.pats.isDirty(a[1]) {
+			err := s.applyVoicesOf(pd)
+			if err == nil {
+				err = s.applyName(a[1])
+			}
+			if err != nil {
 				return fmt.Errorf("auto-apply %q: %w", a[1], err)
 			}
 			fmt.Fprintf(s.out, "auto-applied dirty pattern %q\n", a[1])

@@ -427,21 +427,34 @@ func (s *Session) renderBars(d *audio.SongDef, tl [][audio.MusicSlots]audio.Patt
 	return s.eng.RenderBars(tl, heads, d.Root, d.ScaleID(), d.Chords, 1, only)
 }
 
-// songTimeline resolves a song's bars, applying the dirty patterns it names so
-// they are registered as the document has them, quietly
+// songTimeline resolves a song's bars, applying quietly what it plays that is
+// dirty, so it is registered as the document has it: the sounds its kit binds,
+// the patterns it names and the voices their tracks name
 func (s *Session) songTimeline(d *audio.SongDef) ([][audio.MusicSlots]audio.PatternID, error) {
 	if err := audio.ValidateSong(d); err != nil {
 		return nil, err
 	}
+	for _, drum := range slices.Sorted(maps.Keys(d.Kit)) {
+		n := d.Kit[drum]
+		if sd, ok := s.sounds.get(n); ok && s.sounds.isDirty(n) {
+			if _, err := s.eng.DefineSound(sd.Clone()); err != nil {
+				return nil, fmt.Errorf("auto-apply %q: %w", n, err)
+			}
+			s.sounds.clearDirty(n)
+		}
+	}
 	for _, bar := range d.Bars {
 		for _, n := range bar {
-			if n == "" || !s.pats.has(n) || !s.pats.isDirty(n) {
+			pd, ok := s.pats.get(n)
+			if !ok || !s.pats.isDirty(n) {
 				continue
 			}
-			pd, _ := s.pats.get(n)
-			p, err := pd.Pattern()
+			err := s.applyVoicesOf(pd)
 			if err == nil {
-				_, err = s.eng.DefinePattern(p)
+				var p *audio.Pattern
+				if p, err = pd.Pattern(); err == nil {
+					_, err = s.eng.DefinePattern(p)
+				}
 			}
 			if err != nil {
 				return nil, fmt.Errorf("auto-apply %q: %w", n, err)

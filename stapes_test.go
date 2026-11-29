@@ -1014,7 +1014,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	line := fmt.Sprintf("bundle %s table %s needs v1.2.3\n", root, table)
+	line := fmt.Sprintf("bundle %s table %s needs v0.1.0\n", root, table)
 	if err := Execute(s, line); err == nil || !strings.Contains(err.Error(), "notes model") {
 		t.Errorf("a bundle of a judge fitted through another notes model: %v", err)
 	}
@@ -1036,7 +1036,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	r, said := open()
 	b, err := readBundle(root)
 	if err != nil || r.frontEnd == nil || len(r.frontEnd.Models) != 2 || r.judge == nil || r.rip.Strike != 0.6 || r.kinds[soundVoice].Release != 0.575 ||
-		!strings.Contains(said, "its 5 file(s) as it names them, read under audio v1.2.3") || len(b.Table) != 2 || len(b.Models[1].Heads) != len(notes.Outputs) ||
+		!strings.Contains(said, "its 5 file(s) as it names them, read under audio v0.1.0") || len(b.Table) != 2 || len(b.Models[1].Heads) != len(notes.Outputs) ||
 		b.Judge.NotesDigest != fmt.Sprintf("%016x", fe.Weights.Notes) {
 		t.Fatalf("the root's bundle %+v (%v) loaded models %v, a judge %v, strike %v: %s", b, err, r.frontEnd != nil, r.judge != nil, r.rip.Strike, said)
 	}
@@ -1057,6 +1057,85 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 			os.Remove(c.file)
 		} else {
 			writeFile(t, c.file, string(was))
+		}
+	}
+}
+
+// TestABundleThatNeedsANewerAudioIsRefused: a root's bundle that needs an audio
+// newer than the build's, as semantic versions order them, is refused naming both;
+// one that needs the build's or an older loads, as does any where the build's or
+// the bundle's states no version, as a development build's "(devel)".
+func TestABundleThatNeedsANewerAudioIsRefused(t *testing.T) {
+	root := t.TempDir()
+	frame := ripmodels.FrameSpec()
+	frame.Dim, frame.Heads, frame.Layers, frame.FFN = 8, 2, 1, 8
+	saveModel(t, filepath.Join(root, frameFile), frame)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	was := builtAudio
+	defer func() { builtAudio = was }()
+	before := "v0.51.1-0.20261128000000-0123456789ab" // a commit before v0.51.1
+	for _, c := range []struct {
+		needs, built string
+		refused      bool
+	}{
+		{"v0.52.0", "v0.51.1", true},
+		{"v0.51.1", before, true},
+		{"v0.51.1", "v0.51.1", false},
+		{"v0.9.0", "v0.51.1", false},
+		{"v0.52.0", "(devel)", false},
+		{"(devel)", "v0.51.1", false},
+	} {
+		runOrFatal(t, s, &out, fmt.Sprintf("bundle %s needs %s", root, c.needs))
+		builtAudio = c.built
+		_, err := readBundle(root)
+		refusal := fmt.Sprintf("it needs audio %s, newer than the %s this stapes was built with", c.needs, c.built)
+		if c.refused && (err == nil || err.Error() != refusal) || !c.refused && err != nil {
+			t.Errorf("a bundle that needs audio %s under a build of %s: %v", c.needs, c.built, err)
+		}
+	}
+}
+
+// TestTheNoticesNameWhatTheBinaryLinks: NOTICES names, on a line of its own, each
+// module go list -deps ./... links whose LICENSE is not stapes' own, std for Go's
+// standard library, and holds that licence word for word.
+func TestTheNoticesNameWhatTheBinaryLinks(t *testing.T) {
+	var stderr bytes.Buffer
+	list := exec.Command("go", "list", "-deps", "-f", "{{if .Standard}}std {{.Root}}{{else}}{{with .Module}}{{.Path}} {{.Dir}}{{end}}{{end}}", "./...")
+	list.Stderr = &stderr
+	deps, err := list.Output()
+	if err != nil {
+		t.Fatalf("go list -deps ./...: %v\n%s", err, stderr.String())
+	}
+	own, err := os.ReadFile("LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices, err := os.ReadFile("NOTICES")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	for line := range strings.Lines(string(notices)) {
+		named[strings.TrimSpace(line)] = true
+	}
+	seen := map[string]bool{}
+	for line := range strings.Lines(string(deps)) {
+		path, dir, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		if path == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
+		licence, err := os.ReadFile(filepath.Join(dir, "LICENSE"))
+		if path == "std" && err != nil { // a distribution's Go can keep its LICENSE elsewhere
+			t.Logf("std's licence is not read: %v", err)
+			licence, err = nil, nil
+		}
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+		} else if !bytes.Equal(licence, own) && (!named[path] || !bytes.Contains(notices, licence)) {
+			t.Errorf("NOTICES must name %s on a line of its own and hold its licence, %s", path, filepath.Join(dir, "LICENSE"))
 		}
 	}
 }
@@ -1598,6 +1677,29 @@ apply trio
 	runOrFatal(t, s, &out, "mute track 1 0 on\nslot 1 part")
 	if s.tracks[1] != (trackMutes{}) || !strings.Contains(out.String(), "as the slot changes pattern") {
 		t.Fatalf("another pattern in the slot kept the mute:\n%s", out.String())
+	}
+}
+
+// TestAResetKeepsTheSlotsAndTheirMutes: music reset brings the transport back to
+// its first bar with the patterns the session's slots hold, a slot's mute and its
+// pattern's track mutes as they were.
+func TestAResetKeepsTheSlotsAndTheirMutes(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	runOrFatal(t, s, &out, trioScript+"mute track 1 2 on\nmute slot 1 on\nmusic start")
+	trio := audio.PatternIDByName("trio")
+	waitFor(t, func() bool {
+		bar, step, _ := s.eng.Transport()
+		return s.eng.SlotPattern(1) == trio && bar+int64(step) > 0
+	}, "slot 1 never played trio on a moving transport")
+	runOrFatal(t, s, &out, "music reset")
+	waitFor(t, func() bool { _, _, running := s.eng.Transport(); return !running }, "the reset never stopped the transport")
+	waitFor(t, func() bool { return s.eng.SlotPattern(1) == trio }, "slot 1 never played trio again after the reset")
+	out.Reset()
+	runOrFatal(t, s, &out, "where")
+	if want := "bar 0 step 0 of 4/4 (stopped)  slot0=-  slot1=trio (muted, track 2 muted)  slot2=-"; !strings.Contains(out.String(), want) {
+		t.Fatalf("want %q in:\n%s", want, out.String())
 	}
 }
 

@@ -185,7 +185,9 @@ proves wrong or that a document now states, and link the document instead.
 - A running transport holds a new tempo for the next beat and a new meter for
   the next bar line, and `ResetMusic` drops what it holds: `playSong` stops and
   resets before it sets the song's, or a song played over a running transport
-  kept the old tempo and meter.
+  kept the old tempo and meter. The reset empties the slots too and keeps each
+  slot's mute and the track mask held for a pattern, which comes back with it:
+  `music reset` slots the session's patterns again.
 - A verb that takes seconds freezes the TUI if it runs in the event loop: the
   first rip from the files overlay read as a crash. `longVerbs` run on a
   goroutine behind a working box; while one runs the screen draws the last frame

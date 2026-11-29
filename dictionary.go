@@ -983,11 +983,11 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		}
 		var moves []func(*audio.StepDef)
 		for _, m := range [...]int{midi - 1, midi + 1, midi - 12, midi + 12} {
-			if pitches.Holds(m) {
+			if pitches.Holds(m) && writable(root, scale, m) {
 				moves = append(moves, pitch(m))
 			}
 		}
-		if m, ok := proposal(st.pat, was.Pos); ok && m != midi && near(pd.Track[st.trk].Event, was.Pos, m) {
+		if m, ok := proposal(st.pat, was.Pos); ok && m != midi && near(pd.Track[st.trk].Event, was.Pos, m) && writable(root, scale, m) {
 			moves = append(moves, pitch(m))
 		}
 		for _, pos := range [...]int{was.Pos - 1, was.Pos + 1} {
@@ -1063,7 +1063,7 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 					break
 				}
 				m, ok := proposal(n, pos)
-				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) {
+				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) || !writable(root, scale, m) {
 					continue
 				}
 				tries++
@@ -1123,6 +1123,12 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 	}
 	fmt.Fprintf(s.out, "%d step(s) moved, %d added, %d dropped\n", moved, added, dropped)
 	return fid.Total, nil
+}
+
+// writable reports whether a pattern's step can hold pitch p in the key: the
+// models hear pitches under a low key's lowest octave of steps
+func writable(root int, scale audio.ScaleID, p int) bool {
+	return audio.StepPitchBounds(audio.PitchStep(root, scale, p)) == nil
 }
 
 // stepName is a step's pitch as a note name with its step and length, or silence

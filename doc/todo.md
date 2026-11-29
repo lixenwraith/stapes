@@ -761,6 +761,30 @@ rip are in place; what remains:
     the nearer picked (item 6), as does the song's score against the
     recording (`song ... score`) on each.
 
+## The session
+
+### Keep a waiting tempo or meter through `music reset`
+
+- Priority: P3
+- Affected files: `cmd_audio.go` (`cmdMusic`)
+
+A running transport holds a new tempo for the next beat and a new meter for the
+next bar line, and `music reset` drops what it holds while the session keeps
+the new values: after `meter 3/4` and a reset within the bar the music plays
+the old meter, and `render` and `note` use the new. What closes it: the reset
+sets the session's tempo and meter again, as `playSong` sets a song's after its
+own.
+
+### Leave a muted slot or track out of `render`
+
+- Priority: P3
+- Affected files: `cmd_doc.go` (`cmdRender`), audio's `RenderMusic`
+
+`render` passes the slots' patterns to `RenderMusic` and nothing of their
+mutes: a slot or a track muted in the session is in the file. What remains: the
+choice between a render of what is heard and one of what is slotted, and for
+the first `RenderMusic` taking each slot's mute and each pattern's track mask.
+
 ## Files and banks
 
 ### Search more than one folder
@@ -784,6 +808,16 @@ the full path of the one selected, as a file manager or a browser shows a link.
 A build refuses a bundle that needs an audio newer than its own (`readBundle`),
 naming both. What remains: a site that keeps, for each older build, the last
 bundle it can read.
+
+### Refuse a `needs` that states no version
+
+- Priority: P3
+- Affected files: `bundle.go` (`cmdBundle`, `semver`)
+
+`bundle <dir> needs <word>` writes any word, and a `needs` that is no semantic
+version orders nothing: `0.52.0` without its `v` loads under every build, as a
+development build's `(devel)` is meant to. What closes it: `bundle` refuses a
+word that is neither a version nor `(devel)`.
 
 ### Give stapes a bank of its own
 

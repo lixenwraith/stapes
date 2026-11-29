@@ -1014,7 +1014,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	line := fmt.Sprintf("bundle %s table %s needs v1.2.3\n", root, table)
+	line := fmt.Sprintf("bundle %s table %s needs v0.1.0\n", root, table)
 	if err := Execute(s, line); err == nil || !strings.Contains(err.Error(), "notes model") {
 		t.Errorf("a bundle of a judge fitted through another notes model: %v", err)
 	}
@@ -1036,7 +1036,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	r, said := open()
 	b, err := readBundle(root)
 	if err != nil || r.frontEnd == nil || len(r.frontEnd.Models) != 2 || r.judge == nil || r.rip.Strike != 0.6 || r.kinds[soundVoice].Release != 0.575 ||
-		!strings.Contains(said, "its 5 file(s) as it names them, read under audio v1.2.3") || len(b.Table) != 2 || len(b.Models[1].Heads) != len(notes.Outputs) ||
+		!strings.Contains(said, "its 5 file(s) as it names them, read under audio v0.1.0") || len(b.Table) != 2 || len(b.Models[1].Heads) != len(notes.Outputs) ||
 		b.Judge.NotesDigest != fmt.Sprintf("%016x", fe.Weights.Notes) {
 		t.Fatalf("the root's bundle %+v (%v) loaded models %v, a judge %v, strike %v: %s", b, err, r.frontEnd != nil, r.judge != nil, r.rip.Strike, said)
 	}
@@ -1057,6 +1057,42 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 			os.Remove(c.file)
 		} else {
 			writeFile(t, c.file, string(was))
+		}
+	}
+}
+
+// TestABundleThatNeedsANewerAudioIsRefused: a root's bundle that needs an audio
+// newer than the build's, as semantic versions order them, is refused naming both;
+// one that needs the build's or an older loads, as does any where the build's or
+// the bundle's states no version, as a development build's "(devel)".
+func TestABundleThatNeedsANewerAudioIsRefused(t *testing.T) {
+	root := t.TempDir()
+	frame := ripmodels.FrameSpec()
+	frame.Dim, frame.Heads, frame.Layers, frame.FFN = 8, 2, 1, 8
+	saveModel(t, filepath.Join(root, frameFile), frame)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	was := builtAudio
+	defer func() { builtAudio = was }()
+	before := "v0.51.1-0.20261128000000-0123456789ab" // a commit before v0.51.1
+	for _, c := range []struct {
+		needs, built string
+		refused      bool
+	}{
+		{"v0.52.0", "v0.51.1", true},
+		{"v0.51.1", before, true},
+		{"v0.51.1", "v0.51.1", false},
+		{"v0.9.0", "v0.51.1", false},
+		{"v0.52.0", "(devel)", false},
+		{"(devel)", "v0.51.1", false},
+	} {
+		runOrFatal(t, s, &out, fmt.Sprintf("bundle %s needs %s", root, c.needs))
+		builtAudio = c.built
+		_, err := readBundle(root)
+		refusal := fmt.Sprintf("it needs audio %s, newer than the %s this stapes was built with", c.needs, c.built)
+		if c.refused && (err == nil || err.Error() != refusal) || !c.refused && err != nil {
+			t.Errorf("a bundle that needs audio %s under a build of %s: %v", c.needs, c.built, err)
 		}
 	}
 }

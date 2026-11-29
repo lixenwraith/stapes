@@ -1048,6 +1048,7 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		return max(n-m, m-n) <= 7
 	}
 	moved, current, judged := 0, 0.0, ""
+	var untried [4]int // the moves of a pitch, a start, a silence and an added note the models did not hear
 	for _, st := range steps {
 		pd, _ := s.pats.get(st.pat)
 		if judged != st.pat {
@@ -1068,7 +1069,11 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		heard := struck(st.pat, was.Pos, midi)
 		var moves []func(*audio.StepDef)
 		pitch := func(m int) {
-			if pitches.Holds(m) && writable(root, scale, m) && struck(st.pat, was.Pos, m)-heard >= refineBars.pitch {
+			switch {
+			case !pitches.Holds(m) || !writable(root, scale, m):
+			case struck(st.pat, was.Pos, m)-heard < refineBars.pitch:
+				untried[0]++
+			default:
 				moves = append(moves, func(e *audio.StepDef) { e.Deg, e.Oct, e.Acc = audio.PitchStep(root, scale, m) })
 			}
 		}
@@ -1079,7 +1084,11 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 			pitch(m)
 		}
 		for _, pos := range [...]int{was.Pos - 1, was.Pos + 1} {
-			if pos >= 0 && pos < pd.Steps && !taken(pos) && struck(st.pat, pos, midi)-heard >= refineBars.place {
+			switch {
+			case pos < 0 || pos >= pd.Steps || taken(pos):
+			case struck(st.pat, pos, midi)-heard < refineBars.place:
+				untried[1]++
+			default:
 				moves = append(moves, func(e *audio.StepDef) { e.Pos = pos })
 			}
 		}
@@ -1090,6 +1099,8 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		}
 		if heard <= refineBars.silence {
 			moves = append(moves, func(e *audio.StepDef) { e.Vel = 0 }) // silent, dropped at the end if it stays so
+		} else {
+			untried[2]++
 		}
 		best, bestEv := current, was
 		for _, move := range moves {
@@ -1153,8 +1164,11 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 					break
 				}
 				m, ok := proposal(n, pos)
-				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) ||
-					!writable(root, scale, m) || struck(n, pos, m) < refineBars.added {
+				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) || !writable(root, scale, m) {
+					continue
+				}
+				if struck(n, pos, m) < refineBars.added {
+					untried[3]++
 					continue
 				}
 				tries++
@@ -1204,7 +1218,7 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 				return base, err
 			}
 		}
-		fmt.Fprintf(s.out, "%d step(s) moved and %d added on their bars, but the song sounds less like the recording (%.3f against %.3f): undone\n", moved, added, fid.Total, base)
+		fmt.Fprintf(s.out, "%d step(s) moved and %d added on their bars, but the song sounds less like the recording (%.3f against %.3f): undone; %s\n", moved, added, fid.Total, base, unheard(untried))
 		return base, nil
 	}
 	for _, n := range names {
@@ -1212,7 +1226,7 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 			s.pats.markDirty(n) // the document moved; a save keeps it, apply already did
 		}
 	}
-	fmt.Fprintf(s.out, "%d step(s) moved, %d added, %d dropped\n", moved, added, dropped)
+	fmt.Fprintf(s.out, "%d step(s) moved, %d added, %d dropped; %s\n", moved, added, dropped, unheard(untried))
 	return fid.Total, nil
 }
 
@@ -1221,6 +1235,11 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 // moves the sets' notes bear out: an added note's strike, a moved pitch's and a
 // moved start's strike over the note's own, and the most a silenced note's
 var refineBars = struct{ added, pitch, place, silence float64 }{0.698, 0.297, 0.332, 0.036}
+
+// unheard says the moves a sweep left untried for want of the models hearing them
+func unheard(n [4]int) string {
+	return fmt.Sprintf("untried, the models not hearing them: %d pitch(es), %d start(s), %d silence(s), %d added note(s)", n[0], n[1], n[2], n[3])
+}
 
 // struckAt is how surely the models struck pitch p within two frames of t
 // seconds, nought where the front end hears no strikes

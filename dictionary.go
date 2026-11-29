@@ -698,14 +698,17 @@ func cmdRefine(s *Session, a []string) error {
 	return s.refine(a[0], rp, d, rounds, s.refineOpt)
 }
 
-// refine closes the loop over a ripped song: each round searches each line's
-// voice and then moves the song's tonal steps (pitch, place, length, silence, a
-// note added), every candidate judged by Fidelity against the recording itself
-// and a move that writes, moves or silences a note tried only where the models
-// heard it so (refineBars); it stops when a round gains too little
+// refine closes the loop over a ripped song: the voices fitted again first
+// (refit), then each round searches each line's voice and moves the song's
+// tonal steps (pitch, place, length, silence, a note added), each judged by
+// Fidelity against the recording itself, a move that writes, moves or silences a
+// note tried only where the models heard it so (refineBars), until one gains little
 func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, o refineOptions) error {
 	total, err := s.reportSong(name, d, rp, " before refining")
 	if err != nil {
+		return err
+	}
+	if total, err = s.refit(name, rp, d, total); err != nil {
 		return err
 	}
 	// each voice's tonal floor, taken once so the rounds do not compound it
@@ -739,6 +742,69 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 	}
 	_, err = s.reportSong(name, d, rp, " after refining")
 	return err
+}
+
+// refitScale is how many times the session's fit, notes and generations, a
+// refinement fits the voices again at: the song's timbre, which only a song can
+// read, keeps that fit where it gains, as on a guitar, and refuses it elsewhere
+const refitScale = 4
+
+// refit fits the song's lines again at refitScale times the session's fit from
+// the voices the models heard, the song's own voices no seed, and keeps the new
+// voices where the song's timbre reads over its voices in hand: the song's
+// total after
+func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64) (float64, error) {
+	before, err := s.songJudge(d, rp)
+	if err != nil {
+		return total, err
+	}
+	define := func(reg int, v *audio.VoiceDef) error {
+		c := v.Clone()
+		c.Name = name + "_" + ripLines[reg].word + "_voice"
+		_, err := s.eng.DefineVoice(c)
+		return err
+	}
+	held, lines := [3]*audio.VoiceDef{}, lineVoices(rp.rip)
+	for reg, at := range lines {
+		held[reg] = *at
+		if *at != nil {
+			*at = rp.heard[reg]
+		}
+	}
+	o := s.fit
+	o.notes, o.generations, o.own = refitScale*o.notes, refitScale*o.generations, name
+	s.fitVoices(rp, o)
+	for reg, at := range lines {
+		if *at = cmp.Or(*at, held[reg]); held[reg] == nil {
+			*at = nil
+		} else if err := define(reg, *at); err != nil {
+			return total, err
+		}
+	}
+	after, err := s.songJudge(d, rp)
+	if err != nil {
+		return total, err
+	}
+	kept := after.Timbre > before.Timbre
+	for reg, at := range lines {
+		switch {
+		case held[reg] == nil:
+		case kept:
+			named := (*at).Clone()
+			named.Name = name + "_" + ripLines[reg].word + "_voice"
+			s.voices.put(named, false)
+		default:
+			*at = held[reg]
+			if err := define(reg, held[reg]); err != nil {
+				return total, err
+			}
+		}
+	}
+	fmt.Fprintf(s.out, "the voices fitted again at %d note(s), %d generation(s): timbre %.3f -> %.3f, %s\n", o.notes, o.generations, before.Timbre, after.Timbre, map[bool]string{true: "kept", false: "not kept"}[kept])
+	if kept {
+		return after.Total, nil
+	}
+	return total, nil
 }
 
 // tonalFloor is a voice's distance from the recording's notes when a refinement

@@ -421,6 +421,14 @@ proves wrong or that a document now states, and link the document instead.
   seed. Each gene moved alone either way by 0.1, then 0.05, kept when
   nearer, finds it: of ten lines `given` stopped short on, all named right,
   seven no longer were, for as many evaluations as the search again.
+- **On recordings the fit's measure does not say which voice the song wants.**
+  With each line on the heard voice, the nearest bank voice, the fit and the fit
+  at four times its notes and generations, the measure and the song's timbre put
+  a different one nearest on 8 of 22 read-back guitar lines and about half the
+  fit side's lines of every kind; the larger fit raised all four guitars it was
+  read on (by 0.02 to 0.16) and lowered a sung take by 0.44, and four times the
+  notes or the generations alone raised none of three other guitars. Hence
+  `refit` keeps a larger fit only where the song's own timbre rises.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at

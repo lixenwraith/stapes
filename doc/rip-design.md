@@ -215,7 +215,11 @@ flowchart TD
    in turn, judged by `Fidelity`, since a rip-back cannot see the rip's own
    mistakes: the render and the recording heard through one front end
    (`Ripper.Sound`), their pitch salience, mel bands and onset strength
-   compared bar by bar on each one's own beats. Each line's voice is searched,
+   compared bar by bar on each one's own beats. The voices are first fitted
+   again at four times the fit's notes and generations from those the models
+   heard (`refit`), kept where the song's timbre rises: a longer search on
+   the fit's own measure raises a guitar's song and lowers others', and only the
+   song can tell which. Each line's voice is then searched,
    seeded with the voice in hand and every registered one and held within a
    tenth of its distance from the recording's notes as the fit measures it
    (`refineDrift`); each step is swept through a semitone and an octave either

@@ -222,7 +222,9 @@ flowchart TD
    way, the recording's strongest pitch there, a step either way, longer,
    shorter and silent, judged on the bars that play its pattern
    (`songJudgeBars`), and an empty step tries that pitch, the way in for a note
-   the rip missed. Rounds of both run until one gains under 0.005.
+   the rip missed. `Fidelity` puts no price on a wrong note, so a move that
+   writes, moves or silences one is tried only where the models' strike there
+   bears it out (`refineBars`). Rounds of both run until one gains under 0.005.
 
 The voice fit, the matching, `refine`'s voices and `tune` run on
 `lixenwraith/genetic` (§6 lists what it gave them); `refine`'s steps are swept.

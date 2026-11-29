@@ -698,11 +698,11 @@ func cmdRefine(s *Session, a []string) error {
 	return s.refine(a[0], rp, d, rounds, s.refineOpt)
 }
 
-// refine closes the loop over a ripped song: each round searches each
-// register's voice and then the velocities and lengths of the song's tonal
-// steps, every candidate judged by the song's render ripped back against the
-// recording's rip, so a voice or a step stays only when the song rips back
-// nearer; it stops when a round gains too little
+// refine closes the loop over a ripped song: each round searches each line's
+// voice and then moves the song's tonal steps (pitch, place, length, silence, a
+// note added), every candidate judged by Fidelity against the recording itself
+// and a move that writes, moves or silences a note tried only where the models
+// heard it so (refineBars); it stops when a round gains too little
 func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, o refineOptions) error {
 	total, err := s.reportSong(name, d, rp, " before refining")
 	if err != nil {
@@ -918,17 +918,36 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 	if err != nil {
 		return base, err
 	}
-	// proposal is the recording's strongest pitch over a step of the bar a
-	// pattern first plays in, in the register of the pattern's slot
+	// at is where step pos of a pattern playing from bar b falls in the
+	// recording, and a step's length there
 	m, pitches := rp.rip.Meter, want.Frames.Pitches()
-	proposal := func(pat string, pos int) (int, bool) {
-		bar := uses[pat][0] + pos/m.Steps()
-		i := m.Beats()*bar + pos%m.Steps()/m.Beat()
+	at := func(b, pos int) (float64, float64, bool) {
+		i := m.Beats()*(b+pos/m.Steps()) + pos%m.Steps()/m.Beat()
 		if i < 0 || i+1 >= len(rp.rip.Beats) {
-			return 0, false
+			return 0, 0, false
 		}
 		span := (rp.rip.Beats[i+1] - rp.rip.Beats[i]) / float64(m.Beat())
-		t0 := rp.rip.Beats[i] + span*float64(pos%m.Beat())
+		return rp.rip.Beats[i] + span*float64(pos%m.Beat()), span, true
+	}
+	// struck is how surely the models struck pitch p at a pattern's step pos,
+	// the mean over the bars the pattern plays in
+	struck := func(pat string, pos, p int) float64 {
+		var sum float64
+		n := 0
+		for _, b := range uses[pat] {
+			if t, _, ok := at(b, pos); ok {
+				sum, n = sum+struckAt(want.Frames, p, t), n+1
+			}
+		}
+		return sum / float64(max(n, 1))
+	}
+	// proposal is the recording's strongest pitch over a step of the bar a
+	// pattern first plays in, in the register of the pattern's slot
+	proposal := func(pat string, pos int) (int, bool) {
+		t0, span, ok := at(uses[pat][0], pos)
+		if !ok {
+			return 0, false
+		}
 		f0, f1 := int(t0/want.Frames.Hop), int((t0+span)/want.Frames.Hop)
 		lo, hi := audio.RipMelodyLow, pitches.Max
 		if slotOf[pat] == 3 {
@@ -978,20 +997,23 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		taken := func(pos int) bool {
 			return slices.ContainsFunc(pd.Track[st.trk].Event, func(e audio.StepDef) bool { return e.Pos == pos && e != was })
 		}
-		pitch := func(m int) func(*audio.StepDef) {
-			return func(e *audio.StepDef) { e.Deg, e.Oct, e.Acc = audio.PitchStep(root, scale, m) }
-		}
+		// a move is tried only where the models heard what it writes, moves or
+		// silences as the price asks; a length moves no note's pitch or start
+		heard := struck(st.pat, was.Pos, midi)
 		var moves []func(*audio.StepDef)
-		for _, m := range [...]int{midi - 1, midi + 1, midi - 12, midi + 12} {
-			if pitches.Holds(m) && writable(root, scale, m) {
-				moves = append(moves, pitch(m))
+		pitch := func(m int) {
+			if pitches.Holds(m) && writable(root, scale, m) && struck(st.pat, was.Pos, m)-heard >= refineBars.pitch {
+				moves = append(moves, func(e *audio.StepDef) { e.Deg, e.Oct, e.Acc = audio.PitchStep(root, scale, m) })
 			}
 		}
-		if m, ok := proposal(st.pat, was.Pos); ok && m != midi && near(pd.Track[st.trk].Event, was.Pos, m) && writable(root, scale, m) {
-			moves = append(moves, pitch(m))
+		for _, m := range [...]int{midi - 1, midi + 1, midi - 12, midi + 12} {
+			pitch(m)
+		}
+		if m, ok := proposal(st.pat, was.Pos); ok && m != midi && near(pd.Track[st.trk].Event, was.Pos, m) {
+			pitch(m)
 		}
 		for _, pos := range [...]int{was.Pos - 1, was.Pos + 1} {
-			if pos >= 0 && pos < pd.Steps && !taken(pos) {
+			if pos >= 0 && pos < pd.Steps && !taken(pos) && struck(st.pat, pos, midi)-heard >= refineBars.place {
 				moves = append(moves, func(e *audio.StepDef) { e.Pos = pos })
 			}
 		}
@@ -1000,7 +1022,9 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 				moves = append(moves, func(e *audio.StepDef) { e.Dur = dur })
 			}
 		}
-		moves = append(moves, func(e *audio.StepDef) { e.Vel = 0 }) // silent, dropped at the end if it stays so
+		if heard <= refineBars.silence {
+			moves = append(moves, func(e *audio.StepDef) { e.Vel = 0 }) // silent, dropped at the end if it stays so
+		}
 		best, bestEv := current, was
 		for _, move := range moves {
 			*ev = was
@@ -1063,7 +1087,8 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 					break
 				}
 				m, ok := proposal(n, pos)
-				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) || !writable(root, scale, m) {
+				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) ||
+					!writable(root, scale, m) || struck(n, pos, m) < refineBars.added {
 					continue
 				}
 				tries++
@@ -1123,6 +1148,27 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 	}
 	fmt.Fprintf(s.out, "%d step(s) moved, %d added, %d dropped\n", moved, added, dropped)
 	return fid.Total, nil
+}
+
+// refineBars are what the models must have heard for a step's move to be tried,
+// each fitted on the fit side's recordings as the bar keeping the most of its
+// moves the sets' notes bear out: an added note's strike, a moved pitch's and a
+// moved start's strike over the note's own, and the most a silenced note's
+var refineBars = struct{ added, pitch, place, silence float64 }{0.698, 0.297, 0.332, 0.036}
+
+// struckAt is how surely the models struck pitch p within two frames of t
+// seconds, nought where the front end hears no strikes
+func struckAt(f *audio.RipFrames, p int, t float64) float64 {
+	r := f.Pitches()
+	if f.Strike == nil || !r.Holds(p) {
+		return 0
+	}
+	n, k := r.Len(), int(math.Round(t/f.Hop))
+	var most float32
+	for i := max(k-2, 0); i <= k+2 && (i+1)*n <= len(f.Strike); i++ {
+		most = max(most, f.Strike[i*n+p-r.Min])
+	}
+	return float64(most)
 }
 
 // writable reports whether a pattern's step can hold pitch p in the key: the

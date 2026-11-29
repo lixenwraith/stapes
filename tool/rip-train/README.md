@@ -555,8 +555,9 @@ channels, frames by bands kernel and the pooling over bands; `--towers 2:2,4:12`
 splits the layers into towers over the shared input layer, each its layers and
 the run of heads it computes in `ripmodels.HEADS` order: the onset and the drums
 on two layers, the rest on four. `--block-conv 15` puts a Conformer's convolution
-over 15 frames in each block after its attention, 809,984 weights more, a model
-of it trained from no weights ([todo](../../doc/todo.md#give-the-frame-models-blocks-a-convolution-and-a-gated-feed-forward)).
+over 15 frames in each block after its attention, 809,984 weights more, and
+`--gate gelu` makes the feed-forward GeGLU, at `--ffn 682` 688 weights fewer,
+each a model trained from no weights ([todo](../../doc/todo.md#give-the-frame-models-blocks-a-convolution-and-a-gated-feed-forward)).
 `--pcen` gives the frame model two more planes of
 316 inputs: each band's PCEN, its energy over its own average of the last 0.4
 s, and their mean, the fine plane's and then the sharp one's ([audio §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)),
@@ -866,8 +867,8 @@ which `go` must have (`go mod download`), and holds it to the forward in float64
 It writes the file's version 6, which states the band frames' layout as a
 constant after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s
 cell net, no bins for its regions to pool, and needs audio v0.30.0 (transformer
-v0.7.0), and a frame model with a block's convolution version 7, which needs
-transformer v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads
+v0.7.0), and a frame model with a block's convolution or a gate version 7, which
+needs transformer v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads
 nothing of it, from v0.49.0 but the struck heads. Audio refuses a file of another layout or of none, naming its own,
 and a file without a head its specs name but a notes model's cents head, which a
 probe's file lacks; the measure is a frame head of one value whose weights are

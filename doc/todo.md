@@ -541,7 +541,7 @@ lag's fit does.
 ### Give the frame model's blocks a convolution, and a gated feed-forward
 
 - Priority: P2
-- Affected files: `tool/rip-train/ripmodels.py` (`BlockConv`, `Block`, `export`),
+- Affected files: `tool/rip-train/ripmodels.py` (`BlockConv`, `GATES`, `Block`, `export`),
   `tool/rip-train/train.py`, and transformer
   ([its todo](https://github.com/lixenwraith/transformer/blob/main/doc/todo.md#blocks))
 
@@ -554,7 +554,9 @@ the first first:
 - **A convolution after the attention, a Conformer's block** (`--block-conv`,
   none by default, [Rip training §7](rip-training.md#7-the-models)): 809,984
   weights more at 15 frames, and a stream's least wait 28 frames.
-- **A gated feed-forward, GeGLU or SwiGLU,** at the same count of weights.
+- **A gated feed-forward, GeGLU** (`--gate gelu`, none by default): at
+  `--ffn 682` the weights of today but 688; SwiGLU would be a row of
+  `ripmodels.GATES` and of transformer's.
 
 What decides each: frame models trained from no weights by one recipe and seed,
 alike in steps and in weights, with it and without, a plain one of `--ffn 1419`

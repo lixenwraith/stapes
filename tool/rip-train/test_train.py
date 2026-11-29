@@ -933,72 +933,76 @@ def held_to(test: unittest.TestCase, cfg: ripmodels.Config, heard: torch.Tensor,
 
 
 class TheBlocks(unittest.TestCase):
-    """A frame model's blocks may hold a Conformer's convolution after their attention (--block-conv), none by
-    default, and a model of such blocks trains from no weights"""
+    """A frame model's blocks may hold a Conformer's convolution after their attention (--block-conv) and a gated
+    feed-forward (--gate), none by default, and a model of such blocks trains from no weights"""
 
     SHAPE = dict(dim=8, heads=2, layers=1, ffn=16, window=4)  # run's own
 
     def start(self, d: str) -> str:
         """a frame model of today's blocks saved as a checkpoint from before a block's parts were settings, and a corpus"""
-        cfg = {k: v for k, v in asdict(ripmodels.Config(**self.SHAPE)).items() if k != "kernel"}
+        cfg = {k: v for k, v in asdict(ripmodels.Config(**self.SHAPE)).items() if k not in ("kernel", "gate")}
         torch.save({"model": ripmodels.FrameModel(ripmodels.shape(cfg)).state_dict(), "layout": ripmodels.LAYOUT, "cfg": cfg}, os.path.join(d, "old.pt"))
         corpus(d, [{"bpm": 120, "bars": 1, "events": [note(0, 10, 60, "piano"), hit(20, 0)]}])
         return os.path.join(d, "old.pt")
 
-    def test_a_frame_models_file_is_version_6_but_with_a_block_convolution(self):
-        """Without a block's convolution a frame model's file is version 6 as before, its header ending with its
-        towers; with one it is 7, its kernel after the towers, in towers too"""
-        for kernel, towers in ((0, []), (0, [(1, 2), (1, 12)]), (3, []), (3, [(1, 2), (1, 12)])):
-            cfg = ripmodels.Config(**self.SHAPE, kernel=kernel, towers=towers)
-            with self.subTest(kernel=kernel, towers=towers), tempfile.TemporaryDirectory() as d:
+    def test_a_frame_models_file_is_version_6_but_with_a_block_convolution_or_a_gate(self):
+        """Without a block's convolution or a gate a frame model's file is version 6 as before, its header ending with
+        its towers; with either it is 7, its kernel and its gate after the towers, in towers too"""
+        towered = [(1, 2), (1, 12)]
+        for kernel, gate, towers in ((0, "", []), (0, "", towered), (3, "", []), (0, "gelu", []), (3, "gelu", towered)):
+            cfg = ripmodels.Config(**self.SHAPE, kernel=kernel, gate=gate, towers=towers)
+            with self.subTest(kernel=kernel, gate=gate, towers=towers), tempfile.TemporaryDirectory() as d:
                 path = os.path.join(d, "frame.bin")
                 ripmodels.export(ripmodels.FrameModel(cfg), path)
                 with open(path, "rb") as f:
                     body = f.read()
                 sizes = (6, 0, ripmodels.INPUTS, 2, 8, 2, 1, 16, 4, 0, len(towers), *(n for t in towers for n in t))
-                if kernel:
-                    sizes = (7, *sizes[1:], kernel)
+                if kernel or gate:
+                    sizes = (7, *sizes[1:], kernel, list(ripmodels.GATES).index(gate))
                 self.assertEqual(struct.unpack_from(f"<{len(sizes)}I", body, 4), sizes)
                 heads, _, _ = exported(path, 4 + 4 * len(sizes))
                 self.assertEqual(heads, [tuple(h) for h in ripmodels.HEADS])
 
-    def test_a_frame_models_file_with_a_block_convolution_is_heard_in_go_as_python_hears_it(self):
-        """A frame model's file with a block's convolution, in towers after convolutions over the frames, every weight
-        moved off its draw, is read by lixenwraith/transformer at the version stapes' go.mod names, its outputs over a
-        corpus's frames Python's forward in float64 within 1e-5 and as much again of each"""
+    def test_a_frame_models_file_with_a_block_convolution_or_a_gate_is_heard_in_go_as_python_hears_it(self):
+        """A frame model's file with a block's convolution, a gate or both, in towers after convolutions over the frames,
+        every weight moved off its draw, is read by lixenwraith/transformer at the version stapes' go.mod names, its
+        outputs over a corpus's frames Python's forward in float64 within 1e-5 and as much again of each"""
         where = transformer_go(self)
-        cfg = ripmodels.Config(dim=16, heads=2, ffn=32, window=8, kernel=5, convs=[(2, 3, 3, 2)], towers=[(1, 2), (2, 12)])
-        torch.manual_seed(1)
-        model = ripmodels.FrameModel(cfg).eval()
-        with torch.no_grad():
-            for p in model.parameters():
-                p.add_(0.1 * torch.randn_like(p))
         x = torch.from_numpy(ripmodels.features(sounding(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(10)])))[None]
-        with tempfile.TemporaryDirectory() as d:
-            ripmodels.export(model, os.path.join(d, "frame.bin"))
+        for kernel, gate in ((5, ""), (0, "gelu"), (5, "gelu")):
+            cfg = ripmodels.Config(dim=16, heads=2, ffn=32, window=8, kernel=kernel, gate=gate, convs=[(2, 3, 3, 2)], towers=[(1, 2), (2, 12)])
+            torch.manual_seed(1)
+            model = ripmodels.FrameModel(cfg).eval()
             with torch.no_grad():
-                y = model.double()(x.double())[0]
-            held_to(self, cfg, heard_in_go(where, os.path.join(d, "heard"), os.path.join(d, "frame.bin"), x[0].numpy(), cfg), y)
+                for p in model.parameters():
+                    p.add_(0.1 * torch.randn_like(p))
+            with self.subTest(kernel=kernel, gate=gate), tempfile.TemporaryDirectory() as d:
+                ripmodels.export(model, os.path.join(d, "frame.bin"))
+                with torch.no_grad():
+                    y = model.double()(x.double())[0]
+                held_to(self, cfg, heard_in_go(where, os.path.join(d, "heard"), os.path.join(d, "frame.bin"), x[0].numpy(), cfg), y)
 
     def test_a_checkpoint_from_before_the_blocks_grew_is_a_model_of_blocks_without_them(self):
-        """A checkpoint whose shape names no block's convolution, saved before it was a setting, is a model of none
-        (ripmodels.shape): a run of today's flags starts from it and writes version 6"""
+        """A checkpoint whose shape names no block's convolution or gate, saved before they were settings, is a model of
+        neither (ripmodels.shape): a run of today's flags starts from it and writes version 6"""
         with tempfile.TemporaryDirectory() as d:
             at = lambda name: os.path.join(d, name)
-            self.assertEqual(ripmodels.shape(torch.load(self.start(d))["cfg"]).kernel, 0)
+            had = ripmodels.shape(torch.load(self.start(d))["cfg"])
+            self.assertEqual((had.kernel, had.gate), (0, ""))
             said = run("--corpus", d, "--out", at("new.bin"), "--init", at("old.pt"), "--checkpoint", at("new.pt"), "--lr", "0")
             self.assertIn(f"started from {at('old.pt')}\n", said)
             with open(at("new.bin"), "rb") as f:
                 self.assertEqual(struct.unpack_from("<I", f.read(), 4)[0], 6)
 
-    def test_a_start_whose_blocks_lack_the_runs_convolution_is_refused_by_name(self):
-        """--init, or a --checkpoint resumed, of a model whose blocks have no convolution, into a run whose blocks have
-        one, is refused naming it: the convolution trains with the blocks from no weights"""
+    def test_a_start_whose_blocks_lack_the_runs_convolution_or_gate_is_refused_by_name(self):
+        """--init, or a --checkpoint resumed, of a model whose blocks have no convolution or gate, into a run whose blocks
+        have one, is refused naming what they lack: the blocks' parts train with them from no weights"""
         with tempfile.TemporaryDirectory() as d:
-            for flag in ("--init", "--checkpoint"):
-                with self.subTest(flag=flag), self.assertRaises(SystemExit) as err:
-                    run("--corpus", d, "--out", os.path.join(d, "new.bin"), flag, self.start(d), "--block-conv", "3")
-                self.assertIn("its blocks have no convolution, which this run's have", str(err.exception))
+            for flags, lacks in ((("--block-conv", "3"), "convolution"), (("--gate", "gelu"), "gate"), (("--block-conv", "3", "--gate", "gelu"), "convolution and no gate")):
+                for flag in ("--init", "--checkpoint"):
+                    with self.subTest(flags=flags, flag=flag), self.assertRaises(SystemExit) as err:
+                        run("--corpus", d, "--out", os.path.join(d, "new.bin"), flag, self.start(d), *flags)
+                    self.assertIn(f"its blocks have no {lacks}, which this run's have", str(err.exception))
 
 
 class TheBatches(unittest.TestCase):

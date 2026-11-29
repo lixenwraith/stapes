@@ -1206,8 +1206,11 @@ the sigmoid of its second, a depthwise convolution over 15 frames, a norm, a swi
 1x1, added back. That is 202,496 weights a block, 4,236,183 in all, and a stream's reach
 seven frames a block further, 284. Its norms are over the width, the model's own: a batch
 norm's running figures would move with the kinds of sound a pass's batches hold, and a
-probe holds every output but its heads' to the bit. Such a model trains from no weights:
-`--init` and `--checkpoint` refuse a start whose blocks have no convolution.
+probe holds every output but its heads' to the bit. `--gate gelu` makes each block's
+feed-forward GeGLU: `ff1` twice `--ffn` wide, its first half times the GELU of its second;
+`--ffn 682` gives 3,425,511 weights, 688 fewer than today's. Such a model trains from no
+weights: `--init` and `--checkpoint` refuse a start whose blocks lack the run's
+convolution or gate.
 
 The 407 outputs, in the order the file lists the heads:
 
@@ -1544,9 +1547,10 @@ constants it states, a count and for each a name and a float32: one, `layout`, t
 of the frames it hears, 1 (audio's `ripmodels.Layout`, §2). Audio refuses a file of another
 layout, or of none, by name, and so do the trainer's `--init` and `average.py`; it loads a
 frame model whose heads start with `FrameSpec`'s and reads nothing of a head after them.
-A frame model with a block's convolution writes version 7, the kernel after the towers
-and each block's `conv.ln1`, `conv.up`, `conv.depth`, `conv.ln2` and `conv.down` after its
-attention's, which needs transformer v0.9.0; one without writes 6, the bytes it did before.
+A frame model with a block's convolution or a gate writes version 7, the kernel and the
+gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`, `conv.depth`,
+`conv.ln2` and `conv.down` after its attention's and, with the gate, an `ff1` of twice
+`--ffn`, which needs transformer v0.9.0; one of neither writes 6, the bytes it did before.
 
 `--pitchnet` writes the same version, whose `kind` word, 1, makes the notes model
 transformer's cell net. Its sizes follow, from `bins` to the frame path's dilation and

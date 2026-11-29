@@ -562,9 +562,10 @@ What decides each: frame models trained from no weights by one recipe and seed,
 alike in steps and in weights, with it and without, a plain one of `--ffn 1419`
 beside the convolution, read by kind on the read-back's recordings (the bars,
 the drums' hits, what is struck by instant, and a pair's notes with each) with
-what each costs a second of sound and the wait it adds. Kept where a kind reads
-better and none falls by more than a threshold fitted for the candidate gives
-back; else its flag leaves the trainer and its item transformer's list, the
+what each costs a second of sound and the wait it adds, `train.py` by hand:
+`pipeline.sh` has no knob for either. Kept where a kind reads better and none
+falls by more than a threshold fitted for the candidate gives back, it takes
+one; else its flag leaves the trainer and its item transformer's list, the
 reading written in its place. A start whose blocks lack what the run's have is
 refused: grown onto the weights in use, it would be read against a trunk that
 never had it. Unread by 2027-01-31, each goes.

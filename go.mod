@@ -8,7 +8,7 @@ require (
 	github.com/lixenwraith/genetic v0.1.0
 	github.com/lixenwraith/terminal v0.6.5
 	github.com/lixenwraith/toml v0.9.1
-	github.com/lixenwraith/transformer v0.8.0
+	github.com/lixenwraith/transformer v0.8.2
 )
 
 require (

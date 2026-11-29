@@ -59,9 +59,11 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
 - `rip.bundle.toml`, the bundle: these files as one line, each with its sha256,
   each model's heads, the judge's digests, the sets by kind, the read-back's
   table they were read with and `needs`, the audio whose decoders they were read
-  under (the `bundle` verb writes it). A root that holds one is loaded by it: a
-  file it names that is not its bytes, or one of these it does not name, is
-  refused by name and the analysis listens at the built-in parameters.
+  under (the `bundle` verb writes it). A root that holds one is loaded by it:
+  one that needs an audio newer than this stapes was built with is refused
+  naming both, a development build's `(devel)` reading any, and a file it names
+  that is not its bytes, or one of these it does not name, is refused by name;
+  refused, the analysis listens at the built-in parameters.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:

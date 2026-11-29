@@ -776,17 +776,14 @@ folders, not only the first that holds a name; and the UI to show them, the
 files overlay naming each file and a status bar at the foot of the screen giving
 the full path of the one selected, as a file manager or a browser shows a link.
 
-### Refuse a bundle whose decoders this build lacks
+### Keep a bundle for each older build
 
 - Priority: P2
-- Affected files: `bundle.go` (`readBundle`)
+- Affected files: `bundle.go`
 
-A bundle states `needs`, the audio whose decoders its files were read under,
-and a root is loaded by its bundle, but the loader does not compare `needs`
-with the audio it was built with (`builtAudio`): an older build loads a bundle
-fitted under newer decoders, whose table it will not read. What remains: refuse
-such a bundle by its version, a build's `(devel)` audio passing, and say which;
-and a site that keeps, for each older build, the last bundle it can read.
+A build refuses a bundle that needs an audio newer than its own (`readBundle`),
+naming both. What remains: a site that keeps, for each older build, the last
+bundle it can read.
 
 ### Give stapes a bank of its own
 
@@ -817,20 +814,6 @@ then names that folder.
   smallest close: the save leaves out an entry its includes load the same.
 - A comment inside an entry is lost, which is the library's to keep ([its
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#keep-a-comment-inside-an-entry-through-a-save)).
-
-## The session
-
-### Keep the slots through `music reset`
-
-- Priority: P2
-- Affected files: `cmd_audio.go`, `tui.go`
-
-`music reset`, which the browser's `m` runs to bring the music back to its first
-bar, resets the sequencer, and that empties every slot, while the session's
-`slots` keep what `slot` last asked: the music then plays nothing, `render` still
-renders the old slots, and a slot's track mutes wait for their pattern to be put
-back. The fix is reset slotting the session's patterns again, or a sequencer
-reset that keeps them.
 
 ## Android
 
@@ -976,18 +959,14 @@ costs, and what it does not reach:
   removes only sensitive data that rotating a credential cannot make safe, so it
   will not purge them. PR titles and bodies are edited on GitHub by hand.
 
-### Carry Go's notice with every binary
+### Carry Go's notice with stapes mobile
 
 - Priority: P1
-- Affected files: `Makefile` (`install`), a notices file, stapes mobile
+- Affected files: stapes mobile's `android/` module and its APK,
+  `stapes_test.go` (`TestTheNoticesNameWhatTheBinaryLinks`)
 
-A stapes binary links Go's standard library and golang.org/x/sys and x/term,
-whose BSD 3-Clause licence (`$(go env GOROOT)/LICENSE`, the same in each
-module's folder under `go env GOMODCACHE`) asks that a binary reproduce the Go
-Authors' notice, conditions and disclaimer. The other modules in `go.mod`,
-lixenwraith's audio, color, genetic, terminal, toml and transformer, carry
-stapes' own `LICENSE` word for word, which `make install` installs; nothing
-carries Go's. What closes it: a notices file with Go's licence, installed
-beside `LICENSE`, put in every desktop archive and packaged in [stapes
-mobile](#build-stapes-mobile) with it; each is checked against `go list -deps
-./...` when `go.mod` changes.
+`NOTICES` holds the licence of Go's standard library and of golang.org/x/sys and
+x/term, which a desktop binary links; `make install` puts it beside `LICENSE`,
+and a test holds it to what `go list -deps ./...` links. What remains: [stapes
+mobile](#build-stapes-mobile) packages both in its APK, and the test reads its
+module's `go list -deps` too.

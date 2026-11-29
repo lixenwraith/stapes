@@ -165,6 +165,11 @@ func cmdMusic(s *Session, a []string) error {
 	case "reset":
 		s.eng.ResetMusic()
 		s.song = nil
+		// the reset empties the sequencer's slots: they take the session's again,
+		// each pattern under the track mask the engine holds for it
+		for slot, id := range s.slots {
+			s.setSlot(slot, id, 0, false)
+		}
 	default:
 		return fmt.Errorf("want start|stop|reset, got %q", a[0])
 	}

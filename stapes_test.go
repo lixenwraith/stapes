@@ -1097,6 +1097,49 @@ func TestABundleThatNeedsANewerAudioIsRefused(t *testing.T) {
 	}
 }
 
+// TestTheNoticesNameWhatTheBinaryLinks: NOTICES names, on a line of its own, each
+// module go list -deps ./... links whose LICENSE is not stapes' own, std for Go's
+// standard library, and holds that licence word for word.
+func TestTheNoticesNameWhatTheBinaryLinks(t *testing.T) {
+	var stderr bytes.Buffer
+	list := exec.Command("go", "list", "-deps", "-f", "{{if .Standard}}std {{.Root}}{{else}}{{with .Module}}{{.Path}} {{.Dir}}{{end}}{{end}}", "./...")
+	list.Stderr = &stderr
+	deps, err := list.Output()
+	if err != nil {
+		t.Fatalf("go list -deps ./...: %v\n%s", err, stderr.String())
+	}
+	own, err := os.ReadFile("LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notices, err := os.ReadFile("NOTICES")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]bool{}
+	for line := range strings.Lines(string(notices)) {
+		named[strings.TrimSpace(line)] = true
+	}
+	seen := map[string]bool{}
+	for line := range strings.Lines(string(deps)) {
+		path, dir, _ := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
+		if path == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
+		licence, err := os.ReadFile(filepath.Join(dir, "LICENSE"))
+		if path == "std" && err != nil { // a distribution's Go can keep its LICENSE elsewhere
+			t.Logf("std's licence is not read: %v", err)
+			licence, err = nil, nil
+		}
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+		} else if !bytes.Equal(licence, own) && (!named[path] || !bytes.Contains(notices, licence)) {
+			t.Errorf("NOTICES must name %s on a line of its own and hold its licence, %s", path, filepath.Join(dir, "LICENSE"))
+		}
+	}
+}
+
 // TestAFrameModelUnderItsOldNameIsNamedNotLoaded: a root that holds ripmodel.bin
 // and no ripframe.bin says the file is to be renamed, loads nothing from it and
 // hears with the analysis.

@@ -959,18 +959,14 @@ costs, and what it does not reach:
   removes only sensitive data that rotating a credential cannot make safe, so it
   will not purge them. PR titles and bodies are edited on GitHub by hand.
 
-### Carry Go's notice with every binary
+### Carry Go's notice with stapes mobile
 
 - Priority: P1
-- Affected files: `Makefile` (`install`), a notices file, stapes mobile
+- Affected files: stapes mobile's `android/` module and its APK,
+  `stapes_test.go` (`TestTheNoticesNameWhatTheBinaryLinks`)
 
-A stapes binary links Go's standard library and golang.org/x/sys and x/term,
-whose BSD 3-Clause licence (`$(go env GOROOT)/LICENSE`, the same in each
-module's folder under `go env GOMODCACHE`) asks that a binary reproduce the Go
-Authors' notice, conditions and disclaimer. The other modules in `go.mod`,
-lixenwraith's audio, color, genetic, terminal, toml and transformer, carry
-stapes' own `LICENSE` word for word, which `make install` installs; nothing
-carries Go's. What closes it: a notices file with Go's licence, installed
-beside `LICENSE`, put in every desktop archive and packaged in [stapes
-mobile](#build-stapes-mobile) with it; each is checked against `go list -deps
-./...` when `go.mod` changes.
+`NOTICES` holds the licence of Go's standard library and of golang.org/x/sys and
+x/term, which a desktop binary links; `make install` puts it beside `LICENSE`,
+and a test holds it to what `go list -deps ./...` links. What remains: [stapes
+mobile](#build-stapes-mobile) packages both in its APK, and the test reads its
+module's `go list -deps` too.

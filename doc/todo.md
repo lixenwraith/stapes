@@ -541,7 +541,7 @@ lag's fit does.
 ### Give the frame model's blocks a convolution, and a gated feed-forward
 
 - Priority: P2
-- Affected files: `tool/rip-train/ripmodels.py` (`Block`, `export`),
+- Affected files: `tool/rip-train/ripmodels.py` (`BlockConv`, `Block`, `export`),
   `tool/rip-train/train.py`, and transformer
   ([its todo](https://github.com/lixenwraith/transformer/blob/main/doc/todo.md#blocks))
 
@@ -551,20 +551,21 @@ wide. And its recipe trades one kind of sound for another by the step, as the
 frame passes' tables by kind show. Two changes to a block, each read by itself,
 the first first:
 
-- **A convolution after the attention, a Conformer's block:** a 1×1 to twice the
-  width, a gate, a depthwise convolution over some fifteen frames, a norm, a
-  swish and a 1×1, added back.
+- **A convolution after the attention, a Conformer's block** (`--block-conv`,
+  none by default, [Rip training §7](rip-training.md#7-the-models)): 809,984
+  weights more at 15 frames, and a stream's least wait 28 frames.
 - **A gated feed-forward, GeGLU or SwiGLU,** at the same count of weights.
 
-What decides each: two frame models trained from no weights by one recipe and
-seed, alike in steps and in weights, with it and without, read by kind on the
-read-back's recordings (the bars, the drums' hits, what is struck by instant,
-and a pair's notes with each) with what each costs a second of sound and the
-wait a stream gains from the kernels. Kept where a kind reads better and none
-falls by more than a threshold fitted for the candidate gives back; else its
-flag leaves the trainer and its item transformer's list. It waits for a frame
-model built whole: grown onto the weights in use, it would be read against a
-trunk that never had it.
+What decides each: frame models trained from no weights by one recipe and seed,
+alike in steps and in weights, with it and without, a plain one of `--ffn 1419`
+beside the convolution, read by kind on the read-back's recordings (the bars,
+the drums' hits, what is struck by instant, and a pair's notes with each) with
+what each costs a second of sound and the wait it adds. Kept where a kind reads
+better and none falls by more than a threshold fitted for the candidate gives
+back; else its flag leaves the trainer and its item transformer's list, the
+reading written in its place. A start whose blocks lack what the run's have is
+refused: grown onto the weights in use, it would be read against a trunk that
+never had it. Unread by 2027-01-31, each goes.
 
 ### Carry a pass's rate further
 

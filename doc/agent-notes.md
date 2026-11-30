@@ -461,11 +461,14 @@ proves wrong or that a document now states, and link the document instead.
   recordings no reading decides: a feature from the frames' strike plane (an
   added note's strike at its step, a moved pitch's or start's over the note's
   own, a silenced note's), and the bar keeping the most moves the notes bear
-  out less those they do not, counted a bar of the song at a time. Only the
-  added note's rested on many moves (`refineBar`); a pitch's, a start's and a
-  silence's each kept one, and a length moved the notes' ends away on every
-  kind, so a round tries none of those. `refineBar` is a notes model's scale:
-  fit it again after a new one is installed.
+  out less those they do not, counted a bar of the song at a time. A pitch's, a
+  start's and a silence's bar each kept one move, and a length moved the notes'
+  ends away on every kind. Notes added alone at their bar (0.698, a sixteenth
+  long, one line a note) raised no kind by notes and ends: guitars 0.826 to
+  0.824 on the song's own clock, 66 added for 25 right, loops 0.623 to 0.619,
+  singing one note a side, the share of right ends falling wherever they were
+  added. So a round moves no note: a move returns with a price the sets' notes
+  and ends bear out.
 - Two renders compared by `Fidelity` are rendered under the same names, each in
   a fresh session: a sound's noise is seeded by its name.
 - A judge's fit is read with a collection left out, never a recording.

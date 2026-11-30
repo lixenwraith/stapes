@@ -702,16 +702,14 @@ What remains here:
 dictionary and the song (`compress`, `song`) and the song's score against the
 rip are in place; what remains:
 
-1. The refinement loop (`refine`) searches the voices and adds the notes the
-   strike plane says the lines miss, judged by `Fidelity` against the
-   recording's own frames (`refineBar`,
-   [agent notes](agent-notes.md#the-rip-and-its-truths)); what it does not yet
-   move is the drum part, and it adds notes to a recorded kit's take alone,
-   where drums play and nothing else does. A step's length, moved by `Fidelity`
-   alone, moved the notes' ends away from the sets' on every kind and is no
-   longer tried: it returns with a price read from the release plane
-   (`RipFrames.Release`), as an added note's is read from the strike, its bar
-   fitted on the fit side by the labels' ends.
+1. The refinement loop (`refine`) fits the voices again and searches them,
+   judged by `Fidelity` against the recording's own frames; it moves no note
+   and no hit ([agent notes](agent-notes.md#the-rip-and-its-truths)). What
+   brings a note's move back:
+   - a price fitted on the fit side that rests on many moves and that the sets'
+     notes and ends bear out, for a pitch, a start, a silence or an added note;
+   - a length's price read from the release plane (`RipFrames.Release`), its
+     bar fitted on the fit side by the labels' ends.
 2. Matching by reconstruction: a bar's distance to a member as the rip of the
    member's render against the bar, in place of `BarDistance`, with `Memoize`
    paying for each render once; measure it against the mechanical grouping.

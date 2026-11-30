@@ -25,11 +25,13 @@ import (
 
 // fitOptions sizes a voice fit: the notes of a register it listens to, the
 // generations run over a pool of candidate voices, the seed every draw follows
-// and the candidates scored at once, the machine's cores at 0
+// and the candidates scored at once, the machine's cores at 0; and a song
+// whose registered voices seed none of its lines, for a fit that starts again
 type fitOptions struct {
 	notes, generations, pool int
 	seed                     uint64
 	cores                    int
+	own                      string
 }
 
 var defaultFit = fitOptions{notes: 6, generations: 8, pool: 16, seed: 1}
@@ -74,7 +76,8 @@ type ripped struct {
 	x     []float64
 	rate  int
 	file  string
-	sound *audio.RipSound // the recording as Fidelity hears it, heard on first use
+	sound *audio.RipSound    // the recording as Fidelity hears it, heard on first use
+	heard [3]*audio.VoiceDef // each line's voice as the models heard it, before the fit
 }
 
 // errScore refuses a verb that hears the recording a score lacks
@@ -682,7 +685,9 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior *audio.VoiceDef, o fitO
 		seeds = append(seeds, encode(prior))
 	}
 	for _, v := range audio.RegisteredVoices() {
-		seeds = append(seeds, encode(v))
+		if o.own == "" || !strings.HasPrefix(v.Name, o.own+"_") {
+			seeds = append(seeds, encode(v))
+		}
 	}
 	best := math.Inf(-1)
 	var seed *audio.VoiceDef // decoded here, before the engine owns the seeds

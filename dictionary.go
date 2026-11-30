@@ -668,7 +668,6 @@ func (s *Session) conduct() {
 type refineOptions struct {
 	generations, pool int
 	seed              uint64
-	steps             int // the most steps a sweep visits, every one when zero; a test's budget
 }
 
 var defaultRefine = refineOptions{generations: 6, pool: 12, seed: 1}
@@ -698,14 +697,15 @@ func cmdRefine(s *Session, a []string) error {
 	return s.refine(a[0], rp, d, rounds, s.refineOpt)
 }
 
-// refine closes the loop over a ripped song: each round searches each
-// register's voice and then the velocities and lengths of the song's tonal
-// steps, every candidate judged by the song's render ripped back against the
-// recording's rip, so a voice or a step stays only when the song rips back
-// nearer; it stops when a round gains too little
+// refine closes the loop over a ripped song: the voices fitted again first
+// (refit), then each round searches each line's voice, judged by Fidelity
+// against the recording itself, until one gains little
 func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, o refineOptions) error {
 	total, err := s.reportSong(name, d, rp, " before refining")
 	if err != nil {
+		return err
+	}
+	if total, err = s.refit(name, rp, d, total); err != nil {
 		return err
 	}
 	// each voice's tonal floor, taken once so the rounds do not compound it
@@ -726,12 +726,6 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 		}
 		fmt.Fprintf(s.out, "round %d: voices %.2f -> %.2f\n", round, total, voiced)
 		total = voiced
-		stepped, err := s.refineSteps(rp, d, total, o)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintf(s.out, "round %d: steps %.2f -> %.2f\n", round, total, stepped)
-		total = stepped
 		if total-start < 0.005 {
 			fmt.Fprintf(s.out, "converged after %d round(s)\n", round)
 			break
@@ -739,6 +733,69 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 	}
 	_, err = s.reportSong(name, d, rp, " after refining")
 	return err
+}
+
+// refitScale is how many times the session's fit, notes and generations, a
+// refinement fits the voices again at: the song's timbre, which only a song can
+// read, keeps that fit where it gains, as on a guitar, and refuses it elsewhere
+const refitScale = 4
+
+// refit fits the song's lines again at refitScale times the session's fit from
+// the voices the models heard, the song's own voices no seed, and keeps the new
+// voices where the song's timbre reads over its voices in hand: the song's
+// total after
+func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64) (float64, error) {
+	before, err := s.songJudge(d, rp)
+	if err != nil {
+		return total, err
+	}
+	define := func(reg int, v *audio.VoiceDef) error {
+		c := v.Clone()
+		c.Name = name + "_" + ripLines[reg].word + "_voice"
+		_, err := s.eng.DefineVoice(c)
+		return err
+	}
+	held, lines := [3]*audio.VoiceDef{}, lineVoices(rp.rip)
+	for reg, at := range lines {
+		held[reg] = *at
+		if *at != nil {
+			*at = rp.heard[reg]
+		}
+	}
+	o := s.fit
+	o.notes, o.generations, o.own = refitScale*o.notes, refitScale*o.generations, name
+	s.fitVoices(rp, o)
+	for reg, at := range lines {
+		if *at = cmp.Or(*at, held[reg]); held[reg] == nil {
+			*at = nil
+		} else if err := define(reg, *at); err != nil {
+			return total, err
+		}
+	}
+	after, err := s.songJudge(d, rp)
+	if err != nil {
+		return total, err
+	}
+	kept := after.Timbre > before.Timbre
+	for reg, at := range lines {
+		switch {
+		case held[reg] == nil:
+		case kept:
+			named := (*at).Clone()
+			named.Name = name + "_" + ripLines[reg].word + "_voice"
+			s.voices.put(named, false)
+		default:
+			*at = held[reg]
+			if err := define(reg, held[reg]); err != nil {
+				return total, err
+			}
+		}
+	}
+	fmt.Fprintf(s.out, "the voices fitted again at %d note(s), %d generation(s): timbre %.3f -> %.3f, %s\n", o.notes, o.generations, before.Timbre, after.Timbre, map[bool]string{true: "kept", false: "not kept"}[kept])
+	if kept {
+		return after.Total, nil
+	}
+	return total, nil
 }
 
 // tonalFloor is a voice's distance from the recording's notes when a refinement
@@ -843,298 +900,4 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		base = pool.Members[0].Score
 	}
 	return base, nil
-}
-
-// refineSteps sweeps the song's tonal steps, a round's share: each tried a
-// semitone and an octave either way, at the recording's strongest pitch, a step
-// earlier, later, longer, shorter and silent, the best gain on the bars playing
-// its pattern kept; then an empty step tries that pitch, a missed note's way in.
-// A sweep the whole song does not gain from is undone; silent steps are dropped.
-func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refineOptions) (float64, error) {
-	type step struct {
-		pat     string
-		trk, ev int
-	}
-	var steps []step
-	var names []string
-	originals := map[string]*audio.PatternDef{}
-	uses := map[string][]int{} // the bars each pattern plays in
-	slotOf := map[string]int{} // the slot it plays in, the bass's register or the melody's
-	local := true              // every pattern a bar long, so a bar's render plays it whole
-	for b, bar := range d.Bars {
-		for slot, n := range bar {
-			if slot == 0 || n == "" {
-				continue
-			}
-			pd, ok := s.pats.get(n)
-			if !ok {
-				continue
-			}
-			uses[n] = append(uses[n], b)
-			if originals[n] != nil {
-				continue
-			}
-			originals[n] = clonePatternDef(pd)
-			slotOf[n] = slot
-			names = append(names, n)
-			local = local && pd.Steps <= d.Signature().Steps()
-			for ti := range pd.Track {
-				if instr, _ := audio.InstrumentByName(pd.Track[ti].Instr); instr.IsDrum() {
-					continue
-				}
-				for ei := range pd.Track[ti].Event {
-					steps = append(steps, step{n, ti, ei})
-				}
-			}
-		}
-	}
-	if len(steps) == 0 {
-		return base, nil
-	}
-	if o.steps > 0 && len(steps) > o.steps {
-		steps = steps[:o.steps]
-	}
-	register := func(n string) error {
-		pd, _ := s.pats.get(n)
-		p, err := pd.Pattern()
-		if err == nil {
-			_, err = s.eng.DefinePattern(p)
-		}
-		if err != nil {
-			return fmt.Errorf("pattern %q: %w", n, err)
-		}
-		s.pats.clearDirty(n)
-		return nil
-	}
-	judge := func(pat string) (float64, error) {
-		if local { // on the bars that play it, two at most: a bar stands for the pattern's others
-			return s.songJudgeBars(d, rp, uses[pat][:min(len(uses[pat]), 2)])
-		}
-		fid, err := s.songJudge(d, rp)
-		return fid.Total, err
-	}
-	root, scale := d.Root, d.ScaleID()
-	want, err := s.soundOf(rp)
-	if err != nil {
-		return base, err
-	}
-	// proposal is the recording's strongest pitch over a step of the bar a
-	// pattern first plays in, in the register of the pattern's slot
-	m, pitches := rp.rip.Meter, want.Frames.Pitches()
-	proposal := func(pat string, pos int) (int, bool) {
-		bar := uses[pat][0] + pos/m.Steps()
-		i := m.Beats()*bar + pos%m.Steps()/m.Beat()
-		if i < 0 || i+1 >= len(rp.rip.Beats) {
-			return 0, false
-		}
-		span := (rp.rip.Beats[i+1] - rp.rip.Beats[i]) / float64(m.Beat())
-		t0 := rp.rip.Beats[i] + span*float64(pos%m.Beat())
-		f0, f1 := int(t0/want.Frames.Hop), int((t0+span)/want.Frames.Hop)
-		lo, hi := audio.RipMelodyLow, pitches.Max
-		if slotOf[pat] == 3 {
-			lo, hi = pitches.Min, audio.RipBassReach
-		}
-		best, bestV := -1, 0.0
-		for m := lo; m < hi; m++ {
-			var v float64
-			for t := max(f0, 0); t < f1 && (t+1)*pitches.Len() <= len(want.Frames.Salience); t++ {
-				v += float64(want.Frames.Salience[t*pitches.Len()+m-pitches.Min])
-			}
-			if v > bestV {
-				best, bestV = m, v
-			}
-		}
-		return best, best >= 0
-	}
-	// near says a proposed pitch keeps to its track: within a fifth of the
-	// nearest other note by step, a line moving by steps and leaps rather than
-	// across the register for one note; a track with no other note takes any
-	near := func(evs []audio.StepDef, pos, m int) bool {
-		at := -1
-		for i, e := range evs {
-			if e.Pos != pos && (at < 0 || max(e.Pos-pos, pos-e.Pos) < max(evs[at].Pos-pos, pos-evs[at].Pos)) {
-				at = i
-			}
-		}
-		if at < 0 {
-			return true
-		}
-		n := audio.StepPitch(root, scale, evs[at].Deg, evs[at].Oct, evs[at].Acc)
-		return max(n-m, m-n) <= 7
-	}
-	moved, current, judged := 0, 0.0, ""
-	for _, st := range steps {
-		pd, _ := s.pats.get(st.pat)
-		if judged != st.pat {
-			score, err := judge(st.pat)
-			if err != nil {
-				return base, err
-			}
-			current, judged = score, st.pat
-		}
-		ev := &pd.Track[st.trk].Event[st.ev]
-		was := *ev
-		midi := audio.StepPitch(root, scale, was.Deg, was.Oct, was.Acc)
-		taken := func(pos int) bool {
-			return slices.ContainsFunc(pd.Track[st.trk].Event, func(e audio.StepDef) bool { return e.Pos == pos && e != was })
-		}
-		pitch := func(m int) func(*audio.StepDef) {
-			return func(e *audio.StepDef) { e.Deg, e.Oct, e.Acc = audio.PitchStep(root, scale, m) }
-		}
-		var moves []func(*audio.StepDef)
-		for _, m := range [...]int{midi - 1, midi + 1, midi - 12, midi + 12} {
-			if pitches.Holds(m) && writable(root, scale, m) {
-				moves = append(moves, pitch(m))
-			}
-		}
-		if m, ok := proposal(st.pat, was.Pos); ok && m != midi && near(pd.Track[st.trk].Event, was.Pos, m) && writable(root, scale, m) {
-			moves = append(moves, pitch(m))
-		}
-		for _, pos := range [...]int{was.Pos - 1, was.Pos + 1} {
-			if pos >= 0 && pos < pd.Steps && !taken(pos) {
-				moves = append(moves, func(e *audio.StepDef) { e.Pos = pos })
-			}
-		}
-		for _, dur := range [...]int{max(was.Dur, 1) - 1, max(was.Dur, 1) + 1} {
-			if dur >= 1 && dur <= audio.MaxPatternLen {
-				moves = append(moves, func(e *audio.StepDef) { e.Dur = dur })
-			}
-		}
-		moves = append(moves, func(e *audio.StepDef) { e.Vel = 0 }) // silent, dropped at the end if it stays so
-		best, bestEv := current, was
-		for _, move := range moves {
-			*ev = was
-			move(ev)
-			if err := register(st.pat); err != nil {
-				return base, err
-			}
-			score, err := judge(st.pat)
-			if err != nil {
-				return base, err
-			}
-			if score > best+1e-4 {
-				best, bestEv = score, *ev
-			}
-		}
-		*ev = bestEv
-		if err := register(st.pat); err != nil {
-			return base, err
-		}
-		if best > current {
-			moved++
-			fmt.Fprintf(s.out, "%s track %d step %d: %s -> %s, %.3f -> %.3f\n", st.pat, st.trk, was.Pos, stepName(root, scale, was), stepName(root, scale, bestEv), current, best)
-			current = best
-		}
-	}
-	// a step a line leaves empty tries the recording's strongest pitch there,
-	// at the line's loudness, kept when the bar sounds more like the recording
-	added, tries := 0, 0
-	for _, n := range names {
-		pd, _ := s.pats.get(n)
-		if !local || len(uses[n]) == 0 {
-			continue
-		}
-		score, err := judge(n)
-		if err != nil {
-			return base, err
-		}
-		for ti := range pd.Track {
-			tr := &pd.Track[ti]
-			if instr, _ := audio.InstrumentByName(tr.Instr); instr.IsDrum() || len(tr.Event) == 0 {
-				continue
-			}
-			var vel float64
-			for _, e := range tr.Event {
-				vel += e.Vel
-			}
-			vel /= float64(len(tr.Event))
-			sounding := func(pos, m int) bool {
-				for _, t := range pd.Track {
-					if slices.ContainsFunc(t.Event, func(e audio.StepDef) bool {
-						return e.Pos == pos && e.Vel > 0 && audio.StepPitch(root, scale, e.Deg, e.Oct, e.Acc) == m
-					}) {
-						return true
-					}
-				}
-				return false
-			}
-			for pos := 0; pos < pd.Steps; pos++ {
-				if o.steps > 0 && tries >= o.steps {
-					break
-				}
-				m, ok := proposal(n, pos)
-				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) || !writable(root, scale, m) {
-					continue
-				}
-				tries++
-				deg, oct, acc := audio.PitchStep(root, scale, m)
-				tr.Event = append(tr.Event, audio.StepDef{Pos: pos, Vel: vel, Deg: deg, Oct: oct, Acc: acc, Dur: 1})
-				if err := register(n); err != nil {
-					return base, err
-				}
-				sc, err := judge(n)
-				if err != nil {
-					return base, err
-				}
-				if sc > score+1e-4 {
-					added++
-					fmt.Fprintf(s.out, "%s track %d: %s added at %d, %.3f -> %.3f\n", n, ti, noteName(m), pos, score, sc)
-					score = sc
-					continue
-				}
-				tr.Event = tr.Event[:len(tr.Event)-1]
-				if err := register(n); err != nil {
-					return base, err
-				}
-			}
-			slices.SortFunc(tr.Event, func(a, b audio.StepDef) int { return a.Pos - b.Pos })
-		}
-	}
-	dropped := 0
-	for _, n := range names {
-		pd, _ := s.pats.get(n)
-		for ti := range pd.Track {
-			before := len(pd.Track[ti].Event)
-			pd.Track[ti].Event = slices.DeleteFunc(pd.Track[ti].Event, func(e audio.StepDef) bool { return e.Vel == 0 })
-			dropped += before - len(pd.Track[ti].Event)
-		}
-		if err := register(n); err != nil {
-			return base, err
-		}
-	}
-	fid, err := s.songJudge(d, rp)
-	if err != nil {
-		return base, err
-	}
-	if fid.Total < base {
-		for _, pd := range originals {
-			s.pats.put(pd, false)
-			if err := register(pd.Name); err != nil {
-				return base, err
-			}
-		}
-		fmt.Fprintf(s.out, "%d step(s) moved and %d added on their bars, but the song sounds less like the recording (%.3f against %.3f): undone\n", moved, added, fid.Total, base)
-		return base, nil
-	}
-	for _, n := range names {
-		if moved+added > 0 {
-			s.pats.markDirty(n) // the document moved; a save keeps it, apply already did
-		}
-	}
-	fmt.Fprintf(s.out, "%d step(s) moved, %d added, %d dropped\n", moved, added, dropped)
-	return fid.Total, nil
-}
-
-// writable reports whether a pattern's step can hold pitch p in the key: the
-// models hear pitches under a low key's lowest octave of steps
-func writable(root int, scale audio.ScaleID, p int) bool {
-	return audio.StepPitchBounds(audio.PitchStep(root, scale, p)) == nil
-}
-
-// stepName is a step's pitch as a note name with its step and length, or silence
-func stepName(root int, scale audio.ScaleID, e audio.StepDef) string {
-	if e.Vel == 0 {
-		return "silence"
-	}
-	return fmt.Sprintf("%s at %d for %d", noteName(audio.StepPitch(root, scale, e.Deg, e.Oct, e.Acc)), e.Pos, max(e.Dur, 1))
 }

@@ -335,6 +335,11 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 		}
 	}
 	if rp.x != nil {
+		for reg, at := range lineVoices(r) {
+			if *at != nil {
+				rp.heard[reg] = (*at).Clone()
+			}
+		}
 		s.fitVoices(rp, s.fit)
 	}
 	defs, voices := r.Patterns(name, bars), r.Voices(name)

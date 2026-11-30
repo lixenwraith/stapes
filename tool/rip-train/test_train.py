@@ -876,50 +876,133 @@ class TheLongConvolutions(unittest.TestCase):
         lixenwraith/transformer at the version stapes' go.mod names, whose outputs over a corpus's frames of notes are
         Python's forward in float64 within 1e-5 and as much again of each, as its cell net's own test holds them to its
         definition; so is one of other widths over the stack and over thirteen semitones, which the file carries."""
-        go = shutil.which("go")
-        if go is None:
-            self.skipTest("no go here to hear the file with")
-        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-        mod = subprocess.run([go, "list", "-m", "-f", "{{.Version}} {{.Dir}}", "github.com/lixenwraith/transformer"], cwd=root, capture_output=True, text=True)
-        version, _, path = mod.stdout.strip().partition(" ")
-        if mod.returncode != 0 or not path:
-            self.skipTest(f"the transformer module is not here ({mod.stderr.strip()}): go mod download github.com/lixenwraith/transformer")
-        toolchain = subprocess.run([go, "env", "GOVERSION"], cwd=root, capture_output=True, text=True).stdout.strip()
+        where = transformer_go(self)
         for name, widths in (("grown", {}), ("wider", {"reduce": 3, "wide": 5})):  # the trainer's widths, and others the file must carry
             with self.subTest(widths=widths):
-                self.heard_in_go(go, toolchain, version, path, name, widths)
+                self.start(**widths)
+                self.grow(name, "--lr", "0.01", *(f for k, v in widths.items() for f in ("--span" if k == "wide" else "--" + k, str(v))))
+                ck = torch.load(self.at(name + ".pt"))
+                model = ripmodels.build(ripmodels.shape(ck["cfg"])).eval()
+                model.load_state_dict(ck["model"])
+                self.assertEqual((model.reduce.out_channels, model.wide.out_channels), (widths.get("reduce", 8), widths.get("wide", 16)))
+                self.assertEqual(model.long[2].dilation, (27, 1))
+                x = torch.from_numpy(ripmodels.features(sounding(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(10)]), 4))[None]
+                with torch.no_grad():
+                    stacked, y = model.stack(x)[0], model.double()(x.double())[0]
+                held_to(self, model.cfg, heard_in_go(where, self.at("heard-" + name), self.at(name + ".bin"), stacked.numpy(), model.cfg), y)
 
-    def heard_in_go(self, go, toolchain, version, path, name, widths):
-        self.start(**widths)
-        self.grow(name, "--lr", "0.01", *(f for k, v in widths.items() for f in ("--span" if k == "wide" else "--" + k, str(v))))
-        ck = torch.load(self.at(name + ".pt"))
-        model = ripmodels.build(ripmodels.shape(ck["cfg"])).eval()
-        model.load_state_dict(ck["model"])
-        self.assertEqual((model.reduce.out_channels, model.wide.out_channels), (widths.get("reduce", 8), widths.get("wide", 16)))
-        x = torch.from_numpy(ripmodels.features(sounding(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(10)]), 4))[None]
-        with torch.no_grad():
-            stacked, y = model.stack(x)[0], model.double()(x.double())[0]
-        heads = [k for k, _ in model.cfg.outputs]
-        prog = self.at("heard-" + name)
-        os.mkdir(prog)
-        with open(os.path.join(prog, "go.mod"), "w") as f:
-            f.write(f"module heard\n\ngo {toolchain.removeprefix('go')}\n\nrequire github.com/lixenwraith/transformer {version}\n\n"
-                    f"replace github.com/lixenwraith/transformer => {path}\n")
-        with open(os.path.join(prog, "main.go"), "w") as f:
-            f.write(HEARD_GO)
-        stacked.numpy().astype("<f4").tofile(self.at("frames.raw"))
-        got = subprocess.run([go, "run", ".", self.at(name + ".bin"), self.at("frames.raw"), self.at("heard.raw"), *heads], cwd=prog,
-                             capture_output=True, text=True, env={**os.environ, "GOWORK": "off", "GOFLAGS": "-mod=mod"})
-        self.assertEqual(got.returncode, 0, got.stderr)
-        heard = torch.from_numpy(np.fromfile(self.at("heard.raw"), "<f4").reshape(len(y), -1))
-        self.assertEqual(model.long[2].dilation, (27, 1))
-        at = 0
-        for k, size in model.cfg.outputs:
-            with self.subTest(head=k):
-                want = y[:, model.cfg.slice(k)]
-                off = (heard[:, at:at + size].double() - want).abs() - 1e-5 * (1 + want.abs())
-                self.assertLessEqual(off.max().item(), 0.0)
-            at += size
+
+def transformer_go(test: unittest.TestCase) -> tuple:
+    """go, its version, and lixenwraith/transformer's version and folder as stapes' go.mod names it; the test skips
+    where either is not here"""
+    go = shutil.which("go")
+    if go is None:
+        test.skipTest("no go here to hear the file with")
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    mod = subprocess.run([go, "list", "-m", "-f", "{{.Version}} {{.Dir}}", "github.com/lixenwraith/transformer"], cwd=root, capture_output=True, text=True)
+    version, _, path = mod.stdout.strip().partition(" ")
+    if mod.returncode != 0 or not path:
+        test.skipTest(f"the transformer module is not here ({mod.stderr.strip()}): go mod download github.com/lixenwraith/transformer")
+    return go, subprocess.run([go, "env", "GOVERSION"], cwd=root, capture_output=True, text=True).stdout.strip(), version, path
+
+
+def heard_in_go(where: tuple, prog: str, path: str, frames: np.ndarray, cfg: ripmodels.Config) -> torch.Tensor:
+    """what lixenwraith/transformer's Forward gives over frames of the weight file at path, cfg's heads by name end to
+    end in its order a row a frame, run from a module of its own in the folder prog; where is transformer_go's"""
+    go, toolchain, version, module = where
+    os.mkdir(prog)
+    with open(os.path.join(prog, "go.mod"), "w") as f:
+        f.write(f"module heard\n\ngo {toolchain.removeprefix('go')}\n\nrequire github.com/lixenwraith/transformer {version}\n\n"
+                f"replace github.com/lixenwraith/transformer => {module}\n")
+    with open(os.path.join(prog, "main.go"), "w") as f:
+        f.write(HEARD_GO)
+    frames.astype("<f4").tofile(os.path.join(prog, "frames.raw"))
+    got = subprocess.run([go, "run", ".", path, "frames.raw", "heard.raw", *(k for k, _ in cfg.outputs)], cwd=prog,
+                         capture_output=True, text=True, env={**os.environ, "GOWORK": "off", "GOFLAGS": "-mod=mod"})
+    if got.returncode != 0:
+        raise AssertionError(got.stderr)
+    return torch.from_numpy(np.fromfile(os.path.join(prog, "heard.raw"), "<f4").reshape(len(frames), -1))
+
+
+def held_to(test: unittest.TestCase, cfg: ripmodels.Config, heard: torch.Tensor, y: torch.Tensor) -> None:
+    """each head heard in Go within 1e-5 and as much again of each value of y, Python's forward in float64"""
+    for k, _ in cfg.outputs:
+        with test.subTest(head=k):
+            off = (heard[:, cfg.slice(k)].double() - y[:, cfg.slice(k)]).abs() - 1e-5 * (1 + y[:, cfg.slice(k)].abs())
+            test.assertLessEqual(off.max().item(), 0.0)
+
+
+class TheBlocks(unittest.TestCase):
+    """A frame model's blocks may hold a Conformer's convolution after their attention (--block-conv) and a gated
+    feed-forward (--gate), none by default, and a model of such blocks trains from no weights"""
+
+    SHAPE = dict(dim=8, heads=2, layers=1, ffn=16, window=4)  # run's own
+
+    def start(self, d: str) -> str:
+        """a frame model of today's blocks saved as a checkpoint from before a block's parts were settings, and a corpus"""
+        cfg = {k: v for k, v in asdict(ripmodels.Config(**self.SHAPE)).items() if k not in ("kernel", "gate")}
+        torch.save({"model": ripmodels.FrameModel(ripmodels.shape(cfg)).state_dict(), "layout": ripmodels.LAYOUT, "cfg": cfg}, os.path.join(d, "old.pt"))
+        corpus(d, [{"bpm": 120, "bars": 1, "events": [note(0, 10, 60, "piano"), hit(20, 0)]}])
+        return os.path.join(d, "old.pt")
+
+    def test_a_frame_models_file_is_version_6_but_with_a_block_convolution_or_a_gate(self):
+        """Without a block's convolution or a gate a frame model's file is version 6 as before, its header ending with
+        its towers; with either it is 7, its kernel and its gate after the towers, in towers too"""
+        towered = [(1, 2), (1, 12)]
+        for kernel, gate, towers in ((0, "", []), (0, "", towered), (3, "", []), (0, "gelu", []), (3, "gelu", towered)):
+            cfg = ripmodels.Config(**self.SHAPE, kernel=kernel, gate=gate, towers=towers)
+            with self.subTest(kernel=kernel, gate=gate, towers=towers), tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "frame.bin")
+                ripmodels.export(ripmodels.FrameModel(cfg), path)
+                with open(path, "rb") as f:
+                    body = f.read()
+                sizes = (6, 0, ripmodels.INPUTS, 2, 8, 2, 1, 16, 4, 0, len(towers), *(n for t in towers for n in t))
+                if kernel or gate:
+                    sizes = (7, *sizes[1:], kernel, list(ripmodels.GATES).index(gate))
+                self.assertEqual(struct.unpack_from(f"<{len(sizes)}I", body, 4), sizes)
+                heads, _, _ = exported(path, 4 + 4 * len(sizes))
+                self.assertEqual(heads, [tuple(h) for h in ripmodels.HEADS])
+
+    def test_a_frame_models_file_with_a_block_convolution_or_a_gate_is_heard_in_go_as_python_hears_it(self):
+        """A frame model's file with a block's convolution, a gate or both, in towers after convolutions over the frames,
+        every weight moved off its draw, is read by lixenwraith/transformer at the version stapes' go.mod names, its
+        outputs over a corpus's frames Python's forward in float64 within 1e-5 and as much again of each"""
+        where = transformer_go(self)
+        x = torch.from_numpy(ripmodels.features(sounding(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(10)])))[None]
+        for kernel, gate in ((5, ""), (0, "gelu"), (5, "gelu")):
+            cfg = ripmodels.Config(dim=16, heads=2, ffn=32, window=8, kernel=kernel, gate=gate, convs=[(2, 3, 3, 2)], towers=[(1, 2), (2, 12)])
+            torch.manual_seed(1)
+            model = ripmodels.FrameModel(cfg).eval()
+            with torch.no_grad():
+                for p in model.parameters():
+                    p.add_(0.1 * torch.randn_like(p))
+            with self.subTest(kernel=kernel, gate=gate), tempfile.TemporaryDirectory() as d:
+                ripmodels.export(model, os.path.join(d, "frame.bin"))
+                with torch.no_grad():
+                    y = model.double()(x.double())[0]
+                held_to(self, cfg, heard_in_go(where, os.path.join(d, "heard"), os.path.join(d, "frame.bin"), x[0].numpy(), cfg), y)
+
+    def test_a_checkpoint_from_before_the_blocks_grew_is_a_model_of_blocks_without_them(self):
+        """A checkpoint whose shape names no block's convolution or gate, saved before they were settings, is a model of
+        neither (ripmodels.shape): a run of today's flags starts from it and writes version 6"""
+        with tempfile.TemporaryDirectory() as d:
+            at = lambda name: os.path.join(d, name)
+            had = ripmodels.shape(torch.load(self.start(d))["cfg"])
+            self.assertEqual((had.kernel, had.gate), (0, ""))
+            said = run("--corpus", d, "--out", at("new.bin"), "--init", at("old.pt"), "--checkpoint", at("new.pt"), "--lr", "0")
+            self.assertIn(f"started from {at('old.pt')}\n", said)
+            with open(at("new.bin"), "rb") as f:
+                self.assertEqual(struct.unpack_from("<I", f.read(), 4)[0], 6)
+
+    def test_a_start_whose_blocks_lack_the_runs_convolution_or_gate_is_refused_by_name(self):
+        """--init, or a --checkpoint resumed, of a model whose blocks have no convolution or gate, into a run whose blocks
+        have one, is refused naming what they lack: the blocks' parts train with them from no weights"""
+        with tempfile.TemporaryDirectory() as d:
+            for flags, lacks in ((("--block-conv", "3"), "convolution"), (("--gate", "gelu"), "gate"), (("--block-conv", "3", "--gate", "gelu"), "convolution and no gate")):
+                for flag in ("--init", "--checkpoint"):
+                    with self.subTest(flags=flags, flag=flag), self.assertRaises(SystemExit) as err:
+                        run("--corpus", d, "--out", os.path.join(d, "new.bin"), flag, self.start(d), *flags)
+                    self.assertIn(f"its blocks have no {lacks}, which this run's have", str(err.exception))
 
 
 class TheBatches(unittest.TestCase):

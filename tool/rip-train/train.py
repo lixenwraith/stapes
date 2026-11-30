@@ -1249,6 +1249,8 @@ def main() -> None:
     ap.add_argument("--towers", default="", help="stacks of their own after the shared input, layers:heads each in the heads' order, comma-separated: 2:2,4:12 gives onset and drums two layers and the rest four")
     ap.add_argument("--convs", default="", help="convolutions before the input layer, channels x frames x features / pool each, comma-separated: 16x3x3/1,16x3x3/2,32x3x3/2")
     ap.add_argument("--attention-window", type=int, default=64, help="frames attended either side")
+    ap.add_argument("--block-conv", type=int, default=0, metavar="FRAMES", help="a Conformer's convolution over this many frames, odd, in each of the frame model's blocks after its attention: 15 hears 80 ms either side; none by default")
+    ap.add_argument("--gate", default="", choices=list(ripmodels.GATES), help="the frame model's feed-forward's gate: gelu, GeGLU, its first layer twice --ffn wide and one half times the GELU of the other, at --ffn 682 the weights of 1024 without; none by default")
     ap.add_argument("--pcen", action="store_true", help="two more input planes, each band's PCEN and their mean, the fine plane's and the sharp one's; a notes model hears all four")
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
@@ -1301,6 +1303,10 @@ def main() -> None:
     towers = [tuple(int(v) for v in t.split(":")) for t in args.towers.split(",") if t]
     if any(len(t) != 2 for t in towers) or towers and sum(h for _, h in towers) != len(ripmodels.HEADS):
         raise SystemExit(f"--towers {args.towers!r}: want layers:heads each, the heads adding up to {len(ripmodels.HEADS)}")
+    if args.block_conv < 0 or args.block_conv % 2 == 0 and args.block_conv or args.block_conv and args.pitchnet:
+        raise SystemExit(f"--block-conv {args.block_conv}: an odd count of frames, in a frame model's blocks")
+    if args.gate and args.pitchnet:
+        raise SystemExit(f"--gate {args.gate}: a frame model's feed-forward's")
     if args.family_unasked and (args.pitchnet or towers):
         raise SystemExit("--family-unasked: the family head is a frame model's, on one output layer")
     if args.probe is not None and towers and not args.pitchnet:
@@ -1312,7 +1318,7 @@ def main() -> None:
     heads = [h for h in ripmodels.PITCHNET_HEADS if h[0] != "cents" or args.probe is None]  # a probe's file rips as its start
     heard = dict(inputs=ripmodels.STACK_BINS + 1, channels=ripmodels.STACK_CHANNELS, outputs=heads) if args.pitchnet else \
         dict(channels=4 if args.pcen else 2, outputs=list(ripmodels.HEADS))
-    cfg = ripmodels.Config(**heard, convs=convs, dim=args.dim, layers=args.layers, heads=args.heads, ffn=args.ffn, window=args.attention_window, towers=towers,
+    cfg = ripmodels.Config(**heard, convs=convs, dim=args.dim, layers=args.layers, heads=args.heads, ffn=args.ffn, window=args.attention_window, kernel=args.block_conv, gate=args.gate, towers=towers,
                           dilations=tuple(int(d) for d in filter(None, args.dilations.split(","))), cell=args.cell, reduce=args.reduce, wide=args.span)
     planes = ripmodels.planes(cfg)  # what the data loader makes; a notes model stacks them
     resume = bool(args.checkpoint) and os.path.exists(args.checkpoint)
@@ -1327,6 +1333,9 @@ def main() -> None:
         had = ripmodels.shape(ck["cfg"])  # a setting newer than the checkpoint takes the value it was built with
         had.outputs, had.dilations = [tuple(h) for h in had.outputs], tuple(had.dilations)
         ck["cfg"] = asdict(had)
+        # a block's part trains from no weights: grown onto a trunk that never had it, it would be read against that trunk
+        if lacks := [part for k, part in (("kernel", "convolution"), ("gate", "gate")) if getattr(cfg, k) and not getattr(had, k)]:
+            raise SystemExit(f"{start}: its blocks have no {' and no '.join(lacks)}, which this run's have: train them from no weights")
     # a start from a model of other heads, such as one from before the beat and the downbeat or one with a head this
     # run's has no more, or from a notes model of the long convolutions before the last: its weights carry over, each
     # head's rows by its name, a new head's rows fresh, a head this run lacks left behind, a new long convolution

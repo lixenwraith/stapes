@@ -4385,29 +4385,140 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 	}
 }
 
-// TestRefineWritesNoStepAPatternCannotHold: a bass note in a pattern's lowest
-// octave has an octave under it the models hear and no step holds, and the
-// round tries the moves it can write and goes on
+// refineFrames is a recording's frames as refineSteps reads them, of n frames
+// over pitches r: every pitch's salience and strike nought but pitch p's over
+// step pos of a bar of four beats from beats[0], each beat beats[1]-beats[0] long
+func refineFrames(r audio.RipRange, n, p, pos int, beats []float64) (sal, strike []float32) {
+	sal, strike = make([]float32, n*r.Len()), make([]float32, n*r.Len())
+	step := (beats[1] - beats[0]) / audio.StepsPerBeat
+	for f := int((beats[0] + float64(pos)*step) / audio.RipFrameSec); f < int((beats[0]+float64(pos+1)*step)/audio.RipFrameSec); f++ {
+		sal[f*r.Len()+p-r.Min], strike[f*r.Len()+p-r.Min] = 1, 1
+	}
+	return sal, strike
+}
+
+// TestRefineWritesNoStepAPatternCannotHold: a bass line in its pattern's lowest
+// octave of steps, and the recording strikes a pitch under that octave where the
+// line is empty, within a fifth of its note: the round adds no note a step
+// cannot hold and goes on
 func TestRefineWritesNoStepAPatternCannotHold(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	const root = 47 // B2, whose lowest octave of steps starts at B0
+	const root, under = 47, 21 // B2, whose lowest octave of steps starts at B0; A0 under it
 	low := &audio.PatternDef{Name: "low", Steps: audio.StepsPerBar, Role: "bass", Track: []audio.TrackDef{{Instr: "bass",
-		Event: []audio.StepDef{{Pos: 0, Vel: 0.8, Deg: 6, Oct: audio.MinStepOctave, Dur: 4}}}}} // A1, an octave over A0
+		Event: []audio.StepDef{{Pos: 0, Vel: 0.8, Deg: 0, Oct: audio.MinStepOctave, Dur: 4}}}}} // B0
 	s.pats.put(low, true)
 	d := &audio.SongDef{Name: "low", BPM: 120, Root: root, Scale: "dorian", Bars: [][]string{{"", "", "", "low"}}}
+	if writable(root, d.ScaleID(), under) || !writable(root, d.ScaleID(), root-24) {
+		t.Fatalf("A0 is writable in B dorian or B0 is not")
+	}
 	x := make([]float64, 2*audio.AudioSampleRate)
 	beats := []float64{0, 0.5, 1, 1.5, 2}
 	n := len(x) * audio.RipRate / audio.AudioSampleRate / audio.RipHop
+	sal, strike := refineFrames(audio.RipPiano, n, under, 8, beats)
 	rp := &ripped{rip: &audio.Rip{Beats: beats}, x: x, rate: audio.AudioSampleRate,
 		sound: &audio.RipSound{Frames: &audio.RipFrames{Hop: audio.RipFrameSec, Range: audio.RipPiano, Flux: make([]float64, n),
-			Salience: make([]float32, n*audio.RipPiano.Len())}, Mel: audio.MelFrames(x, audio.AudioSampleRate), Beats: beats}}
-	if midi := audio.StepPitch(root, d.ScaleID(), 6, audio.MinStepOctave, 0); midi-12 < audio.RipPiano.Min {
-		t.Fatalf("the note is %d, whose octave under it the models do not hear", midi)
-	}
+			Salience: sal, Strike: strike}, Mel: audio.MelFrames(x, audio.AudioSampleRate), Beats: beats}}
+	s.refineOpt.steps = 0
 	if _, err := s.refineSteps(rp, d, 0, s.refineOpt); err != nil {
 		t.Fatalf("the round stopped: %v\n%s", err, out.String())
+	}
+	if pd, _ := s.pats.get("low"); len(pd.Track[0].Event) != 1 {
+		t.Errorf("the bass line holds %v, want its one note", pd.Track[0].Event)
+	}
+}
+
+// TestRefineAddsANoteToOneLine: the recording strikes G3, a pitch the melody's
+// register and the bass's both hold, where both lines are empty, in a bar that
+// names its tempo; the recording plays it on both lines' voices: the round adds
+// it to one line, not to both
+func TestRefineAddsANoteToOneLine(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	const root, g3 = 48, 55
+	d := &audio.SongDef{Name: "two", BPM: 120, Root: root, Scale: "major", Bars: [][]string{{"120bpm", "", "mel", "", "bas"}}}
+	line := func(name, role, instr string, low, g bool) *audio.PatternDef {
+		ev := []audio.StepDef{{Pos: 0, Vel: 0.8, Deg: 0, Oct: map[bool]int{true: 0, false: 1}[low], Dur: 4}} // C3 or C4
+		if g {
+			deg, oct, acc := audio.PitchStep(root, d.ScaleID(), g3)
+			ev = append(ev, audio.StepDef{Pos: 8, Vel: 0.8, Deg: deg, Oct: oct, Acc: acc, Dur: 1})
+		}
+		return &audio.PatternDef{Name: name, Steps: audio.StepsPerBar, Role: role, Track: []audio.TrackDef{{Instr: instr, Event: ev}}}
+	}
+	// the recording: both lines with G3 at step 8; the song: neither
+	s.pats.put(line("mel", "melody", "lead", false, true), true)
+	s.pats.put(line("bas", "bass", "bass", true, true), true)
+	x, err := s.renderSong(d, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pats.put(line("mel", "melody", "lead", false, false), true)
+	s.pats.put(line("bas", "bass", "bass", true, false), true)
+	beats := []float64{0, 0.5, 1, 1.5, 2}
+	rp := &ripped{rip: &audio.Rip{Beats: beats}, x: x, rate: audio.AudioSampleRate}
+	snd, err := s.soundOf(rp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snd.Frames.Salience, snd.Frames.Strike = refineFrames(snd.Frames.Pitches(), len(snd.Frames.Flux), g3, 8, beats)
+	s.refineOpt.steps = 0
+	if _, err := s.refineSteps(rp, d, 0, s.refineOpt); err != nil {
+		t.Fatalf("the round stopped: %v\n%s", err, out.String())
+	}
+	var with []string
+	for _, n := range []string{"mel", "bas"} {
+		pd, _ := s.pats.get(n)
+		if slices.ContainsFunc(pd.Track[0].Event, func(e audio.StepDef) bool {
+			return e.Pos == 8 && audio.StepPitch(root, d.ScaleID(), e.Deg, e.Oct, e.Acc) == g3
+		}) {
+			with = append(with, n)
+		}
+	}
+	if len(with) != 1 {
+		t.Errorf("G3 added at step 8 to %v, want one line\n%s", with, out.String())
+	}
+}
+
+// TestRefineAddsInItsLinesRegister: in a bar that names its tempo, the
+// recording strikes D3, under the melody's register, where the bass is empty:
+// the round adds it to the bass, read from the bass's register
+func TestRefineAddsInItsLinesRegister(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	const root, d3 = 48, 50
+	d := &audio.SongDef{Name: "low", BPM: 120, Root: root, Scale: "major", Bars: [][]string{{"120bpm", "", "", "", "bas"}}}
+	bass := func(with bool) *audio.PatternDef {
+		ev := []audio.StepDef{{Pos: 0, Vel: 0.8, Deg: 0, Oct: 0, Dur: 4}} // C3
+		if with {
+			deg, oct, acc := audio.PitchStep(root, d.ScaleID(), d3)
+			ev = append(ev, audio.StepDef{Pos: 8, Vel: 0.8, Deg: deg, Oct: oct, Acc: acc, Dur: 1})
+		}
+		return &audio.PatternDef{Name: "bas", Steps: audio.StepsPerBar, Role: "bass", Track: []audio.TrackDef{{Instr: "bass", Event: ev}}}
+	}
+	s.pats.put(bass(true), true)
+	x, err := s.renderSong(d, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.pats.put(bass(false), true)
+	beats := []float64{0, 0.5, 1, 1.5, 2}
+	rp := &ripped{rip: &audio.Rip{Beats: beats}, x: x, rate: audio.AudioSampleRate}
+	snd, err := s.soundOf(rp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snd.Frames.Salience, snd.Frames.Strike = refineFrames(snd.Frames.Pitches(), len(snd.Frames.Flux), d3, 8, beats)
+	s.refineOpt.steps = 0
+	if _, err := s.refineSteps(rp, d, 0, s.refineOpt); err != nil {
+		t.Fatalf("the round stopped: %v\n%s", err, out.String())
+	}
+	if pd, _ := s.pats.get("bas"); !slices.ContainsFunc(pd.Track[0].Event, func(e audio.StepDef) bool {
+		return e.Pos == 8 && audio.StepPitch(root, d.ScaleID(), e.Deg, e.Oct, e.Acc) == d3
+	}) {
+		t.Errorf("the bass holds %v, want D3 added at step 8\n%s", pd.Track[0].Event, out.String())
 	}
 }
 

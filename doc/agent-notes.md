@@ -457,12 +457,15 @@ proves wrong or that a document now states, and link the document instead.
   moves a round kept on 64 recordings by kind, the sets' notes bore out a pitch
   in 14 of 173 bars (nearly all octaves), a start in 21 of 128, a silence in 7
   of 40 and an added note in 121 of 312, and the song's notes fell on guitars
-  and loops. `refineBars` were fitted on the half of those recordings no
-  reading decides: for each kind of move, a feature from the frames' strike
-  plane (an added note's strike at its step, a moved pitch's or start's over the
-  note's own, a silenced note's), and the bar keeping the most moves the notes
-  bear out less those they do not, counted a bar of the song at a time. They
-  are a notes model's scale: fit them again after a new one is installed.
+  and loops. A bar was fitted for each kind of move on the half of those
+  recordings no reading decides: a feature from the frames' strike plane (an
+  added note's strike at its step, a moved pitch's or start's over the note's
+  own, a silenced note's), and the bar keeping the most moves the notes bear
+  out less those they do not, counted a bar of the song at a time. Only the
+  added note's rested on many moves (`refineBar`); a pitch's, a start's and a
+  silence's each kept one, and a length moved the notes' ends away on every
+  kind, so a round tries none of those. `refineBar` is a notes model's scale:
+  fit it again after a new one is installed.
 - Two renders compared by `Fidelity` are rendered under the same names, each in
   a fresh session: a sound's noise is seeded by its name.
 - A judge's fit is read with a collection left out, never a recording.

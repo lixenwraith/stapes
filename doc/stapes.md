@@ -342,11 +342,10 @@ Over the library's rip (library
   instruments named after the file.
 - `refine` closes the loop: the voices fitted again at four times the fit's
   size from those the models heard, kept where the song's timbre rises, then in
-  rounds searched by the song and each tonal step swept, its pitch, place and
-  length moved, silenced, and an empty step given the recording's strongest
-  pitch, with `Fidelity` as the fitness, a move kept only when it rises and one
-  that writes, moves or silences a note tried only where the models' strike
-  bears it out, each voice held within a tenth of its tonal floor, the fit's own
+  rounds searched by the song and an empty step given the recording's strongest
+  pitch, with `Fidelity` as the fitness, a note kept only when it rises and
+  tried only where the models' strike bears it out and no other line starts
+  it, each voice held within a tenth of its tonal floor, the fit's own
   distance from the recording's notes, so the score of the mix does not drift a
   voice into one that fills the mix.
 - `bench` grades the analysis and the loaded models on fresh loops arranged as

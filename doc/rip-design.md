@@ -211,8 +211,8 @@ flowchart TD
    the start and its meter pinned (`songRipper`), so the score is of the hits
    and the notes, not of the tempo and bar-line decoders: that rip against the
    recording's (`CompareRips`) is how much of the rip survives as the song,
-   drums, melody and bass apart. `refine` then moves the voices and the steps
-   in turn, judged by `Fidelity`, since a rip-back cannot see the rip's own
+   drums, melody and bass apart. `refine` then searches the voices and adds
+   notes in turn, judged by `Fidelity`, since a rip-back cannot see the rip's own
    mistakes: the render and the recording heard through one front end
    (`Ripper.Sound`), their pitch salience, mel bands and onset strength
    compared bar by bar on each one's own beats. The voices are first fitted
@@ -222,16 +222,20 @@ flowchart TD
    song can tell which. Each line's voice is then searched,
    seeded with the voice in hand and every registered one and held within a
    tenth of its distance from the recording's notes as the fit measures it
-   (`refineDrift`); each step is swept through a semitone and an octave either
-   way, the recording's strongest pitch there, a step either way, longer,
-   shorter and silent, judged on the bars that play its pattern
-   (`songJudgeBars`), and an empty step tries that pitch, the way in for a note
-   the rip missed. `Fidelity` puts no price on a wrong note, so a move that
-   writes, moves or silences one is tried only where the models' strike there
-   bears it out (`refineBars`). Rounds of both run until one gains under 0.005.
+   (`refineDrift`); then a step a line leaves empty tries the recording's
+   strongest pitch there, the way in for a note the rip missed, judged on the
+   bars that play its pattern (`songJudgeBars`). `Fidelity` puts no price on a
+   wrong note, so a note is added only where the models' strike there clears a
+   bar fitted on the fit side's recordings (`refineBar`), and to one line: a
+   note struck once is not written to a second line that starts it. A round
+   also moved a step's pitch, place and length and silenced it; judged by
+   `Fidelity` the sets' notes bore those out seldom, a length moved the notes'
+   ends away on every kind, and the bar each kind of move got on the fit side
+   rested on one move, so a round no longer tries them. Rounds of both run until
+   one gains under 0.005.
 
 The voice fit, the matching, `refine`'s voices and `tune` run on
-`lixenwraith/genetic` (§6 lists what it gave them); `refine`'s steps are swept.
+`lixenwraith/genetic` (§6 lists what it gave them); `refine`'s added notes are tried a step at a time.
 
 **The stream** (`RipStream`) follows a recording as it plays: blocks of samples
 go in and the front end's ear hears each frame once. The models' ear

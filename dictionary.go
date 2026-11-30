@@ -668,7 +668,7 @@ func (s *Session) conduct() {
 type refineOptions struct {
 	generations, pool int
 	seed              uint64
-	steps             int // the most steps a sweep visits, every one when zero; a test's budget
+	steps             int // the most notes a round tries to add, every one when zero; a test's budget
 }
 
 var defaultRefine = refineOptions{generations: 6, pool: 12, seed: 1}
@@ -699,10 +699,9 @@ func cmdRefine(s *Session, a []string) error {
 }
 
 // refine closes the loop over a ripped song: the voices fitted again first
-// (refit), then each round searches each line's voice and moves the song's
-// tonal steps (pitch, place, length, silence, a note added), each judged by
-// Fidelity against the recording itself, a move that writes, moves or silences a
-// note tried only where the models heard it so (refineBars), until one gains little
+// (refit), then each round searches each line's voice and adds the notes the
+// models struck that its lines miss (refineSteps), each judged by Fidelity
+// against the recording itself, until one gains little
 func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, o refineOptions) error {
 	total, err := s.reportSong(name, d, rp, " before refining")
 	if err != nil {
@@ -911,24 +910,19 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 	return base, nil
 }
 
-// refineSteps sweeps the song's tonal steps, a round's share: each tried a
-// semitone and an octave either way, at the recording's strongest pitch, a step
-// earlier, later, longer, shorter and silent, the best gain on the bars playing
-// its pattern kept; then an empty step tries that pitch, a missed note's way in.
-// A sweep the whole song does not gain from is undone; silent steps are dropped.
+// refineSteps adds the notes a song's lines miss, a round's share: a step a line
+// leaves empty tries the recording's strongest pitch there in the line's register,
+// at the line's loudness, where the models struck it (refineBar) and no other line
+// starts it, kept when the bars playing its pattern sound more like the recording.
+// Added notes the whole song does not gain from are undone.
 func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refineOptions) (float64, error) {
-	type step struct {
-		pat     string
-		trk, ev int
-	}
-	var steps []step
 	var names []string
 	originals := map[string]*audio.PatternDef{}
 	uses := map[string][]int{} // the bars each pattern plays in
 	slotOf := map[string]int{} // the slot it plays in, the bass's register or the melody's
 	local := true              // every pattern a bar long, so a bar's render plays it whole
-	for b, bar := range d.Bars {
-		for slot, n := range bar {
+	for b := range d.Bars {
+		for slot, n := range d.Patterns(b) {
 			if slot == 0 || n == "" {
 				continue
 			}
@@ -944,21 +938,10 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 			slotOf[n] = slot
 			names = append(names, n)
 			local = local && pd.Steps <= d.Signature().Steps()
-			for ti := range pd.Track {
-				if instr, _ := audio.InstrumentByName(pd.Track[ti].Instr); instr.IsDrum() {
-					continue
-				}
-				for ei := range pd.Track[ti].Event {
-					steps = append(steps, step{n, ti, ei})
-				}
-			}
 		}
 	}
-	if len(steps) == 0 {
+	if !local || len(names) == 0 {
 		return base, nil
-	}
-	if o.steps > 0 && len(steps) > o.steps {
-		steps = steps[:o.steps]
 	}
 	register := func(n string) error {
 		pd, _ := s.pats.get(n)
@@ -972,12 +955,10 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		s.pats.clearDirty(n)
 		return nil
 	}
+	// a pattern is judged on the bars that play it, two at most: a bar stands for
+	// the pattern's others
 	judge := func(pat string) (float64, error) {
-		if local { // on the bars that play it, two at most: a bar stands for the pattern's others
-			return s.songJudgeBars(d, rp, uses[pat][:min(len(uses[pat]), 2)])
-		}
-		fid, err := s.songJudge(d, rp)
-		return fid.Total, err
+		return s.songJudgeBars(d, rp, uses[pat][:min(len(uses[pat]), 2)])
 	}
 	root, scale := d.Root, d.ScaleID()
 	want, err := s.soundOf(rp)
@@ -1047,94 +1028,32 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 		n := audio.StepPitch(root, scale, evs[at].Deg, evs[at].Oct, evs[at].Acc)
 		return max(n-m, m-n) <= 7
 	}
-	moved, current, judged := 0, 0.0, ""
-	var untried [4]int // the moves of a pitch, a start, a silence and an added note the models did not hear
-	for _, st := range steps {
-		pd, _ := s.pats.get(st.pat)
-		if judged != st.pat {
-			score, err := judge(st.pat)
-			if err != nil {
-				return base, err
-			}
-			current, judged = score, st.pat
-		}
-		ev := &pd.Track[st.trk].Event[st.ev]
-		was := *ev
-		midi := audio.StepPitch(root, scale, was.Deg, was.Oct, was.Acc)
-		taken := func(pos int) bool {
-			return slices.ContainsFunc(pd.Track[st.trk].Event, func(e audio.StepDef) bool { return e.Pos == pos && e != was })
-		}
-		// a move is tried only where the models heard what it writes, moves or
-		// silences as the price asks; a length moves no note's pitch or start
-		heard := struck(st.pat, was.Pos, midi)
-		var moves []func(*audio.StepDef)
-		pitch := func(m int) {
-			switch {
-			case !pitches.Holds(m) || !writable(root, scale, m):
-			case struck(st.pat, was.Pos, m)-heard < refineBars.pitch:
-				untried[0]++
-			default:
-				moves = append(moves, func(e *audio.StepDef) { e.Deg, e.Oct, e.Acc = audio.PitchStep(root, scale, m) })
+	// starts says a line's pattern starts pitch m at step pos
+	starts := func(pd *audio.PatternDef, pos, m int) bool {
+		for _, t := range pd.Track {
+			if instr, _ := audio.InstrumentByName(t.Instr); !instr.IsDrum() && slices.ContainsFunc(t.Event, func(e audio.StepDef) bool {
+				return e.Pos == pos && e.Vel > 0 && audio.StepPitch(root, scale, e.Deg, e.Oct, e.Acc) == m
+			}) {
+				return true
 			}
 		}
-		for _, m := range [...]int{midi - 1, midi + 1, midi - 12, midi + 12} {
-			pitch(m)
-		}
-		if m, ok := proposal(st.pat, was.Pos); ok && m != midi && near(pd.Track[st.trk].Event, was.Pos, m) {
-			pitch(m)
-		}
-		for _, pos := range [...]int{was.Pos - 1, was.Pos + 1} {
-			switch {
-			case pos < 0 || pos >= pd.Steps || taken(pos):
-			case struck(st.pat, pos, midi)-heard < refineBars.place:
-				untried[1]++
-			default:
-				moves = append(moves, func(e *audio.StepDef) { e.Pos = pos })
-			}
-		}
-		for _, dur := range [...]int{max(was.Dur, 1) - 1, max(was.Dur, 1) + 1} {
-			if dur >= 1 && dur <= audio.MaxPatternLen {
-				moves = append(moves, func(e *audio.StepDef) { e.Dur = dur })
-			}
-		}
-		if heard <= refineBars.silence {
-			moves = append(moves, func(e *audio.StepDef) { e.Vel = 0 }) // silent, dropped at the end if it stays so
-		} else {
-			untried[2]++
-		}
-		best, bestEv := current, was
-		for _, move := range moves {
-			*ev = was
-			move(ev)
-			if err := register(st.pat); err != nil {
-				return base, err
-			}
-			score, err := judge(st.pat)
-			if err != nil {
-				return base, err
-			}
-			if score > best+1e-4 {
-				best, bestEv = score, *ev
-			}
-		}
-		*ev = bestEv
-		if err := register(st.pat); err != nil {
-			return base, err
-		}
-		if best > current {
-			moved++
-			fmt.Fprintf(s.out, "%s track %d step %d: %s -> %s, %.3f -> %.3f\n", st.pat, st.trk, was.Pos, stepName(root, scale, was), stepName(root, scale, bestEv), current, best)
-			current = best
-		}
+		return false
 	}
-	// a step a line leaves empty tries the recording's strongest pitch there,
-	// at the line's loudness, kept when the bar sounds more like the recording
-	added, tries := 0, 0
+	// another says another line starts pitch m at step pos in a bar pattern n
+	// plays in: a note the models heard struck once is written to one line
+	another := func(n string, pos, m int) bool {
+		for _, b := range uses[n] {
+			for slot, other := range d.Patterns(b) {
+				if pd, ok := s.pats.get(other); slot > 0 && other != n && ok && starts(pd, pos, m) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	added, tries, unheard, held := 0, 0, 0, 0
 	for _, n := range names {
 		pd, _ := s.pats.get(n)
-		if !local || len(uses[n]) == 0 {
-			continue
-		}
 		score, err := judge(n)
 		if err != nil {
 			return base, err
@@ -1149,26 +1068,20 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 				vel += e.Vel
 			}
 			vel /= float64(len(tr.Event))
-			sounding := func(pos, m int) bool {
-				for _, t := range pd.Track {
-					if slices.ContainsFunc(t.Event, func(e audio.StepDef) bool {
-						return e.Pos == pos && e.Vel > 0 && audio.StepPitch(root, scale, e.Deg, e.Oct, e.Acc) == m
-					}) {
-						return true
-					}
-				}
-				return false
-			}
 			for pos := 0; pos < pd.Steps; pos++ {
 				if o.steps > 0 && tries >= o.steps {
 					break
 				}
 				m, ok := proposal(n, pos)
-				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || sounding(pos, m) || !near(tr.Event, pos, m) || !writable(root, scale, m) {
+				if !ok || slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return e.Pos == pos }) || starts(pd, pos, m) || !near(tr.Event, pos, m) || !writable(root, scale, m) {
 					continue
 				}
-				if struck(n, pos, m) < refineBars.added {
-					untried[3]++
+				if struck(n, pos, m) < refineBar {
+					unheard++
+					continue
+				}
+				if another(n, pos, m) {
+					held++
 					continue
 				}
 				tries++
@@ -1195,22 +1108,11 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 			slices.SortFunc(tr.Event, func(a, b audio.StepDef) int { return a.Pos - b.Pos })
 		}
 	}
-	dropped := 0
-	for _, n := range names {
-		pd, _ := s.pats.get(n)
-		for ti := range pd.Track {
-			before := len(pd.Track[ti].Event)
-			pd.Track[ti].Event = slices.DeleteFunc(pd.Track[ti].Event, func(e audio.StepDef) bool { return e.Vel == 0 })
-			dropped += before - len(pd.Track[ti].Event)
-		}
-		if err := register(n); err != nil {
-			return base, err
-		}
-	}
 	fid, err := s.songJudge(d, rp)
 	if err != nil {
 		return base, err
 	}
+	untried := fmt.Sprintf("untried: %d the models did not strike, %d another line starts", unheard, held)
 	if fid.Total < base {
 		for _, pd := range originals {
 			s.pats.put(pd, false)
@@ -1218,28 +1120,22 @@ func (s *Session) refineSteps(rp *ripped, d *audio.SongDef, base float64, o refi
 				return base, err
 			}
 		}
-		fmt.Fprintf(s.out, "%d step(s) moved and %d added on their bars, but the song sounds less like the recording (%.3f against %.3f): undone; %s\n", moved, added, fid.Total, base, unheard(untried))
+		fmt.Fprintf(s.out, "%d note(s) added on their bars, but the song sounds less like the recording (%.3f against %.3f): undone; %s\n", added, fid.Total, base, untried)
 		return base, nil
 	}
-	for _, n := range names {
-		if moved+added > 0 {
+	if added > 0 {
+		for _, n := range names {
 			s.pats.markDirty(n) // the document moved; a save keeps it, apply already did
 		}
 	}
-	fmt.Fprintf(s.out, "%d step(s) moved, %d added, %d dropped; %s\n", moved, added, dropped, unheard(untried))
+	fmt.Fprintf(s.out, "%d note(s) added; %s\n", added, untried)
 	return fid.Total, nil
 }
 
-// refineBars are what the models must have heard for a step's move to be tried,
-// each fitted on the fit side's recordings as the bar keeping the most of its
-// moves the sets' notes bear out: an added note's strike, a moved pitch's and a
-// moved start's strike over the note's own, and the most a silenced note's
-var refineBars = struct{ added, pitch, place, silence float64 }{0.698, 0.297, 0.332, 0.036}
-
-// unheard says the moves a sweep left untried for want of the models hearing them
-func unheard(n [4]int) string {
-	return fmt.Sprintf("untried, the models not hearing them: %d pitch(es), %d start(s), %d silence(s), %d added note(s)", n[0], n[1], n[2], n[3])
-}
+// refineBar is how surely the models must have struck a pitch at a step for a
+// note to be added there, fitted on the fit side's recordings as the bar keeping
+// the most added notes the sets' notes bear out
+const refineBar = 0.698
 
 // struckAt is how surely the models struck pitch p within two frames of t
 // seconds, nought where the front end hears no strikes

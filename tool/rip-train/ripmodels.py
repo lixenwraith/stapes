@@ -1,8 +1,8 @@
 """The rip's models as PyTorch builds them, the twin of lixenwraith/audio/ripmodels and lixenwraith/transformer: the
 frame model, FrameModel, convolutions over the frames as an image, a linear input, pre-norm attention blocks with ALiBi
-biases over a window of frames, exact GELU feed-forwards, a final norm and one output layer whose slices are the heads;
-the notes model, PitchNet, below; band_frames(), audio's BandFrames; and export(), the weight file
-lixenwraith/transformer loads, its tensor names and order."""
+biases over a window of frames, a convolution after it if asked, exact GELU feed-forwards or GeGLU, a final norm and
+one output layer whose slices are the heads; the notes model, PitchNet, below; band_frames(), audio's BandFrames; and
+export(), the weight file lixenwraith/transformer loads, its tensor names and order."""
 from __future__ import annotations
 
 import functools
@@ -197,6 +197,8 @@ class Config:
     layers: int = 4
     ffn: int = 1024
     window: int = 64
+    kernel: int = 0  # the odd frames of a Conformer's convolution in each block after its attention, none for none
+    gate: str = ""  # the feed-forward's gate, one of GATES
     # (layers, heads) each: a stack of its own over the shared input computing
     # the next heads; none is one stack of `layers` computing all of them
     towers: list = field(default_factory=list)
@@ -237,6 +239,32 @@ def shape(saved: dict) -> Config:
     return Config(**{**asdict(Config()), **saved})
 
 
+class BlockConv(nn.Module):
+    """a Conformer's convolution after a block's attention, lixenwraith/transformer's: a norm, a 1x1 to twice the width,
+    its first half times the sigmoid of its second, a depthwise convolution over the frames, a norm over the width, the
+    model's own, as no batch's figures may move with the kinds of sound a pass's batches hold, a swish and a 1x1"""
+
+    def __init__(self, cfg: Config):
+        super().__init__()
+        self.ln1 = nn.LayerNorm(cfg.dim)
+        self.up = nn.Linear(cfg.dim, 2 * cfg.dim)
+        self.depth = nn.Conv1d(cfg.dim, cfg.dim, cfg.kernel, padding=cfg.kernel // 2, groups=cfg.dim)
+        self.ln2 = nn.LayerNorm(cfg.dim)
+        self.down = nn.Linear(cfg.dim, cfg.dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        g = F.glu(self.up(self.ln1(x)), -1)
+        return self.down(F.silu(self.ln2(self.depth(g.transpose(1, 2)).transpose(1, 2))))
+
+
+# the tensors a block's convolution adds after its attention's, in transformer's order
+CONV_TENSORS = ("conv.ln1", "conv.up", "conv.depth", "conv.ln2", "conv.down")
+
+# the feed-forward's gates by name, in lixenwraith/transformer's order (its Gate): none, the GELU of each of ff1's
+# outputs; gelu, GeGLU, ff1 twice --ffn wide and its first half times the GELU of its second
+GATES = {"": None, "gelu": F.gelu}
+
+
 class Block(nn.Module):
     def __init__(self, cfg: Config):
         super().__init__()
@@ -246,8 +274,10 @@ class Block(nn.Module):
         self.k = nn.Linear(cfg.dim, cfg.dim)
         self.v = nn.Linear(cfg.dim, cfg.dim)
         self.o = nn.Linear(cfg.dim, cfg.dim)
+        if cfg.kernel:
+            self.conv = BlockConv(cfg)
         self.ln2 = nn.LayerNorm(cfg.dim)
-        self.ff1 = nn.Linear(cfg.dim, cfg.ffn)
+        self.ff1 = nn.Linear(cfg.dim, (1 if GATES[cfg.gate] is None else 2) * cfg.ffn)
         self.ff2 = nn.Linear(cfg.ffn, cfg.dim)
         # head h leans on nearer frames by 2^(-8h/H) per frame of distance
         slopes = torch.tensor([2.0 ** (-8.0 * (h + 1) / cfg.heads) for h in range(cfg.heads)])
@@ -270,7 +300,13 @@ class Block(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = x + self.attend(self.ln1(x))
-        return x + self.ff2(F.gelu(self.ff1(self.ln2(x))))
+        if self.cfg.kernel:
+            x = x + self.conv(x)
+        u, gate = self.ff1(self.ln2(x)), GATES[self.cfg.gate]
+        if gate is None:
+            return x + self.ff2(F.gelu(u))
+        a, b = u.chunk(2, -1)
+        return x + self.ff2(a * gate(b))
 
 
 class Tower(nn.Module):
@@ -325,9 +361,11 @@ class FrameModel(nn.Module):
 # --- the weight file lixenwraith/transformer loads ---
 
 # version 6: a word for the model's kind, 0 a transformer and 1 a cell net, after the version; the constants a file
-# states by name after its heads; the bins a cell net's regions pool after its long convolutions
+# states by name after its heads; the bins a cell net's regions pool after its long convolutions. Version 7 states a
+# frame model's blocks' convolution and gate after its towers, and a model of neither is written in 6, so its file keeps
+# its bytes
 MAGIC = b"VIFT"
-VERSION, KIND_CELLS = 6, 1
+VERSION, BLOCKS_VERSION, KIND_CELLS = 6, 7, 1
 LAYOUT_CONSTANT = "layout"  # the constant that states the frames a model hears, lixenwraith/audio/ripmodels.Layout
 
 
@@ -349,7 +387,7 @@ def tensors(model: FrameModel):
     for pt, layers in stacks:
         for i in range(layers):
             p = f"{pt}layers.{i}."
-            for name in ("ln1", "q", "k", "v", "o", "ln2", "ff1", "ff2"):
+            for name in ("ln1", "q", "k", "v", "o", *(CONV_TENSORS if model.cfg.kernel else ()), "ln2", "ff1", "ff2"):
                 out.append((p + name + ".weight", sd[p + name + ".weight"]))
                 out.append((p + name + ".bias", sd[p + name + ".bias"]))
         out += [(pt + n, sd[pt + n]) for n in ("ln.weight", "ln.bias", "out.weight", "out.bias")]
@@ -586,13 +624,15 @@ def export(model: nn.Module, path: str) -> None:
             ts[-2:] = [("frameout.weight", torch.cat([model.frame.weight, torch.zeros(1, model.frame.in_features)])),
                        ("frameout.bias", torch.cat([model.frame.bias, model.sure[None]]))]
     else:
-        body += struct.pack("<9I", VERSION, 0, cfg.inputs, cfg.channels, cfg.dim, cfg.heads, cfg.layers, cfg.ffn, cfg.window)
+        body += struct.pack("<9I", BLOCKS_VERSION if cfg.kernel or cfg.gate else VERSION, 0, cfg.inputs, cfg.channels, cfg.dim, cfg.heads, cfg.layers, cfg.ffn, cfg.window)
         body += struct.pack("<I", len(cfg.convs))
         for c in cfg.convs:
             body += struct.pack("<4I", *c)
         body += struct.pack("<I", len(cfg.towers))
         for t in cfg.towers:
             body += struct.pack("<2I", *t)
+        if cfg.kernel or cfg.gate:
+            body += struct.pack("<2I", cfg.kernel, list(GATES).index(cfg.gate))
         heads, ts = cfg.outputs, tensors(model)
     body += struct.pack("<I", len(heads))
     for name, size in heads:

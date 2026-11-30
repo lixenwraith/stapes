@@ -25,6 +25,11 @@ proves wrong or that a document now states, and link the document instead.
   against PyTorch's forward in float64 at the cell net test's bound, 1e-5 and
   as much again of each value: against PyTorch's float32 forward the two sides'
   roundings add, and on frames of noise passed that bound by 4.5e-6.
+- The trainer's tests that hear a file in Go (`transformer_go`) find the
+  transformer module by `go list -m` from the root: a version not yet tagged is
+  heard through the builds' `go.work`, `GOWORK=` on the `unittest` command, and
+  a commit whose trainer writes a layout a later commit of the dependency
+  changes is heard against that commit's tree (`git archive`), not the branch.
 - Build the binary from `./cmd/stapes`: `go build -o bin/stapes .` writes the
   library's archive under that name, which then refuses to run.
 - A script fed as `-s /dev/stdin` reads its relative paths from `/dev`: write

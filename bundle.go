@@ -1,6 +1,7 @@
 package stapes
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/lixenwraith/audio"
@@ -90,10 +92,11 @@ func fileSum(file string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// readBundle reads root's bundle and holds the root to it: each file it names
-// there with its sha256, the frame model first as ripframe.bin and each other
-// under the name the root gives it, a kind's set one this stapes reads a recording
-// as, and no other of the files a root's rip reads; a refusal names the file.
+// readBundle reads root's bundle and holds the root to it: an audio no newer than
+// this build's, each file it names there with its sha256, the frame model first as
+// ripframe.bin and each other under the name the root gives it, a kind's set one
+// this stapes reads a recording as, and no other of the files a root's rip reads;
+// a refusal names both audios or the file.
 func readBundle(root string) (*ripBundle, error) {
 	data, err := os.ReadFile(filepath.Join(root, bundleFile))
 	if err != nil {
@@ -109,6 +112,9 @@ func readBundle(root string) (*ripBundle, error) {
 	}
 	if err := doc.Decode(&b); err != nil {
 		return nil, err
+	}
+	if newerAudio(b.Needs, builtAudio) {
+		return nil, fmt.Errorf("it needs audio %s, newer than the %s this stapes was built with", b.Needs, builtAudio)
 	}
 	if len(b.Models) == 0 || b.Models[0].File != frameFile {
 		return nil, fmt.Errorf("it names no frame model %s first", frameFile)
@@ -271,13 +277,14 @@ func bundleOf(dir string, o bundleOptions) (*ripBundle, error) {
 		b.Table = strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	}
 	if b.Needs = o.needs; b.Needs == "" {
-		b.Needs = builtAudio()
+		b.Needs = builtAudio
 	}
 	return &b, nil
 }
 
-// builtAudio is the version of the audio this stapes was built with
-func builtAudio() string {
+// builtAudio is the version of the audio this stapes was built with, "(devel)"
+// where a workspace builds the audio's own tree
+var builtAudio = func() string {
 	if info, ok := debug.ReadBuildInfo(); ok {
 		for _, m := range info.Deps {
 			if m.Path == "github.com/lixenwraith/audio" {
@@ -286,4 +293,63 @@ func builtAudio() string {
 		}
 	}
 	return "unknown"
+}()
+
+// newerAudio says whether needs is a later audio than built, as semantic versions
+// are ordered: never where either is none, as a development build's "(devel)"
+func newerAudio(needs, built string) bool {
+	n, okN := semver(needs)
+	b, okB := semver(built)
+	if !okN || !okB {
+		return false
+	}
+	if c := slices.Compare(n.release, b.release); c != 0 {
+		return c > 0
+	}
+	if len(n.pre) == 0 || len(b.pre) == 0 { // a release follows its prereleases
+		return len(n.pre) < len(b.pre)
+	}
+	return slices.CompareFunc(n.pre, b.pre, preField) > 0
+}
+
+// version is a semantic version's three numbers and its prerelease's fields
+type version struct {
+	release []uint64
+	pre     []string
+}
+
+// semver reads v as vMAJOR.MINOR.PATCH, a prerelease after a hyphen and a build,
+// which orders nothing, after a plus
+func semver(v string) (version, bool) {
+	core, ok := strings.CutPrefix(v, "v")
+	core, _, _ = strings.Cut(core, "+")
+	core, pre, isPre := strings.Cut(core, "-")
+	var s version
+	for f := range strings.SplitSeq(core, ".") {
+		n, err := strconv.ParseUint(f, 10, 64)
+		if err != nil {
+			return s, false
+		}
+		s.release = append(s.release, n)
+	}
+	if isPre {
+		s.pre = strings.Split(pre, ".")
+	}
+	return s, ok && len(s.release) == 3 && !slices.Contains(s.pre, "")
+}
+
+// preField orders two fields of a prerelease: numbers by value and before words,
+// words by their bytes
+func preField(a, b string) int {
+	x, errX := strconv.ParseUint(a, 10, 64)
+	y, errY := strconv.ParseUint(b, 10, 64)
+	switch {
+	case errX == nil && errY == nil:
+		return cmp.Compare(x, y)
+	case errX == nil:
+		return -1
+	case errY == nil:
+		return 1
+	}
+	return strings.Compare(a, b)
 }

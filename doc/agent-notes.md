@@ -190,18 +190,21 @@ proves wrong or that a document now states, and link the document instead.
 - A running transport holds a new tempo for the next beat and a new meter for
   the next bar line, and `ResetMusic` drops what it holds: `playSong` stops and
   resets before it sets the song's, or a song played over a running transport
-  kept the old tempo and meter.
+  kept the old tempo and meter. The reset empties the slots too and keeps each
+  slot's mute and the track mask held for a pattern, which comes back with it:
+  `music reset` slots the session's patterns again.
 - A verb that takes seconds freezes the TUI if it runs in the event loop: the
   first rip from the files overlay read as a crash. `longVerbs` run on a
   goroutine behind a working box; while one runs the screen draws the last frame
   and the log's tail only, so nothing reads the session the goroutine owns, and
   `LogBuffer` takes a lock because both sides write and read it. A test of such
   a verb ticks (`KeyNone`) until `busy` clears.
-- A song's `kit` names sounds `SetKit` finds in the registry: `load sound`
-  leaves a document's sounds unregistered until `apply`, so a song loaded that
-  way and played before refuses its kit; the root's sounds file registers at
-  start. The engine keeps one drum's takes for offline renders, so a render on
-  a kit other than the transport's renders both kits' takes again.
+- A song's `kit` names sounds `SetKit` finds in the registry, and its
+  patterns' tracks voices `DefinePattern` does: `load sound` leaves what it
+  brings unregistered until `apply`, so `songTimeline` applies the dirty ones a
+  song plays before its render or play. The engine keeps one drum's takes for
+  offline renders, so a render on a kit other than the transport's renders both
+  kits' takes again.
 
 ## The rip and its truths
 
@@ -423,6 +426,14 @@ proves wrong or that a document now states, and link the document instead.
   seed. Each gene moved alone either way by 0.1, then 0.05, kept when
   nearer, finds it: of ten lines `given` stopped short on, all named right,
   seven no longer were, for as many evaluations as the search again.
+- **On recordings the fit's measure does not say which voice the song wants.**
+  With each line on the heard voice, the nearest bank voice, the fit and the fit
+  at four times its notes and generations, the measure and the song's timbre put
+  a different one nearest on 8 of 22 read-back guitar lines and about half the
+  fit side's lines of every kind; the larger fit raised all four guitars it was
+  read on (by 0.02 to 0.16) and lowered a sung take by 0.44, and four times the
+  notes or the generations alone raised none of three other guitars. Hence
+  `refit` keeps a larger fit only where the song's own timbre rises.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at
@@ -447,6 +458,22 @@ proves wrong or that a document now states, and link the document instead.
   thresholds: a wrong note on a partial, a ring or a glide the recording has
   earns it part of what a right one does, so a decode laid again without its
   wrong notes gains F1 and loses `Fidelity`.
+- **`refine` judged by `Fidelity` alone moved notes off the recording's.** Of the
+  moves a round kept on 64 recordings by kind, the sets' notes bore out a pitch
+  in 14 of 173 bars (nearly all octaves), a start in 21 of 128, a silence in 7
+  of 40 and an added note in 121 of 312, and the song's notes fell on guitars
+  and loops. A bar was fitted for each kind of move on the half of those
+  recordings no reading decides: a feature from the frames' strike plane (an
+  added note's strike at its step, a moved pitch's or start's over the note's
+  own, a silenced note's), and the bar keeping the most moves the notes bear
+  out less those they do not, counted a bar of the song at a time. A pitch's, a
+  start's and a silence's bar each kept one move, and a length moved the notes'
+  ends away on every kind. Notes added alone at their bar (0.698, a sixteenth
+  long, one line a note) raised no kind by notes and ends: guitars 0.826 to
+  0.824 on the song's own clock, 66 added for 25 right, loops 0.623 to 0.619,
+  singing one note a side, the share of right ends falling wherever they were
+  added. So a round moves no note: a move returns with a price the sets' notes
+  and ends bear out.
 - Two renders compared by `Fidelity` are rendered under the same names, each in
   a fresh session: a sound's noise is seeded by its name.
 - A judge's fit is read with a collection left out, never a recording.

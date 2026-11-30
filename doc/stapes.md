@@ -59,9 +59,11 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
 - `rip.bundle.toml`, the bundle: these files as one line, each with its sha256,
   each model's heads, the judge's digests, the sets by kind, the read-back's
   table they were read with and `needs`, the audio whose decoders they were read
-  under (the `bundle` verb writes it). A root that holds one is loaded by it: a
-  file it names that is not its bytes, or one of these it does not name, is
-  refused by name and the analysis listens at the built-in parameters.
+  under (the `bundle` verb writes it). A root that holds one is loaded by it:
+  one that needs an audio newer than this stapes was built with is refused
+  naming both, a development build's `(devel)` reading any, and a file it names
+  that is not its bytes, or one of these it does not name, is refused by name;
+  refused, the analysis listens at the built-in parameters.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:
@@ -338,12 +340,12 @@ Over the library's rip (library
   conducts a song through the live sequencer on its kit (`SetKit`), the
   transport keeping a played song's, or renders one line of it alone, the
   instruments named after the file.
-- `refine` closes the loop: the voices fitted again and each tonal step
-  swept, its pitch, place and length moved, silenced, and an empty step given
-  the recording's strongest pitch, with `Fidelity` as the fitness, a move kept
-  only when it rises, each voice held within a tenth of its tonal floor, the
-  fit's own distance from the recording's notes, so the score of the mix does not
-  drift a voice into one that fills the mix.
+- `refine` closes the loop: the voices fitted again at four times the fit's
+  size from those the models heard, kept where the song's timbre rises, then in
+  rounds searched by the song, with `Fidelity` as the fitness and no note
+  moved, each voice held within a tenth of its tonal floor, the fit's own
+  distance from the recording's notes, so the score of the mix does not drift a
+  voice into one that fills the mix.
 - `bench` grades the analysis and the loaded models on fresh loops arranged as
   `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops

@@ -706,12 +706,14 @@ What remains here:
 dictionary and the song (`compress`, `song`) and the song's score against the
 rip are in place; what remains:
 
-1. The refinement loop (`refine`) searches the voices and sweeps the tonal
-   steps, judged by `Fidelity` against the recording's own frames; what it
-   does not yet move is the drum part. Measure its convergence on rendered
-   loops whose truth is known, and whether the notes it inserts are the
-   truth's: `Fidelity` puts no price on a wrong note ([rip
-   design](rip-design.md) §7).
+1. The refinement loop (`refine`) fits the voices again and searches them,
+   judged by `Fidelity` against the recording's own frames; it moves no note
+   and no hit ([agent notes](agent-notes.md#the-rip-and-its-truths)). What
+   brings a note's move back:
+   - a price fitted on the fit side that rests on many moves and that the sets'
+     notes and ends bear out, for a pitch, a start, a silence or an added note;
+   - a length's price read from the release plane (`RipFrames.Release`), its
+     bar fitted on the fit side by the labels' ends.
 2. Matching by reconstruction: a bar's distance to a member as the rip of the
    member's render against the bar, in place of `BarDistance`, with `Memoize`
    paying for each render once; measure it against the mechanical grouping.
@@ -765,6 +767,30 @@ rip are in place; what remains:
     the nearer picked (item 6), as does the song's score against the
     recording (`song ... score`) on each.
 
+## The session
+
+### Keep a waiting tempo or meter through `music reset`
+
+- Priority: P3
+- Affected files: `cmd_audio.go` (`cmdMusic`)
+
+A running transport holds a new tempo for the next beat and a new meter for the
+next bar line, and `music reset` drops what it holds while the session keeps
+the new values: after `meter 3/4` and a reset within the bar the music plays
+the old meter, and `render` and `note` use the new. What closes it: the reset
+sets the session's tempo and meter again, as `playSong` sets a song's after its
+own.
+
+### Leave a muted slot or track out of `render`
+
+- Priority: P3
+- Affected files: `cmd_doc.go` (`cmdRender`), audio's `RenderMusic`
+
+`render` passes the slots' patterns to `RenderMusic` and nothing of their
+mutes: a slot or a track muted in the session is in the file. What remains: the
+choice between a render of what is heard and one of what is slotted, and for
+the first `RenderMusic` taking each slot's mute and each pattern's track mask.
+
 ## Files and banks
 
 ### Search more than one folder
@@ -780,17 +806,24 @@ folders, not only the first that holds a name; and the UI to show them, the
 files overlay naming each file and a status bar at the foot of the screen giving
 the full path of the one selected, as a file manager or a browser shows a link.
 
-### Refuse a bundle whose decoders this build lacks
+### Keep a bundle for each older build
 
 - Priority: P2
-- Affected files: `bundle.go` (`readBundle`)
+- Affected files: `bundle.go`
 
-A bundle states `needs`, the audio whose decoders its files were read under,
-and a root is loaded by its bundle, but the loader does not compare `needs`
-with the audio it was built with (`builtAudio`): an older build loads a bundle
-fitted under newer decoders, whose table it will not read. What remains: refuse
-such a bundle by its version, a build's `(devel)` audio passing, and say which;
-and a site that keeps, for each older build, the last bundle it can read.
+A build refuses a bundle that needs an audio newer than its own (`readBundle`),
+naming both. What remains: a site that keeps, for each older build, the last
+bundle it can read.
+
+### Refuse a `needs` that states no version
+
+- Priority: P3
+- Affected files: `bundle.go` (`cmdBundle`, `semver`)
+
+`bundle <dir> needs <word>` writes any word, and a `needs` that is no semantic
+version orders nothing: `0.52.0` without its `v` loads under every build, as a
+development build's `(devel)` is meant to. What closes it: `bundle` refuses a
+word that is neither a version nor `(devel)`.
 
 ### Give stapes a bank of its own
 
@@ -821,20 +854,6 @@ then names that folder.
   smallest close: the save leaves out an entry its includes load the same.
 - A comment inside an entry is lost, which is the library's to keep ([its
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#keep-a-comment-inside-an-entry-through-a-save)).
-
-## The session
-
-### Keep the slots through `music reset`
-
-- Priority: P2
-- Affected files: `cmd_audio.go`, `tui.go`
-
-`music reset`, which the browser's `m` runs to bring the music back to its first
-bar, resets the sequencer, and that empties every slot, while the session's
-`slots` keep what `slot` last asked: the music then plays nothing, `render` still
-renders the old slots, and a slot's track mutes wait for their pattern to be put
-back. The fix is reset slotting the session's patterns again, or a sequencer
-reset that keeps them.
 
 ## Android
 
@@ -980,18 +999,14 @@ costs, and what it does not reach:
   removes only sensitive data that rotating a credential cannot make safe, so it
   will not purge them. PR titles and bodies are edited on GitHub by hand.
 
-### Carry Go's notice with every binary
+### Carry Go's notice with stapes mobile
 
 - Priority: P1
-- Affected files: `Makefile` (`install`), a notices file, stapes mobile
+- Affected files: stapes mobile's `android/` module and its APK,
+  `stapes_test.go` (`TestTheNoticesNameWhatTheBinaryLinks`)
 
-A stapes binary links Go's standard library and golang.org/x/sys and x/term,
-whose BSD 3-Clause licence (`$(go env GOROOT)/LICENSE`, the same in each
-module's folder under `go env GOMODCACHE`) asks that a binary reproduce the Go
-Authors' notice, conditions and disclaimer. The other modules in `go.mod`,
-lixenwraith's audio, color, genetic, terminal, toml and transformer, carry
-stapes' own `LICENSE` word for word, which `make install` installs; nothing
-carries Go's. What closes it: a notices file with Go's licence, installed
-beside `LICENSE`, put in every desktop archive and packaged in [stapes
-mobile](#build-stapes-mobile) with it; each is checked against `go list -deps
-./...` when `go.mod` changes.
+`NOTICES` holds the licence of Go's standard library and of golang.org/x/sys and
+x/term, which a desktop binary links; `make install` puts it beside `LICENSE`,
+and a test holds it to what `go list -deps ./...` links. What remains: [stapes
+mobile](#build-stapes-mobile) packages both in its APK, and the test reads its
+module's `go list -deps` too.

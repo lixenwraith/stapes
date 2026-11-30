@@ -211,21 +211,28 @@ flowchart TD
    the start and its meter pinned (`songRipper`), so the score is of the hits
    and the notes, not of the tempo and bar-line decoders: that rip against the
    recording's (`CompareRips`) is how much of the rip survives as the song,
-   drums, melody and bass apart. `refine` then moves the voices and the steps
-   in turn, judged by `Fidelity`, since a rip-back cannot see the rip's own
+   drums, melody and bass apart. `refine` then searches the voices, judged by
+   `Fidelity`, since a rip-back cannot see the rip's own
    mistakes: the render and the recording heard through one front end
    (`Ripper.Sound`), their pitch salience, mel bands and onset strength
-   compared bar by bar on each one's own beats. Each line's voice is searched,
+   compared bar by bar on each one's own beats. The voices are first fitted
+   again at four times the fit's notes and generations from those the models
+   heard (`refit`), kept where the song's timbre rises: a longer search on
+   the fit's own measure raises a guitar's song and lowers others', and only the
+   song can tell which. Each line's voice is then searched,
    seeded with the voice in hand and every registered one and held within a
    tenth of its distance from the recording's notes as the fit measures it
-   (`refineDrift`); each step is swept through a semitone and an octave either
-   way, the recording's strongest pitch there, a step either way, longer,
-   shorter and silent, judged on the bars that play its pattern
-   (`songJudgeBars`), and an empty step tries that pitch, the way in for a note
-   the rip missed. Rounds of both run until one gains under 0.005.
+   (`refineDrift`). Rounds run until one gains under 0.005. A round moves no
+   note: it also moved a step's pitch, place and length, silenced it and added
+   notes, each kept by `Fidelity`, which puts no price on a wrong note; read
+   against the sets' notes and their ends, a pitch, a place and a silence were
+   borne out seldom, with a price from the strike plane resting on one move
+   apiece, a length moved the notes' ends away on every kind, and notes added
+   where the models struck them raised no kind
+   ([agent notes](agent-notes.md#the-rip-and-its-truths)).
 
 The voice fit, the matching, `refine`'s voices and `tune` run on
-`lixenwraith/genetic` (§6 lists what it gave them); `refine`'s steps are swept.
+`lixenwraith/genetic` (§6 lists what it gave them).
 
 **The stream** (`RipStream`) follows a recording as it plays: blocks of samples
 go in and the front end's ear hears each frame once. The models' ear

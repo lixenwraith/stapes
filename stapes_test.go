@@ -45,7 +45,7 @@ func newTestSession(t *testing.T, out *bytes.Buffer) *Session {
 	// the searches sized for a test: enough to run every path, not to be good
 	s.fit = fitOptions{notes: 2, generations: 1, pool: 4, seed: 1}
 	s.compressOpt = compressOptions{generations: 3, pool: 6, seed: 1}
-	s.refineOpt = refineOptions{generations: 1, pool: 4, seed: 1, steps: 1}
+	s.refineOpt = refineOptions{generations: 1, pool: 4, seed: 1}
 	return s
 }
 
@@ -4385,32 +4385,6 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 	}
 }
 
-// TestRefineWritesNoStepAPatternCannotHold: a bass note in a pattern's lowest
-// octave has an octave under it the models hear and no step holds, and the
-// round tries the moves it can write and goes on
-func TestRefineWritesNoStepAPatternCannotHold(t *testing.T) {
-	var out bytes.Buffer
-	s := newTestSession(t, &out)
-	defer teardown(t, s)
-	const root = 47 // B2, whose lowest octave of steps starts at B0
-	low := &audio.PatternDef{Name: "low", Steps: audio.StepsPerBar, Role: "bass", Track: []audio.TrackDef{{Instr: "bass",
-		Event: []audio.StepDef{{Pos: 0, Vel: 0.8, Deg: 6, Oct: audio.MinStepOctave, Dur: 4}}}}} // A1, an octave over A0
-	s.pats.put(low, true)
-	d := &audio.SongDef{Name: "low", BPM: 120, Root: root, Scale: "dorian", Bars: [][]string{{"", "", "", "low"}}}
-	x := make([]float64, 2*audio.AudioSampleRate)
-	beats := []float64{0, 0.5, 1, 1.5, 2}
-	n := len(x) * audio.RipRate / audio.AudioSampleRate / audio.RipHop
-	rp := &ripped{rip: &audio.Rip{Beats: beats}, x: x, rate: audio.AudioSampleRate,
-		sound: &audio.RipSound{Frames: &audio.RipFrames{Hop: audio.RipFrameSec, Range: audio.RipPiano, Flux: make([]float64, n),
-			Salience: make([]float32, n*audio.RipPiano.Len())}, Mel: audio.MelFrames(x, audio.AudioSampleRate), Beats: beats}}
-	if midi := audio.StepPitch(root, d.ScaleID(), 6, audio.MinStepOctave, 0); midi-12 < audio.RipPiano.Min {
-		t.Fatalf("the note is %d, whose octave under it the models do not hear", midi)
-	}
-	if _, err := s.refineSteps(rp, d, 0, s.refineOpt); err != nil {
-		t.Fatalf("the round stopped: %v\n%s", err, out.String())
-	}
-}
-
 // TestRipFitsVoicesAndCompressesToASong is the second stage's rule: a rip of the
 // engine's own render fits a voice to each register it heard, compress matches
 // its bars to a dictionary of one-bar patterns and a song that plays them,
@@ -4646,11 +4620,11 @@ save sound %s
 	if fi, err := os.Stat(song); err != nil || fi.Size() < 1000 {
 		t.Errorf("the kick alone did not render: %v", err)
 	}
-	// a refinement round: the voices and the steps each kept only when the song
-	// sounds more like the recording, judged on the recording's own frames with
-	// the rip-back reported beside it, and the song still valid after
+	// a refinement round: the voices kept only when the song sounds more like
+	// the recording, judged on the recording's own frames with the rip-back
+	// reported beside it, and the song still valid after
 	runOrFatal(t, s, &out, "! refine nothing\nrefine loop 1\nvalidate all\n")
-	if !strings.Contains(out.String(), "like the recording (pitch") || !strings.Contains(out.String(), "before refining") || !strings.Contains(out.String(), "round 1: steps") {
+	if !strings.Contains(out.String(), "like the recording (pitch") || !strings.Contains(out.String(), "before refining") || !strings.Contains(out.String(), "round 1: voices") {
 		t.Errorf("refine reported no round:\n%s", out.String())
 	}
 	if err := audio.ValidateSong(d); err != nil {

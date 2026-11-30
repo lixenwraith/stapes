@@ -702,12 +702,14 @@ What remains here:
 dictionary and the song (`compress`, `song`) and the song's score against the
 rip are in place; what remains:
 
-1. The refinement loop (`refine`) searches the voices and sweeps the tonal
-   steps, judged by `Fidelity` against the recording's own frames; what it
-   does not yet move is the drum part. Measure its convergence on rendered
-   loops whose truth is known, and whether the notes it inserts are the
-   truth's: `Fidelity` puts no price on a wrong note ([rip
-   design](rip-design.md) §7).
+1. The refinement loop (`refine`) fits the voices again and searches them,
+   judged by `Fidelity` against the recording's own frames; it moves no note
+   and no hit ([agent notes](agent-notes.md#the-rip-and-its-truths)). What
+   brings a note's move back:
+   - a price fitted on the fit side that rests on many moves and that the sets'
+     notes and ends bear out, for a pitch, a start, a silence or an added note;
+   - a length's price read from the release plane (`RipFrames.Release`), its
+     bar fitted on the fit side by the labels' ends.
 2. Matching by reconstruction: a bar's distance to a member as the rip of the
    member's render against the bar, in place of `BarDistance`, with `Memoize`
    paying for each render once; measure it against the mechanical grouping.

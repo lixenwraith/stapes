@@ -340,12 +340,12 @@ Over the library's rip (library
   conducts a song through the live sequencer on its kit (`SetKit`), the
   transport keeping a played song's, or renders one line of it alone, the
   instruments named after the file.
-- `refine` closes the loop: the voices fitted again and each tonal step
-  swept, its pitch, place and length moved, silenced, and an empty step given
-  the recording's strongest pitch, with `Fidelity` as the fitness, a move kept
-  only when it rises, each voice held within a tenth of its tonal floor, the
-  fit's own distance from the recording's notes, so the score of the mix does not
-  drift a voice into one that fills the mix.
+- `refine` closes the loop: the voices fitted again at four times the fit's
+  size from those the models heard, kept where the song's timbre rises, then in
+  rounds searched by the song, with `Fidelity` as the fitness and no note
+  moved, each voice held within a tenth of its tonal floor, the fit's own
+  distance from the recording's notes, so the score of the mix does not drift a
+  voice into one that fills the mix.
 - `bench` grades the analysis and the loaded models on fresh loops arranged as
   `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops

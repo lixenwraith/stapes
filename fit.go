@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/genetic"
@@ -25,35 +27,46 @@ import (
 
 // fitOptions sizes a voice fit: the notes of a register it listens to, the
 // generations run over a pool of candidate voices, the seed every draw follows
-// and the candidates scored at once, the machine's cores at 0; and a song
-// whose registered voices seed none of its lines, for a fit that starts again
+// and the candidates scored at once, the machine's cores at 0; a song whose
+// registered voices seed none of its lines, for a fit that starts again; and a
+// wave every line is held to, its genes alone searched, none at ""
 type fitOptions struct {
 	notes, generations, pool int
 	seed                     uint64
 	cores                    int
-	own                      string
+	own, wave                string
 }
 
 var defaultFit = fitOptions{notes: 6, generations: 8, pool: 16, seed: 1}
 
-// fitWords are the words that size a fit on a verb's line, each before its
-// number, with the numbers it takes
+// fitWords are the words that shape a fit on a verb's line, each before its
+// number, with the numbers it takes, or before one of its names, a number each
 var fitWords = [...]struct {
 	word   string
 	lo, hi int
+	names  []string
 	set    func(*fitOptions, int)
 }{
-	{"notes", 1, 64, func(o *fitOptions, n int) { o.notes = n }},
-	{"pool", 4, 1024, func(o *fitOptions, n int) { o.pool = n }},
-	{"generations", 1, 500, func(o *fitOptions, n int) { o.generations = n }},
-	{"seed", 0, math.MaxInt32, func(o *fitOptions, n int) { o.seed = uint64(n) }},
+	{"notes", 1, 64, nil, func(o *fitOptions, n int) { o.notes = n }},
+	{"pool", 4, 1024, nil, func(o *fitOptions, n int) { o.pool = n }},
+	{"generations", 1, 500, nil, func(o *fitOptions, n int) { o.generations = n }},
+	{"seed", 0, math.MaxInt32, nil, func(o *fitOptions, n int) { o.seed = uint64(n) }},
+	{"wave", 0, 0, audio.VoiceWaves[:], func(o *fitOptions, n int) { o.wave = audio.VoiceWaves[n] }},
 }
 
-// size sets the size a word of fitWords names to its number
+// size sets what a word of fitWords names to its number or name
 func (o *fitOptions) size(word, number string) error {
 	for _, f := range fitWords {
 		if f.word != word {
 			continue
+		}
+		if f.names != nil {
+			n := slices.Index(f.names, number)
+			if n < 0 {
+				return fmt.Errorf("%s %q: want %s", word, number, strings.Join(f.names, ", "))
+			}
+			f.set(o, n)
+			return nil
 		}
 		n, err := strconv.Atoi(number)
 		if err != nil || n < f.lo || n > f.hi {
@@ -62,7 +75,7 @@ func (o *fitOptions) size(word, number string) error {
 		f.set(o, n)
 		return nil
 	}
-	return fmt.Errorf("%q: want notes, pool, generations or seed, each before its number", word)
+	return fmt.Errorf("%q: want notes, pool, generations, seed or wave, each before its number or name", word)
 }
 
 // fitTail is how long past a note's end its window runs, for the release
@@ -236,8 +249,8 @@ func lineVoices(r *audio.Rip) [3]**audio.VoiceDef {
 	return [3]**audio.VoiceDef{&r.MelodyVoice, &r.UnderVoice, &r.BassVoice}
 }
 
-// fitVoices fits a voice to each line of a rip, a voice the front end heard
-// for it held as a seed, and says how far the fit came
+// fitVoices fits a voice to each line of a rip from its voice in hand, held to
+// the voice the front end heard for it, and says how far the fit came
 func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
 	for reg, at := range lineVoices(rp.rip) {
@@ -247,7 +260,7 @@ func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 		}
 		word := ripLines[reg].word
 		fmt.Fprintf(s.out, "fitting the %s voice over %d note(s), %d generation(s) of %d...\n", word, min(len(notes), o.notes), o.generations, o.pool)
-		f := s.fitVoice(sc, reg, *at, o)
+		f := s.fitVoice(sc, reg, *at, rp.heard[reg], o)
 		if f == nil {
 			continue
 		}
@@ -292,11 +305,17 @@ func voiceGenome(v *audio.VoiceDef) []float64 {
 }
 
 func voiceFromGenome(g []float64) *audio.VoiceDef {
-	genes := audio.VoiceGeneCount
-	w := min(max(int(g[genes]*float64(len(audio.VoiceWaves))), 0), len(audio.VoiceWaves)-1)
-	v := audio.VoiceFromGenes(audio.VoiceWaves[w], g[:genes])
+	v := audio.VoiceFromGenes(audio.VoiceWaves[waveOf(g)], g[:audio.VoiceGeneCount])
 	v.Name = "fitted"
 	return v
+}
+
+// waveName is a voice's wave by its name, "" for no voice
+func waveName(v *audio.VoiceDef) string {
+	if v == nil {
+		return ""
+	}
+	return cmp.Or(v.Wave, "sine")
 }
 
 // genomeKey names a genome to three decimals, for a cache of its score
@@ -661,57 +680,123 @@ type fitted struct {
 }
 
 // fitVoice searches for the voice whose engine-rendered notes sound most like
-// a line's notes in the recording: a genome of genes and wave, seeded with
-// every registered voice and the one given, scored by fitDistance around each
-// sample note, the other lines playing beside it with their voices; nil when
-// the line has no note long enough.
-func (s *Session) fitVoice(sc *fitScene, line int, prior *audio.VoiceDef, o fitOptions) *fitted {
+// a line's notes in the recording (searchVoice), holds what it found to the
+// voice the models heard where the measure gains too little by leaving it
+// (keepHeard), and sets its level; nil when the line has no note long enough.
+func (s *Session) fitVoice(sc *fitScene, line int, prior, heard *audio.VoiceDef, o fitOptions) *fitted {
+	fs := s.searchVoice(sc, line, prior, o)
+	if fs == nil {
+		return nil
+	}
+	g := fs.keepHeard(heard, o.wave != "", heardWaveBar, heardBar)
+	// the measure fits each part's gain, so the level is the search's blind
+	// spot: set it so the voice's notes carry the loudness the recording has
+	// around them
+	v := voiceFromGenome(g)
+	var want, have float64
+	for _, t := range fs.targets {
+		lo, hi := min(int(t.start*float64(sc.rate)), len(sc.x)), min(int(t.end*float64(sc.rate)), len(sc.x))
+		want += rms(sc.x[lo:hi])
+		have += rms(audio.RenderNoteAt(v, t.midi, sc.cents, t.vel, t.dur, 0))
+	}
+	if have > 0 && want > 0 {
+		v.Level = min(max(v.Level*want/have, 0.1), 4) // the level ValidateVoice allows
+	}
+	return &fitted{voice: v, seed: fs.seed, to: -fs.eval(g), from: fs.from}
+}
+
+// heardBar is how much of the fit's measure a voice gives back to keep the
+// genes the models heard, and heardWaveBar how much more the measure must gain
+// on another wave for the fit to leave theirs: both fitted on generated loops
+// whose labels state each voice (doc/stapes.md, the fit)
+const (
+	heardBar     = 0.0
+	heardWaveBar = 0.0
+)
+
+// voiceSearch is a fit's search done: its memoized score of a genome, the
+// measure's negative, the windows it listened to, the best genome, the best of
+// each wave with its score, the seed the measure put nearest and its distance
+type voiceSearch struct {
+	eval    func([]float64) float64
+	targets []fitTarget
+	best    []float64
+	waves   [len(audio.VoiceWaves)]struct {
+		g     []float64
+		score float64
+	}
+	seed  *audio.VoiceDef
+	from  float64
+	cores int
+}
+
+// searchVoice searches a genome of genes and wave, or of genes alone on the
+// wave o holds, seeded with every registered voice and the one given, scored
+// by fitDistance around each sample note, the other lines playing beside it
+// with their voices; nil when the line has no note long enough
+func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o fitOptions) *voiceSearch {
 	targets := sc.targets(line, o.notes)
 	if len(targets) == 0 {
 		return nil
 	}
-	x, rate, cents, notes := sc.x, sc.rate, sc.cents, sc.lines[line].notes
+	cents, notes := sc.cents, sc.lines[line].notes
 	genes := audio.VoiceGeneCount
-	decode, encode := voiceFromGenome, voiceGenome
-	eval := genetic.Memoize(genomeKey, func(g []float64) float64 {
-		v := decode(g)
+	fs := &voiceSearch{targets: targets, cores: cmp.Or(o.cores, runtime.NumCPU())}
+	var mu sync.Mutex
+	fs.eval = genetic.Memoize(genomeKey, func(g []float64) float64 {
+		v := voiceFromGenome(g)
 		if audio.ValidateVoice(v) != nil {
 			return math.Inf(-1)
 		}
-		return -fitDistance(v, notes, targets, cents)
+		d := -fitDistance(v, notes, targets, cents)
+		mu.Lock()
+		if w := &fs.waves[waveOf(g)]; w.g == nil || d > w.score {
+			w.g, w.score = slices.Clone(g), d
+		}
+		mu.Unlock()
+		return d
 	})
-	var seeds [][]float64
-	if prior != nil {
-		seeds = append(seeds, encode(prior))
-	}
-	for _, v := range audio.RegisteredVoices() {
-		if o.own == "" || !strings.HasPrefix(v.Name, o.own+"_") {
-			seeds = append(seeds, encode(v))
-		}
-	}
-	best := math.Inf(-1)
-	var seed *audio.VoiceDef // decoded here, before the engine owns the seeds
-	for _, g := range seeds {
-		d := eval(g)
-		if seed == nil || d > best {
-			seed = decode(g)
-		}
-		best = max(best, d)
-	}
+	// a wave held is a gene of no range, so no draw, cross or move leaves it
 	bounds := make([]genetic.ParameterBounds, genes+1)
 	for i := range bounds {
 		bounds[i] = genetic.ParameterBounds{Min: 0, Max: 1}
 	}
+	if w := slices.Index(audio.VoiceWaves[:], o.wave); w >= 0 {
+		x := (float64(w) + 0.5) / float64(len(audio.VoiceWaves))
+		bounds[genes] = genetic.ParameterBounds{Min: x, Max: x}
+	}
+	held := func(g []float64) []float64 {
+		g[genes] = min(max(g[genes], bounds[genes].Min), bounds[genes].Max)
+		return g
+	}
+	var seeds [][]float64
+	if prior != nil {
+		seeds = append(seeds, held(voiceGenome(prior)))
+	}
+	for _, v := range audio.RegisteredVoices() {
+		if o.own == "" || !strings.HasPrefix(v.Name, o.own+"_") {
+			seeds = append(seeds, held(voiceGenome(v)))
+		}
+	}
+	best := math.Inf(-1)
+	for _, g := range seeds {
+		d := fs.eval(g)
+		if fs.seed == nil || d > best {
+			fs.seed = voiceFromGenome(g) // decoded here, before the engine owns the seeds
+		}
+		best = max(best, d)
+	}
+	fs.from = -best
 	cfg := genetic.DefaultConfig()
 	cfg.PoolSize, cfg.EliteCount, cfg.MaxIterations = max(o.pool, 4), max(o.pool/8, 1), o.generations
-	cfg.Parallelism, cfg.Seed = cmp.Or(o.cores, runtime.NumCPU()), o.seed
+	cfg.Parallelism, cfg.Seed = fs.cores, o.seed
 	cfg.PerturbationRate, cfg.PerturbationStrength = 0.15, 0.1
-	e := genetic.NewEngine[[]float64, float64](eval, func(rng *rand.Rand) []float64 {
+	e := genetic.NewEngine[[]float64, float64](fs.eval, func(rng *rand.Rand) []float64 {
 		g := make([]float64, genes+1)
 		for i := range g {
 			g[i] = rng.Float64()
 		}
-		return g
+		return held(g)
 	}, &genetic.TournamentSelector[[]float64, float64]{TournamentSize: 3},
 		&genetic.UniformCombiner[[]float64, float64, float64]{MixProbability: 0.5},
 		&genetic.BoundedPerturbator{Bounds: bounds, Boundary: genetic.BoundaryReflect}, cfg)
@@ -725,20 +810,90 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior *audio.VoiceDef, o fitO
 	if err != nil || len(pool.Members) == 0 {
 		return nil
 	}
-	// the measure fits each part's gain, so the level is the search's blind
-	// spot: set it so the voice's notes carry the loudness the recording has
-	// around them
-	v := decode(pool.Members[0].Data)
-	var want, have float64
-	for _, t := range targets {
-		lo, hi := min(int(t.start*float64(rate)), len(x)), min(int(t.end*float64(rate)), len(x))
-		want += rms(x[lo:hi])
-		have += rms(audio.RenderNoteAt(v, t.midi, cents, t.vel, t.dur, 0))
+	fs.best = slices.Clone(pool.Members[0].Data)
+	return fs
+}
+
+// keepHeard is the search's best held to the voice the models heard: on their
+// wave where the best the search scored there is within waveBar of its best and
+// no wave is held, then each gene walked back to theirs where the measure gains
+// under bar by leaving it (holdHeard); the best as found where none was heard
+func (fs *voiceSearch) keepHeard(heard *audio.VoiceDef, held bool, waveBar, bar float64) []float64 {
+	g := slices.Clone(fs.best)
+	if heard == nil {
+		return g
 	}
-	if have > 0 && want > 0 {
-		v.Level = min(max(v.Level*want/have, 0.1), 4) // the level ValidateVoice allows
+	h := voiceGenome(heard)
+	if w := fs.waves[waveOf(h)]; !held && waveOf(g) != waveOf(h) && w.g != nil && -w.score <= -fs.eval(g)*(1+waveBar) {
+		g = slices.Clone(w.g)
 	}
-	return &fitted{voice: v, seed: seed, to: -pool.Members[0].Score, from: -best}
+	dist := func(x []float64) float64 { return -fs.eval(x) }
+	return holdHeard(g, h, dist, dist(g)*(1+bar), fs.cores)
+}
+
+// holdHeard walks genome g back to the genes h the models heard where dist
+// gains too little by leaving them: each gene put back alone, the cheapest
+// first, as many at once as keep dist within limit, in rounds until none goes
+// back. The wave and the level (the last gene, which a fit sets after) stay g's.
+func holdHeard(g, h []float64, dist func([]float64) float64, limit float64, cores int) []float64 {
+	g = slices.Clone(g)
+	for {
+		var back []int
+		for i := range audio.VoiceGeneCount - 1 {
+			if g[i] != h[i] {
+				back = append(back, i)
+			}
+		}
+		alone := make([]float64, len(back))
+		inParallel(len(back), cores, func(k int) {
+			c := slices.Clone(g)
+			c[back[k]] = h[back[k]]
+			alone[k] = dist(c)
+		})
+		var order []int
+		for k := range back {
+			if alone[k] <= limit {
+				order = append(order, k)
+			}
+		}
+		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(alone[a], alone[b]) })
+		prefix := make([][]float64, len(order))
+		for k := range order {
+			prefix[k] = slices.Clone(g)
+			for _, j := range order[:k+1] {
+				prefix[k][back[j]] = h[back[j]]
+			}
+		}
+		at := make([]float64, len(order))
+		inParallel(len(order), cores, func(k int) { at[k] = dist(prefix[k]) })
+		k := len(order) - 1
+		for k >= 0 && at[k] > limit {
+			k--
+		}
+		if k < 0 {
+			return g
+		}
+		g = prefix[k]
+	}
+}
+
+// waveOf is the index in audio.VoiceWaves of a genome's wave
+func waveOf(g []float64) int {
+	return min(max(int(g[audio.VoiceGeneCount]*float64(len(audio.VoiceWaves))), 0), len(audio.VoiceWaves)-1)
+}
+
+// inParallel runs do for each of 0 to n-1 on at most cores goroutines
+func inParallel(n, cores int, do func(int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(max(cores, 1), n) {
+		wg.Go(func() {
+			for k := int(next.Add(1)) - 1; k < n; k = int(next.Add(1)) - 1 {
+				do(k)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func rms(x []float64) float64 {
@@ -770,15 +925,17 @@ func cmdGenes(s *Session, a []string) error {
 	return nil
 }
 
-// fitsManifest is a fits directory's fits.json: the sizes its fits ran at, the
-// checksum of the weight files its rips heard through, or that it fitted the
-// labels' own notes and ripped nothing; a directory holds one kind
+// fitsManifest is a fits directory's fits.json: the sizes its fits ran at and
+// the wave they were held to, the checksum of the weight files its rips heard
+// through, or that it fitted the labels' own notes and ripped nothing; a
+// directory holds one kind
 type fitsManifest struct {
 	Version     int    `json:"version"`
 	Notes       int    `json:"notes"`
 	Pool        int    `json:"pool"`
 	Generations int    `json:"generations"`
 	Seed        uint64 `json:"seed"`
+	Wave        string `json:"wave,omitempty"`
 	Weights     string `json:"weights"`
 	Given       bool   `json:"given,omitempty"`
 }
@@ -801,6 +958,7 @@ type fitRow struct {
 	Windows    float64   `json:"windows"` // its share of the notes the fit listened to
 	Family     string    `json:"family"`
 	Wave       string    `json:"wave"`
+	HeardWave  string    `json:"heard_wave"` // the wave the front end heard
 	Fitted     string    `json:"fitted"`
 	Heard      *float64  `json:"heard"` // the voice the front end heard
 	Seed       *float64  `json:"seed"`  // the best seed
@@ -883,7 +1041,7 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 		}
 		return os.Rename(tmp, file)
 	}
-	m := fitsManifest{Version: 3, Notes: o.notes, Pool: o.pool, Generations: o.generations, Seed: o.seed, Weights: s.earSum, Given: given}
+	m := fitsManifest{Version: 4, Notes: o.notes, Pool: o.pool, Generations: o.generations, Seed: o.seed, Wave: o.wave, Weights: s.earSum, Given: given}
 	if given {
 		m.Weights = "" // nothing is ripped
 	}
@@ -957,6 +1115,9 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 		taken, rows = taken+1, append(rows, loop...)
 	}
 	what := fmt.Sprintf("fits of %d loop(s) of %s in %s at %d note(s), %d generation(s) of %d, seed %d: %d line(s)", taken, from, dir, o.notes, o.generations, o.pool, o.seed, len(rows))
+	if o.wave != "" {
+		what += ", held to the " + o.wave + " wave"
+	}
 	if given {
 		what += ", each a voice its label states, on its notes"
 	}
@@ -983,7 +1144,11 @@ func (m fitsManifest) String() string {
 	if m.Given {
 		of = "on the labels' notes"
 	}
-	return fmt.Sprintf("fits of %d note(s), %d generation(s) of %d, seed %d, %s", m.Notes, m.Generations, m.Pool, m.Seed, of)
+	held := ""
+	if m.Wave != "" {
+		held = ", held to the " + m.Wave + " wave"
+	}
+	return fmt.Sprintf("fits of %d note(s), %d generation(s) of %d, seed %d%s, %s", m.Notes, m.Generations, m.Pool, m.Seed, held, of)
 }
 
 // labelVoice is a voice a label's notes state: its instrument's name, its wave
@@ -1080,7 +1245,7 @@ func (s *Session) fitRows(loop string, sc *fitScene, lines []fitLine, lab corpus
 	rows := []fitRow{}
 	for i, l := range lines {
 		notes := sc.lines[i].notes
-		f := s.fitVoice(sc, i, l.heard, o)
+		f := s.fitVoice(sc, i, l.heard, l.heard, o)
 		if f == nil {
 			continue
 		}
@@ -1089,7 +1254,7 @@ func (s *Session) fitRows(loop string, sc *fitScene, lines []fitLine, lab corpus
 		rest := slices.DeleteFunc(fitSamples(notes, len(notes)), func(m audio.RipNote) bool { return slices.Contains(picked, m) })
 		listened, held := sc.hear(i, picked), sc.hear(i, rest)
 		sc.lines[i].voice = f.voice // the lines after hear this one as fitted
-		row := fitRow{Loop: loop, Line: l.word, Notes: len(notes), Listened: len(listened), Held: len(held), Fitted: cmp.Or(f.voice.Wave, "sine"),
+		row := fitRow{Loop: loop, Line: l.word, Notes: len(notes), Listened: len(listened), Held: len(held), Fitted: cmp.Or(f.voice.Wave, "sine"), HeardWave: waveName(l.heard),
 			Heard: near(l.heard, notes, listened), Seed: finite(f.from), Fit: finite(f.to),
 			HeardHeld: near(l.heard, notes, held), SeedHeld: near(f.seed, notes, held), FitHeld: near(f.voice, notes, held)}
 		if owner, share, matched := lineOwner(notes, voices, given); owner != nil {

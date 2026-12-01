@@ -149,8 +149,14 @@ Over the library's rip (library
   note it listens to, the recording against the line's notes there on the
   candidate beside the other lines' on their voices and the drums' hits on
   the kit, each part at a gain of its own (`fitDistance`, `mixDistance`,
-  [Rip design §2](rip-design.md#2-stages)); `fit` runs it again at the sizes
-  its words name (`fitWords`: `notes`, `pool`, `generations`, `seed`), and
+  [Rip design §2](rip-design.md#2-stages)), then holds what it found to the
+  voice heard (`keepHeard`): on the heard wave where the best the search
+  scored there lies within `heardWaveBar` of its best, then each gene put back
+  to the heard one, the cheapest first, as many as keep the measure within
+  `heardBar` of where it stood (`holdHeard`), the two bars fitted on generated
+  loops by their labels' genes ([agent notes](agent-notes.md#the-rip-and-its-truths));
+  `fit` runs it again at the sizes its words name (`fitWords`: `notes`,
+  `pool`, `generations`, `seed`), on the wave `wave` names its genes alone, and
   `genes` says a voice's wave and genes as a label states them
   (`VoiceDef.Genes`).
 - `fits` reads that search against voices that are known: each loop of a
@@ -168,9 +174,10 @@ Over the library's rip (library
   own voice nearer than the fit is a search that stopped short; the fit
   nearer than it is a measure that prefers another voice. A loop is a file
   under its audio's checksum, so a run keeps what is there and `part k/n`
-  needs no numbering; `fits.json` names the sizes and the weights, or
-  `given`. The search draws its candidates from one seeded stream and scores
-  them side by side, so a seed's rows are the same on any number of cores
+  needs no numbering; `fits.json` names the sizes, the wave held and the
+  weights, or `given`, and a row the wave the front end heard. The search
+  draws its candidates from one seeded stream and scores them side by side,
+  so a seed's rows are the same on any number of cores
   ([todo](todo.md#close-the-rips-loop), item 9, for the one way they may not be).
 - `agree` compares two rips of one piece (`MatchNotes`); `truth` scores a rip
   against notes given as text or a tapped rhythm (`ParseTranscript`), a MIDI
@@ -345,7 +352,7 @@ Over the library's rip (library
   rounds searched by the song, with `Fidelity` as the fitness and no note
   moved, each voice held within a tenth of its tonal floor, the fit's own
   distance from the recording's notes, so the score of the mix does not drift a
-  voice into one that fills the mix.
+  voice into one that fills the mix, and to the voice heard as the fit holds it.
 - `bench` grades the analysis and the loaded models on fresh loops arranged as
   `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops

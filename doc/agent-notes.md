@@ -434,6 +434,26 @@ proves wrong or that a document now states, and link the document instead.
   read on (by 0.02 to 0.16) and lowered a sung take by 0.44, and four times the
   notes or the generations alone raised none of three other guitars. Hence
   `refit` keeps a larger fit only where the song's own timbre rises.
+- **A fit's genes are read against the labels over the lines whose wave uses
+  them.** A wave reads only some genes (audio's `voice.go`): every wave the
+  filter, attack, release, drive, sub and level; the oscillators unison,
+  detune, FM, decay and sustain; the string ring, decay_track, bright,
+  strike_pos and hammer_hz; the modal wave decay_time, its body genes, bright,
+  strike_pos and hammer_hz. The heard voice's ring and decay_time are raised to
+  the line's long notes on every wave (audio's `lasting`), so a table over
+  every line counts genes no sound uses: over every line the heard ring stood
+  0.88 from the label's, over the string lines 0.15.
+- **The measure's small gains are right on some genes and wrong on others.** On
+  the fit half of `clean-fit-s3401-dry`, putting decay_time back to the heard
+  voice cost a modal line's measure 5% at the median and the search's was the
+  nearer the label on 76 of 87 lines, while drive cost 0.06% and the search's,
+  far on a few lines, held its RMS at 0.25 against the heard voice's 0.10. No
+  one bar keeps both, so each gene has its own (`heardBars`): the middle of
+  the bars whose first round brings that gene nearest the labels (its squared
+  distance summed over the lines whose wave uses it), or where every line goes
+  back the least of those. Where
+  the fit names another wave than the models heard (68 of 267 lines), the
+  label's was the heard on 44 and the fit's on 14, hence `heardWaveBar`.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at

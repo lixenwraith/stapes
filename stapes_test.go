@@ -3701,32 +3701,44 @@ func TestFitsGivenFitsEachVoiceOnItsOwnNotes(t *testing.T) {
 	}
 }
 
-// TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains: of a fit's genes, those the
-// measure is deaf to go back to the voice heard, and one it hears little, within
-// the bar; one it hears stays; a gene it hears only beside another goes back
-// once that one has; the level and the wave stay the fit's.
+// TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains: a fit's gene goes back to
+// the voice heard where putting it back costs the measure less than that gene's
+// bar, one heard only beside another once that one has; the level and the wave
+// stay the fit's, and a ceiling on the measure keeps the dearest of the rest.
 func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
 	n := audio.VoiceGeneCount
-	fit, heard := make([]float64, n+1), make([]float64, n+1)
+	if len(heardBars) != n-1 {
+		t.Fatalf("%d bars for %d genes but the level", len(heardBars), n-1)
+	}
+	fit, heard, bars := make([]float64, n+1), make([]float64, n+1), make([]float64, n-1)
 	for i := range fit {
 		fit[i], heard[i] = 0.5, 0.2
 	}
-	// heard: gene 0 loud, gene 1 faint, gene 3 heard only while gene 4 is the fit's
+	for i := range bars {
+		bars[i] = 0.01
+	}
+	bars[2] = 0.5
+	// heard: gene 0 loud, gene 1 faint, gene 2 a fifth, gene 3 only while gene 4 is the fit's
 	dist := func(g []float64) float64 {
-		d := 1 + 10*math.Pow(g[0]-0.5, 2) + 0.01*math.Pow(g[1]-0.5, 2)
+		d := 1 + 10*math.Pow(g[0]-0.5, 2) + 0.01*math.Pow(g[1]-0.5, 2) + 0.2/0.09*math.Pow(g[2]-0.5, 2)
 		if g[4] != heard[4] {
 			d += 5 * math.Pow(g[3]-0.5, 2)
 		}
 		return d
 	}
-	got := holdHeard(fit, heard, dist, dist(fit)*1.01, 3)
-	for i, g := range got {
-		want := heard[i]
-		if i == 0 || i >= n-1 {
-			want = fit[i]
-		}
-		if g != want {
-			t.Errorf("gene %d is %v, want %v: %v", i, g, want, got)
+	for _, c := range []struct {
+		most float64
+		kept []int
+	}{{math.Inf(1), []int{0}}, {1.1, []int{0, 2}}} {
+		got := holdHeard(fit, heard, dist, bars, c.most, 3)
+		for i, g := range got {
+			want := heard[i]
+			if slices.Contains(c.kept, i) || i >= n-1 {
+				want = fit[i]
+			}
+			if g != want {
+				t.Errorf("within %v gene %d is %v, want %v: %v", c.most, i, g, want, got)
+			}
 		}
 	}
 }
@@ -3750,7 +3762,7 @@ func TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar(t *testing.T) {
 		bar  float64
 		want string
 	}{{false, 0.03, "modal"}, {false, 0.01, "saw"}, {true, 0.03, "saw"}} {
-		if got := audio.VoiceWaves[waveOf(fs.keepHeard(heard, c.held, c.bar, 0))]; got != c.want {
+		if got := audio.VoiceWaves[waveOf(fs.keepHeard(heard, c.held, c.bar, heardBars[:]))]; got != c.want {
 			t.Errorf("held %v at a bar of %v: the %s wave, want %s", c.held, c.bar, got, c.want)
 		}
 	}

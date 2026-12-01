@@ -892,8 +892,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 				}
 				return math.Inf(1)
 			})
-			limit := min(dist(g)*(1+heardBar), fl.distance*(1+refineDrift))
-			if back := holdHeard(g, voiceGenome(h), dist, limit, runtime.NumCPU()); !slices.Equal(back, g) {
+			if back := holdHeard(g, voiceGenome(h), dist, heardBars[:], fl.distance*(1+refineDrift), runtime.NumCPU()); !slices.Equal(back, g) {
 				g, score = back, eval(back)
 				err = failure
 			}

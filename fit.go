@@ -688,7 +688,7 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior, heard *audio.VoiceDef,
 	if fs == nil {
 		return nil
 	}
-	g := fs.keepHeard(heard, o.wave != "", heardWaveBar, heardBar)
+	g := fs.keepHeard(heard, o.wave != "", heardWaveBar, heardBars[:])
 	// the measure fits each part's gain, so the level is the search's blind
 	// spot: set it so the voice's notes carry the loudness the recording has
 	// around them
@@ -705,14 +705,23 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior, heard *audio.VoiceDef,
 	return &fitted{voice: v, seed: fs.seed, to: -fs.eval(g), from: fs.from}
 }
 
-// heardBar is how much of the fit's measure a voice gives back to keep the
-// genes the models heard, and heardWaveBar how much more the measure must gain
-// on another wave for the fit to leave theirs: both fitted on generated loops
-// whose labels state each voice (doc/stapes.md, the fit)
-const (
-	heardBar     = 0.0
-	heardWaveBar = 0.0
-)
+// heardWaveBar is how much nearer the recording the measure must put another
+// wave than the models heard for the fit to leave theirs, a share of the
+// distance; heardBars is the rise in the measure, a share of the distance,
+// under which each gene goes back to theirs, in VoiceDef.Genes' order, the
+// level aside. Fitted on generated loops whose labels state each voice.
+const heardWaveBar = 1.11
+
+var heardBars = [...]float64{
+	// unison, detune, sub, fm_ratio, fm_index, fm_decay, bright, ring
+	0.007143506, 0.1468149, 0.1574225, 0.6238788, 0.4026654, 0.3372779, 0.2906644, 0.05226258,
+	// partials, strike_pos, tilt, inharm, inharm_track, decay_time, decay_track, damp_hz
+	0.007826084, 0.7427736, 0.140903, 3.582798e-06, 0.06859592, 0.000100884, 0.06033662, 0.2548896,
+	// pair, pair_level, pair_slow, hammer_hz, knock, cutoff, key_track, env_amount
+	0.03151833, 0.136551, 0.03458913, 1.080298, 0.001915667, 0.01220139, 3.943127, 0.2477811,
+	// env_decay, q, attack, decay, sustain, release, drive
+	0.3778756, 0.1358458, 0.2925122, 0.002153558, 0.0001293399, 0.1991623, 2.245184,
+}
 
 // voiceSearch is a fit's search done: its memoized score of a genome, the
 // measure's negative, the windows it listened to, the best genome, the best of
@@ -817,8 +826,8 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 // keepHeard is the search's best held to the voice the models heard: on their
 // wave where the best the search scored there is within waveBar of its best and
 // no wave is held, then each gene walked back to theirs where the measure gains
-// under bar by leaving it (holdHeard); the best as found where none was heard
-func (fs *voiceSearch) keepHeard(heard *audio.VoiceDef, held bool, waveBar, bar float64) []float64 {
+// under its bar by leaving it (holdHeard); the best as found where none was heard
+func (fs *voiceSearch) keepHeard(heard *audio.VoiceDef, held bool, waveBar float64, bars []float64) []float64 {
 	g := slices.Clone(fs.best)
 	if heard == nil {
 		return g
@@ -827,17 +836,17 @@ func (fs *voiceSearch) keepHeard(heard *audio.VoiceDef, held bool, waveBar, bar 
 	if w := fs.waves[waveOf(h)]; !held && waveOf(g) != waveOf(h) && w.g != nil && -w.score <= -fs.eval(g)*(1+waveBar) {
 		g = slices.Clone(w.g)
 	}
-	dist := func(x []float64) float64 { return -fs.eval(x) }
-	return holdHeard(g, h, dist, dist(g)*(1+bar), fs.cores)
+	return holdHeard(g, h, func(x []float64) float64 { return -fs.eval(x) }, bars, math.Inf(1), fs.cores)
 }
 
 // holdHeard walks genome g back to the genes h the models heard where dist
-// gains too little by leaving them: each gene put back alone, the cheapest
-// first, as many at once as keep dist within limit, in rounds until none goes
-// back. The wave and the level (the last gene, which a fit sets after) stay g's.
-func holdHeard(g, h []float64, dist func([]float64) float64, limit float64, cores int) []float64 {
+// gains too little by leaving them: each gene put back alone, every one whose
+// rise is under its bar, a share of dist, goes back at once, the cheapest first
+// while dist stays within most, in rounds until none goes back. The wave and the
+// level (the last gene, which a fit sets after) stay g's.
+func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, most float64, cores int) []float64 {
 	g = slices.Clone(g)
-	for {
+	for d := dist(g); ; {
 		var back []int
 		for i := range audio.VoiceGeneCount - 1 {
 			if g[i] != h[i] {
@@ -851,29 +860,36 @@ func holdHeard(g, h []float64, dist func([]float64) float64, limit float64, core
 			alone[k] = dist(c)
 		})
 		var order []int
-		for k := range back {
-			if alone[k] <= limit {
+		for k, i := range back {
+			if alone[k] <= d*(1+bars[i]) {
 				order = append(order, k)
 			}
 		}
 		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(alone[a], alone[b]) })
-		prefix := make([][]float64, len(order))
-		for k := range order {
-			prefix[k] = slices.Clone(g)
-			for _, j := range order[:k+1] {
-				prefix[k][back[j]] = h[back[j]]
+		prefix := func(n int) []float64 {
+			c := slices.Clone(g)
+			for _, k := range order[:n] {
+				c[back[k]] = h[back[k]]
+			}
+			return c
+		}
+		// all of them at once where that stays within most, else the most of
+		// the cheapest that do
+		at := make([]float64, len(order)+1)
+		if len(order) > 0 {
+			at[len(order)] = dist(prefix(len(order)))
+		}
+		n := len(order)
+		if n > 0 && at[n] > most {
+			inParallel(n-1, cores, func(k int) { at[k+1] = dist(prefix(k + 1)) })
+			for n > 0 && at[n] > most {
+				n--
 			}
 		}
-		at := make([]float64, len(order))
-		inParallel(len(order), cores, func(k int) { at[k] = dist(prefix[k]) })
-		k := len(order) - 1
-		for k >= 0 && at[k] > limit {
-			k--
-		}
-		if k < 0 {
+		if n == 0 {
 			return g
 		}
-		g = prefix[k]
+		g, d = prefix(n), at[n]
 	}
 }
 

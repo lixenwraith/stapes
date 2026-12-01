@@ -152,9 +152,9 @@ Over the library's rip (library
   [Rip design §2](rip-design.md#2-stages)), then holds what it found to the
   voice heard (`keepHeard`): on the heard wave where the best the search
   scored there lies within `heardWaveBar` of its best, then each gene put back
-  to the heard one, the cheapest first, as many as keep the measure within
-  `heardBar` of where it stood (`holdHeard`), the two bars fitted on generated
-  loops by their labels' genes ([agent notes](agent-notes.md#the-rip-and-its-truths));
+  to the heard one where that costs the measure less than the gene's bar
+  (`heardBars`), in rounds until none goes back (`holdHeard`), every bar fitted
+  on generated loops by their labels' genes ([agent notes](agent-notes.md#the-rip-and-its-truths));
   `fit` runs it again at the sizes its words name (`fitWords`: `notes`,
   `pool`, `generations`, `seed`), on the wave `wave` names its genes alone, and
   `genes` says a voice's wave and genes as a label states them

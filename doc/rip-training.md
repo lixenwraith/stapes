@@ -1210,7 +1210,9 @@ probe holds every output but its heads' to the bit. `--gate gelu` makes each blo
 feed-forward GeGLU: `ff1` twice `--ffn` wide, its first half times the GELU of its second;
 `--ffn 682` gives 3,425,511 weights, 688 fewer than today's. Such a model trains from no
 weights: `--init` and `--checkpoint` refuse a start whose blocks lack the run's
-convolution or gate.
+convolution or gate. The rip's frame models train with both, 4,235,495 weights at
+`--block-conv 15 --gate gelu --ffn 682` (`BLOCK_CONV=15 GATE=gelu FFN=682` to
+`pipeline.sh`), as their reading by kind kept them ([§11](#a-blocks-convolution-and-gate)).
 
 The 407 outputs, in the order the file lists the heads:
 
@@ -1727,6 +1729,30 @@ they keep; singing takes a set of its own (`fit-voice`), which a root holds as
 `rip.voice.toml` and `rip` uses on a recording it reads as singing (`KINDS`, the row
 `kinds`). A count with a label's events in the heads' place says what the decoders
 could do with perfect heads: it is given as that, and nothing is changed or merged on it.
+
+### A block's convolution and gate
+
+Five frame models, each 12,000 steps from no weights by one recipe and seed: the plain
+block, a convolution over 15 frames after its attention (`--block-conv 15`), GeGLU at
+`--ffn 682` (`--gate gelu`), both, and a plain block of the convolution's weights
+(`--ffn 1419`), each read back as above, a recording under its kind's set (the row
+`kinds`); `gap` is the plain block against the plain block of the convolution's weights:
+
+```
+                         plain   convolution   gate   both    gap
+generated  bars          0.702         0.772  0.738  0.768  0.001
+generated  drums         0.894         0.916  0.902  0.922  0.002
+a guitar   bars          0.449         0.626  0.575  0.544  0.039
+E-GMD      drums         0.681         0.720  0.706  0.745  0.002
+E-GMD      bars          0.889         0.869  0.866  0.886  0.005
+38 unseen guitars right      3             5      5      6      0
+```
+
+A pair's notes, ends and loudness read within 0.006 of one another across the five. A
+stream waits 28 frames more with the convolution and none more with the gate. Both are
+kept, and the frame models train with the two together (§7): the convolution for the
+bars and the drums on every kind but E-GMD's bars, the gate for recorded drums, with a
+guitar's bars on the read-back's 20 its cost beside the convolution alone.
 
 ### The key
 

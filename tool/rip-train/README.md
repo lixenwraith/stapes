@@ -99,6 +99,7 @@ tool/rip-train/pipeline.sh rows judge fit readback table keep   # the fit of a p
 | `STEPS`, `BATCH` | 20000, 8 | training steps and windows a step |
 | `DIM`, `HEADS`, `LAYERS`, `FFN` | 256, 8, 4, 1024 | the frame model's width, attention heads, layers and feed-forward width, `train.py`'s `--dim`, `--heads`, `--layers` and `--ffn`; a `CHECKPOINT` or `INIT` of another shape is refused |
 | `CONVS`, `TOWERS` | none | convolutions before the input layer, and towers of layers over it, each computing a run of the heads, `train.py`'s `--convs` and `--towers` |
+| `BLOCK_CONV`, `GATE` | none | a convolution over that many frames, odd, in each block after its attention, and the feed-forward's gate, `gelu` for GeGLU, `train.py`'s `--block-conv` and `--gate`; the frame models train at `BLOCK_CONV=15 GATE=gelu FFN=682`, `notes` passes neither, and a `CHECKPOINT` or `INIT` of other blocks is refused |
 | `MIX` | empty | another corpus and the share of windows drawn from it, `dir:share`, such as recordings with their MIDI files (`corpus <dir> from`) |
 | `OVER` | empty | a corpus of drums alone and the share of windows that lay it over a loop where nothing is struck, `dir:share`, at -12 to +6 dB of the loop's power, a strike labelled only where it can be heard, `train.py`'s `--over` |
 | `CHANNEL` | empty | a noise bank and the share of windows heard through a small speaker, a room and a phone, `file.npz:share`, `train.py`'s `--channel`; `make_noise.py` builds the bank ([Phones](#turning-a-run-toward-your-music)) |
@@ -505,10 +506,11 @@ To write your own:
   the band shape of a real room, which `python3 tool/rip-train/make_noise.py <quiet.wav>
   <out.npz>` builds from a 16-bit mono WAV of a room with no music, as a phone
   hears it; keep it beside the corpus, out of the checkout.
-- **The frame model's shape.** `--dim`, `--layers`, `--heads`, `--ffn` and
-  `--attention-window` on `train.py` reshape it; the weight file carries the
-  shape, so `ripmodels` loads any of them as long as the inputs and heads are its.
-  `pipeline.sh` passes `DIM`, `HEADS`, `LAYERS` and `FFN`; keep a head 32 wide
+- **The frame model's shape.** `--dim`, `--layers`, `--heads`, `--ffn`,
+  `--block-conv`, `--gate` and `--attention-window` on `train.py` reshape it; the
+  weight file carries the shape, so `ripmodels` loads any of them as long as the
+  inputs and heads are its. `pipeline.sh` passes all but the window (`DIM`,
+  `HEADS`, `LAYERS`, `FFN`, `BLOCK_CONV`, `GATE`); keep a head 32 wide
   (`DIM=384 HEADS=12 FFN=1536`). A checkpoint records its shape, and `train.py`
   refuses to resume or start from one of another, naming both.
 
@@ -557,7 +559,8 @@ the run of heads it computes in `ripmodels.HEADS` order: the onset and the drums
 on two layers, the rest on four. `--block-conv 15` puts a Conformer's convolution
 over 15 frames in each block after its attention, 809,984 weights more, and
 `--gate gelu` makes the feed-forward GeGLU, at `--ffn 682` 688 weights fewer,
-each a model trained from no weights ([todo](../../doc/todo.md#give-the-frame-models-blocks-a-convolution-and-a-gated-feed-forward)).
+each a model trained from no weights; the frame models train with both, 4,235,495
+weights ([Rip training §11](../../doc/rip-training.md#a-blocks-convolution-and-gate)).
 `--pcen` gives the frame model two more planes of
 316 inputs: each band's PCEN, its energy over its own average of the last 0.4
 s, and their mean, the fine plane's and then the sharp one's ([audio §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)),

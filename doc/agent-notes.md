@@ -455,9 +455,11 @@ proves wrong or that a document now states, and link the document instead.
   one bar keeps both, so each gene has its own (`heardBars`): the middle of
   the bars whose first round brings that gene nearest the labels (its squared
   distance summed over the lines whose wave uses it), or where every line goes
-  back the least of those. Where
-  the fit names another wave than the models heard (68 of 267 lines), the
-  label's was the heard on 44 and the fit's on 14, hence `heardWaveBar`.
+  back the least of those. Where the fit names another wave than the models
+  heard (68 of 267 lines), the label's was the heard on 44 and the fit's on 14,
+  hence `heardWaveBar`. Both were fitted through the installed notes model
+  (937c16dc), whose heard voices the fit is held to: another notes model's
+  heard voices want them fitted again.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at

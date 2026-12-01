@@ -29,6 +29,8 @@ LAYERS=${LAYERS:-4}
 FFN=${FFN:-1024}
 CONVS=${CONVS:-}                     # convolutions before the input layer, e.g. 16x3x3/1,16x3x3/2,32x3x3/2; empty for none
 TOWERS=${TOWERS:-}                   # stacks of their own, layers:heads each, e.g. 2:2,4:12; empty for one of LAYERS
+BLOCK_CONV=${BLOCK_CONV:-}           # a convolution over this many frames, odd, in each block after its attention, e.g. 15; empty for none
+GATE=${GATE:-}                       # the feed-forward's gate, gelu for GeGLU, at FFN=682 the weights of 1024 without; empty for none
 MIX=${MIX:-}                         # another corpus and the share of windows drawn from it, dir:share; empty for none
 OVER=${OVER:-}                       # a corpus of drums alone and the share of windows that lay it over a loop where nothing is struck, dir:share; empty for none
 CHANNEL=${CHANNEL:-}                 # a noise bank and the share of windows heard through a small speaker, a room and a phone, file.npz:share; empty for none
@@ -128,9 +130,9 @@ corpus() {
 }
 
 train() {
-	echo "== train: $STEPS steps of batch $BATCH on $CORPUS, $HOLDOUT loops held out${VALIDATE:+, the step picked on $VALIDATE}, width $DIM, $HEADS heads, $LAYERS layers, feed-forward $FFN"
+	echo "== train: $STEPS steps of batch $BATCH on $CORPUS, $HOLDOUT loops held out${VALIDATE:+, the step picked on $VALIDATE}, width $DIM, $HEADS heads, $LAYERS layers${BLOCK_CONV:+ with a convolution over $BLOCK_CONV frames each}, feed-forward $FFN${GATE:+ gated by $GATE}"
 	(cd "$here" && "$PYTHON" train.py --corpus "$(realpath "$CORPUS")" --out "$(realpath -m "$OUT")" --steps "$STEPS" --batch "$BATCH" --every "$EVERY" --holdout "$HOLDOUT" --checkpoint "$(realpath -m "$CHECKPOINT")" \
-		--dim "$DIM" --heads "$HEADS" --layers "$LAYERS" --ffn "$FFN" --convs "$CONVS" --towers "$TOWERS" ${MIX:+--mix "$MIX"} ${OVER:+--over "$OVER"} ${CHANNEL:+--channel "$CHANNEL"} ${PCEN:+--pcen} ${VALIDATE:+--validate "$(realpath "$VALIDATE")"} \
+		--dim "$DIM" --heads "$HEADS" --layers "$LAYERS" --ffn "$FFN" --convs "$CONVS" --towers "$TOWERS" ${BLOCK_CONV:+--block-conv "$BLOCK_CONV"} ${GATE:+--gate "$GATE"} ${MIX:+--mix "$MIX"} ${OVER:+--over "$OVER"} ${CHANNEL:+--channel "$CHANNEL"} ${PCEN:+--pcen} ${VALIDATE:+--validate "$(realpath "$VALIDATE")"} \
 		${LR:+--lr "$LR"} ${EXTRA:+--extra "$EXTRA"} ${INIT:+--init "$(realpath "$INIT")"} ${CARRY:+--carry} ${PROBE:+--probe "$PROBE"} "$@")
 }
 
@@ -141,11 +143,12 @@ shard() {
 	OUT=$CORPUS/shard$SHARD.bin CHECKPOINT=$CORPUS/shard$SHARD.pt train --shard-seed "$SHARD"
 }
 
-# The notes model trains as the frame model does, by the same knobs, into NOTES
+# The notes model trains as the frame model does, by the same knobs, into NOTES; it
+# has no blocks, so it takes no BLOCK_CONV or GATE, which train.py refuses it
 notes() {
 	[ -n "$NOTES" ] || { echo "notes: NOTES names the notes model's weight file" >&2; exit 2; }
 	echo "== notes: the notes model, into $NOTES"
-	OUT=$NOTES CHECKPOINT=${NOTES%.bin}.pt train --pitchnet ${DILATIONS:+--dilations "$DILATIONS"} ${CELL:+--cell "$CELL"} ${REDUCE:+--reduce "$REDUCE"} ${SPAN:+--span "$SPAN"}
+	OUT=$NOTES CHECKPOINT=${NOTES%.bin}.pt BLOCK_CONV= GATE= train --pitchnet ${DILATIONS:+--dilations "$DILATIONS"} ${CELL:+--cell "$CELL"} ${REDUCE:+--reduce "$REDUCE"} ${SPAN:+--span "$SPAN"}
 }
 
 merge() {

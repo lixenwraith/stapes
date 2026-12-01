@@ -221,7 +221,7 @@ flowchart TD
    (`Ripper.Sound`), their pitch salience, mel bands and onset strength
    compared bar by bar on each one's own beats. The voices are first fitted
    again at four times the fit's notes and generations from those the models
-   heard (`refit`), kept where the song's timbre rises: a longer search on
+   heard (`refit`), kept where the song's total rises: a longer search on
    the fit's own measure raises a guitar's song and lowers others', and only the
    song can tell which. Each line's voice is then searched,
    seeded with the voice in hand and every registered one, held within a

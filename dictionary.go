@@ -737,14 +737,14 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 }
 
 // refitScale is how many times the session's fit, notes and generations, a
-// refinement fits the voices again at: the song's timbre, which only a song can
-// read, keeps that fit where it gains, as on a guitar, and refuses it elsewhere
+// refinement fits the voices again at: the song, which only a song can read,
+// keeps that fit where it gains, as on a guitar, and refuses it elsewhere
 const refitScale = 4
 
 // refit fits the song's lines again at refitScale times the session's fit from
 // the voices the models heard, the song's own voices no seed, and keeps the new
-// voices where the song's timbre reads over its voices in hand: the song's
-// total after
+// voices where the song's total reads over its voices in hand, as the rounds
+// after judge: the song's total after
 func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64) (float64, error) {
 	before, err := s.songJudge(d, rp)
 	if err != nil {
@@ -777,7 +777,7 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 	if err != nil {
 		return total, err
 	}
-	kept := after.Timbre > before.Timbre
+	kept := after.Total > before.Total
 	for reg, at := range lines {
 		switch {
 		case held[reg] == nil:
@@ -792,7 +792,7 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 			}
 		}
 	}
-	fmt.Fprintf(s.out, "the voices fitted again at %d note(s), %d generation(s): timbre %.3f -> %.3f, %s\n", o.notes, o.generations, before.Timbre, after.Timbre, map[bool]string{true: "kept", false: "not kept"}[kept])
+	fmt.Fprintf(s.out, "the voices fitted again at %d note(s), %d generation(s): timbre %.3f -> %.3f, total %.3f -> %.3f, %s\n", o.notes, o.generations, before.Timbre, after.Timbre, before.Total, after.Total, map[bool]string{true: "kept", false: "not kept"}[kept])
 	if kept {
 		return after.Total, nil
 	}

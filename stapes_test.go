@@ -4701,6 +4701,12 @@ save sound %s
 	if !strings.Contains(out.String(), "like the recording (pitch") || !strings.Contains(out.String(), "before refining") || !strings.Contains(out.String(), "round 1: voices") {
 		t.Errorf("refine reported no round:\n%s", out.String())
 	}
+	// its first fit is kept where the song's total rises, whatever its timbre does
+	if g := regexp.MustCompile(`total ([\d.]+) -> ([\d.]+), (kept|not kept)`).FindStringSubmatch(out.String()); g == nil {
+		t.Errorf("refine's first fit said no total:\n%s", out.String())
+	} else if before, after := g[1], g[2]; before != after && (after > before) != (g[3] == "kept") {
+		t.Errorf("the first fit %s with the total %s -> %s", g[3], before, after)
+	}
 	if err := audio.ValidateSong(d); err != nil {
 		t.Error(err)
 	}

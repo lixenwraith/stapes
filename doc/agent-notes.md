@@ -433,7 +433,11 @@ proves wrong or that a document now states, and link the document instead.
   fit side's lines of every kind; the larger fit raised all four guitars it was
   read on (by 0.02 to 0.16) and lowered a sung take by 0.44, and four times the
   notes or the generations alone raised none of three other guitars. Hence
-  `refit` keeps a larger fit only where the song's own timbre rises.
+  `refit` keeps a larger fit only where the song rises: kept by its timbre, it
+  lowered the total of the sung takes and the walk's guitar it was kept on
+  (singing 0.432 as compress leaves it to 0.427), and kept by its total no kind
+  fell in total or timbre (singing 0.449, guitars 0.631 where the timbre's rule
+  read 0.620, at 0.003 to 0.016 of timbre), so its total keeps it.
 - **A fit's genes are read against the labels over the lines whose wave uses
   them.** A wave reads only some genes (audio's `voice.go`): every wave the
   filter, attack, release, drive, sub and level; the oscillators unison,

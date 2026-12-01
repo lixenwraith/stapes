@@ -348,7 +348,7 @@ Over the library's rip (library
   transport keeping a played song's, or renders one line of it alone, the
   instruments named after the file.
 - `refine` closes the loop: the voices fitted again at four times the fit's
-  size from those the models heard, kept where the song's timbre rises, then in
+  size from those the models heard, kept where the song's total rises, then in
   rounds searched by the song, with `Fidelity` as the fitness and no note
   moved, each voice held within a tenth of its tonal floor, the fit's own
   distance from the recording's notes, so the score of the mix does not drift a

@@ -460,10 +460,12 @@ proves wrong or that a document now states, and link the document instead.
   hence `heardWaveBar`. Both were fitted through the installed notes model
   (937c16dc), whose heard voices the fit is held to: another notes model's
   heard voices want them fitted again.
-- **The hold serves the engine's voices.** Held on every kind, BQ's eight sung
-  takes fell after a round of refine (0.466 to 0.437, one 0.409 to 0.285): a
-  singer's heard voice is none of the engine's, and the walk took the fit back
-  to it whole, so a recording read as voice is fitted free.
+- **The hold serves the engine's voices and the fit's measure.** Held on
+  every kind, BQ's sung takes fell after a round of refine (0.466 to 0.437, one
+  0.409 to 0.285): a singer's heard voice is none of the engine's, and the walk
+  took the fit back to it whole, so a recording read as voice is fitted free.
+  Held in refine's rounds too, a guitar's round gained 0.004 where it had
+  gained 0.028, at 15% to 97% more cores a row: the song judges the rounds.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at

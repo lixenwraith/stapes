@@ -353,7 +353,7 @@ Over the library's rip (library
   rounds searched by the song, with `Fidelity` as the fitness and no note
   moved, each voice held within a tenth of its tonal floor, the fit's own
   distance from the recording's notes, so the score of the mix does not drift a
-  voice into one that fills the mix, and to the voice heard as the fit holds it.
+  voice into one that fills the mix.
 - `bench` grades the analysis and the loaded models on fresh loops arranged as
   `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops

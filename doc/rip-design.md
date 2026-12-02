@@ -226,12 +226,11 @@ flowchart TD
    heard (`refit`), kept where the song's total rises: a longer search on
    the fit's own measure raises a guitar's song and lowers others', and only the
    song can tell which. Each line's voice is then searched,
-   seeded with the voice in hand and every registered one, held within a
+   seeded with the voice in hand and every registered one and held within a
    tenth of its distance from the recording's notes as the fit measures it
-   (`refineDrift`) and to the voice heard as the fit holds it. Rounds run
-   until one gains under 0.005. A round moves no note: it also moved a step's
-   pitch, place and length, silenced it and added notes, each kept by
-   `Fidelity`, which puts no price on a wrong note; read
+   (`refineDrift`). Rounds run until one gains under 0.005. A round moves no
+   note: it also moved a step's pitch, place and length, silenced it and added
+   notes, each kept by `Fidelity`, which puts no price on a wrong note; read
    against the sets' notes and their ends, a pitch, a place and a silence were
    borne out seldom, with a price from the strike plane resting on one move
    apiece, a length moved the notes' ends away on every kind, and notes added

@@ -89,6 +89,7 @@ type ripped struct {
 	x     []float64
 	rate  int
 	file  string
+	kind  string             // the kind of sound it is read as (kindOf), "" where none is read
 	sound *audio.RipSound    // the recording as Fidelity hears it, heard on first use
 	heard [3]*audio.VoiceDef // each line's voice as the models heard it, before the fit
 }
@@ -250,9 +251,16 @@ func lineVoices(r *audio.Rip) [3]**audio.VoiceDef {
 }
 
 // fitVoices fits a voice to each line of a rip from its voice in hand, held to
-// the voice the front end heard for it, and says how far the fit came
+// the voice the front end heard for it, and says how far the fit came. A
+// recording read as voice is fitted free: the bars that hold a fit to the voice
+// heard were fitted where a label states one of the engine's voices, and a
+// singer's is none of them.
 func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
+	heard := rp.heard
+	if rp.kind == soundVoice {
+		heard = [3]*audio.VoiceDef{}
+	}
 	for reg, at := range lineVoices(rp.rip) {
 		notes := sc.lines[reg].notes
 		if len(notes) == 0 {
@@ -260,7 +268,7 @@ func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 		}
 		word := ripLines[reg].word
 		fmt.Fprintf(s.out, "fitting the %s voice over %d note(s), %d generation(s) of %d...\n", word, min(len(notes), o.notes), o.generations, o.pool)
-		f := s.fitVoice(sc, reg, *at, rp.heard[reg], o)
+		f := s.fitVoice(sc, reg, *at, heard[reg], o)
 		if f == nil {
 			continue
 		}

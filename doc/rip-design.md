@@ -183,11 +183,13 @@ flowchart TD
    search finds is held to the voice heard where the measure gains little by
    leaving it, its wave and then each gene (`keepHeard`, `holdHeard`): the
    measure hears some genes and little of others, and a search left to it
-   wandered from the labels on those it barely hears. The voice's level is
-   set after to the recording's around its notes. The melody's second
-   line gets one of its own (`Rip.UnderVoice`). `fits` reads the search against
-   the voices a corpus's labels state, the label's own voice measured at the
-   fit's notes beside the fit, and on the label's own notes with `given`
+   wandered from the labels on those it barely hears. A recording read as
+   voice (`kindOf`) is fitted free: a singer's heard voice is none of the
+   engine's. The voice's level is set after to the recording's around its
+   notes. The melody's second line gets one of its own (`Rip.UnderVoice`).
+   `fits` reads the search against the voices a corpus's labels state, the
+   label's own voice measured at the fit's notes beside the fit, and on the
+   label's own notes with `given`
    ([Stapes §4](stapes.md#4-the-rips-verbs)).
 5. **Patterns and the dictionary.** Notes and hits fall into bars on the
    sixteenth grid. `rip` writes windows of up to four bars as patterns, the

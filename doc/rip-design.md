@@ -179,11 +179,17 @@ flowchart TD
    by its other voice's loud, long notes, which the candidate plays too
    ([agent notes](agent-notes.md#the-rip-and-its-truths)). A line no voice was
    heard for plays in the others' windows on the registered voice nearest its
-   notes alone (`presentVoices`), and a fitted line on its fit. The voice's
-   level is set after to the recording's around its notes. The melody's second
-   line gets one of its own (`Rip.UnderVoice`). `fits` reads the search against
-   the voices a corpus's labels state, the label's own voice measured at the
-   fit's notes beside the fit, and on the label's own notes with `given`
+   notes alone (`presentVoices`), and a fitted line on its fit. What the
+   search finds is held to the voice heard where the measure gains little by
+   leaving it, its wave and then each gene (`keepHeard`, `holdHeard`): the
+   measure hears some genes and little of others, and a search left to it
+   wandered from the labels on those it barely hears. A recording read as
+   voice (`kindOf`) is fitted free: a singer's heard voice is none of the
+   engine's. The voice's level is set after to the recording's around its
+   notes. The melody's second line gets one of its own (`Rip.UnderVoice`).
+   `fits` reads the search against the voices a corpus's labels state, the
+   label's own voice measured at the fit's notes beside the fit, and on the
+   label's own notes with `given`
    ([Stapes §4](stapes.md#4-the-rips-verbs)).
 5. **Patterns and the dictionary.** Notes and hits fall into bars on the
    sixteenth grid. `rip` writes windows of up to four bars as patterns, the
@@ -217,14 +223,15 @@ flowchart TD
    (`Ripper.Sound`), their pitch salience, mel bands and onset strength
    compared bar by bar on each one's own beats. The voices are first fitted
    again at four times the fit's notes and generations from those the models
-   heard (`refit`), kept where the song's timbre rises: a longer search on
+   heard (`refit`), kept where the song's total rises: a longer search on
    the fit's own measure raises a guitar's song and lowers others', and only the
    song can tell which. Each line's voice is then searched,
-   seeded with the voice in hand and every registered one and held within a
+   seeded with the voice in hand and every registered one, held within a
    tenth of its distance from the recording's notes as the fit measures it
-   (`refineDrift`). Rounds run until one gains under 0.005. A round moves no
-   note: it also moved a step's pitch, place and length, silenced it and added
-   notes, each kept by `Fidelity`, which puts no price on a wrong note; read
+   (`refineDrift`) and to the voice heard as the fit holds it. Rounds run
+   until one gains under 0.005. A round moves no note: it also moved a step's
+   pitch, place and length, silenced it and added notes, each kept by
+   `Fidelity`, which puts no price on a wrong note; read
    against the sets' notes and their ends, a pitch, a place and a silence were
    borne out seldom, with a price from the strike plane resting on one move
    apiece, a length moved the notes' ends away on every kind, and notes added

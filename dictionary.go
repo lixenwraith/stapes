@@ -13,6 +13,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -736,14 +737,14 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 }
 
 // refitScale is how many times the session's fit, notes and generations, a
-// refinement fits the voices again at: the song's timbre, which only a song can
-// read, keeps that fit where it gains, as on a guitar, and refuses it elsewhere
+// refinement fits the voices again at: the song, which only a song can read,
+// keeps that fit where it gains, as on a guitar, and refuses it elsewhere
 const refitScale = 4
 
 // refit fits the song's lines again at refitScale times the session's fit from
 // the voices the models heard, the song's own voices no seed, and keeps the new
-// voices where the song's timbre reads over its voices in hand: the song's
-// total after
+// voices where the song's total reads over its voices in hand, as the rounds
+// after judge: the song's total after
 func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64) (float64, error) {
 	before, err := s.songJudge(d, rp)
 	if err != nil {
@@ -776,7 +777,7 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 	if err != nil {
 		return total, err
 	}
-	kept := after.Timbre > before.Timbre
+	kept := after.Total > before.Total
 	for reg, at := range lines {
 		switch {
 		case held[reg] == nil:
@@ -791,7 +792,7 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 			}
 		}
 	}
-	fmt.Fprintf(s.out, "the voices fitted again at %d note(s), %d generation(s): timbre %.3f -> %.3f, %s\n", o.notes, o.generations, before.Timbre, after.Timbre, map[bool]string{true: "kept", false: "not kept"}[kept])
+	fmt.Fprintf(s.out, "the voices fitted again at %d note(s), %d generation(s): timbre %.3f -> %.3f, total %.3f -> %.3f, %s\n", o.notes, o.generations, before.Timbre, after.Timbre, before.Total, after.Total, map[bool]string{true: "kept", false: "not kept"}[kept])
 	if kept {
 		return after.Total, nil
 	}
@@ -807,10 +808,11 @@ type tonalFloor struct {
 }
 
 // refineVoices searches each register's voice, genes and wave, by the song's
-// score, seeded with the voice in hand and every registered one; the nearest
-// stays. A candidate further from the recording's notes than the floor by more
-// than refineDrift is not heard, or the mix's score favours a voice that fills
-// it over one like the line. One worker: the registry holds each candidate.
+// score, seeded with the voice in hand and every registered one; the nearest,
+// held to the voice heard as a fit holds it (heldTo, holdHeard), stays where
+// it betters the song. A candidate further from the recording's notes than the
+// floor by more than refineDrift is not heard, or the mix's score favours a
+// voice that fills it over one like the line.
 func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base float64, o refineOptions, floors [3]tonalFloor) (float64, error) {
 	for reg, at := range lineVoices(rp.rip) {
 		if *at == nil {
@@ -857,7 +859,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		}
 		cfg := genetic.DefaultConfig()
 		cfg.PoolSize, cfg.EliteCount, cfg.MaxIterations = max(o.pool, 4), max(o.pool/4, 1), o.generations
-		cfg.Parallelism, cfg.Seed = 1, o.seed+uint64(reg)
+		cfg.Parallelism, cfg.Seed = 1, o.seed+uint64(reg) // the registry holds each candidate
 		cfg.PerturbationRate, cfg.PerturbationStrength = 0.15, 0.1
 		e := genetic.NewEngine[[]float64, float64](eval, func(rng *rand.Rand) []float64 {
 			g := make([]float64, n)
@@ -878,7 +880,24 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		if err == nil {
 			err = failure
 		}
-		if err != nil || len(pool.Members) == 0 || pool.Members[0].Score <= base {
+		var g []float64
+		score := math.Inf(-1)
+		if err == nil && len(pool.Members) > 0 {
+			g, score = slices.Clone(pool.Members[0].Data), pool.Members[0].Score
+		}
+		if fl, h := floors[reg], rp.heldTo()[reg]; h != nil && len(fl.targets) > 0 && score > base {
+			dist := genetic.Memoize(genomeKey, func(x []float64) float64 {
+				if v := voiceFromGenome(x); audio.ValidateVoice(v) == nil {
+					return fitDistance(v, fl.notes, fl.targets, rp.rip.Tuning)
+				}
+				return math.Inf(1)
+			})
+			if back := holdHeard(g, voiceGenome(h), dist, heardBars[:], fl.distance*(1+refineDrift), runtime.NumCPU()); !slices.Equal(back, g) {
+				g, score = back, eval(back)
+				err = failure
+			}
+		}
+		if err != nil || score <= base {
 			if derr := define(*at); err == nil {
 				err = derr
 			}
@@ -888,7 +907,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 			fmt.Fprintf(s.out, "the %s voice stays (%.2f)\n", word, base)
 			continue
 		}
-		v := voiceFromGenome(pool.Members[0].Data)
+		v := voiceFromGenome(g)
 		if err := define(v); err != nil {
 			return base, err
 		}
@@ -896,8 +915,8 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		named := v.Clone()
 		named.Name = vname
 		s.voices.put(named, false)
-		fmt.Fprintf(s.out, "%s voice: %s, %.2f -> %.2f, %.3f from the notes against a floor of %.3f\n", word, cmp.Or(v.Wave, "sine"), base, pool.Members[0].Score, fitDistance(v, floors[reg].notes, floors[reg].targets, rp.rip.Tuning), floors[reg].distance)
-		base = pool.Members[0].Score
+		fmt.Fprintf(s.out, "%s voice: %s, %.2f -> %.2f, %.3f from the notes against a floor of %.3f\n", word, cmp.Or(v.Wave, "sine"), base, score, fitDistance(v, floors[reg].notes, floors[reg].targets, rp.rip.Tuning), floors[reg].distance)
+		base = score
 	}
 	return base, nil
 }

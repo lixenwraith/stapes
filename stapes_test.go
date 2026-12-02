@@ -3637,7 +3637,7 @@ func TestFitsReadTheSameRowsWhateverTheCores(t *testing.T) {
 	after, all := rows(many)
 	heard := 0
 	for _, r := range all {
-		if r.Heard != nil {
+		if r.Heard != nil && r.HeardWave != "" {
 			heard++
 		}
 	}
@@ -3698,6 +3698,89 @@ func TestFitsGivenFitsEachVoiceOnItsOwnNotes(t *testing.T) {
 	}
 	if voiced == 0 || len(rows) != voiced || !strings.Contains(out.String(), "each a voice its label states") {
 		t.Errorf("%d row(s) for the %d voice(s) the labels state with a note to fit:\n%s", len(rows), voiced, out.String())
+	}
+}
+
+// TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains: a fit's gene goes back to
+// the voice heard where putting it back costs the measure less than that gene's
+// bar, one heard only beside another once that one has; the level and the wave
+// stay the fit's, and a ceiling on the measure keeps the dearest of the rest.
+func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
+	n := audio.VoiceGeneCount
+	if len(heardBars) != n-1 {
+		t.Fatalf("%d bars for %d genes but the level", len(heardBars), n-1)
+	}
+	fit, heard, bars := make([]float64, n+1), make([]float64, n+1), make([]float64, n-1)
+	for i := range fit {
+		fit[i], heard[i] = 0.5, 0.2
+	}
+	for i := range bars {
+		bars[i] = 0.01
+	}
+	bars[2] = 0.5
+	// heard: gene 0 loud, gene 1 faint, gene 2 a fifth, gene 3 only while gene 4 is the fit's
+	dist := func(g []float64) float64 {
+		d := 1 + 10*math.Pow(g[0]-0.5, 2) + 0.01*math.Pow(g[1]-0.5, 2) + 0.2/0.09*math.Pow(g[2]-0.5, 2)
+		if g[4] != heard[4] {
+			d += 5 * math.Pow(g[3]-0.5, 2)
+		}
+		return d
+	}
+	for _, c := range []struct {
+		most float64
+		kept []int
+	}{{math.Inf(1), []int{0}}, {1.1, []int{0, 2}}} {
+		got := holdHeard(fit, heard, dist, bars, c.most, 3)
+		for i, g := range got {
+			want := heard[i]
+			if slices.Contains(c.kept, i) || i >= n-1 {
+				want = fit[i]
+			}
+			if g != want {
+				t.Errorf("within %v gene %d is %v, want %v: %v", c.most, i, g, want, got)
+			}
+		}
+	}
+}
+
+// TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar: a search's best on
+// another wave than the one heard gives way to the best it scored on the heard
+// wave within the bar, and stands past it or with a wave held.
+func TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar(t *testing.T) {
+	genome := func(wave string) []float64 {
+		return voiceGenome(audio.VoiceFromGenes(wave, make([]float64, audio.VoiceGeneCount)))
+	}
+	saw, modal := genome("saw"), genome("modal")
+	fs := &voiceSearch{best: saw, cores: 1, eval: func(g []float64) float64 {
+		return map[int]float64{waveOf(saw): -1, waveOf(modal): -1.02}[waveOf(g)]
+	}}
+	fs.waves[waveOf(saw)].g, fs.waves[waveOf(saw)].score = saw, -1
+	fs.waves[waveOf(modal)].g, fs.waves[waveOf(modal)].score = modal, -1.02
+	heard := audio.VoiceFromGenes("modal", make([]float64, audio.VoiceGeneCount))
+	for _, c := range []struct {
+		held bool
+		bar  float64
+		want string
+	}{{false, 0.03, "modal"}, {false, 0.01, "saw"}, {true, 0.03, "saw"}} {
+		if got := audio.VoiceWaves[waveOf(fs.keepHeard(heard, c.held, c.bar, heardBars[:]))]; got != c.want {
+			t.Errorf("held %v at a bar of %v: the %s wave, want %s", c.held, c.bar, got, c.want)
+		}
+	}
+}
+
+// TestOnlyARecordingReadAsVoiceIsHeldToNoVoice: a fit and a round hold each
+// line to the voice the models heard on every kind but voice, where none.
+func TestOnlyARecordingReadAsVoiceIsHeldToNoVoice(t *testing.T) {
+	genes := make([]float64, audio.VoiceGeneCount)
+	heard := [3]*audio.VoiceDef{audio.VoiceFromGenes("modal", genes), nil, audio.VoiceFromGenes("saw", genes)}
+	for _, k := range append(slices.Clone(ripKinds), "") {
+		want := heard
+		if k == soundVoice {
+			want = [3]*audio.VoiceDef{}
+		}
+		if got := (&ripped{kind: k, heard: heard}).heldTo(); got != want {
+			t.Errorf("read as %q: held to %v, want %v", k, got, want)
+		}
 	}
 }
 
@@ -4459,6 +4542,13 @@ save sound %s
 	if !strings.Contains(out.String(), "registered; the patterns naming it play it") {
 		t.Errorf("fit replaced no voice:\n%s", out.String())
 	}
+	// a wave named holds every line's fit to it
+	runOrFatal(t, s, &out, "fit loop 1 wave string\n! fit loop wave reed\n")
+	for _, name := range ripVoices("loop") {
+		if v, ok := s.voices.get(name); ok && v.Wave != "string" {
+			t.Errorf("%s fitted on the %q wave held to the string", name, v.Wave)
+		}
+	}
 	// a fit's sizes are its line's words, each its own, and with none the
 	// session's, which start as today's; genes says a fitted voice as a label does
 	out.Reset()
@@ -4626,6 +4716,12 @@ save sound %s
 	runOrFatal(t, s, &out, "! refine nothing\nrefine loop 1\nvalidate all\n")
 	if !strings.Contains(out.String(), "like the recording (pitch") || !strings.Contains(out.String(), "before refining") || !strings.Contains(out.String(), "round 1: voices") {
 		t.Errorf("refine reported no round:\n%s", out.String())
+	}
+	// its first fit is kept where the song's total rises, whatever its timbre does
+	if g := regexp.MustCompile(`total ([\d.]+) -> ([\d.]+), (kept|not kept)`).FindStringSubmatch(out.String()); g == nil {
+		t.Errorf("refine's first fit said no total:\n%s", out.String())
+	} else if before, after := g[1], g[2]; before != after && (after > before) != (g[3] == "kept") {
+		t.Errorf("the first fit %s with the total %s -> %s", g[3], before, after)
 	}
 	if err := audio.ValidateSong(d); err != nil {
 		t.Error(err)

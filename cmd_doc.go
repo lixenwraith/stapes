@@ -419,8 +419,9 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 		return nil, err
 	}
 	// a recording of a kind the root holds a set for is ripped again under it
+	k := ""
 	if ear != nil {
-		k := kindOf(r, ear.f)
+		k = kindOf(r, ear.f)
 		if p, ok := s.kinds[k]; ok && p != ripper.Params {
 			ripper.Params = p
 			if r, err = ripper.Samples(x, rate); err != nil {
@@ -429,7 +430,7 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 			fmt.Fprintf(s.out, "%s is read as %s and ripped under %s\n", file, k, filepath.Base(kindFile("", k)))
 		}
 	}
-	return &ripped{rip: r, x: x, rate: rate, file: file}, nil
+	return &ripped{rip: r, x: x, rate: rate, file: file, kind: k}, nil
 }
 
 // The block live feeds a stream when none is named, a device's period, and the

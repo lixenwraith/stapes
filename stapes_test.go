@@ -3704,7 +3704,7 @@ func TestFitsGivenFitsEachVoiceOnItsOwnNotes(t *testing.T) {
 // TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains: a fit's gene goes back to
 // the voice heard where putting it back costs the measure less than that gene's
 // bar, one heard only beside another once that one has; the level and the wave
-// stay the fit's.
+// stay the fit's, and a ceiling on the measure keeps the dearest of the rest.
 func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
 	n := audio.VoiceGeneCount
 	if len(heardBars) != n-1 {
@@ -3726,14 +3726,19 @@ func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
 		}
 		return d
 	}
-	got := holdHeard(fit, heard, dist, bars, 3)
-	for i, g := range got {
-		want := heard[i]
-		if i == 0 || i >= n-1 {
-			want = fit[i]
-		}
-		if g != want {
-			t.Errorf("gene %d is %v, want %v: %v", i, g, want, got)
+	for _, c := range []struct {
+		most float64
+		kept []int
+	}{{math.Inf(1), []int{0}}, {1.1, []int{0, 2}}} {
+		got := holdHeard(fit, heard, dist, bars, c.most, 3)
+		for i, g := range got {
+			want := heard[i]
+			if slices.Contains(c.kept, i) || i >= n-1 {
+				want = fit[i]
+			}
+			if g != want {
+				t.Errorf("within %v gene %d is %v, want %v: %v", c.most, i, g, want, got)
+			}
 		}
 	}
 }

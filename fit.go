@@ -844,15 +844,15 @@ func (fs *voiceSearch) keepHeard(heard *audio.VoiceDef, held bool, waveBar float
 	if w := fs.waves[waveOf(h)]; !held && waveOf(g) != waveOf(h) && w.g != nil && -w.score <= -fs.eval(g)*(1+waveBar) {
 		g = slices.Clone(w.g)
 	}
-	return holdHeard(g, h, func(x []float64) float64 { return -fs.eval(x) }, bars, fs.cores)
+	return holdHeard(g, h, func(x []float64) float64 { return -fs.eval(x) }, bars, math.Inf(1), fs.cores)
 }
 
 // holdHeard walks genome g back to the genes h the models heard where dist
 // gains too little by leaving them: each gene put back alone, every one whose
-// rise is under its bar, a share of dist, goes back at once, in rounds until
-// none goes back. The wave and the level (the last gene, which a fit sets
-// after) stay g's.
-func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, cores int) []float64 {
+// rise is under its bar, a share of dist, goes back at once, the cheapest first
+// while dist stays within most, in rounds until none goes back. The wave and the
+// level (the last gene, which a fit sets after) stay g's.
+func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, most float64, cores int) []float64 {
 	g = slices.Clone(g)
 	for d := dist(g); ; {
 		var back []int
@@ -867,16 +867,37 @@ func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, cor
 			c[back[k]] = h[back[k]]
 			alone[k] = dist(c)
 		})
-		c, n := slices.Clone(g), 0
+		var order []int
 		for k, i := range back {
 			if alone[k] <= d*(1+bars[i]) {
-				c[i], n = h[i], n+1
+				order = append(order, k)
+			}
+		}
+		slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(alone[a], alone[b]) })
+		prefix := func(n int) []float64 {
+			c := slices.Clone(g)
+			for _, k := range order[:n] {
+				c[back[k]] = h[back[k]]
+			}
+			return c
+		}
+		// all of them at once where that stays within most, else the most of
+		// the cheapest that do
+		at := make([]float64, len(order)+1)
+		if len(order) > 0 {
+			at[len(order)] = dist(prefix(len(order)))
+		}
+		n := len(order)
+		if n > 0 && at[n] > most {
+			inParallel(n-1, cores, func(k int) { at[k+1] = dist(prefix(k + 1)) })
+			for n > 0 && at[n] > most {
+				n--
 			}
 		}
 		if n == 0 {
 			return g
 		}
-		g, d = c, dist(c)
+		g, d = prefix(n), at[n]
 	}
 }
 

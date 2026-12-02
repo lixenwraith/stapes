@@ -459,7 +459,11 @@ others under the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 - **The notes model states no measure** (`sure` 0), so no note is named a family and
   the kind is read from the frame model's family head. Close: a measure from a family
   held out, or the names dropped from a note.
-- `fits` and a live stream rip under the root's own set, whatever the kind.
+- `fits` and a live stream rip under the root's own set and read no kind, so a sung
+  line's fit there is held to the voice heard.
+- The kind is the recording's, so a sung line in a recording read as drums or as none
+  (a song with a kit and a singer) is still held to a guessed voice: it wants the line's
+  own family.
 
 ### Hear what is struck
 

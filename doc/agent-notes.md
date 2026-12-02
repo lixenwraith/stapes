@@ -433,7 +433,37 @@ proves wrong or that a document now states, and link the document instead.
   fit side's lines of every kind; the larger fit raised all four guitars it was
   read on (by 0.02 to 0.16) and lowered a sung take by 0.44, and four times the
   notes or the generations alone raised none of three other guitars. Hence
-  `refit` keeps a larger fit only where the song's own timbre rises.
+  `refit` keeps a larger fit only where the song rises: kept by its timbre, it
+  lowered the total of the sung takes and the walk's guitar it was kept on
+  (singing 0.432 as compress leaves it to 0.427), and kept by its total no kind
+  fell in total or timbre (singing 0.449, guitars 0.631 where the timbre's rule
+  read 0.620, at 0.003 to 0.016 of timbre), so its total keeps it.
+- **A fit's genes are read against the labels over the lines whose wave uses
+  them.** A wave reads only some genes (audio's `voice.go`): every wave the
+  filter, attack, release, drive, sub and level; the oscillators unison,
+  detune, FM, decay and sustain; the string ring, decay_track, bright,
+  strike_pos and hammer_hz; the modal wave decay_time, its body genes, bright,
+  strike_pos and hammer_hz. The heard voice's ring and decay_time are raised to
+  the line's long notes on every wave (audio's `lasting`), so a table over
+  every line counts genes no sound uses: over every line the heard ring stood
+  0.88 from the label's, over the string lines 0.15.
+- **The measure's small gains are right on some genes and wrong on others.** On
+  the fit half of `clean-fit-s3401-dry`, putting decay_time back to the heard
+  voice cost a modal line's measure 5% at the median and the search's was the
+  nearer the label on 76 of 87 lines, while drive cost 0.06% and the search's,
+  far on a few lines, held its RMS at 0.25 against the heard voice's 0.10. No
+  one bar keeps both, so each gene has its own (`heardBars`): the middle of
+  the bars whose first round brings that gene nearest the labels (its squared
+  distance summed over the lines whose wave uses it), or where every line goes
+  back the least of those. Where the fit names another wave than the models
+  heard (68 of 267 lines), the label's was the heard on 44 and the fit's on 14,
+  hence `heardWaveBar`. Both were fitted through the installed notes model
+  (937c16dc), whose heard voices the fit is held to: another notes model's
+  heard voices want them fitted again.
+- **The hold serves the engine's voices.** Held on every kind, BQ's eight sung
+  takes fell after a round of refine (0.466 to 0.437, one 0.409 to 0.285): a
+  singer's heard voice is none of the engine's, and the walk took the fit back
+  to it whole, so a recording read as voice is fitted free.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at

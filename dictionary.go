@@ -809,7 +809,7 @@ type tonalFloor struct {
 
 // refineVoices searches each register's voice, genes and wave, by the song's
 // score, seeded with the voice in hand and every registered one; the nearest,
-// held to the voice the models heard as a fit holds it (holdHeard), stays where
+// held to the voice heard as a fit holds it (heldTo, holdHeard), stays where
 // it betters the song. A candidate further from the recording's notes than the
 // floor by more than refineDrift is not heard, or the mix's score favours a
 // voice that fills it over one like the line.
@@ -885,7 +885,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		if err == nil && len(pool.Members) > 0 {
 			g, score = slices.Clone(pool.Members[0].Data), pool.Members[0].Score
 		}
-		if fl, h := floors[reg], rp.heard[reg]; h != nil && len(fl.targets) > 0 && score > base {
+		if fl, h := floors[reg], rp.heldTo()[reg]; h != nil && len(fl.targets) > 0 && score > base {
 			dist := genetic.Memoize(genomeKey, func(x []float64) float64 {
 				if v := voiceFromGenome(x); audio.ValidateVoice(v) == nil {
 					return fitDistance(v, fl.notes, fl.targets, rp.rip.Tuning)

@@ -250,17 +250,21 @@ func lineVoices(r *audio.Rip) [3]**audio.VoiceDef {
 	return [3]**audio.VoiceDef{&r.MelodyVoice, &r.UnderVoice, &r.BassVoice}
 }
 
+// heldTo is the voice heard that a fit and a round hold each line to: none on a
+// recording read as voice, since the bars were fitted where a label states one
+// of the engine's voices, and a singer's is none of them.
+func (rp *ripped) heldTo() [3]*audio.VoiceDef {
+	if rp.kind == soundVoice {
+		return [3]*audio.VoiceDef{}
+	}
+	return rp.heard
+}
+
 // fitVoices fits a voice to each line of a rip from its voice in hand, held to
-// the voice the front end heard for it, and says how far the fit came. A
-// recording read as voice is fitted free: the bars that hold a fit to the voice
-// heard were fitted where a label states one of the engine's voices, and a
-// singer's is none of them.
+// the voice the front end heard for it (heldTo), and says how far the fit came.
 func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
-	heard := rp.heard
-	if rp.kind == soundVoice {
-		heard = [3]*audio.VoiceDef{}
-	}
+	heard := rp.heldTo()
 	for reg, at := range lineVoices(rp.rip) {
 		notes := sc.lines[reg].notes
 		if len(notes) == 0 {

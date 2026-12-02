@@ -3768,6 +3768,22 @@ func TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar(t *testing.T) {
 	}
 }
 
+// TestOnlyARecordingReadAsVoiceIsHeldToNoVoice: a fit and a round hold each
+// line to the voice the models heard on every kind but voice, where none.
+func TestOnlyARecordingReadAsVoiceIsHeldToNoVoice(t *testing.T) {
+	genes := make([]float64, audio.VoiceGeneCount)
+	heard := [3]*audio.VoiceDef{audio.VoiceFromGenes("modal", genes), nil, audio.VoiceFromGenes("saw", genes)}
+	for _, k := range append(slices.Clone(ripKinds), "") {
+		want := heard
+		if k == soundVoice {
+			want = [3]*audio.VoiceDef{}
+		}
+		if got := (&ripped{kind: k, heard: heard}).heldTo(); got != want {
+			t.Errorf("read as %q: held to %v, want %v", k, got, want)
+		}
+	}
+}
+
 // TestAVoiceIsItsOwnLinesNearest: piano chords over a bass line, rendered as a
 // corpus renders them and read at their notes as a label states them, hold
 // each line's own voice nearer by the fit's measure than any other registered

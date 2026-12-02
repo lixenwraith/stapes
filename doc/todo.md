@@ -592,6 +592,60 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
   floor drifts past a noise near zero.
 - A pass that carries on, resumed, has no test.
 
+### Read the trainer's switches no pass passes, or delete them
+
+- Priority: P2
+- Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
+  `doc/rip-training.md` (§6)
+
+Eleven of `train.py`'s flags leave a path off by default and no script passes
+them; five change what a window holds and no pass of the lines in use has passed
+those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each is read
+once by a twin of a pass with trained models: one start, one corpus, one seed,
+the switch the one thing more, its control the pass itself, by kind on the
+read-back's recordings. Kept where the kind it is aimed at reads better past the
+spread of two runs and no other kind falls without a remedy; else its flag, its
+code and its paragraph go.
+
+- **`--bend`** is read: a frame model's pass of 12,000 steps and its twin with
+  the tempo swaying in half the plain windows. Its aim, a played guitar's bars,
+  did not move, so it goes with the next change to `tool/rip-train`, by
+  2026-12-31 at the latest. The pass, then the twin:
+
+  ```
+  a guitar's bars, the read-back's 20 clips      0.606  0.609
+  a guitar's 38 recordings no pass saw, right        7      6
+  generated music's bars                         0.770  0.781
+  recorded drums' bars                           0.896  0.891
+  recorded drums                                 0.754  0.751
+  ```
+
+- **`--ring`**, **`--shuffle`** with **`--sung`**, **`--channel`** with
+  **`--dip`**: unread. Unread by 2027-01-31, each goes.
+- **`--family-holdout`** and **`--sure`**: no notes model in use was trained with
+  either, so its file carries a measure of 0 and no note is named a family
+  ([A set a kind of sound](#a-set-a-kind-of-sound)). Read by one held-out run, the
+  measure carried into the notes model in use, and the notes named their
+  recording's family counted by kind. Unread by 2027-01-31, they go with the
+  names on a note.
+- **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
+  passed by no script and no pass of the lines in use. Each named by the pass
+  that reads it, or gone by 2027-01-31.
+
+### Hand the notes model no shape of the frame model's
+
+- Priority: P3
+- Affected files: `tool/rip-train/pipeline.sh` (`notes`), `tool/rip-train/train.py`
+
+`notes` passes the notes model `DIM`, `HEADS`, `LAYERS`, `FFN`, `CONVS` and
+`TOWERS`, which it does not read but its checkpoint's shape records, and a start
+is compared by the whole shape. So a notes checkpoint made at `FFN=1024` is
+refused in an environment that holds the frame models' `FFN=682`, and `round.sh`
+with a notes model carried from a checkpoint stops at `notes`. Until closed, a
+notes pass runs with `FFN` unset. What closes it: `notes` passes none of them, or
+a notes model's shape leaves them out, and a notes checkpoint made before the
+change still opens.
+
 ### Bring the rest of the lab in
 
 - Priority: P2

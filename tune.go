@@ -3232,9 +3232,11 @@ type truthTake struct {
 	judge          *audio.RipJudge // what rules its rip's strikes, nil for the installed scores
 	said           *labelSaid      // a label's key and chords, nil for a truth that is no label
 	// kinds are the sets a root holds for a kind of sound, and kind what its
-	// first rip read it as (kindOf): one of a kind with a set is ripped under it
-	kinds map[string]audio.RipParams
-	kind  *string
+	// first rip read it as (kindOf): one of a kind with a set is ripped under it,
+	// and with no drums where its hits are of a kind no drum plays in (nodrums)
+	kinds   map[string]audio.RipParams
+	kind    *string
+	nodrums bool
 }
 
 // takeSound is what a rip of a take reads: its samples at the rip's rate, so no
@@ -3444,8 +3446,8 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	}
 	r, err := rip(p)
 	if err == nil && t.kinds != nil && t.kind == nil { // its kind is read once, as rip reads it
-		k := kindOf(r, snd.ear.f)
-		if t.kind = &k; t.kinds[k] != p {
+		k, nodrums := readKind(r, snd.ear.f)
+		if t.kind, t.nodrums = &k, nodrums; t.kinds[k] != p {
 			if kp, ok := t.kinds[k]; ok {
 				r, err = rip(kp)
 			}
@@ -3453,6 +3455,9 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	}
 	if err != nil {
 		return missed, fmt.Errorf("%s: %w", t.wav, err)
+	}
+	if t.nodrums {
+		dropDrums(r)
 	}
 	given, err := t.truth(r)
 	if err != nil {

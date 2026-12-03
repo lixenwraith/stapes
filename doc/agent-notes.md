@@ -464,6 +464,13 @@ proves wrong or that a document now states, and link the document instead.
   takes fell after a round of refine (0.466 to 0.437, one 0.409 to 0.285): a
   singer's heard voice is none of the engine's, and the walk took the fit back
   to it whole, so a recording read as voice is fitted free.
+- **Drums under a sure family are a rate, counted on recordings.** Read on the
+  first rip at the root's own thresholds, a hit or two read two GuitarSet comps of
+  17 as drums under a family head giving a guitar 0.999; over `rounds/bq/list.tsv`'s
+  fit rows the most hits a minute with no drum labelled was 16.3 and the fewest with
+  148.1, so `kindDrums` is the middle on a log scale. On the read-back's generated
+  loops the groups meet (297.5 with none, 22.4 with drums), so the rate is asked
+  only under a sure family. A new model or first-rip threshold: count them again.
 - **A guitar's lines are held to the string by ear, not by the song's score.**
   On three GuitarSet recordings the song's total preferred the waves the fit
   kept (modal, saw, modal) by 0.04 to 0.09, and the listener heard each nearer

@@ -6428,6 +6428,51 @@ func TestACorpusSoundsEveryKeyWhereMusicLies(t *testing.T) {
 	}
 }
 
+// TestAGuitarPlaysInsideAGuitarsRange: over 2,000 loops no note of the guitar's
+// family leaves its range; a recorded guitar's keys stay inside it, one with no
+// pitch in reach of it has none, and it plays no note past it; a guitar's voice
+// standing in for a recording gives way to the piano where its keys do not hold
+// the part's notes, and stays where they do
+func TestAGuitarPlaysInsideAGuitarsRange(t *testing.T) {
+	c := labelCorpus(t)
+	g, r, n := familyIndex("guitar"), familyRanges["guitar"], 0
+	for i, l := range c.loops {
+		for _, e := range l.Events {
+			if e.Drum < 0 && e.MIDI > 0 && e.Family == g {
+				if n++; !inGuitar(e.MIDI) {
+					t.Errorf("loop %d: a %s note of the guitar's family on %s at midi %d", i, e.Part, e.Instr, e.MIDI)
+				}
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no note of the guitar's family")
+	}
+	for _, k := range []struct {
+		family  string
+		pitches []int
+		lo, hi  int
+	}{{"guitar", []int{9, 60, 120}, r[0], r[1]}, {"piano", []int{9, 60, 120}, 21, 108}, {"guitar", []int{40, 84}, 37, 87}, {"guitar", []int{100, 108}, 97, 93}} {
+		if lo, hi := sampledKeys(&sampleInstr{family: familyIndex(k.family), pitches: k.pitches}); lo != k.lo || hi != k.hi {
+			t.Errorf("a recorded %s of pitches %v plays keys %d to %d, want %d to %d", k.family, k.pitches, lo, hi, k.lo, k.hi)
+		}
+	}
+	set := &sampleSet{read: map[string]heard{}}
+	if ok, err := set.fits(&sampleInstr{family: g, pitches: []int{90, 96}}, []audio.RipEvent{{MIDI: r[1] + 1}}); ok || err != nil {
+		t.Errorf("a recorded guitar plays midi %d: %v, %v", r[1]+1, ok, err)
+	}
+	in := &sampleInstr{family: familyIndex("piano"), pitches: []int{21, 108}}
+	a := &arranger{parts: []*part{{instr: audio.InstrPluck, sample: in, notes: []note{{midi: 60}, {midi: r[1] + 1}}},
+		{instr: audio.InstrPluck, sample: in, notes: []note{{midi: 60}}}}}
+	a.guitarsInRange()
+	for k, want := range []audio.InstrumentType{audio.InstrPiano, audio.InstrPluck} {
+		if a.parts[k].instr != want {
+			t.Errorf("part %d stands in on %s, want %s", k, audio.InstrumentName(a.parts[k].instr), audio.InstrumentName(want))
+		}
+	}
+	t.Logf("%d notes of the guitar's family, every one from midi %d to %d", n, r[0], r[1])
+}
+
 // TestAnArrangedLoopsHarmonyMovesUnderItsParts: every arranged loop's chords
 // change in its bars, each of its key; its chordal parts sound the chord that
 // sounds, its bass the chord's root on each bar line, and its melody one of the

@@ -18,6 +18,8 @@ table = [r.split('\t') for r in open(D + '/left.tsv').read().split('\n')[1:] if 
 keys = collections.Counter(); regs = collections.Counter(); low = high = total = 0; fam = collections.Counter(); recorded = engine = 0; vels = []
 meters = collections.Counter(); pickup = 0; parts = collections.Counter(); insts = collections.Counter(); most = collections.Counter(); soft = again = ov_notes = 0; rel = collections.Counter()
 man = json.load(open(D + '/corpus.json')) if os.path.exists(D + '/corpus.json') else None
+fams = (man or {}).get('families') or []; G = fams.index('guitar') if 'guitar' in fams else 1; gnotes = gout = 0
+GUITAR = (25, 93)  # C#1 to A6, a guitar's range as stapes' familyRanges states it: the widest fretted, a guitar's set's highest key its top
 sizes = collections.Counter(); struck = []; by_size = collections.defaultdict(list); genes = []; bands = []; crowded = pairs = 0; shared = collections.Counter()
 for i, l in labs.items():
     ev = l['events']; notes = [e for e in ev if e['drum'] < 0 and e.get('midi', 0) > 0]
@@ -38,6 +40,9 @@ for i, l in labs.items():
         if e.get('voice'): engine += 1
         else: recorded += 1
         if not 21 <= k <= 108: bad['a note outside the 88 keys'].append(f'loop {i} midi {k}')
+        if e.get('family', -1) == G:
+            gnotes += 1
+            if not GUITAR[0] <= k <= GUITAR[1]: gout += 1; bad["a note of the guitar's family outside C#1 to A6"].append(f'loop {i} midi {k} on {e.get("instr", "?")}')
         regs['A0 to G#1' if k < 33 else 'A1 to B3' if k < 60 else 'C4 to C6' if k < 85 else 'C#6 to C8'] += 1
         low += e.get('part') == 'bass' and k < 33; high += e.get('part') in ('melody', 'arpeggio') and k > 96
         if not 0 < e['vel'] <= 1 and e['vel'] != -1: bad['a velocity outside (0, 1] that is not -1, which asks nothing'].append(f'loop {i}')
@@ -82,6 +87,7 @@ print(f'{len(labs)} loops: ' + ', '.join(f'{n} {k}' for k, n in sorted(kinds.ite
 fewest = min(range(21, 109), key=lambda k: keys[k])
 print(f'keys: the fewest notes a key of the 88 starts is {keys[fewest]} (midi {fewest}); outside the 88: {sum(n for k, n in keys.items() if not 21 <= k <= 108)}; ' + ', '.join(f'{r} {100 * regs[r] / max(total, 1):.1f}%' for r in ('A0 to G#1', 'A1 to B3', 'C4 to C6', 'C#6 to C8')))
 print(f'bass notes under A1: {low}; melody and arpeggio notes over C7: {high}; velocities from {min(vels, default=0):.3f} to {max(vels, default=0):.3f} over {len(vels)} notes; notes of family unknown or none: {fam[8] + fam[-1]} of {total}')
+print(f"notes of the guitar's family: {gnotes}, outside C#1 to A6: {gout}")
 arr = max(kinds.get('arranged', 0), 1)
 print('arranged, by meter: ' + ', '.join(f'{m} {n} ({100 * n / arr:.0f}%)' for m, n in meters.most_common()) + f'; starting part-way into a bar: {pickup} ({100 * pickup / arr:.1f}%)')
 print('arranged, by parts: ' + ', '.join(f'{k} parts {n}' for k, n in sorted(parts.items())))

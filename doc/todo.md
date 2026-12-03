@@ -461,14 +461,17 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 - **The notes model states no measure** (`sure` 0), so no note is named a family and
   the kind is read from the frame model's family head. Close: a measure from a family
   held out, or the names dropped from a note.
-- **Drums at a rate under a sure family.** Where the family head is sure of a guitar
-  or a voice, `kindOf` reads drums only at 49.1 first-rip hits a minute or more
+- **Drums at a rate under a sure family, a stopgap.** Where the family head is sure of
+  a guitar or a voice, `kindOf` reads drums only at 49.1 first-rip hits a minute or more
   (`kindDrums`), the middle on a log scale of the lab's fit rows' most with no drum
-  labelled (16.3, a guitar's comp) and fewest with (148.1, a loop); before it a hit or
-  two read two guitar comps of 17 as drums. Under no sure family a hit is still drums:
-  on the read-back's generated loops the two groups meet (no drum labelled up to 297.5
-  a minute, drums labelled down to 22.4). Close, where a model or the first rip's
-  thresholds change: the count again; for generated loops, a rate that parts them.
+  labelled (16.3, a guitar's comp) and fewest with (148.1, a loop), and a recording it
+  so reads by its family is ripped with no drums; before it a hit or two read two guitar
+  comps of 17 as drums. A count against a constant is not the answer: it breaks where a
+  kit plays in a part only, where the percussion is sparse or unusual, and on music of
+  neither of the lists' kinds (on the read-back's generated loops the groups already
+  meet: no drum labelled up to 297.5 a minute, drums labelled down to 22.4). An answer
+  reads what the models hear of a kit over the recording, by part and by line, not a
+  rate over the whole.
 - `fits` and a live stream rip under the root's own set and read no kind, so a sung
   line's fit there is held to the voice heard, and a guitar ripped live keeps notes
   over its highest key and fits its lines free of the string.

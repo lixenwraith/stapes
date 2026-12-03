@@ -21,13 +21,14 @@ const (
 
 // ripKind is a kind of sound and how a fit and a round hold its lines: free, to
 // no voice the models heard, as a singer's is none of the engine's; wave, each
-// line to that wave, as fit <name> wave <wave> does, "" for the wave fitted
+// line to that wave, as fit <name> wave <wave> does, "" for the wave fitted; and
+// drumless, a kind no drum plays in, whose hits a sure family overruled
 type ripKind struct {
-	name, wave string
-	free       bool
+	name, wave     string
+	free, drumless bool
 }
 
-var ripKinds = []ripKind{{name: soundDrums}, {name: soundVoice, free: true}, {name: soundGuitar, wave: "string"}}
+var ripKinds = []ripKind{{name: soundDrums}, {name: soundVoice, free: true, drumless: true}, {name: soundGuitar, wave: "string", drumless: true}}
 
 // kindNamed is the kind of that name, the zero kind for none
 func kindNamed(name string) ripKind {
@@ -72,6 +73,22 @@ func kindOf(r *audio.Rip, f *audio.RipFrames) string {
 		return soundDrums
 	}
 	return family
+}
+
+// readKind is kindOf's kind of r and f, and whether r's hits go with it: those
+// a sure family overruled, a strum's or a breath's, not a drum's
+func readKind(r *audio.Rip, f *audio.RipFrames) (kind string, nodrums bool) {
+	kind = kindOf(r, f)
+	return kind, kindNamed(kind).drumless && len(r.Hits()) > 0
+}
+
+// dropDrums leaves a rip no drums: no hit in its bars, no tone to match a kit
+// to and no strike of no pitch
+func dropDrums(r *audio.Rip) {
+	for b := range r.Bars {
+		r.Bars[b].Drums = [audio.InstrClap][]audio.Step{}
+	}
+	r.Tone, r.Struck = [audio.InstrClap]audio.RipTone{}, nil
 }
 
 // hitsAMinute is the hits r holds a minute of the recording f's frames span, 0

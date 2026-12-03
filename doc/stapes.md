@@ -232,7 +232,8 @@ Over the library's rip (library
   or `guitar` where the frame model's family head gives that family half or more
   of the frames something sounds in, `familyShares`; `drums` where the rip holds
   hits, but under such a family only at 49.1 hits a minute or more, `kindDrums`),
-  and ripped again under its kind's set, the model
+  and ripped again under its kind's set, with no drums where the family
+  overruled the hits (`readKind`, `dropDrums`, as `rip ... nodrums`), the model
   hearing it once (`Session.hear`). It hears with
   the root's `ripframe.bin`, and the notes from its `ripnotes.bin` when that is
   there, which `tool/rip-train` trains on loops stapes exports (`corpus`); `render` writes what the slots hold to a WAV through

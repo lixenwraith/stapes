@@ -347,8 +347,8 @@ head beside the cues. What is left is the reading on trained weights:
     drums' grid there, since the loop under them keeps another and which a
     listener counts is not the label's to say.
   - A corpus cycles six tempos, which its held-out loops share: a round wants
-    `tempos` over a list, or `--bend`, before its held-out F1 says anything
-    of a tempo it never met.
+    `tempos` over a list before its held-out F1 says anything of a tempo it
+    never met.
   - The F1 counts a peak right within four frames, the strikes' reach, 46 ms;
     beat trackers are scored at 70 ms. Not taken: a reach of its own, a
     number set by hand for a line audio does not read.
@@ -650,19 +650,6 @@ the switch the one thing more, its control the pass itself, by kind on the
 read-back's recordings. Kept where the kind it is aimed at reads better past the
 spread of two runs and no other kind falls without a remedy; else its flag, its
 code and its paragraph go.
-
-- **`--bend`** is read: a frame model's pass of 12,000 steps and its twin with
-  the tempo swaying in half the plain windows. Its aim, a played guitar's bars,
-  did not move, so it goes with the next change to `tool/rip-train`, by
-  2026-12-31 at the latest. The pass, then the twin:
-
-  ```
-  a guitar's bars, the read-back's 20 clips      0.606  0.609
-  a guitar's 38 recordings no pass saw, right        7      6
-  generated music's bars                         0.770  0.781
-  recorded drums' bars                           0.896  0.891
-  recorded drums                                 0.754  0.751
-  ```
 
 - **`--ring`**, **`--shuffle`** with **`--sung`**, **`--channel`** with
   **`--dip`**: unread. Unread by 2027-01-31, each goes.

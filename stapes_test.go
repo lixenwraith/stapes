@@ -3768,18 +3768,25 @@ func TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar(t *testing.T) {
 	}
 }
 
-// TestOnlyARecordingReadAsVoiceIsHeldToNoVoice: a fit and a round hold each
-// line to the voice the models heard on every kind but voice, where none.
-func TestOnlyARecordingReadAsVoiceIsHeldToNoVoice(t *testing.T) {
+// TestAKindHoldsItsLinesAsItsRowSays: a fit and a round hold each line to the
+// voice the models heard on every kind but voice, where none, and to the wave a
+// fit names, else to its kind's: a guitar's on the string, every other on none.
+func TestAKindHoldsItsLinesAsItsRowSays(t *testing.T) {
 	genes := make([]float64, audio.VoiceGeneCount)
 	heard := [3]*audio.VoiceDef{audio.VoiceFromGenes("modal", genes), nil, audio.VoiceFromGenes("saw", genes)}
-	for _, k := range append(slices.Clone(ripKinds), "") {
-		want := heard
-		if k == soundVoice {
+	for _, c := range []struct {
+		kind, wave string
+		free       bool
+	}{{soundDrums, "", false}, {soundVoice, "", true}, {soundGuitar, "string", false}, {"", "", false}} {
+		rp, want := &ripped{kind: c.kind, heard: heard}, heard
+		if c.free {
 			want = [3]*audio.VoiceDef{}
 		}
-		if got := (&ripped{kind: k, heard: heard}).heldTo(); got != want {
-			t.Errorf("read as %q: held to %v, want %v", k, got, want)
+		if got := rp.heldTo(); got != want {
+			t.Errorf("read as %q: held to %v, want %v", c.kind, got, want)
+		}
+		if got, named := rp.heldWave(""), rp.heldWave("saw"); got != c.wave || named != "saw" {
+			t.Errorf("read as %q: on the %q wave, and %q where the saw is named; want %q", c.kind, got, named, c.wave)
 		}
 	}
 }
@@ -4740,6 +4747,23 @@ save sound %s
 	}
 	if after := fmt.Sprintf("%p %p %p", rp.rip.MelodyVoice, rp.rip.UnderVoice, rp.rip.BassVoice); after != before || !strings.Contains(out.String(), "voice stays") {
 		t.Errorf("a voice left its floor:\n%s", out.String())
+	}
+	// the same recording read as a guitar: the rip's fit holds every line to the
+	// string, and a round its melody, the one line it searches here
+	r := *rp.rip
+	guitar := &ripped{rip: &r, x: rp.x, rate: rp.rate, file: rp.file, kind: soundGuitar, heard: rp.heard}
+	s.fitVoices(guitar, s.fit)
+	for reg, at := range lineVoices(&r) {
+		if *at != nil && (*at).Wave != "string" {
+			t.Errorf("a guitar's %s fitted on the %s wave", ripLines[reg].word, (*at).Wave)
+		}
+	}
+	r.UnderVoice, r.BassVoice = nil, nil
+	if _, err := s.refineVoices("guitar", guitar, d, math.Inf(-1), s.refineOpt, [3]tonalFloor{}); err != nil {
+		t.Fatal(err)
+	}
+	if r.MelodyVoice == nil || r.MelodyVoice.Wave != "string" {
+		t.Errorf("a guitar's round left its melody on %v", r.MelodyVoice)
 	}
 	// a short song conducted to its end, the way a ticking front end drives it
 	short := &audio.SongDef{Name: "short", BPM: 200, Root: audio.DefaultRootNote, Scale: "phrygian",

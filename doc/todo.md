@@ -439,8 +439,10 @@ Left open by what landed, each with the option not taken:
 - Priority: P1
 - Affected files: `kinds.go`, `tune.go`, `tool/rip-train/pipeline.sh`, `lixenwraith/audio` (the decoders)
 
-A recording read as singing is ripped under singing's own set (`rip.voice.toml`), the
-others under the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
+A recording read as singing is ripped under singing's own set (`rip.voice.toml`), one
+read as drums under the drums', one read as a guitar under the guitar's (the built-in
+thresholds and `highest_key` at E6) with its lines held to the string, the others under
+the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 
 - **The grid's margin by kind.** The joint path is run, and its grid taken where the
   heads agree with it by `grid_margin` more than with the tracked path's, only under a
@@ -459,8 +461,14 @@ others under the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 - **The notes model states no measure** (`sure` 0), so no note is named a family and
   the kind is read from the frame model's family head. Close: a measure from a family
   held out, or the names dropped from a note.
+- **A guitar's comp read as drums.** `kindOf` asks for drums first, so a comp whose
+  first rip holds a few hits is read as drums under a family head sure of a guitar: 2
+  of the 17 guitars of the lab's list (3 and 6 hits, the guitar's share 0.999), which
+  then keep notes over a guitar's top and the waves fitted. Close: GuitarSet's 360
+  counted by kind, then the family's share asked before the hits if the count says so.
 - `fits` and a live stream rip under the root's own set and read no kind, so a sung
-  line's fit there is held to the voice heard.
+  line's fit there is held to the voice heard, and a guitar ripped live keeps notes
+  over its highest key and fits its lines free of the string.
 - The kind is the recording's, so a sung line in a recording read as drums or as none
   (a song with a kit and a singer) is still held to a guessed voice: it wants the line's
   own family.

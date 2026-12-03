@@ -441,7 +441,7 @@ Left open by what landed, each with the option not taken:
 
 A recording read as singing is ripped under singing's own set (`rip.voice.toml`), one
 read as drums under the drums', one read as a guitar under the guitar's (the built-in
-thresholds and `highest_key` at E6) with its lines held to the string, the others under
+thresholds and `highest_key` at A6) with its lines held to the string, the others under
 the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 
 - **The grid's margin by kind.** The joint path is run, and its grid taken where the

@@ -46,8 +46,9 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   and where `tune` writes;
 - `rip.<kind>.toml`, a set for a kind of sound, `drums`, `voice` or `guitar`:
   what `rip` listens with on a recording it reads as that kind; a guitar's
-  names the highest key a note is written at (`highest_key`, E6, the top
-  string's twenty-fourth fret), past which a note is out of its range;
+  names the highest key a note is written at (`highest_key`, A6, a high A
+  string's twenty-fourth fret, the top of the range the generator gives a
+  guitar), past which a note is out of its range;
 - `ripframe.bin`, the frame model, the rip's learned front end: what `rip`
   hears with when it is there, the built-in analysis when it is not
   ([rip-train](../tool/rip-train/README.md)); under its old name,

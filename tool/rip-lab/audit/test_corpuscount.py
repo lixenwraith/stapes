@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """test_corpuscount.py: corpuscount.py run on corpora this test writes by hand, with no code of stapes: two loops of
 recordings, of frames and no WAV, their events at velocity -1, one stating its lag and a hit it leaves out, held in
-left.tsv, and one left out and named in skip.txt; and two arranged loops on kits, their strikes by piece. Run with
-`python3 -m unittest discover tool/rip-lab/audit`."""
+left.tsv, and one left out and named in skip.txt; two arranged loops on kits, their strikes by piece; and a loop of
+notes of the guitar's family. Run with `python3 -m unittest discover tool/rip-lab/audit`."""
 import json, os, struct, subprocess, sys, tempfile, unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpuscount.py')
@@ -65,6 +65,25 @@ class ACorpusOfRecordings(unittest.TestCase):
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
             self.assertIn('MAY NOT BE, a piece of a kit that strikes nothing: 1; first: loop 1 piece 2', run.stdout)
             self.assertIn('MAY NOT BE, a strike that names a drum, a key or an instrument: 1', run.stdout)
+
+
+class AGuitarsRange(unittest.TestCase):
+    def test_c_a_guitar_plays_inside_c_sharp_1_to_a6(self):
+        """A note of the guitar's family is counted, the range's two ends pass and one key over it may not be; a note of
+        another family outside it is no fault."""
+        note = lambda midi, family: {'frame': 4, 'end': 12, 'drum': -1, 'midi': midi, 'vel': 0.5, 'wave': -1, 'family': family, 'part': 'single', 'instr': 'guitar_acoustic_000'}
+        label = {'bpm': 0, 'root': 0, 'scale': 0, 'bars': 0, 'tuning': 0, 'frames': 40, 'kind': 'overlap', 'events': [note(25, 1), note(93, 1), note(100, 0)]}
+        with tempfile.TemporaryDirectory() as d:
+            with open(f'{d}/corpus.json', 'w') as f: json.dump({'loops': 1, 'families': ['piano', 'guitar', 'voice', 'bass', 'strings', 'winds', 'synth', 'drums', 'unknown']}, f)
+            with open(f'{d}/loop_000.json', 'w') as f: json.dump(label, f)
+            run = subprocess.run([sys.executable, SCRIPT, d, 'nowav'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("notes of the guitar's family: 2, outside C#1 to A6: 0", run.stdout)
+            label['events'].append(note(94, 1))
+            with open(f'{d}/loop_000.json', 'w') as f: json.dump(label, f)
+            run = subprocess.run([sys.executable, SCRIPT, d, 'nowav'], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertIn("MAY NOT BE, a note of the guitar's family outside C#1 to A6: 1; first: loop 0 midi 94 on guitar_acoustic_000", run.stdout)
 
 
 if __name__ == '__main__':

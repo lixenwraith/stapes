@@ -26,10 +26,10 @@ func kindFrames(n, sounding int, family string, share float32) *audio.RipFrames 
 	return f
 }
 
-// TestAKindIsReadFromWhatTheModelsSay: a rip that holds hits is of drums,
-// whatever is named; with none, singing or a guitar where the family head gives
-// it half or more of the frames something sounds in, and no kind where it gives
-// less, where nothing sounds or where no head says
+// TestAKindIsReadFromWhatTheModelsSay: singing or a guitar where the family
+// head gives it half or more of the frames something sounds in, no kind where
+// it gives less, nothing sounds or no head says; a rip that holds hits is of
+// drums, but under such a family only at kindDrums a minute, its hits else to go
 func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
 	quiet := &audio.Rip{}
 	struck := &audio.Rip{Meter: audio.Meter{Num: 4, Den: 4}, Beats: []float64{0, 0.5, 1, 1.5, 2}, Bars: []audio.RipBar{{}}}
@@ -38,23 +38,26 @@ func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
 		t.Fatalf("the struck rip holds %d hit(s), want 1", len(struck.Hits()))
 	}
 	for _, c := range []struct {
-		name string
-		r    *audio.Rip
-		f    *audio.RipFrames
-		want string
+		name    string
+		r       *audio.Rip
+		f       *audio.RipFrames
+		want    string
+		nodrums bool
 	}{
-		{"singing", quiet, kindFrames(100, 60, "voice", 0.8), soundVoice},
-		{"a guitar", quiet, kindFrames(100, 60, "guitar", 0.5), soundGuitar},
-		{"a guitar under half", quiet, kindFrames(100, 60, "guitar", 0.4), ""},
-		{"strings", quiet, kindFrames(100, 60, "strings", 1), ""},
-		{"nothing sounding", quiet, kindFrames(100, 0, "voice", 1), ""},
-		{"no frames", quiet, nil, ""},
-		{"no family head", quiet, &audio.RipFrames{Salience: make([]float32, audio.RipPitches)}, ""},
-		{"drums under singing", struck, kindFrames(100, 60, "voice", 1), soundDrums},
-		{"no rip", nil, kindFrames(100, 60, "voice", 1), ""},
+		{"singing", quiet, kindFrames(100, 60, "voice", 0.8), soundVoice, false},
+		{"a guitar", quiet, kindFrames(100, 60, "guitar", 0.5), soundGuitar, false},
+		{"a guitar under half", quiet, kindFrames(100, 60, "guitar", 0.4), "", false},
+		{"strings", quiet, kindFrames(100, 60, "strings", 1), "", false},
+		{"nothing sounding", quiet, kindFrames(100, 0, "voice", 1), "", false},
+		{"no frames", quiet, nil, "", false},
+		{"no family head", quiet, &audio.RipFrames{Salience: make([]float32, audio.RipPitches)}, "", false},
+		{"drums under singing", struck, kindFrames(60, 40, "voice", 1), soundDrums, false},
+		{"a guitar's few false hits", struck, kindFrames(2000, 1500, "guitar", 0.9), soundGuitar, true},
+		{"a few hits under no family", struck, kindFrames(2000, 1500, "strings", 1), soundDrums, false},
+		{"no rip", nil, kindFrames(100, 60, "voice", 1), "", false},
 	} {
-		if got := kindOf(c.r, c.f); got != c.want {
-			t.Errorf("%s: read as %q, want %q", c.name, got, c.want)
+		if got, nodrums := readKind(c.r, c.f); got != c.want || nodrums != c.nodrums {
+			t.Errorf("%s: read as %q, its hits to go %v; want %q, %v", c.name, got, nodrums, c.want, c.nodrums)
 		}
 	}
 }

@@ -315,10 +315,7 @@ func ripVoices(name string) []string {
 func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool) error {
 	r := rp.rip
 	if nodrums {
-		for b := range r.Bars {
-			r.Bars[b].Drums = [audio.InstrClap][]audio.Step{}
-		}
-		r.Tone, r.Struck = [audio.InstrClap]audio.RipTone{}, nil // no drums to match
+		dropDrums(r)
 	}
 	if len(r.Patterns(name, bars)) == 0 {
 		return fmt.Errorf("%s: nothing heard to write", file)
@@ -418,10 +415,11 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 	if err != nil {
 		return nil, err
 	}
-	// a recording of a kind the root holds a set for is ripped again under it
-	k := ""
+	// a recording of a kind the root holds a set for is ripped again under it,
+	// with no drums where its hits are of a kind no drum plays in
+	k, nodrums := "", false
 	if ear != nil {
-		k = kindOf(r, ear.f)
+		k, nodrums = readKind(r, ear.f)
 		if p, ok := s.kinds[k]; ok && p != ripper.Params {
 			ripper.Params = p
 			if r, err = ripper.Samples(x, rate); err != nil {
@@ -429,6 +427,10 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 			}
 			fmt.Fprintf(s.out, "%s is read as %s and ripped under %s\n", file, k, filepath.Base(kindFile("", k)))
 		}
+	}
+	if nodrums {
+		dropDrums(r)
+		fmt.Fprintf(s.out, "%s: its hits are a %s's, not drums, and go\n", file, k)
 	}
 	return &ripped{rip: r, x: x, rate: rate, file: file, kind: k}, nil
 }

@@ -21,13 +21,14 @@ const (
 
 // ripKind is a kind of sound and how a fit and a round hold its lines: free, to
 // no voice the models heard, as a singer's is none of the engine's; wave, each
-// line to that wave, as fit <name> wave <wave> does, "" for the wave fitted
+// line to that wave, as fit <name> wave <wave> does, "" for the wave fitted; and
+// drumless, a kind no drum plays in, whose hits a sure family overruled
 type ripKind struct {
-	name, wave string
-	free       bool
+	name, wave     string
+	free, drumless bool
 }
 
-var ripKinds = []ripKind{{name: soundDrums}, {name: soundVoice, free: true}, {name: soundGuitar, wave: "string"}}
+var ripKinds = []ripKind{{name: soundDrums}, {name: soundVoice, free: true, drumless: true}, {name: soundGuitar, wave: "string", drumless: true}}
 
 // kindNamed is the kind of that name, the zero kind for none
 func kindNamed(name string) ripKind {
@@ -40,32 +41,63 @@ func kindNamed(name string) ripKind {
 }
 
 // What kindOf reads a kind by: how sure the pitch head is of a frame for
-// something to sound in it, and the share of those frames the frame model's
-// family head gives a family for the recording to be its own
+// something to sound in it, the share of those frames the frame model's family
+// head gives a family for the recording to be its own, and the hits a minute
+// that are drums under a family that sure: the middle on a log scale of the most
+// a recording with no drum gave and the fewest one with drums gave (16.3; 148.1)
 const (
 	kindSounds = 0.5
 	kindShare  = 0.5
+	kindDrums  = 49.1
 )
 
 // kindOf is the kind of sound a recording is, by what the models already say
 // of it: r, its rip at the root's own thresholds, for whether drums play, and
 // f, its frames, for the family the frame model's head hears where something
-// sounds; "" where they tell none. Drums alone are not told from drums under
-// music: over a drum kit the pitch head finds pitches and the family head a bass.
+// sounds; "" where they tell none. A hit is drums but under a family that sure,
+// where a few are a strum's; drums alone are not told from drums under music.
 func kindOf(r *audio.Rip, f *audio.RipFrames) string {
 	if r == nil {
 		return ""
 	}
-	if len(r.Hits()) > 0 { // audio keeps a drum that strikes four times a minute or more
-		return soundDrums
-	}
-	share := familyShares(f)
-	for _, k := range []string{soundVoice, soundGuitar} {
-		if share != nil && share[slices.Index(audio.RipFamilies[:], k)] >= kindShare {
-			return k
+	family := ""
+	if share := familyShares(f); share != nil {
+		for _, k := range []string{soundVoice, soundGuitar} {
+			if share[slices.Index(audio.RipFamilies[:], k)] >= kindShare {
+				family = k
+				break
+			}
 		}
 	}
-	return ""
+	if len(r.Hits()) > 0 && (family == "" || hitsAMinute(r, f) >= kindDrums) {
+		return soundDrums
+	}
+	return family
+}
+
+// readKind is kindOf's kind of r and f, and whether r's hits go with it: those
+// a sure family overruled, a strum's or a breath's, not a drum's
+func readKind(r *audio.Rip, f *audio.RipFrames) (kind string, nodrums bool) {
+	kind = kindOf(r, f)
+	return kind, kindNamed(kind).drumless && len(r.Hits()) > 0
+}
+
+// dropDrums leaves a rip no drums: no hit in its bars, no tone to match a kit
+// to and no strike of no pitch
+func dropDrums(r *audio.Rip) {
+	for b := range r.Bars {
+		r.Bars[b].Drums = [audio.InstrClap][]audio.Step{}
+	}
+	r.Tone, r.Struck = [audio.InstrClap]audio.RipTone{}, nil
+}
+
+// hitsAMinute is the hits r holds a minute of the recording f's frames span, 0
+// where it has none
+func hitsAMinute(r *audio.Rip, f *audio.RipFrames) float64 {
+	if f == nil || len(f.Salience) == 0 {
+		return 0
+	}
+	return float64(len(r.Hits())) / (float64(len(f.Salience)/f.Pitches().Len()) * f.Hop / 60)
 }
 
 // familyShares is the mean share the frame model's family head gives each of

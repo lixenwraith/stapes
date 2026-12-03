@@ -464,6 +464,12 @@ proves wrong or that a document now states, and link the document instead.
   takes fell after a round of refine (0.466 to 0.437, one 0.409 to 0.285): a
   singer's heard voice is none of the engine's, and the walk took the fit back
   to it whole, so a recording read as voice is fitted free.
+- **A guitar's lines are held to the string by ear, not by the song's score.**
+  On three GuitarSet recordings the song's total preferred the waves the fit
+  kept (modal, saw, modal) by 0.04 to 0.09, and the listener heard each nearer
+  a guitar with every line on the string; the notes model named none of them
+  string. A kind's row holds its lines (`ripKinds`), and a change to a guitar's
+  is judged on a guitar's page by ear, the total beside it deciding nothing.
 - **A unison stack or a string is never its own note again.** Audio seeds a
   stack's start phases and drift and a string's burst by the note's pitch and
   its voice's last trigger (`noteSeed`), and `RenderNoteAt` triggers at 0: at

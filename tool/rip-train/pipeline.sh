@@ -129,11 +129,19 @@ corpus() {
 	XDG_CONFIG_HOME=$bare/config stapes -config-dir "$bare/root" -s "$CORPUS/corpus.slab"
 }
 
-train() {
-	echo "== train: $STEPS steps of batch $BATCH on $CORPUS, $HOLDOUT loops held out${VALIDATE:+, the step picked on $VALIDATE}, width $DIM, $HEADS heads, $LAYERS layers${BLOCK_CONV:+ with a convolution over $BLOCK_CONV frames each}, feed-forward $FFN${GATE:+ gated by $GATE}"
+# learn runs train.py over the corpus by the run's knobs, its line saying $1 and the
+# model's own words after
+learn() {
+	echo "== train: $STEPS steps of batch $BATCH on $CORPUS, $HOLDOUT loops held out${VALIDATE:+, the step picked on $VALIDATE}${1:+, $1}"
+	shift
 	(cd "$here" && "$PYTHON" train.py --corpus "$(realpath "$CORPUS")" --out "$(realpath -m "$OUT")" --steps "$STEPS" --batch "$BATCH" --every "$EVERY" --holdout "$HOLDOUT" --checkpoint "$(realpath -m "$CHECKPOINT")" \
-		--dim "$DIM" --heads "$HEADS" --layers "$LAYERS" --ffn "$FFN" --convs "$CONVS" --towers "$TOWERS" ${BLOCK_CONV:+--block-conv "$BLOCK_CONV"} ${GATE:+--gate "$GATE"} ${MIX:+--mix "$MIX"} ${OVER:+--over "$OVER"} ${CHANNEL:+--channel "$CHANNEL"} ${PCEN:+--pcen} ${VALIDATE:+--validate "$(realpath "$VALIDATE")"} \
+		${MIX:+--mix "$MIX"} ${OVER:+--over "$OVER"} ${CHANNEL:+--channel "$CHANNEL"} ${PCEN:+--pcen} ${VALIDATE:+--validate "$(realpath "$VALIDATE")"} \
 		${LR:+--lr "$LR"} ${EXTRA:+--extra "$EXTRA"} ${INIT:+--init "$(realpath "$INIT")"} ${CARRY:+--carry} ${PROBE:+--probe "$PROBE"} "$@")
+}
+
+train() {
+	learn "width $DIM, $HEADS heads, $LAYERS layers${BLOCK_CONV:+ with a convolution over $BLOCK_CONV frames each}, feed-forward $FFN${GATE:+ gated by $GATE}" \
+		--dim "$DIM" --heads "$HEADS" --layers "$LAYERS" --ffn "$FFN" --convs "$CONVS" --towers "$TOWERS" ${BLOCK_CONV:+--block-conv "$BLOCK_CONV"} ${GATE:+--gate "$GATE"} "$@"
 }
 
 # A shard's files are named by SHARD, so a round never resumes an earlier one's checkpoint.
@@ -143,12 +151,13 @@ shard() {
 	OUT=$CORPUS/shard$SHARD.bin CHECKPOINT=$CORPUS/shard$SHARD.pt train --shard-seed "$SHARD"
 }
 
-# The notes model trains as the frame model does, by the same knobs, into NOTES; it
-# has no blocks, so it takes no BLOCK_CONV or GATE, which train.py refuses it
+# The notes model trains as the frame model does, by the same knobs, into NOTES; the
+# frame model's shape it is passed none of: it reads none, and a start is compared
+# by the whole shape it recorded
 notes() {
 	[ -n "$NOTES" ] || { echo "notes: NOTES names the notes model's weight file" >&2; exit 2; }
 	echo "== notes: the notes model, into $NOTES"
-	OUT=$NOTES CHECKPOINT=${NOTES%.bin}.pt BLOCK_CONV= GATE= train --pitchnet ${DILATIONS:+--dilations "$DILATIONS"} ${CELL:+--cell "$CELL"} ${REDUCE:+--reduce "$REDUCE"} ${SPAN:+--span "$SPAN"}
+	OUT=$NOTES CHECKPOINT=${NOTES%.bin}.pt learn "" --pitchnet ${DILATIONS:+--dilations "$DILATIONS"} ${CELL:+--cell "$CELL"} ${REDUCE:+--reduce "$REDUCE"} ${SPAN:+--span "$SPAN"}
 }
 
 merge() {

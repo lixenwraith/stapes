@@ -663,20 +663,6 @@ code and its paragraph go.
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
 
-### Hand the notes model no shape of the frame model's
-
-- Priority: P3
-- Affected files: `tool/rip-train/pipeline.sh` (`notes`), `tool/rip-train/train.py`
-
-`notes` passes the notes model `DIM`, `HEADS`, `LAYERS`, `FFN`, `CONVS` and
-`TOWERS`, which it does not read but its checkpoint's shape records, and a start
-is compared by the whole shape. So a notes checkpoint made at `FFN=1024` is
-refused in an environment that holds the frame models' `FFN=682`, and `round.sh`
-with a notes model carried from a checkpoint stops at `notes`. Until closed, a
-notes pass runs with `FFN` unset. What closes it: `notes` passes none of them, or
-a notes model's shape leaves them out, and a notes checkpoint made before the
-change still opens.
-
 ### Bring the rest of the lab in
 
 - Priority: P2

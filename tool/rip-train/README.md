@@ -97,8 +97,8 @@ tool/rip-train/pipeline.sh rows judge fit readback table keep   # the fit of a p
 | `FOCUS` | none | a stapes script run before the corpus renders: the voices and patterns the loops draw from, see below |
 | `STAPES` | empty | a stapes binary every stage runs, such as the build a corpus was rendered by ([the round's corpora](#the-rounds-corpora)); empty for the checkout's |
 | `STEPS`, `BATCH` | 20000, 8 | training steps and windows a step |
-| `DIM`, `HEADS`, `LAYERS`, `FFN` | 256, 8, 4, 1024 | the frame model's width, attention heads, layers and feed-forward width, `train.py`'s `--dim`, `--heads`, `--layers` and `--ffn`; a `CHECKPOINT` or `INIT` of another shape is refused |
-| `CONVS`, `TOWERS` | none | convolutions before the input layer, and towers of layers over it, each computing a run of the heads, `train.py`'s `--convs` and `--towers` |
+| `DIM`, `HEADS`, `LAYERS`, `FFN` | 256, 8, 4, 1024 | the frame model's width, attention heads, layers and feed-forward width, `train.py`'s `--dim`, `--heads`, `--layers` and `--ffn`, which `notes` passes none of; a `CHECKPOINT` or `INIT` of another shape is refused |
+| `CONVS`, `TOWERS` | none | convolutions before the input layer, and towers of layers over it, each computing a run of the heads, `train.py`'s `--convs` and `--towers`, which `notes` passes neither of |
 | `BLOCK_CONV`, `GATE` | none | a convolution over that many frames, odd, in each block after its attention, and the feed-forward's gate, `gelu` for GeGLU, `train.py`'s `--block-conv` and `--gate`; the frame models train at `BLOCK_CONV=15 GATE=gelu FFN=682`, `notes` passes neither, and a `CHECKPOINT` or `INIT` of other blocks is refused |
 | `MIX` | empty | another corpus and the share of windows drawn from it, `dir:share`, such as recordings with their MIDI files (`corpus <dir> from`) |
 | `OVER` | empty | a corpus of drums alone and the share of windows that lay it over a loop where nothing is struck, `dir:share`, at -12 to +6 dB of the loop's power, a strike labelled only where it can be heard, `train.py`'s `--over` |
@@ -108,7 +108,7 @@ tool/rip-train/pipeline.sh rows judge fit readback table keep   # the fit of a p
 | `VALIDATE` | empty | a corpus of recordings, `corpus <dir> from`'s, cut into fixed windows and scored every `EVERY` steps beside the held-out loops: its best score picks the step `OUT` gets, the decoders' loss or, for a notes model, its strikes' F1 at the decoder's bars, the held-out loss printed beside it, `train.py`'s `--validate`; empty for the held-out loops' pick |
 | `OUT`, `CHECKPOINT` | `$CORPUS/ripframe.bin`, `$CORPUS/ripframe.pt` | the weight file, and the checkpoint a stopped run resumes from |
 | `ROOT` | `~/.config/stapes` | the stapes root, under `$XDG_CONFIG_HOME` when that is set: `install` copies the weights into it as `ripframe.bin`, and `bench` hears with its `rip.toml` |
-| `NOTES` | empty | a notes model's weight file: `notes` trains it by `train`'s knobs with `--pitchnet`, its checkpoint beside it as `.pt`, and `bench`, `install` and the fit put it beside `OUT` as `ripnotes.bin` |
+| `NOTES` | empty | a notes model's weight file: `notes` trains it by `train`'s knobs but the frame model's shape, with `--pitchnet`, its checkpoint beside it as `.pt`, and `bench`, `install` and the fit put it beside `OUT` as `ripnotes.bin` |
 | `DILATIONS` | empty | `notes`: the notes model's long convolutions, their frames apart, `train.py`'s `--dilations` |
 | `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (32, 8 and 16); the weight file carries them, and a `CHECKPOINT` or `INIT` of other widths is refused |
 | `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas |
@@ -510,9 +510,9 @@ To write your own:
   `--block-conv`, `--gate` and `--attention-window` on `train.py` reshape it; the
   weight file carries the shape, so `ripmodels` loads any of them as long as the
   inputs and heads are its. `pipeline.sh` passes all but the window (`DIM`,
-  `HEADS`, `LAYERS`, `FFN`, `BLOCK_CONV`, `GATE`); keep a head 32 wide
-  (`DIM=384 HEADS=12 FFN=1024 BLOCK_CONV=15 GATE=gelu` on the blocks in use).
-  A checkpoint records its shape, and `train.py` refuses to resume or start
+  `HEADS`, `LAYERS`, `FFN`, `BLOCK_CONV`, `GATE`), and the notes model none; keep a
+  head 32 wide (`DIM=384 HEADS=12 FFN=1024 BLOCK_CONV=15 GATE=gelu` on the blocks in
+  use). A checkpoint records its shape, and `train.py` refuses to resume or start
   from one of another, naming both.
 
 ## By hand

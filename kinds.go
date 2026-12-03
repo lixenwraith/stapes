@@ -19,7 +19,25 @@ const (
 	soundGuitar = "guitar"
 )
 
-var ripKinds = []string{soundDrums, soundVoice, soundGuitar}
+// ripKind is a kind of sound and how a fit and a round hold its lines: free, to
+// no voice the models heard, as a singer's is none of the engine's; wave, each
+// line to that wave, as fit <name> wave <wave> does, "" for the wave fitted
+type ripKind struct {
+	name, wave string
+	free       bool
+}
+
+var ripKinds = []ripKind{{name: soundDrums}, {name: soundVoice, free: true}, {name: soundGuitar, wave: "string"}}
+
+// kindNamed is the kind of that name, the zero kind for none
+func kindNamed(name string) ripKind {
+	for _, k := range ripKinds {
+		if k.name == name {
+			return k
+		}
+	}
+	return ripKind{}
+}
 
 // What kindOf reads a kind by: how sure the pitch head is of a frame for
 // something to sound in it, and the share of those frames the frame model's
@@ -90,21 +108,21 @@ func loadKinds(root string, say func(string)) map[string]audio.RipParams {
 	}
 	var kinds map[string]audio.RipParams
 	for _, k := range ripKinds {
-		f := kindFile(root, k)
+		f := kindFile(root, k.name)
 		data, err := os.ReadFile(f)
 		if err != nil {
 			continue
 		}
 		p, err := audio.LoadRipParams(data)
 		if err != nil {
-			say(fmt.Sprintf("rip params %s: %v (the root's own used for %s)", f, err, k))
+			say(fmt.Sprintf("rip params %s: %v (the root's own used for %s)", f, err, k.name))
 			continue
 		}
 		if kinds == nil {
 			kinds = map[string]audio.RipParams{}
 		}
-		kinds[k] = p
-		say(fmt.Sprintf("rip params %s, for a recording read as %s", f, k))
+		kinds[k.name] = p
+		say(fmt.Sprintf("rip params %s, for a recording read as %s", f, k.name))
 	}
 	return kinds
 }

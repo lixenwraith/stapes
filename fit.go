@@ -251,18 +251,26 @@ func lineVoices(r *audio.Rip) [3]**audio.VoiceDef {
 }
 
 // heldTo is the voice heard that a fit and a round hold each line to: none on a
-// recording read as voice, since the bars were fitted where a label states one
-// of the engine's voices, and a singer's is none of them.
+// recording of a free kind (voice), since the bars were fitted where a label
+// states one of the engine's voices, and a singer's is none of them.
 func (rp *ripped) heldTo() [3]*audio.VoiceDef {
-	if rp.kind == soundVoice {
+	if kindNamed(rp.kind).free {
 		return [3]*audio.VoiceDef{}
 	}
 	return rp.heard
 }
 
+// heldWave is the wave a fit and a round hold every line to: the one named,
+// else the kind's (a guitar's string), "" for none
+func (rp *ripped) heldWave(named string) string {
+	return cmp.Or(named, kindNamed(rp.kind).wave)
+}
+
 // fitVoices fits a voice to each line of a rip from its voice in hand, held to
-// the voice the front end heard for it (heldTo), and says how far the fit came.
+// the voice the front end heard for it (heldTo) and on the wave its kind holds
+// it to (heldWave), and says how far the fit came.
 func (s *Session) fitVoices(rp *ripped, o fitOptions) {
+	o.wave = rp.heldWave(o.wave)
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
 	heard := rp.heldTo()
 	for reg, at := range lineVoices(rp.rip) {
@@ -777,19 +785,7 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 		mu.Unlock()
 		return d
 	})
-	// a wave held is a gene of no range, so no draw, cross or move leaves it
-	bounds := make([]genetic.ParameterBounds, genes+1)
-	for i := range bounds {
-		bounds[i] = genetic.ParameterBounds{Min: 0, Max: 1}
-	}
-	if w := slices.Index(audio.VoiceWaves[:], o.wave); w >= 0 {
-		x := (float64(w) + 0.5) / float64(len(audio.VoiceWaves))
-		bounds[genes] = genetic.ParameterBounds{Min: x, Max: x}
-	}
-	held := func(g []float64) []float64 {
-		g[genes] = min(max(g[genes], bounds[genes].Min), bounds[genes].Max)
-		return g
-	}
+	bounds, held := voiceBounds(o.wave)
 	var seeds [][]float64
 	if prior != nil {
 		seeds = append(seeds, held(voiceGenome(prior)))
@@ -833,6 +829,25 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 	}
 	fs.best = slices.Clone(pool.Members[0].Data)
 	return fs
+}
+
+// voiceBounds are a voice genome's bounds for a search, wave held where it names
+// one: a gene of no range, so no draw, cross or move leaves it; held puts a
+// genome's wave inside them, as a seed's must be
+func voiceBounds(wave string) ([]genetic.ParameterBounds, func([]float64) []float64) {
+	n := audio.VoiceGeneCount
+	bounds := make([]genetic.ParameterBounds, n+1)
+	for i := range bounds {
+		bounds[i] = genetic.ParameterBounds{Min: 0, Max: 1}
+	}
+	if w := slices.Index(audio.VoiceWaves[:], wave); w >= 0 {
+		x := (float64(w) + 0.5) / float64(len(audio.VoiceWaves))
+		bounds[n] = genetic.ParameterBounds{Min: x, Max: x}
+	}
+	return bounds, func(g []float64) []float64 {
+		g[n] = min(max(g[n], bounds[n].Min), bounds[n].Max)
+		return g
+	}
 }
 
 // keepHeard is the search's best held to the voice the models heard: on their

@@ -45,7 +45,9 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
 - `rip.toml`, the rip's parameters: what `rip` listens with when it is there,
   and where `tune` writes;
 - `rip.<kind>.toml`, a set for a kind of sound, `drums`, `voice` or `guitar`:
-  what `rip` listens with on a recording it reads as that kind;
+  what `rip` listens with on a recording it reads as that kind; a guitar's
+  names the highest key a note is written at (`highest_key`, E6, the top
+  string's twenty-fourth fret), past which a note is out of its range;
 - `ripframe.bin`, the frame model, the rip's learned front end: what `rip`
   hears with when it is there, the built-in analysis when it is not
   ([rip-train](../tool/rip-train/README.md)); under its old name,
@@ -155,7 +157,9 @@ Over the library's rip (library
   to the heard one where that costs the measure less than the gene's bar
   (`heardBars`), in rounds until none goes back (`holdHeard`), every bar fitted
   on generated loops by their labels' genes ([agent notes](agent-notes.md#the-rip-and-its-truths)),
-  and a recording read as voice fitted free;
+  a recording read as voice fitted free and every line of one read as a guitar
+  held to the string, as `fit ... wave string` holds it (`ripKinds`,
+  `heldWave`);
   `fit` runs it again at the sizes its words name (`fitWords`: `notes`,
   `pool`, `generations`, `seed`), on the wave `wave` names its genes alone, and
   `genes` says a voice's wave and genes as a label states them
@@ -353,7 +357,8 @@ Over the library's rip (library
   rounds searched by the song, with `Fidelity` as the fitness and no note
   moved, each voice held within a tenth of its tonal floor, the fit's own
   distance from the recording's notes, so the score of the mix does not drift a
-  voice into one that fills the mix, and to the voice heard as the fit holds it.
+  voice into one that fills the mix, and to the voice heard and its kind's wave
+  as the fit holds it.
 - `bench` grades the analysis and the loaded models on fresh loops arranged as
   `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops

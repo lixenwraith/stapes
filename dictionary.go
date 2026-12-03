@@ -808,11 +808,12 @@ type tonalFloor struct {
 }
 
 // refineVoices searches each register's voice, genes and wave, by the song's
-// score, seeded with the voice in hand and every registered one; the nearest,
-// held to the voice heard as a fit holds it (heldTo, holdHeard), stays where
-// it betters the song. A candidate further from the recording's notes than the
-// floor by more than refineDrift is not heard, or the mix's score favours a
-// voice that fills it over one like the line.
+// score, seeded with the voice in hand and every registered one, on the wave
+// the recording's kind holds its lines to (heldWave); the nearest, held to the
+// voice heard as a fit holds it (heldTo, holdHeard), stays where it betters the
+// song. A candidate further from the recording's notes than the floor by more
+// than refineDrift is not heard, or the mix's score favours a voice that fills
+// it over one like the line.
 func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base float64, o refineOptions, floors [3]tonalFloor) (float64, error) {
 	for reg, at := range lineVoices(rp.rip) {
 		if *at == nil {
@@ -846,17 +847,14 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 			}
 			return fid.Total
 		})
-		seeds := [][]float64{voiceGenome(*at)}
+		bounds, held := voiceBounds(rp.heldWave(""))
+		seeds := [][]float64{held(voiceGenome(*at))}
 		for _, v := range audio.RegisteredVoices() {
 			if v.Name != vname {
-				seeds = append(seeds, voiceGenome(v))
+				seeds = append(seeds, held(voiceGenome(v)))
 			}
 		}
 		n := audio.VoiceGeneCount + 1
-		bounds := make([]genetic.ParameterBounds, n)
-		for i := range bounds {
-			bounds[i] = genetic.ParameterBounds{Min: 0, Max: 1}
-		}
 		cfg := genetic.DefaultConfig()
 		cfg.PoolSize, cfg.EliteCount, cfg.MaxIterations = max(o.pool, 4), max(o.pool/4, 1), o.generations
 		cfg.Parallelism, cfg.Seed = 1, o.seed+uint64(reg) // the registry holds each candidate
@@ -866,7 +864,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 			for i := range g {
 				g[i] = rng.Float64()
 			}
-			return g
+			return held(g)
 		}, &genetic.TournamentSelector[[]float64, float64]{TournamentSize: 3},
 			&genetic.UniformCombiner[[]float64, float64, float64]{MixProbability: 0.5},
 			&genetic.BoundedPerturbator{Bounds: bounds, Boundary: genetic.BoundaryReflect}, cfg)

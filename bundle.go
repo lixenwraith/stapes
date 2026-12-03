@@ -56,7 +56,7 @@ type bundleSet struct {
 func rootRipFiles() []string {
 	files := []string{frameFile, oldFrameFile, notesFile, judgeFile, ripFile}
 	for _, k := range ripKinds {
-		files = append(files, filepath.Base(kindFile("", k)))
+		files = append(files, filepath.Base(kindFile("", k.name)))
 	}
 	return files
 }
@@ -153,8 +153,12 @@ func readBundle(root string) (*ripBundle, error) {
 		}
 	}
 	for _, k := range b.Kinds {
-		if !slices.Contains(ripKinds, k.Name) {
-			return nil, fmt.Errorf("it gives a set for %q, a kind this stapes reads no recording as (%s)", k.Name, strings.Join(ripKinds, ", "))
+		if kindNamed(k.Name).name == "" {
+			var names []string
+			for _, r := range ripKinds {
+				names = append(names, r.name)
+			}
+			return nil, fmt.Errorf("it gives a set for %q, a kind this stapes reads no recording as (%s)", k.Name, strings.Join(names, ", "))
 		}
 		if err := hold(k.File, k.Sha256, filepath.Base(kindFile("", k.Name))); err != nil {
 			return nil, err
@@ -261,8 +265,8 @@ func bundleOf(dir string, o bundleOptions) (*ripBundle, error) {
 		}
 	}
 	for _, k := range ripKinds {
-		if f := regular(kindFile(dir, k)); f != "" {
-			s, err := set(k, f)
+		if f := regular(kindFile(dir, k.name)); f != "" {
+			s, err := set(k.name, f)
 			if err != nil {
 				return nil, err
 			}

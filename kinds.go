@@ -40,32 +40,47 @@ func kindNamed(name string) ripKind {
 }
 
 // What kindOf reads a kind by: how sure the pitch head is of a frame for
-// something to sound in it, and the share of those frames the frame model's
-// family head gives a family for the recording to be its own
+// something to sound in it, the share of those frames the frame model's family
+// head gives a family for the recording to be its own, and the hits a minute
+// that are drums under a family that sure: the middle on a log scale of the most
+// a recording with no drum gave and the fewest one with drums gave (16.3; 148.1)
 const (
 	kindSounds = 0.5
 	kindShare  = 0.5
+	kindDrums  = 49.1
 )
 
 // kindOf is the kind of sound a recording is, by what the models already say
 // of it: r, its rip at the root's own thresholds, for whether drums play, and
 // f, its frames, for the family the frame model's head hears where something
-// sounds; "" where they tell none. Drums alone are not told from drums under
-// music: over a drum kit the pitch head finds pitches and the family head a bass.
+// sounds; "" where they tell none. A hit is drums but under a family that sure,
+// where a few are a strum's; drums alone are not told from drums under music.
 func kindOf(r *audio.Rip, f *audio.RipFrames) string {
 	if r == nil {
 		return ""
 	}
-	if len(r.Hits()) > 0 { // audio keeps a drum that strikes four times a minute or more
-		return soundDrums
-	}
-	share := familyShares(f)
-	for _, k := range []string{soundVoice, soundGuitar} {
-		if share != nil && share[slices.Index(audio.RipFamilies[:], k)] >= kindShare {
-			return k
+	family := ""
+	if share := familyShares(f); share != nil {
+		for _, k := range []string{soundVoice, soundGuitar} {
+			if share[slices.Index(audio.RipFamilies[:], k)] >= kindShare {
+				family = k
+				break
+			}
 		}
 	}
-	return ""
+	if len(r.Hits()) > 0 && (family == "" || hitsAMinute(r, f) >= kindDrums) {
+		return soundDrums
+	}
+	return family
+}
+
+// hitsAMinute is the hits r holds a minute of the recording f's frames span, 0
+// where it has none
+func hitsAMinute(r *audio.Rip, f *audio.RipFrames) float64 {
+	if f == nil || len(f.Salience) == 0 {
+		return 0
+	}
+	return float64(len(r.Hits())) / (float64(len(f.Salience)/f.Pitches().Len()) * f.Hop / 60)
 }
 
 // familyShares is the mean share the frame model's family head gives each of

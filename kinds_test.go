@@ -26,10 +26,10 @@ func kindFrames(n, sounding int, family string, share float32) *audio.RipFrames 
 	return f
 }
 
-// TestAKindIsReadFromWhatTheModelsSay: a rip that holds hits is of drums,
-// whatever is named; with none, singing or a guitar where the family head gives
-// it half or more of the frames something sounds in, and no kind where it gives
-// less, where nothing sounds or where no head says
+// TestAKindIsReadFromWhatTheModelsSay: singing or a guitar where the family
+// head gives it half or more of the frames something sounds in, no kind where
+// it gives less, nothing sounds or no head says; a rip that holds hits is of
+// drums, but under such a family only where they reach kindDrums a minute
 func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
 	quiet := &audio.Rip{}
 	struck := &audio.Rip{Meter: audio.Meter{Num: 4, Den: 4}, Beats: []float64{0, 0.5, 1, 1.5, 2}, Bars: []audio.RipBar{{}}}
@@ -50,7 +50,9 @@ func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
 		{"nothing sounding", quiet, kindFrames(100, 0, "voice", 1), ""},
 		{"no frames", quiet, nil, ""},
 		{"no family head", quiet, &audio.RipFrames{Salience: make([]float32, audio.RipPitches)}, ""},
-		{"drums under singing", struck, kindFrames(100, 60, "voice", 1), soundDrums},
+		{"drums under singing", struck, kindFrames(60, 40, "voice", 1), soundDrums},
+		{"a guitar's few false hits", struck, kindFrames(2000, 1500, "guitar", 0.9), soundGuitar},
+		{"a few hits under no family", struck, kindFrames(2000, 1500, "strings", 1), soundDrums},
 		{"no rip", nil, kindFrames(100, 60, "voice", 1), ""},
 	} {
 		if got := kindOf(c.r, c.f); got != c.want {

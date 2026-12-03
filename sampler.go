@@ -147,10 +147,15 @@ func (in *sampleInstr) layer(pitch int, vel float64) sampleNote {
 }
 
 // fits says whether a recorded instrument plays every note: each in reach of
-// a recorded pitch, its layer one that sounds and that speaks before the note
-// is let go, shifted as play shifts it, the loop's tuning (under 3%) aside
+// a recorded pitch, a guitar's inside its family's range, its layer one that
+// sounds and that speaks before the note is let go, shifted as play shifts it,
+// the loop's tuning (under 3%) aside
 func (set *sampleSet) fits(in *sampleInstr, notes []audio.RipEvent) (bool, error) {
+	guitar := in.family == familyIndex("guitar")
 	for _, e := range notes {
+		if guitar && !inGuitar(e.MIDI) {
+			return false, nil
+		}
 		pitch := in.nearest(e.MIDI)
 		if d := pitch - e.MIDI; d < -sampledReach || d > sampledReach {
 			return false, nil

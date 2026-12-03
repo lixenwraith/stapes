@@ -102,10 +102,18 @@ var textures = []struct {
 }
 
 // familyRanges is the pitches an instrument of each family plays, the 88 keys
-// for a keyboard and a synthesizer
+// for a keyboard and a synthesizer. A guitar's is the widest fretted, recorded
+// or the engine's: C#1 a nine-string's lowest open string, A6 a high A string's
+// twenty-fourth fret, harmonics aside; the guitar's set's highest_key is its top.
 var familyRanges = map[string][2]int{
 	"piano": {21, 108}, "synth": {21, 108}, "unknown": {21, 108}, "bass": {21, 67},
-	"guitar": {40, 88}, "voice": {36, 84}, "strings": {28, 100}, "winds": {34, 98},
+	"guitar": {25, 93}, "voice": {36, 84}, "strings": {28, 100}, "winds": {34, 98},
+}
+
+// inGuitar is whether a guitar plays a key, by its family's range
+func inGuitar(midi int) bool {
+	r := familyRanges["guitar"]
+	return r[0] <= midi && midi <= r[1]
 }
 
 // feel is how a bar is counted: the steps of each pulse, the pulses its weight
@@ -1197,6 +1205,7 @@ func (a *arranger) compose(set *sampleSet, srng, glrng, krng *rand.Rand) error {
 	if a.kit != nil {
 		a.deal()
 	}
+	a.guitarsInRange()
 	return nil
 }
 
@@ -1236,14 +1245,40 @@ func (a *arranger) instrument(p *part, set *sampleSet, srng *rand.Rand) {
 		}
 		ws := make([]float64, len(pool))
 		for i, in := range pool {
-			if mel == nil || k.name != "double" || mel.sample != in {
+			if lo, hi := sampledKeys(in); lo <= hi && (mel == nil || k.name != "double" || mel.sample != in) {
 				ws[i] = k.families[audio.RipFamilies[max(in.family, 0)]] + 0.5
 			}
 		}
 		if len(pool) > 0 && slices.Max(ws) > 0 {
 			in := pool[pick(srng, ws...)]
 			p.sample = in // the engine's instrument drawn plays it if the recordings cannot
-			p.lo, p.hi = max(in.pitches[0]-sampledReach, 21), min(in.pitches[len(in.pitches)-1]+sampledReach, 108)
+			p.lo, p.hi = sampledKeys(in)
+		}
+	}
+}
+
+// sampledKeys is the keys a recorded instrument plays: within sampledReach of
+// its pitches, inside the 88, a guitar's inside its family's range; lo over hi
+// for a guitar with no pitch in reach of it
+func sampledKeys(in *sampleInstr) (lo, hi int) {
+	r := [2]int{21, 108}
+	if in.family == familyIndex("guitar") {
+		r = familyRanges["guitar"]
+	}
+	return max(in.pitches[0]-sampledReach, r[0]), min(in.pitches[len(in.pitches)-1]+sampledReach, r[1])
+}
+
+// guitarsInRange gives the piano to a recording's part whose engine instrument,
+// the one that plays it where the recording cannot, is a guitar's whose keys
+// do not hold the part's notes
+func (a *arranger) guitarsInRange() {
+	for _, p := range a.parts {
+		if p.sample == nil || familyOf(p.instr) != "guitar" {
+			continue
+		}
+		keys := familyKeys(audio.InstrumentName(p.instr))
+		if slices.ContainsFunc(p.notes, func(n note) bool { return n.midi < keys[0] || n.midi > keys[1] }) {
+			p.instr = audio.InstrPiano
 		}
 	}
 }
@@ -1380,7 +1415,9 @@ func (s *Session) overlap(rng *rand.Rand, set *sampleSet) (*music, error) {
 	}
 	if set != nil {
 		for _, in := range append(slices.Clip(set.bass), set.other...) {
-			pool = append(pool, inst{audio.InstrPiano, in, max(in.pitches[0]-sampledReach, 21), min(in.pitches[len(in.pitches)-1]+sampledReach, 108)})
+			if lo, hi := sampledKeys(in); lo <= hi {
+				pool = append(pool, inst{audio.InstrPiano, in, lo, hi})
+			}
 		}
 	}
 	rng.Shuffle(len(pool), func(i, j int) { pool[i], pool[j] = pool[j], pool[i] })

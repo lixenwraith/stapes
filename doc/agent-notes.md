@@ -846,6 +846,14 @@ proves wrong or that a document now states, and link the document instead.
   hand keep two octaves over their instrument's lowest key. A note is cut to the
   loop's span before the performance moves it, and one played early then starts
   the loop, or a pickup's first note vanishes at frame 0.
+- **A guitar's range is one number in three places**: `familyRanges`' guitar row
+  (C♯1 to A6), read by the generator for a recorded guitar and the engine's; the
+  guitar's set's `highest_key` in a root (A6), which takes out what a guitar
+  cannot play; and `tool/rip-lab/audit/corpuscount.py`'s, which refuses a
+  labelled note of the family outside it. Move one and the others go with it, or
+  a loop read as a guitar loses real notes between them. A guitar's voice stands
+  in for a recording only where its keys hold the part's notes, the piano
+  elsewhere (`guitarsInRange`): the recording's keys are the part's, not its.
 - An overlap's notes last whole steps of its 120 bpm: a label's `end` is the
   step's, so a ring of notes the generator counts must use the step's length, or
   the label shows more sounding at once than the generator allowed.

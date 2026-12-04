@@ -53,29 +53,53 @@ type note struct {
 }
 
 // partKind is a kind of line: the slot it plays in, the families it is drawn
-// on by weight, its velocities' range, its onsets' jitter in ms, and its writer
+// on by weight, the one it plays on in a band (its band's chords' where none),
+// its velocities' range, its onsets' jitter in ms, and its writer
 type partKind struct {
 	name     string
 	slot     int
 	families map[string]float64
+	band     string
 	level    [2]float64
 	jitter   float64
 	write    func(a *arranger, ps []*part)
 }
 
 // partKinds are the lines the arranger writes, in the order it writes them:
-// the left hand on the chords' instrument, a double on the melody's notes
+// a band's chords before its bass, the left hand on the chords' instrument, a
+// double on the melody's notes or a band's chords'; comp and sung a band's alone
 var partKinds = []partKind{
-	{"drums", 0, nil, [2]float64{0.75, 1}, 2, writeDrums},
-	{"bass", 3, map[string]float64{"bass": 6, "piano": 1, "synth": 2}, [2]float64{0.6, 0.9}, 4, writeBass},
-	{"chords", 2, map[string]float64{"piano": 5, "guitar": 2, "synth": 2, "strings": 1}, [2]float64{0.35, 0.7}, 6, writeChords},
-	{"left", 2, nil, [2]float64{0.4, 0.75}, 6, writeLeft},
-	{"strum", 2, map[string]float64{"guitar": 6, "piano": 1}, [2]float64{0.35, 0.7}, 5, writeStrum},
-	{"pad", 2, map[string]float64{"synth": 4, "strings": 3, "voice": 2, "winds": 1}, [2]float64{0.25, 0.5}, 6, writePad},
-	{"arpeggio", 1, map[string]float64{"piano": 3, "guitar": 3, "synth": 2}, [2]float64{0.35, 0.65}, 5, writeArpeggio},
-	{"melody", 1, map[string]float64{"synth": 3, "piano": 3, "guitar": 2, "voice": 2, "winds": 2, "strings": 2}, [2]float64{0.6, 0.95}, 8, writeMelody},
-	{"double", 1, map[string]float64{"synth": 3, "piano": 2, "guitar": 2, "voice": 2, "winds": 2, "strings": 2}, [2]float64{0.6, 0.9}, 4, writeDouble},
-	{"counter", 1, map[string]float64{"strings": 3, "winds": 3, "synth": 2, "piano": 1}, [2]float64{0.4, 0.65}, 8, writeCounter},
+	{"drums", 0, nil, "", [2]float64{0.75, 1}, 2, writeDrums},
+	{"comp", 2, nil, "", [2]float64{0.35, 0.7}, 5, writeComp},
+	{"bass", 3, map[string]float64{"bass": 6, "piano": 1, "synth": 2}, "bass", [2]float64{0.6, 0.9}, 4, writeBass},
+	{"chords", 2, map[string]float64{"piano": 5, "guitar": 2, "synth": 2, "strings": 1}, "", [2]float64{0.35, 0.7}, 6, writeChords},
+	{"left", 2, nil, "", [2]float64{0.4, 0.75}, 6, writeLeft},
+	{"strum", 2, map[string]float64{"guitar": 6, "piano": 1}, "", [2]float64{0.35, 0.7}, 5, writeStrum},
+	{"pad", 2, map[string]float64{"synth": 4, "strings": 3, "voice": 2, "winds": 1}, "", [2]float64{0.25, 0.5}, 6, writePad},
+	{"arpeggio", 1, map[string]float64{"piano": 3, "guitar": 3, "synth": 2}, "guitar", [2]float64{0.35, 0.65}, 5, writeArpeggio},
+	{"melody", 1, map[string]float64{"synth": 3, "piano": 3, "guitar": 2, "voice": 2, "winds": 2, "strings": 2}, "guitar", [2]float64{0.6, 0.95}, 8, writeMelody},
+	{"sung", 1, nil, "voice", [2]float64{0.6, 0.95}, 8, writeSung},
+	{"double", 1, map[string]float64{"synth": 3, "piano": 2, "guitar": 2, "voice": 2, "winds": 2, "strings": 2}, "guitar", [2]float64{0.6, 0.9}, 4, writeDouble},
+	{"counter", 1, map[string]float64{"strings": 3, "winds": 3, "synth": 2, "piano": 1}, "", [2]float64{0.4, 0.65}, 8, writeCounter},
+}
+
+// bands are the line-ups a share of the arranged loops plays as on purpose,
+// as bands are heard and the textures seldom draw: a kit, a bass, chords on a
+// guitar or keys, a second guitar, a sung line. At these shares a kit, a bass
+// and a guitar play in about 29% of the loops and a sung line in 15%, where
+// the textures alone drew them in 12.0% and 2.0%; the rest draw a texture
+var bands = []band{
+	{"guitar", false, false, 0.05}, {"guitar", false, true, 0.05},
+	{"guitar", true, false, 0.05}, {"guitar", true, true, 0.05},
+	{"piano", false, false, 0.03}, {"piano", false, true, 0.03},
+}
+
+// band is a line-up: its chords' family, a second guitar, a sung line, and its
+// share of the arranged loops
+type band struct {
+	comp         string
+	second, sung bool
+	share        float64
 }
 
 // textures are the parts an arranged loop plays, by weight a hundred loops: a
@@ -190,6 +214,8 @@ type arranger struct {
 	swing16  bool    // the sixteenths swing in place of the eighths
 	from, to float64 // the steps the loop keeps
 	parts    []*part
+	band     *band      // the line-up it plays as, a texture's parts where nil
+	doubling bool       // its second guitar doubles its chords
 	kit      *loopKit   // the kit its drums play, none where nil
 	krng     *rand.Rand // the kit's stream
 }
@@ -448,10 +474,15 @@ func writeFill(p *part, from, to float64) {
 
 // writeBass is a bass line over a floor between A0 and G2: held roots, roots
 // and fifths on the pulses, driven eighths, a syncopated figure, or a walk of
-// a note a pulse into the next chord's root
+// a note a pulse into the next chord's root; in half the bands the root on
+// each of the band's chords' strikes, as a bass locks to a guitar's
 func writeBass(a *arranger, ps []*part) {
 	p, rng := ps[0], a.rng
 	floor := max(21+rng.IntN(23), p.lo)
+	if c := a.partOf("comp"); c != nil && rng.Float64() < 0.5 {
+		writeLocked(a, p, c, floor)
+		return
+	}
 	style := pick(rng, 15, 25, 15, 20, 15, 10) // held, pulses, eighths, syncopated, walking, octaves
 	starts := a.pulseStarts()
 	for b := a.first; b < a.bars; b++ {
@@ -513,6 +544,36 @@ func writeBass(a *arranger, ps []*part) {
 				p.add(at, n/2, r, 0.85)
 				p.add(at+n/2, n/2, oct, 0.7)
 			}
+		}
+	}
+}
+
+// writeLocked is a bass on chords' strikes: the root at each, and at each bar
+// line, held to the next. A strike starts where a note comes a step or more
+// after the one before, so a strum's strings and a rolled chord are one
+func writeLocked(a *arranger, p, chords *part, floor int) {
+	ns := slices.SortedStableFunc(slices.Values(chords.notes), func(x, y note) int { return cmp.Compare(x.at, y.at) })
+	var on []float64
+	for i, n := range ns {
+		if i == 0 || n.at-ns[i-1].at >= 1 {
+			on = append(on, n.at)
+		}
+	}
+	for b := a.first; b < a.bars; b++ {
+		x, end := a.barAt(b), a.barAt(b+1)
+		at := []float64{x}
+		for _, t := range on {
+			if t > x && t < end {
+				at = append(at, t)
+			}
+		}
+		r := fold(above(a.chords[b][0], floor), p.lo, p.hi)
+		for i, t := range at {
+			next := end
+			if i+1 < len(at) {
+				next = at[i+1]
+			}
+			p.add(t, next-t, r, 0.85)
 		}
 	}
 }
@@ -681,6 +742,16 @@ func writeStrum(a *arranger, ps []*part) {
 	}
 }
 
+// writeComp is a band's chords: a guitar strums them in three bands of five,
+// and strikes or holds them in the rest, as keys do
+func writeComp(a *arranger, ps []*part) {
+	if a.band.comp == "guitar" && a.rng.Float64() < 0.6 {
+		writeStrum(a, ps)
+		return
+	}
+	writeChords(a, ps)
+}
+
 // writePad is a chord of three or four notes held while it sounds, its bottom
 // between E3 and F♯4
 func writePad(a *arranger, ps []*part) {
@@ -802,6 +873,45 @@ func (a *arranger) motif(span int) []motifNote {
 			}
 		}
 	}
+	return a.contour(out)
+}
+
+// sungMotif is a singer's phrase over a span: a tone a pulse, a third held on
+// over the next, a pulse left out now and then, and in half of them its last
+// pulse a breath, on a motif's contour
+func (a *arranger) sungMotif(span int) []motifNote {
+	rng := a.rng
+	var out []motifNote
+	last := 0.0 // where the span's last pulse starts
+	for pos, k := 0, 0; pos < span; k++ {
+		n := a.feel.pulses[k%len(a.feel.pulses)]
+		switch at := float64(pos); {
+		case len(out) > 0 && out[len(out)-1].pos+out[len(out)-1].dur == at && rng.Float64() < 1.0/3:
+			out[len(out)-1].dur += float64(n)
+		case k == 0 || rng.Float64() >= 0.12:
+			out = append(out, motifNote{pos: at, dur: float64(n)})
+		}
+		last, pos = float64(pos), pos+n
+	}
+	if end := &out[len(out)-1]; rng.Float64() < 0.5 {
+		switch {
+		case end.pos >= last && len(out) > 1:
+			out = out[:len(out)-1]
+		case end.pos < last:
+			end.dur = min(end.dur, last-end.pos)
+		}
+	}
+	if len(out) < 2 {
+		out[0].dur /= 2
+		out = append(out, motifNote{pos: out[0].pos + out[0].dur, dur: out[0].dur})
+	}
+	return a.contour(out)
+}
+
+// contour gives a motif's notes their steps: from one of the chord's tones,
+// stepping more than leaping, its strong pulses on the chord's tones
+func (a *arranger) contour(out []motifNote) []motifNote {
+	rng := a.rng
 	tones := a.tones()
 	deg := tones[rng.IntN(len(tones))]
 	for i := range out {
@@ -829,10 +939,20 @@ func (a *arranger) tones() []int {
 // D6 in three loops of four and between C6 and D♭7 in the rest: each span the
 // motif again, moved with its chord, varied or answered, a form drawn; a pickup
 // bar's last pulse leads into it
-func writeMelody(a *arranger, ps []*part) {
+func writeMelody(a *arranger, ps []*part) { writeLine(a, ps, false) }
+
+// writeSung is a melody a singer sings: of held tones (sungMotif), legato,
+// about the middle of the singer's reach, a single note leading in
+func writeSung(a *arranger, ps []*part) { writeLine(a, ps, true) }
+
+func writeLine(a *arranger, ps []*part, sung bool) {
 	p, rng := ps[0], a.rng
+	motif := a.motif
 	centre := 62 + rng.IntN(25)
-	if rng.Float64() < 0.25 {
+	switch {
+	case sung:
+		motif, centre = a.sungMotif, (p.lo+p.hi)/2-2+rng.IntN(5)
+	case rng.Float64() < 0.25:
 		centre = 84 + rng.IntN(16)
 	}
 	centre = min(max(centre, p.lo+7), p.hi-7)
@@ -840,17 +960,17 @@ func writeMelody(a *arranger, ps []*part) {
 	if span <= 8 {
 		span *= 2
 	}
-	motif := a.motif(span)
+	phrase := motif(span)
 	var answer []motifNote
 	form := melodyForms[rng.IntN(len(melodyForms))]
-	detached := rng.Float64() < 0.4
+	detached := !sung && rng.Float64() < 0.4
 	units := ((a.bars-a.first)*a.steps + span - 1) / span
 	for u := range units {
 		op := form[u%len(form)]
 		if u == units-1 && u >= len(form) {
 			op = form[len(form)-1]
 		}
-		notes := slices.Clone(motif)
+		notes := slices.Clone(phrase)
 		switch op {
 		case 'S':
 			shift := []int{-2, -1, 1, 2}[rng.IntN(4)]
@@ -859,11 +979,11 @@ func writeMelody(a *arranger, ps []*part) {
 			}
 		case 'I':
 			for i := range notes {
-				notes[i].deg = 2*motif[0].deg - notes[i].deg
+				notes[i].deg = 2*phrase[0].deg - notes[i].deg
 			}
 		case 'R':
 			for i := range notes {
-				notes[i].deg = motif[len(motif)-1-i].deg
+				notes[i].deg = phrase[len(phrase)-1-i].deg
 			}
 		case 'V':
 			for range 1 + rng.IntN(2) {
@@ -872,7 +992,7 @@ func writeMelody(a *arranger, ps []*part) {
 			}
 		case 'B':
 			if answer == nil {
-				answer = a.motif(span)
+				answer = motif(span)
 				answer[len(answer)-1].deg = 0
 			}
 			notes = slices.Clone(answer)
@@ -898,7 +1018,10 @@ func writeMelody(a *arranger, ps []*part) {
 		}
 	}
 	if a.first == 1 && len(p.notes) > 0 { // a pickup leading up or down into the first note
-		into, n := a.index(p.notes[0].midi), 1+rng.IntN(3)
+		into, n := a.index(p.notes[0].midi), 1
+		if !sung {
+			n += rng.IntN(3)
+		}
 		dir := []int{-1, 1}[rng.IntN(2)]
 		last := float64(a.steps - a.feel.pulses[len(a.feel.pulses)-1])
 		for k := range n {
@@ -909,29 +1032,44 @@ func writeMelody(a *arranger, ps []*part) {
 	}
 }
 
-// writeDouble plays the melody's notes for a span of the loop's bars on another
-// instrument, at the unison in half the loops, an octave up in three of ten and
-// down in the rest, softer
+// writeDouble plays its line's notes (doubled) for a span of the loop's bars
+// on another instrument, at the unison in half the loops, an octave up in three
+// of ten and down in the rest, softer; a band's second guitar its chords an
+// octave up, down where up is out of its reach, over the whole loop
 func writeDouble(a *arranger, ps []*part) {
-	p, rng, mel := ps[0], a.rng, a.partOf("melody")
-	if mel == nil {
+	p, rng, line := ps[0], a.rng, a.doubled()
+	if line == nil {
 		return
 	}
-	shift := []int{0, 12, -12}[pick(rng, 50, 30, 20)]
-	from := a.first + rng.IntN(max(a.bars-a.first-1, 1))
-	to := from + 1 + rng.IntN(a.bars-from)
+	shift, from, to := 12, a.first, a.bars
+	if a.band == nil {
+		shift = []int{0, 12, -12}[pick(rng, 50, 30, 20)]
+		from = a.first + rng.IntN(max(a.bars-a.first-1, 1))
+		to = from + 1 + rng.IntN(a.bars-from)
+	}
 	gain := 0.6 + 0.3*rng.Float64()
-	for _, n := range mel.notes {
+	for _, n := range line.notes {
 		if b := int(n.at) / a.steps; b >= from && b < to {
-			m := n.midi + shift
-			if m < p.lo || m > p.hi {
-				m = n.midi
+			alt := n.midi
+			if a.band != nil {
+				alt -= shift
 			}
-			if m >= p.lo && m <= p.hi {
-				p.add(n.at, n.dur, m, n.vel*gain)
+			for _, m := range []int{n.midi + shift, alt} {
+				if m >= p.lo && m <= p.hi {
+					p.add(n.at, n.dur, m, n.vel*gain)
+					break
+				}
 			}
 		}
 	}
+}
+
+// doubled is the line a double plays: the melody, a band's chords
+func (a *arranger) doubled() *part {
+	if a.band != nil {
+		return a.partOf("comp")
+	}
+	return a.partOf("melody")
 }
 
 // writeCounter is a slow line under the melody on each chord's guide tones,
@@ -964,8 +1102,9 @@ func writeCounter(a *arranger, ps []*part) {
 func abs(x int) int { return max(x, -x) }
 
 // enter brings one part in part-way through a third of the loops and lets
-// another drop out in a quarter, and stops every part but the melody's in half
-// of them for a pulse or two at a bar's end in a loop in seven: a break
+// another drop out in a quarter, a double with its line, and stops every part
+// but the melody or the sung line in half of them for a pulse or two at a
+// bar's end in a loop in seven: a break
 func (a *arranger) enter() {
 	rng := a.rng
 	var kinds []string
@@ -977,9 +1116,10 @@ func (a *arranger) enter() {
 	if a.bars-a.first < 2 {
 		return
 	}
+	twin := a.doubled()
 	cut := func(name string, keep func(n note) bool) {
 		for _, p := range a.parts {
-			if p.kind.name == name || name == "melody" && p.kind.name == "double" {
+			if p.kind.name == name || twin != nil && name == twin.kind.name && p.kind.name == "double" {
 				p.notes = slices.DeleteFunc(p.notes, func(n note) bool { return !keep(n) })
 			}
 		}
@@ -1005,7 +1145,7 @@ func (a *arranger) enter() {
 		from := to - float64(slices.Max(a.feel.pulses)*pulses)
 		keepMelody := rng.Float64() < 0.5
 		for _, p := range a.parts {
-			if keepMelody && (p.kind.name == "melody" || p.kind.name == "double") {
+			if keepMelody && (p.kind.name == "melody" || p.kind.name == "sung" || p.kind.name == "double" && twin != nil && twin.kind.name == "melody") {
 				continue
 			}
 			p.notes = slices.DeleteFunc(p.notes, func(n note) bool { return n.at >= from && n.at < to })
@@ -1016,6 +1156,41 @@ func (a *arranger) enter() {
 			}
 		}
 	}
+}
+
+// hold lets each note of a sung line on a recording sound until it has spoken:
+// a singer's recorded notes take up to a second to swell, and the sampler plays
+// a line only where every note speaks before it is let go (fits). A note too
+// short holds on, a tenth over for the tempo's drift, through the notes it
+// reaches; one that cannot sound or speak before the loop ends is left out
+func (a *arranger) hold(set *sampleSet) error {
+	step := float64(audio.SamplesPerStep(a.bpm))
+	for _, p := range a.parts {
+		if p.sample == nil || p.kind.name != "sung" {
+			continue
+		}
+		var kept []note
+		for i := 0; i < len(p.notes); i++ {
+			n := p.notes[i]
+			speak, ok, err := set.speaking(p.sample, n.midi, n.vel)
+			if err != nil {
+				return err
+			}
+			want := math.Ceil(1.1 * float64(speak) / step)
+			if !ok || n.at+want > a.to {
+				continue
+			}
+			if n.dur < want {
+				n.dur = want
+				for i+1 < len(p.notes) && p.notes[i+1].at < n.at+n.dur {
+					i++
+				}
+			}
+			kept = append(kept, n)
+		}
+		p.notes = kept
+	}
+	return nil
 }
 
 // swung is a position in steps as a swung loop plays it: each beat's first
@@ -1088,11 +1263,12 @@ func (a *arranger) play(p *part, rng *rand.Rand, starts []int) {
 
 // glide bends a fifth of a line's notes into the note that follows them at
 // once, over their last 60 to 250 ms, and scoops a seventh, written a semitone
-// or two under and rising to their pitch: on the engine's voices alone
+// or two under and rising to their pitch: on the engine's voices alone, never
+// a band's doubled chords
 func (a *arranger) glide(rng *rand.Rand) {
 	step := float64(audio.SamplesPerStep(a.bpm)) / audio.AudioSampleRate
 	for _, p := range a.parts {
-		if p.sample != nil || p.instr.IsDrum() || !slices.Contains([]string{"melody", "double", "counter", "bass"}, p.kind.name) {
+		if p.sample != nil || p.instr.IsDrum() || !slices.Contains([]string{"melody", "sung", "double", "counter", "bass"}, p.kind.name) || p.kind.name == "double" && a.band != nil {
 			continue
 		}
 		into := -1
@@ -1124,25 +1300,23 @@ const glideReach = 7
 // single notes 30 dB under full at the softest
 const softest = 0.03
 
-// arrange writes a loop: its texture, each part's instrument and notes, played;
-// steady keeps its tempo, else it drifts beat by beat in seven loops of ten
+// arrange writes a loop: its band or texture, each part's instrument and notes,
+// played; steady keeps its tempo, else it drifts beat by beat in seven loops of
+// ten
 func (s *Session) arrange(a *arranger, set *sampleSet, srng, glrng, krng *rand.Rand, steady bool) (*music, error) {
+	a.drawBand()
 	if err := a.compose(set, srng, glrng, krng); err != nil {
 		return nil, err
 	}
 	return a.music(steady)
 }
 
-// compose draws a loop's texture and writes each part's instrument and notes,
-// played: all of a loop but its patterns. With krng a loop with drums plays
-// them on a kit drawn from it (kit.go), the rest as they would without it.
+// compose writes a loop's band (drawBand) or a texture it draws, each part's
+// instrument and notes, played: all of a loop but its patterns. With krng a
+// loop with drums plays them on a kit drawn from it (kit.go), the rest as they
+// would without it.
 func (a *arranger) compose(set *sampleSet, srng, glrng, krng *rand.Rand) error {
-	rng := a.rng
-	weights := make([]float64, len(textures))
-	for i, t := range textures {
-		weights[i] = t.weight
-	}
-	names := textures[pick(rng, weights...)].parts
+	names := a.lineup()
 	if krng != nil && slices.Contains(names, "drums") {
 		k, err := newKit(krng)
 		if err != nil {
@@ -1199,6 +1373,9 @@ func (a *arranger) compose(set *sampleSet, srng, glrng, krng *rand.Rand) error {
 		p.notes = slices.DeleteFunc(p.notes, func(n note) bool { return n.at >= a.to })
 		slices.SortStableFunc(p.notes, func(x, y note) int { return cmp.Compare(x.at, y.at) })
 	}
+	if err := a.hold(set); err != nil {
+		return err
+	}
 	if glrng != nil {
 		a.glide(glrng)
 	}
@@ -1209,28 +1386,76 @@ func (a *arranger) compose(set *sampleSet, srng, glrng, krng *rand.Rand) error {
 	return nil
 }
 
+// drawBand draws whether a corpus's loop plays as a band, by the bands'
+// shares, and whether its second guitar doubles the chords, in a third. A loop
+// composed alone draws a texture, as lineTop's, the measured velocity's unit,
+// which so keeps its value: a band's parts play at their kinds' velocities
+func (a *arranger) drawBand() {
+	shares := []float64{1} // the textures', then each band's
+	for _, b := range bands {
+		shares[0] -= b.share
+		shares = append(shares, b.share)
+	}
+	if i := pick(a.rng, shares...); i > 0 {
+		a.band = &bands[i-1]
+		a.doubling = a.band.second && a.rng.Float64() < 1.0/3
+	}
+}
+
+// lineup is a loop's parts: its band's, its second guitar doubling the chords
+// or leading, an arpeggio under a sung line and a melody where there is none;
+// else a texture's, drawn
+func (a *arranger) lineup() []string {
+	if b := a.band; b != nil {
+		names := []string{"drums", "comp", "bass"}
+		switch {
+		case !b.second:
+		case a.doubling:
+			names = append(names, "double")
+		case b.sung:
+			names = append(names, "arpeggio")
+		default:
+			names = append(names, "melody")
+		}
+		if b.sung {
+			names = append(names, "sung")
+		}
+		return names
+	}
+	weights := make([]float64, len(textures))
+	for i, t := range textures {
+		weights[i] = t.weight
+	}
+	return textures[pick(a.rng, weights...)].parts
+}
+
 // instrument draws a part's instrument by its kind's families, a voice no
 // family names at a weight of 1: among the engine's voices, or at the set's
 // share the recorded ones, a bass's among the set's basses; a double plays on
-// another than the melody's
+// another than its line's. A band's part plays on its family alone, recorded
+// wherever the set holds it, a sung line by a singer, not a synthesizer
 func (a *arranger) instrument(p *part, set *sampleSet, srng *rand.Rand) {
-	k, rng := p.kind, a.rng
-	mel := a.partOf("melody")
-	other := func(i audio.InstrumentType, in *sampleInstr) bool {
-		return k.name != "double" || mel == nil || mel.instr != i || mel.sample != in
+	k, rng, twin := p.kind, a.rng, a.doubled()
+	families := k.families
+	if a.band != nil {
+		families = map[string]float64{cmp.Or(k.band, a.band.comp): 1}
 	}
+	if k.name != "double" || a.band != nil {
+		twin = nil // a band's second guitar plays on any guitar: a set may hold one
+	}
+	other := func(i audio.InstrumentType) bool { return twin == nil || twin.instr != i || twin.sample != nil }
 	tonal := audio.TonalInstruments()
 	w := make([]float64, len(tonal))
 	for i, t := range tonal {
-		if other(t, nil) {
-			if w[i] = k.families[familyOf(t)]; familyOf(t) == "unknown" {
-				w[i] = 1 // a voice a session added plays any part
+		if other(t) {
+			if w[i] = families[familyOf(t)]; familyOf(t) == "unknown" && a.band == nil {
+				w[i] = 1 // a voice a session added plays any part but a band's
 			}
 		}
 	}
 	if slices.Max(w) == 0 {
 		for i, t := range tonal {
-			if t != audio.InstrBass && other(t, nil) {
+			if t != audio.InstrBass && other(t) {
 				w[i] = 1
 			}
 		}
@@ -1238,22 +1463,29 @@ func (a *arranger) instrument(p *part, set *sampleSet, srng *rand.Rand) {
 	p.instr = tonal[pick(rng, w...)]
 	r := familyKeys(audio.InstrumentName(p.instr))
 	p.lo, p.hi = r[0], r[1]
-	if set != nil && srng != nil && srng.Float64() < set.share {
-		pool := set.other
-		if k.name == "bass" {
-			pool = set.bass
-		}
-		ws := make([]float64, len(pool))
-		for i, in := range pool {
-			if lo, hi := sampledKeys(in); lo <= hi && (mel == nil || k.name != "double" || mel.sample != in) {
-				ws[i] = k.families[audio.RipFamilies[max(in.family, 0)]] + 0.5
+	if set == nil || srng == nil || a.band == nil && srng.Float64() >= set.share {
+		return
+	}
+	pool := set.other
+	if k.name == "bass" {
+		pool = set.bass
+	}
+	ws := make([]float64, len(pool))
+	for i, in := range pool {
+		if lo, hi := sampledKeys(in); lo <= hi && (twin == nil || twin.sample != in) {
+			f := audio.RipFamilies[max(in.family, 0)]
+			switch {
+			case a.band == nil:
+				ws[i] = families[f] + 0.5
+			case families[f] > 0 && (k.name != "sung" || !in.synthetic):
+				ws[i] = 1
 			}
 		}
-		if len(pool) > 0 && slices.Max(ws) > 0 {
-			in := pool[pick(srng, ws...)]
-			p.sample = in // the engine's instrument drawn plays it if the recordings cannot
-			p.lo, p.hi = sampledKeys(in)
-		}
+	}
+	if len(pool) > 0 && slices.Max(ws) > 0 {
+		in := pool[pick(srng, ws...)]
+		p.sample = in // the engine's instrument drawn plays it if the recordings cannot
+		p.lo, p.hi = sampledKeys(in)
 	}
 }
 

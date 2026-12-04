@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """test_corpuscount.py: corpuscount.py run on corpora this test writes by hand, with no code of stapes: two loops of
 recordings, of frames and no WAV, their events at velocity -1, one stating its lag and a hit it leaves out, held in
-left.tsv, and one left out and named in skip.txt; two arranged loops on kits, their strikes by piece; and a loop of
-notes of the guitar's family. Run with `python3 -m unittest discover tool/rip-lab/audit`."""
+left.tsv, and one left out and named in skip.txt; two arranged loops on kits, their strikes by piece; a loop of
+notes of the guitar's family; and a hundred arranged loops, a share of them bands. Run with
+`python3 -m unittest discover tool/rip-lab/audit`."""
 import json, os, struct, subprocess, sys, tempfile, unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'corpuscount.py')
@@ -84,6 +85,45 @@ class AGuitarsRange(unittest.TestCase):
             run = subprocess.run([sys.executable, SCRIPT, d, 'nowav'], capture_output=True, text=True)
             self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
             self.assertIn("MAY NOT BE, a note of the guitar's family outside C#1 to A6: 1; first: loop 0 midi 94 on guitar_acoustic_000", run.stdout)
+
+
+
+class BandsLineUps(unittest.TestCase):
+    def test_d_a_band_is_counted_as_its_line_up_against_the_table(self):
+        """A hundred arranged loops: with no band's chords (comp) they were drawn by a build from before bands; with the
+        table's shares each line-up is counted at its share; a band's line on another family than its band's is said
+        and not counted as its line-up; and a line-up's share off the table's past four binomial deviations, 25 loops
+        where the table says 5, may not be."""
+        fams = ['piano', 'guitar', 'voice', 'bass', 'strings', 'winds', 'synth', 'drums', 'unknown']
+        note = lambda part, family: {'frame': 4, 'end': 12, 'drum': -1, 'midi': 60, 'vel': 0.5, 'wave': -1, 'family': fams.index(family), 'part': part}
+        loop = lambda *lines: {'bpm': 120, 'root': 0, 'scale': 0, 'bars': 1, 'tuning': 0, 'frames': 40, 'kind': 'arranged', 'beats': [0, 10, 20, 30],
+                               'downbeats': [0], 'events': [note(p, f) for p, f in lines]}
+        texture = loop(('chords', 'piano'), ('melody', 'synth'))
+        band = lambda comp, second, sung: loop(('comp', comp), ('bass', 'bass'), *[second] * bool(second), *[('sung', 'voice')] * sung)
+        played = [band('guitar', None, False)] * 5 + [band('guitar', None, True)] * 5 + [band('guitar', ('melody', 'guitar'), False)] * 5 + \
+                 [band('guitar', ('arpeggio', 'guitar'), True)] * 5 + [band('piano', None, False)] * 3 + [band('piano', None, True)] * 3
+        with tempfile.TemporaryDirectory() as d:
+            def count(labels):
+                for f in os.listdir(d): os.remove(os.path.join(d, f))
+                with open(f'{d}/corpus.json', 'w') as f: json.dump({'loops': len(labels), 'families': fams}, f)
+                for i, l in enumerate(labels):
+                    with open(f'{d}/loop_{i:03d}.json', 'w') as f: json.dump(l, f)
+                return subprocess.run([sys.executable, SCRIPT, d, 'nowav'], capture_output=True, text=True)
+            run = count([texture] * 100)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn('arranged, as bands: none, drawn by a build from before them', run.stdout)
+            run = count(played + [texture] * 74)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("arranged, as bands (stapes' arrange.go bands): a guitar + bass + kit 5 (5.0%, the table 5%), a guitar + bass + kit + a sung line 5 "
+                          '(5.0%, the table 5%), two guitars + bass + kit 5 (5.0%, the table 5%), two guitars + bass + kit + a sung line 5 (5.0%, the table 5%), '
+                          'keys + bass + kit 3 (3.0%, the table 3%), keys + bass + kit + a sung line 3 (3.0%, the table 3%); a band with a line on another family: 0', run.stdout)
+            run = count(played[:10] + [band('guitar', ('melody', 'piano'), False)] + played[11:] + [texture] * 74)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn('two guitars + bass + kit 4 (4.0%, the table 5%)', run.stdout)
+            self.assertIn('a band with a line on another family: 1', run.stdout)
+            run = count(played + [band('guitar', None, False)] * 20 + [texture] * 54)
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            self.assertIn("MAY NOT BE, a line-up's share off the table's by more than four binomial deviations: 1; first: a guitar + bass + kit: 25 of 100", run.stdout)
 
 
 if __name__ == '__main__':

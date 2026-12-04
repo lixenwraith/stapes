@@ -62,7 +62,8 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    nearer one, and a check that drops a render whose hits draw no onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
    and multiphonic filters `examples.json` allows and a pipeline bench on the 53
    held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
-   FFN=1536`, 7 million weights), each measured by `bench` on clean and
+   FFN=1024` with the blocks in use, `BLOCK_CONV=15 GATE=gelu`, its weights
+   not counted yet), each measured by `bench` on clean and
    augmented loops and by the truths on the recordings, and shipped only when it
    beats the analysis on both; a hundredfold or more needs a GPU to train and
    would not run in the engine's budget. A vocal line is a line like any other
@@ -195,18 +196,16 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    what the arrangement still lacks is a chord read per beat as the set of
    ringing pitches, rendered as a pad under the lines. The corpus plays no
    pedal: one that holds the notes, with labels that say so, is still to build.
-8. The judge as a trained stage ([Rip design](rip-design.md) §7) is built and
-   none is fitted on recordings or installed: `rows`, `tool/rip-train`'s
-   `judge.py` and the root's `ripjudge.bin`
+8. The judge as a trained stage ([Rip design](rip-design.md) §7) is built, and
+   every pair installed comes with a judge fitted on its rows: `rows`,
+   `tool/rip-train`'s `judge.py` and the root's `ripjudge.bin`
    ([a judge](../tool/rip-train/README.md#a-judge)). Left:
-   - The fit: the CC BY collections that train, renders and the engine's
-     mixes, never a set that only measures nor a full track, read with a
-     collection left out, singing reported and never a gate; a bass line
-     under drums when recordings are in the fit; and the row's next version,
-     with the note's voice.
+   - The fit: a bass line under drums, as recordings are in it, and the row's
+     next version, with the note's voice.
    - `bench` grades the loaded models under the installed scores whatever the root
      holds, as a round is benched before a judge is fitted on its weights.
-     Once a judge is accepted it should grade what `rip` hears.
+     Where the root's judge is the loaded notes model's it should grade what
+     `rip` hears.
    - `rows` knows a recording by its audio's checksum, so a truth corrected
      after its rows were written is not read again: remove the recording's
      `.json`. The smallest close: the truth's checksum beside the rows.
@@ -437,7 +436,9 @@ Left open by what landed, each with the option not taken:
 ### A set a kind of sound
 
 - Priority: P1
-- Affected files: `kinds.go`, `tune.go`, `tool/rip-train/pipeline.sh`, `lixenwraith/audio` (the decoders)
+- Affected files: `kinds.go`, `tune.go`, `fit.go`, `cmd_doc.go` (`live`), `arrange.go`
+  (`familyRanges`), `tool/rip-train/pipeline.sh`, `tool/rip-lab/audit/corpuscount.py`,
+  `lixenwraith/audio` (the decoders)
 
 A recording read as singing is ripped under singing's own set (`rip.voice.toml`), one
 read as drums under the drums', one read as a guitar under the guitar's (the built-in
@@ -473,11 +474,54 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
   reads what the models hear of a kit over the recording, by part and by line, not a
   rate over the whole.
 - `fits` and a live stream rip under the root's own set and read no kind, so a sung
-  line's fit there is held to the voice heard, and a guitar ripped live keeps notes
-  over its highest key and fits its lines free of the string.
+  line's fit there is held to the voice heard and a guitar played live keeps notes
+  over its highest key with no line held to the string, until both read the kind as
+  `rip` does, the stream from what it has heard.
 - The kind is the recording's, so a sung line in a recording read as drums or as none
   (a song with a kit and a singer) is still held to a guessed voice: it wants the line's
   own family.
+- A generated loop read as a guitar takes the guitar's whole recipe, the string wave
+  among it, on every line whatever plays it, until a guitar's highest key and string
+  hold only the lines a guitar plays, by each line's own family.
+- `tune ... truth`'s log names no set by recording, so a table by kind cannot say which
+  set a recording was ripped under, until the log names each recording's kind and its
+  set.
+- A guitar's range is one number in three places, `familyRanges`, a root's
+  `rip.guitar.toml` (`highest_key`) and `tool/rip-lab/audit/corpuscount.py` (`GUITAR`),
+  that nothing compares at run time, until `loadKinds` says where the guitar's set names
+  a highest key other than `familyRanges`' top and a test holds `corpuscount.py`'s range
+  to it.
+
+### Read the rip on real mixes
+
+- Priority: P1
+- Affected files: `tool/rip-train/pipeline.sh` (`readback`), `lixenwraith/audio`
+  (`rip.go`)
+
+The read-back holds no real mix, so what an ear test found on real mixes counts
+nowhere: a quiet passage of a loud recording written faint, notes far over a line and
+octave doubles written, and drums written where none play (the lab's
+`rounds/ear-twin/RECORD.md`, 2026-12-04; audio's rip is being mended for them), until
+the read-back holds real mixes, which only measure, and counts each.
+
+### Hold each stand-in to its family's keys
+
+- Priority: P2
+- Affected files: `arrange.go` (`sampledKeys`, `guitarsInRange`)
+
+Another family's stand-in, the engine's instrument that plays a recorded part where the
+recording cannot, plays the recording's keys and not its family's (`familyKeys`), until
+each is held to its family's keys as the guitar's is (`guitarsInRange`).
+
+### Draw a loop's line-up as a band's
+
+- Priority: P2
+- Affected files: `arrange.go` (`instrument`)
+
+The generator draws each part's instrument alone, by its kind's families, so its
+line-ups are not a band's (a guitar with a bass in 17% of arranged loops, a voice in
+2%), until it draws a loop's instruments together, as bands play, and a count of a
+corpus's line-ups reads so.
 
 ### Hear what is struck
 
@@ -591,6 +635,60 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
   one of three or four refuses up to one good raise in eleven, and a head at its
   floor drifts past a noise near zero.
 - A pass that carries on, resumed, has no test.
+
+### Read the trainer's switches no pass passes, or delete them
+
+- Priority: P2
+- Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
+  `doc/rip-training.md` (§6)
+
+Eleven of `train.py`'s flags leave a path off by default and no script passes
+them; five change what a window holds and no pass of the lines in use has passed
+those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each is read
+once by a twin of a pass with trained models: one start, one corpus, one seed,
+the switch the one thing more, its control the pass itself, by kind on the
+read-back's recordings. Kept where the kind it is aimed at reads better past the
+spread of two runs and no other kind falls without a remedy; else its flag, its
+code and its paragraph go.
+
+- **`--bend`** is read: a frame model's pass of 12,000 steps and its twin with
+  the tempo swaying in half the plain windows. Its aim, a played guitar's bars,
+  did not move, so it goes with the next change to `tool/rip-train`, by
+  2026-12-31 at the latest. The pass, then the twin:
+
+  ```
+  a guitar's bars, the read-back's 20 clips      0.606  0.609
+  a guitar's 38 recordings no pass saw, right        7      6
+  generated music's bars                         0.770  0.781
+  recorded drums' bars                           0.896  0.891
+  recorded drums                                 0.754  0.751
+  ```
+
+- **`--ring`**, **`--shuffle`** with **`--sung`**, **`--channel`** with
+  **`--dip`**: unread. Unread by 2027-01-31, each goes.
+- **`--family-holdout`** and **`--sure`**: no notes model in use was trained with
+  either, so its file carries a measure of 0 and no note is named a family
+  ([A set a kind of sound](#a-set-a-kind-of-sound)). Read by one held-out run, the
+  measure carried into the notes model in use, and the notes named their
+  recording's family counted by kind. Unread by 2027-01-31, they go with the
+  names on a note.
+- **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
+  passed by no script and no pass of the lines in use. Each named by the pass
+  that reads it, or gone by 2027-01-31.
+
+### Hand the notes model no shape of the frame model's
+
+- Priority: P3
+- Affected files: `tool/rip-train/pipeline.sh` (`notes`), `tool/rip-train/train.py`
+
+`notes` passes the notes model `DIM`, `HEADS`, `LAYERS`, `FFN`, `CONVS` and
+`TOWERS`, which it does not read but its checkpoint's shape records, and a start
+is compared by the whole shape. So a notes checkpoint made at `FFN=1024` is
+refused in an environment that holds the frame models' `FFN=682`, and `round.sh`
+with a notes model carried from a checkpoint stops at `notes`. Until closed, a
+notes pass runs with `FFN` unset. What closes it: `notes` passes none of them, or
+a notes model's shape leaves them out, and a notes checkpoint made before the
+change still opens.
 
 ### Bring the rest of the lab in
 

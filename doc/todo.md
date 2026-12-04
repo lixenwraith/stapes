@@ -540,7 +540,10 @@ strikes off them and their reading by time alone
 read-back of the frame model in use, the two trained alone on it
 (`--probe struck,struckvel`), gives, on E-GMD's test takes, more of the instants than its
 lines' hits do, no more strikes a minute than those hold hits on a guitar's and on
-singing, and every reading it had as it was; else they go. The heads of a strike's place and
+singing, and every reading it had as it was; else they go. A recorded kit's hits are
+labelled with their keys, which name a piece to three heads of the trainer's, tom, hat
+and cymbal, in no model in use and read by no rip
+([rip-train](../tool/rip-train/README.md#a-kits-pieces)). The heads of a strike's place and
 genes stand on the branch `drums-places`, in no model in use. What remains, each read
 before the next:
 
@@ -563,7 +566,11 @@ before the next:
 - The heads that say a strike's place and genes, and the trainer that reads `piece`
   for them, from the branch, with the decoder and `tune` reading strikes so in the
   same change: a head lands with what reads it.
-- A recorded kit's labels by piece: E-GMD's hits keep their keys' drums.
+- A rip that reads the three pieces' heads, the decoder and `tune` in the same change,
+  read by piece on E-GMD's test takes; unread by 2027-01-31, they go. Three and not six,
+  by their pass on E-GMD relabelled, named right then F1 on its test takes:
+  - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
+  - three heads: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788
 
 Left open by what landed:
 

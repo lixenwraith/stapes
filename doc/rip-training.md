@@ -31,9 +31,9 @@ Where each part stands:
 2. Each training step draws 8 windows of 512 frames, 5.9 s each (§7).
 3. A window's frames may be changed in place, as §6 lists, then become the input
    planes (§4).
-4. A window's events and its loop's beats become per-frame targets for the 14 heads,
+4. A window's events and its loop's beats become per-frame targets for the 17 heads,
    and a notes model's cents head (§5).
-5. The frame model turns frames into 407 numbers a frame, and the losses train it (§7, §8).
+5. The frame model turns frames into 410 numbers a frame, and the losses train it (§7, §8).
 6. The best step is written as a weight file (§9).
 7. At a rip, Go computes the same planes, runs the file and hands the heads to the
    decoders (§10).
@@ -164,6 +164,9 @@ An event's fields:
   `kick`), or the recorded instrument's name in NSynth (`guitar_acoustic_002`).
 - `piece`: a strike of a loop's kit, its piece's number in the loop's `kit`; it names
   no `instr`, the drum it sounded on being no part of what was struck.
+- `key`: a recorded kit's hit, its key in its MIDI file, of a line or of none: what
+  names its piece to the frame model (§5). No other event has one, so a rendered
+  loop's label is byte for byte what it was before the field.
 - `cents`: on a note that moves, where it sits at each frame from `frame` to `end`, one
   frame at least, in cents from `midi`'s cell centre to a tenth, the tuning in it: its
   step's bend and its voice's vibrato as the engine played them (audio's
@@ -176,8 +179,9 @@ An event's fields:
 Six kinds of event are in use: a drum hit, `drum` 0 to 2 at `midi` 0; a note on a
 voice, with its `wave` and `voice`; a recorded note, such as one of NSynth's, whose
 `wave` is -1 and whose voice is unknown; a strike of no line, `drum` -1 at `midi` 0,
-something struck that no drum head or pitch owns, such as a tom or a crash from E-GMD
-or a piece of a loop's kit, which names its `piece`;
+something struck that no drum head or pitch owns, such as a tom or a crash from E-GMD,
+which names its `key` as each of a recorded kit's hits does, or a piece of a loop's
+kit, which names its `piece`;
 a note that moves, with its `cents`; and a tracked note, a recorded note whose `cents`
 its pitch track writes (below). `glide` draws from two streams of its own, so a loop's patterns, key, voices and tuning are those
 the same line draws without it:
@@ -1005,9 +1009,16 @@ glide's pitch target walks the cells it crosses.
   alone, asked at every frame of every window.
 - `struckvel`: the `vel` of what is struck, on its frames (`struckask`), of two strikes
   there the louder's; nothing where the label gives none, as E-GMD's gives none.
+- `pieces[k]`: the same as the onset, for a recorded kit's hits of piece k, which the
+  `key` its label gives a hit names (§3) by `PIECES` in `ripmodels.py` (`PIECE`, a key
+  to its piece); a hit of a key no piece lists, a kick's or a snare's, marks none. Asked
+  only on a loop whose label names its hits' keys (`keyed`, its frames' mask), so a
+  label of none, a rendered loop's or one written before the key, asks them nothing.
+  The frame model's alone.
 - `left`: the frames a hit its label leaves out covers (§3), the frame it would sit at and
   one either side, as its corpus's `left.tsv` lists it: an ear may hear it, so the onset,
-  the drums, `struck` and `struckvel` are asked nothing there, neither a strike nor silence.
+  the drums, `struck`, `struckvel` and the pieces are asked nothing there, neither a strike
+  nor silence.
 - `pitch[p]`: from a note's `frame` until its `end`, at least one frame.
 - `voicing`: any pitch on.
 - `strike[p]`: within one frame of a note's start, but a placed start (§3), which marks
@@ -1127,8 +1138,8 @@ against the loop's, and uncorrelated sounds add in power, so `e = e_loop + gain 
 A strike, a line's hit or one of no line, joins the onset and struck targets, and a hit
 its drum's, only where it can be heard: what it adds, over its best ten bands of the
 sharp plane, must top everything else sounding (`stands_out`), judged after the channel,
-a strike in a placed start's stretch as anywhere, the stretches kept. How hard goes
-unasked, and a hit the drums' label leaves out asks nothing where it falls (`left`).
+a strike in a placed start's stretch as anywhere, the stretches kept. How hard and a kit's
+pieces go unasked, and a hit the drums' label leaves out asks nothing where it falls (`left`).
 The window is asked no beat and no bar line: the drums laid under it keep
 their own.
 
@@ -1140,7 +1151,8 @@ from random places summed, the second at -6 to +6 dB of the first's power. Notes
 labels, a placed start its stretches where they fall in its chunk, cut by the chunk's edges as
 by a window's, a strike counts where it stands out of the other clip, as a laid one does, a
 hit either clip's label leaves out asks nothing where it falls, a
-chunk of a kit's loop asks no drums, and how hard, wave, voice,
+chunk of a kit's loop asks no drums, a chunk asks a kit's pieces only where both its clips'
+labels name their hits' keys, and how hard, wave, voice,
 family, the beat and the bar line go unasked.
 
 **`--sung dir:share`** draws that share of the chunks from a corpus of solo singing.
@@ -1169,16 +1181,16 @@ the same numbers in Go. The shapes through a window, with B the batch:
 input          B x 512 x 632                 the two planes in dB, 316 values each
 input layer    B x 512 x 256
 4 blocks       B x 512 x 256                 pre-norm attention and feed-forward 1024
-norm, output   B x 512 x 407                 raw scores
+norm, output   B x 512 x 410                 raw scores
 ```
 
 Attention has 8 heads and looks 64 frames (0.74 s) either side, in every block. There
 are no position embeddings: each head subtracts a slope of `2^(-8(h+1)/8)` per frame of
 distance from its scores (ALiBi), so a window of any length works.
 
-The 3,426,199 weights: 162,048 in the input layer, 789,760 in each block, 512 in the
-final norm, 104,599 in the output layer, 2,313 of them the family head's, 514 the beat's
-and the downbeat's and 514 the struck heads'.
+The 3,426,970 weights: 162,048 in the input layer, 789,760 in each block, 512 in the
+final norm, 105,370 in the output layer, 2,313 of them the family head's, 514 the beat's
+and the downbeat's, 514 the struck heads' and 771 a kit's pieces'.
 
 That is the model `train.py` builds with no flag for its shape. `--pcen` gives it the
 two PCEN planes after the two in dB, 1,264 inputs and 161,792 weights more in the input
@@ -1195,25 +1207,26 @@ flatten        B x 512 x 2528
 input layer    B x 512 x 256
 ```
 
-which is 3,919,127 weights: 592 + 2,320 + 4,640 in the convolutions and 647,424 in the
+which is 3,919,898 weights: 592 + 2,320 + 4,640 in the convolutions and 647,424 in the
 input layer, the rest as above; of the two planes in dB alone it has 288 fewer, all in
 `convs.0.weight`.
 
 `--block-conv 15` puts a Conformer's convolution in each block after its attention, as
 transformer's format states it: a norm, a 1x1 to twice the width, its first half times
 the sigmoid of its second, a depthwise convolution over 15 frames, a norm, a swish and a
-1x1, added back. That is 202,496 weights a block, 4,236,183 in all, and a stream's reach
+1x1, added back. That is 202,496 weights a block, 4,236,954 in all, and a stream's reach
 seven frames a block further, 284. Its norms are over the width, the model's own: a batch
 norm's running figures would move with the kinds of sound a pass's batches hold, and a
 probe holds every output but its heads' to the bit. `--gate gelu` makes each block's
 feed-forward GeGLU: `ff1` twice `--ffn` wide, its first half times the GELU of its second;
-`--ffn 682` gives 3,425,511 weights, 688 fewer than today's. Such a model trains from no
+`--ffn 682` gives 3,426,282 weights, 688 fewer than today's. Such a model trains from no
 weights: `--init` and `--checkpoint` refuse a start whose blocks lack the run's
-convolution or gate. The rip's frame models train with both, 4,235,495 weights at
+convolution or gate. The rip's frame models train with both, 4,236,266 weights at
 `--block-conv 15 --gate gelu --ffn 682` (`BLOCK_CONV=15 GATE=gelu FFN=682` to
-`pipeline.sh`), as their reading by kind kept them ([§11](#a-blocks-convolution-and-gate)).
+`pipeline.sh`), as their reading by kind kept them ([§11](#a-blocks-convolution-and-gate)),
+4,235,495 without a kit's pieces, as the one installed.
 
-The 407 outputs, in the order the file lists the heads:
+The 410 outputs, in the order the file lists the heads:
 
 ```
 offset    size  head       read as
@@ -1231,13 +1244,16 @@ offset    size  head       read as
 404         1   downbeat   sigmoid: a bar line within a frame
 405         1   struck     sigmoid: something of no pitch struck within a frame, of a line or of none
 406         1   struckvel  sigmoid: how hard, a velocity
+407         1   tom        sigmoid: a recorded kit's tom struck within a frame, at a head or a rim
+408         1   hat        sigmoid: its hihat, closed, pedalled or open
+409         1   cymbal     sigmoid: its ride, the bell too, or a crash
 ```
 
 Every model's pitches are the piano's 88 keys, MIDI 21 to 108. A file has every head;
 only a notes model's may lack the cents head, as a probe's does (§9).
 
-`--pitchnet` builds another model on the same heads but `family`, `beat`, `downbeat`, `struck` and
-`struckvel`, the frame model's to hear:
+`--pitchnet` builds another model on the same heads but `family`, `beat`, `downbeat`, `struck`,
+`struckvel` and a kit's pieces, the frame model's to hear:
 convolutions only, the same weights at every pitch, so 172,181 weights in all, 66 of them the
 cents head's and 1,485 those of what plays each pitch. Its file is `ripnotes.bin` (§9).
 `--dilations 3,9,27` adds a residual 3x3 over the cells for each, its frames that far apart:
@@ -1300,6 +1316,9 @@ voice:    squared error, on frames with a known voice
 family:   cross-entropy, on frames with a known family, the frame model's alone
 beat, downbeat: binary cross-entropy with no weight on the positive class, on the
           frames asked (metered), the frame model's alone
+tom, hat, cymbal: binary cross-entropy with a weight on the positive class of 8, on
+          frames no hit left out covers of a loop whose label names its hits' keys,
+          the frame model's alone
 cents:    absolute error in semitones, where asked, the notes model's alone
 pitchfamily, pitchwave: cross-entropy over the eight names and over the waves, at the
           cells asked, the notes model's alone
@@ -1310,6 +1329,7 @@ spread:   miss / e + log e where asked, e the error the head states and miss the
 total    = onset + drums + pitch + 0.5 voicing + strike + release + 2 velocity + 0.5 wave + 2 voice
            + 0.5 family + beat + downbeat + 2 cents + 0.2 spread
            + 0.25 (0.5 pitchfamily + 0.5 pitchwave + 2 pitchvoice) + struck + 2 struckvel
+           + (tom + hat + cymbal) / 3
 decoders = onset + drums + pitch + 0.5 voicing + strike + release + beat + downbeat + struck
            + 2 struckvel
 ```
@@ -1338,6 +1358,16 @@ of guitar or voice among them, a strike weighing 8 as a hit does in the drums he
 weight its score sits at `STRUCK_BAR`, 8/9, where a strike is as likely as not, which is
 where audio's bar on it starts. Audio reads both (§10), so both join `decoders` and what a
 pass that carries on is read by.
+
+A kit's pieces are the frame model's too: which of a recorded kit's tom, hihat and cymbal
+was struck, a head each, its keys `PIECES` in `ripmodels.py`. Three, as six told apart less:
+read on E-GMD's test takes, six heads named the open hat right 0.183, taken for the closed
+one, and the crash 0.250, and three name the hat 0.822 and the cymbal 0.729 (the README's
+readings); a snare's rim and cross-stick are the snare line's. They are asked as the struck
+head is, at its weight, but only where a label names its hits' keys (§5), and weigh in the
+total as one head, their mean, as the drums' three lines are in theirs. No rip reads them,
+so they stay out of `decoders`; `--probe pieces` trains the three alone on a model grown
+them, every other weight held to the bit.
 
 The beat and the downbeat are the onset head's kind of loss with one difference: no
 weight. Audio reads the two by their level, as posteriors: the tempo from how the beat
@@ -1386,6 +1416,14 @@ what its corpus strikes within four frames, counted so, a peak where a hit was l
 or over a corpus where nothing is struck, as GuitarSet's and VocalSet's, `nothing struck,
 struck's peaks N a minute`, which a head that hears no strike there keeps near 0. A corpus
 that says nowhere how hard gives no `struckvel` loss.
+
+A model with a kit's pieces then gives, last, `hits, found, named right, names' F1:` and for
+each of the drums' three lines and the three pieces that has a hit asked its name, its hits,
+the share of them the struck head finds, the share its own head names, each a peak at
+`STRUCK_BAR` or over within four frames as above (`peaks` a column apart), and its own head's
+F1: a line on every loop but a drawn kit's, a piece where a label names its hits' keys. A
+corpus whose labels name none gives the pieces no loss and no figure, as `struckvel` none
+where no velocity is known.
 
 Over loops of placed starts, held out or `--validate`'s, either model's lines then
 give `placed starts' F1 ... within R frames, their strikes' ...`: the onset head's
@@ -1542,12 +1580,15 @@ is the contract. All numbers are little-endian. An FNV-1a 64 of every byte befor
 ends the file. The checksum catches damage, not tampering. A file only ever holds
 numbers, and `Load` checks its shape against its tensors. The trainer writes version 6:
 a `kind` word
-after the version, 0 for the frame model, fourteen heads, `beat`, `downbeat`, `struck` and
-`struckvel` of one value each after `family`, an `out.weight` of 407 x 256, and after the heads the
+after the version, 0 for the frame model, seventeen heads, `beat`, `downbeat`, `struck` and
+`struckvel` of one value each after `family` and a kit's three pieces of one value each after
+them, an `out.weight` of 410 x 256 (fourteen and 407 x 256 in a file of no pieces, as the
+one installed), and after the heads the
 constants it states, a count and for each a name and a float32: one, `layout`, the layout
 of the frames it hears, 1 (audio's `ripmodels.Layout`, §2). Audio refuses a file of another
 layout, or of none, by name, and so do the trainer's `--init` and `average.py`; it loads a
-frame model whose heads start with `FrameSpec`'s and reads nothing of a head after them.
+frame model that holds `FrameSpec`'s heads by name wherever its file lays them, and reads
+nothing of a head it does not know, a kit's pieces among them.
 A frame model with a block's convolution or a gate writes version 7, the kernel and the
 gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`, `conv.depth`,
 `conv.ln2` and `conv.down` after its attention's and, with the gate, an `ff1` of twice
@@ -1585,7 +1626,8 @@ both, the tempo and the beats are read from the beat head and the bar lines from
 downbeat head beside the cues' rules ([audio
 §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)).
 Its struck heads fill `RipFrames.Struck` and `StruckVel`, whose peaks over `struck` are the
-rip's strikes (`Rip.Struck`), which no bar holds.
+rip's strikes (`Rip.Struck`), which no bar holds. A kit's pieces fill nothing: no rip reads
+them yet.
 
 The decoders then read the frames: hits by peak picking, the bass by one hidden path,
 the melody register by strike peaks. `strike` and `strike_again` are the thresholds

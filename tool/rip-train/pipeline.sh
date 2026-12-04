@@ -28,7 +28,7 @@ HEADS=${HEADS:-8}
 LAYERS=${LAYERS:-4}
 FFN=${FFN:-1024}
 CONVS=${CONVS:-}                     # convolutions before the input layer, e.g. 16x3x3/1,16x3x3/2,32x3x3/2; empty for none
-TOWERS=${TOWERS:-}                   # stacks of their own, layers:heads each, e.g. 2:2,4:12; empty for one of LAYERS
+TOWERS=${TOWERS:-}                   # stacks of their own, layers:heads each, e.g. 2:2,4:15; empty for one of LAYERS
 BLOCK_CONV=${BLOCK_CONV:-}           # a convolution over this many frames, odd, in each block after its attention, e.g. 15; empty for none
 GATE=${GATE:-}                       # the feed-forward's gate, gelu for GeGLU, at FFN=682 the weights of 1024 without; empty for none
 MIX=${MIX:-}                         # another corpus and the share of windows drawn from it, dir:share; empty for none
@@ -49,7 +49,7 @@ SPAN=${SPAN:-}
 LR=${LR:-}                           # the learning rate; empty for train.py's own
 EXTRA=${EXTRA:-}                     # more corpora and the share of windows each draws, dir:share by commas, such as recorded sets; empty for none
 CARRY=${CARRY:-}                     # carry: a pass that carries on from INIT with its optimizer's state; empty for a fresh run
-PROBE=${PROBE:-}                     # heads of INIT's model trained alone, by commas, every other weight held; empty for a whole model
+PROBE=${PROBE:-}                     # heads of INIT's model trained alone, by commas, pieces for a kit's three, every other weight held; empty for a whole model
 FIT=${FIT:-$CORPUS/fit}              # where a pair's fit goes: its root, rows, sets, logs and table; a new pair takes a new folder
 ROWS=${ROWS:-}                       # rows: the truth lists and corpus directories the judge is fitted on, blank-separated
 LEAVE_OUT=${LEAVE_OUT:-}             # judge: conditions its fit leaves out and counts, blank-separated

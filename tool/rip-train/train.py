@@ -58,6 +58,10 @@ def genes() -> np.ndarray:
     return np.frombuffer(GENES, np.float32).reshape(-1, ripmodels.VOICE_GENES)
 
 
+# a recorded hit's key to its piece's column in a window's pieces, in ripmodels.PIECES' order
+PIECE = {key: i for i, keys in enumerate(ripmodels.PIECES.values()) for key in keys}
+
+
 class Label:
     """A loop's events as arrays, its per-frame targets built a window at a time
     (window), so memory holds the events and not a row per frame: a corpus of
@@ -81,6 +85,9 @@ class Label:
         self.left = left[(left >= 0) & (left < frames)]
         # a kit drawn from the genome, whose pieces name no line, asks the drums head nothing; a recorded one's hits keep theirs
         self.kit = any("genes" in p for p in label.get("kit") or [])
+        # a recorded kit's hits name their keys, and a key its piece: a label of none asks the pieces' heads nothing
+        self.keyed = any("key" in e for e in ev)
+        self.piece = np.array([PIECE.get(e.get("key"), -1) for e in ev], np.int8)
         self.wave = np.array([e.get("wave", -1) if e.get("voice") else -1 for e in ev], np.int8)
         self.family = np.array([e.get("family", -1) for e in ev], np.int8)
         index = {}  # a loop's notes share a few voices
@@ -125,10 +132,10 @@ class Label:
         self.after = int((np.maximum(self.end, self.t + 2 + self.reach) - self.t).max()) + 1 if len(ev) else 0
 
     def hits(self, a: int, b: int):
-        """the strikes in frames a to b, as (frame, drum), drum -1 a strike of no line"""
+        """the strikes in frames a to b, as (frame, drum, piece), drum -1 a strike of no line and piece -1 one of no piece"""
         i = self.order[np.searchsorted(self.sorted, a):np.searchsorted(self.sorted, b)]
         i = i[self.struck[i]]
-        return zip(self.t[i].tolist(), self.drum[i].tolist())
+        return zip(self.t[i].tolist(), self.drum[i].tolist(), self.piece[i].tolist())
 
     def unasked(self, a: int, b: int) -> np.ndarray:
         """of frames a to b, from a, those a hit the label leaves out covers"""
@@ -145,7 +152,7 @@ class Label:
         onset, stretch, starts = np.zeros(w, np.uint8), np.zeros(w, np.uint8), np.zeros(w, np.uint8)
         struck, struckvel, struckask, left = np.zeros(w, np.uint8), np.zeros(w, np.float32), np.zeros(w, np.uint8), np.zeros(w, np.uint8)
         left[self.unasked(a, b)] = 1
-        drums = np.zeros((w, 3), np.uint8)
+        drums, pieces = np.zeros((w, 3), np.uint8), np.zeros((w, len(ripmodels.PIECES)), np.uint8)
         pitch = np.zeros((w, pitches), np.uint8)
         pitchstretch, pitchstarts = np.zeros((w, pitches), np.uint8), np.zeros((w, pitches), np.uint8)
         wave = np.full(w, -1, np.int64)
@@ -190,6 +197,8 @@ class Label:
                 struck[mark] = 1
                 if self.drum[i] >= 0:
                     drums[mark, self.drum[i]] = 1
+                if self.piece[i] >= 0:
+                    pieces[mark, self.piece[i]] = 1
                 if self.vel[i] >= 0:  # the loudest's of the strikes that mark a frame
                     struckvel[mark], struckask[mark] = np.maximum(struckvel[mark], self.vel[i]), 1
                 continue
@@ -251,7 +260,7 @@ class Label:
         if FAMILY_HOLDOUT is not None:  # the family held out is named to no head
             family[family == FAMILY_HOLDOUT], name[name == FAMILY_HOLDOUT] = -1, -1
         return {"onset": onset, "stretch": stretch, "starts": starts, "pitchstretch": pitchstretch, "pitchstarts": pitchstarts,
-                "drums": drums, "struck": struck, "struckvel": struckvel, "struckask": struckask, "left": left,
+                "drums": drums, "pieces": pieces, "struck": struck, "struckvel": struckvel, "struckask": struckask, "left": left,
                 "pitch": pitch, "voicing": (pitch.sum(1) > 0).astype(np.uint8),
                 "wave": wave, "voice": voice, "voiced": (top >= 0).astype(np.uint8), "family": family, "beat": beat, "downbeat": downbeat, "metered": metered,
                 "strikes": np.array(strikes, np.int32).reshape(-1, 2), "vels": np.array(vels, np.float32),
@@ -388,7 +397,7 @@ def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) 
 
     def take(a, fill=0):
         return np.concatenate([a, np.full((pad,) + a.shape[1:], fill, a.dtype)]) if pad else a
-    out = {k: take(t[k]) for k in ("onset", "starts", "pitchstarts", "drums", "struck", "struckvel", "struckask", "left", "pitch", "voicing", "voice", "voiced",
+    out = {k: take(t[k]) for k in ("onset", "starts", "pitchstarts", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch", "voicing", "voice", "voiced",
                                    "cents", "asked", "moving", "beat", "downbeat", "metered")}
     out["stretch"], out["pitchstretch"] = edged(take(t["stretch"])), edged(take(t["pitchstretch"]))
     out.update({k: take(t[k], -1) for k in ("wave", "family", "note", "pitchfamily", "pitchwave", "pitchvoice")})
@@ -402,7 +411,7 @@ def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) 
     for f, p in t["releases"]:
         release[max(f - 1, 0):max(min(f + 2, window), 0), p] = 1
     out.update(strike=strike, release=release, velocity=velocity, heard=heard, placed=take(np.full(b - start, lab.placed, np.uint8)),
-               kit=take(np.full(b - start, lab.kit, np.uint8)))
+               kit=take(np.full(b - start, lab.kit, np.uint8)), keyed=take(np.full(b - start, lab.keyed, np.uint8)))
     out["valid"] = np.concatenate([np.ones(window - pad, np.float32), np.zeros(pad, np.float32)])
     return out
 
@@ -420,8 +429,9 @@ def clip(fr, rng):
 
 def shuffled(pick, window: int, planes: int, rng, channel=None):
     """a window of summed chunks: notes keep their labels, a strike of a line or of none
-    counts where it stands out of the other clip, how hard it was struck, what the frame's voice and
-    family are and where its beats fall go unasked, and a cell says what plays it where one clip alone sounds in it"""
+    counts where it stands out of the other clip, its piece where both clips name their hits' keys, how hard it was
+    struck, what the frame's voice and family are and where its beats fall go unasked, and a cell says what plays it
+    where one clip alone sounds in it"""
     total = window + WARM if planes == 4 else window
     through, noise = channel.draw(total, rng) if channel is not None else (1.0, np.zeros((total, ripmodels.VALUES)))
     es, outs = [], []
@@ -431,8 +441,9 @@ def shuffled(pick, window: int, planes: int, rng, channel=None):
         eb, sb = clip(mb, rng)
         eb = eb * 10 ** ((rng.random() * 12 - 6) / 10) * power(ma) / max(power(mb), 1e-9)
         ta, tb = targets(ma, la, sa, CHUNK, False), targets(mb, lb, sb, CHUNK, False)
-        out = {k: np.maximum(ta[k], tb[k]) for k in ("onset", "stretch", "starts", "pitchstretch", "pitchstarts", "drums", "struck", "struckvel", "struckask", "left", "pitch",
+        out = {k: np.maximum(ta[k], tb[k]) for k in ("onset", "stretch", "starts", "pitchstretch", "pitchstarts", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch",
                                                      "voicing", "strike", "release", "velocity", "heard", "valid", "placed", "kit")}
+        out["keyed"] = np.minimum(ta["keyed"], tb["keyed"])
         out.update(wave=np.full(CHUNK, -1, np.int64), family=np.full(CHUNK, -1, np.int64), voice=np.zeros_like(ta["voice"]), voiced=np.zeros_like(ta["voiced"]))
         out.update({k: np.zeros(CHUNK, np.uint8) for k in ("beat", "downbeat", "metered")})  # a splice of two clips has neither's grid
         # a cell is asked its cents where one clip alone sounds within a semitone of it
@@ -444,12 +455,14 @@ def shuffled(pick, window: int, planes: int, rng, channel=None):
         hiss = noise[at:at + CHUNK]
         hiss = np.concatenate([hiss, np.zeros((CHUNK - len(hiss), hiss.shape[1]))]) if len(hiss) < CHUNK else hiss
         for d, rest, lab, s in ((ea * through, eb * through + hiss, la, sa), (eb * through, ea * through + hiss, lb, sb)):
-            for f, drum in lab.hits(s, s + CHUNK):
+            for f, drum, piece in lab.hits(s, s + CHUNK):
                 if stands_out(d, rest, f - s):
                     near = slice(max(f - s - 1, 0), min(f - s + 2, CHUNK))
                     out["onset"][near] = out["struck"][near] = 1
                     if drum >= 0:
                         out["drums"][near, drum] = 1
+                    if piece >= 0:
+                        out["pieces"][near, piece] = 1
         es.append((ea + eb) * through + hiss)
         outs.append(out)
     e = np.concatenate(es)[:total]
@@ -493,7 +506,7 @@ def sample(fr, lab: Label, start: int, window: int, planes: int, over=None, rng=
         e[at:at + n] += d
         unasked = olab.unasked(ofrom, ofrom + n) + at - first
         out["left"][unasked[(unasked >= 0) & (unasked < window)]] = 1
-        for f, drum in olab.hits(ofrom, ofrom + n):
+        for f, drum, _ in olab.hits(ofrom, ofrom + n):
             i = f - ofrom
             w = i + at - first
             if -2 < w < window + 1 and stands_out(d, rest, i):
@@ -585,18 +598,20 @@ BEAT_BAR = 0.5  # a frame model's beat and downbeat are posteriors: a peak is on
 ONSET_BAR = 0.5  # and the onset head's peak the placed starts are read by, one it calls likelier than not
 STRUCK_POS = 8.0  # a strike's weight in the struck head's loss against a frame without one, as a hit's in the drums head's
 STRUCK_BAR = STRUCK_POS / (STRUCK_POS + 1)  # where that weight puts the head's score at a posterior of a half
+LINES = ("kick", "snare", "hihat")  # the drums head's three, in its order
 
 
-def peaks(logits: torch.Tensor, strike: torch.Tensor, valid: torch.Tensor, bar, reach: int = STRIKE_REACH) -> torch.Tensor:
+def peaks(logits: torch.Tensor, strike: torch.Tensor, valid: torch.Tensor, bar, reach: int = STRIKE_REACH, each: bool = False) -> torch.Tensor:
     """a window's peaks right, peaks, labelled strikes heard and labelled strikes, from [frames, pitches]
     each, a peak one at bar or over, a pitch's own or one for all, right within reach frames of a strike: a
-    beat's, a bar line's, a placed start's and what is struck are counted so too"""
+    beat's, a bar line's, a placed start's and what is struck are counted so too; with each, a pitch's apart"""
     p = torch.sigmoid(logits)
-    peak = (p >= bar) & (p >= F.max_pool1d(p.T[None], 5, 1, 2)[0].T) & (valid[:, None] > 0)
+    peak = ((p >= bar) & (p >= F.max_pool1d(p.T[None], 5, 1, 2)[0].T) & (valid[:, None] > 0)).expand(strike.shape)
     first = (strike > 0) & (F.pad(strike[:-1], (0, 0, 1, 0)) == 0)  # a mark's first frame; the strike is the next
     onset = F.pad(first[:-1], (0, 0, 1, 0))
     near = lambda x: F.max_pool1d(x.float().T[None], 2 * reach + 1, 1, reach)[0].T > 0
-    return torch.stack([(peak & near(onset)).sum(), peak.sum(), (onset & near(peak)).sum(), onset.sum()])
+    count = (lambda x: x.sum(0)) if each else torch.sum
+    return torch.stack([count(peak & near(onset)), count(peak), count(onset & near(peak)), count(onset)])
 
 
 def fscore(counts) -> float:
@@ -673,7 +688,8 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
     sum, the decoders' unless given (Rate); with low, the first pitch over the strikes' low bar, their F1 and a cents head's
     reads by kind; with notes, the windows' (validation), what plays each as heard (noted), under prior the names' loss a
     cell; the beats' and bar lines' F1, None and no loss unasked; the struck head's F1, None where nothing is struck, and its
-    peaks a minute; over placed starts the onset head's F1 within their reach, the reach and the strike head's by pitch"""
+    peaks a minute; of each line's and piece's hits, the shares the struck head finds and its own names, and its own's F1,
+    the pieces' losses unasked none; over placed starts the onset head's F1 within their reach, the reach and the strike's"""
     model.eval()
     sums: dict = {}
     each, loops = {}, []
@@ -683,6 +699,8 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
     timed, hit = "beat" in dict(model.cfg.outputs), "struck" in dict(model.cfg.outputs)
     beats, metered = torch.zeros(2, 4, dtype=torch.long, device=device), 0.0  # the two heads' peaks counted, and the frames asked
     hits, listened, loud = torch.zeros(4, dtype=torch.long, device=device), 0.0, 0.0  # the struck head's peaks counted, the frames asked, and those asked how hard
+    kit = hit and all(p in dict(model.cfg.outputs) for p in ripmodels.PIECES)
+    kits, keyed = torch.zeros(2, 4, len(LINES) + len(ripmodels.PIECES), dtype=torch.long, device=device), 0.0  # the struck head's and each one's own peaks counted, a column each, and the frames asked a piece
     read = []  # each asked reading's miss and stated error in cents, and its kind
     voiced = notes is not None and notes.shape[1] > 0 and "pitchfamily" in dict(model.cfg.outputs)
     # a note's cells' say summed by their weights, then the weights and those of the cells under a higher one sounding
@@ -716,6 +734,14 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
                 loud += (on * t["struckask"]).sum().item()
                 for i in range(len(out)):
                     hits += peaks(out[i][:, model.cfg.slice("struck")], t["struck"][i][:, None], on[i], STRUCK_BAR)
+            if kit:
+                keyed += (on * t["keyed"]).sum().item()
+                pieces = torch.cat([out[..., model.cfg.slice(p)] for p in ripmodels.PIECES], -1)
+                for i in range(len(out)):
+                    for at, own, marks, asked in ((slice(None, len(LINES)), out[i][:, model.cfg.slice("drums")], t["drums"][i], on[i] * (1 - t["kit"][i])),
+                                                  (slice(len(LINES), None), pieces[i], t["pieces"][i], on[i] * t["keyed"][i])):
+                        kits[0, :, at] += peaks(out[i][:, model.cfg.slice("struck")], marks, asked, STRUCK_BAR, each=True)
+                        kits[1, :, at] += peaks(own, marks, asked, STRUCK_BAR, each=True)
             if low is not None:
                 y = out[..., model.cfg.slice("strike")]
                 for i in range(len(y)):
@@ -758,6 +784,13 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
         out["hits"] = (fscore(hits) if hits[3] else None, hits[1].item() / max(listened, 1.0) * 60 * ripmodels.RATE / ripmodels.HOP)
         if not loud:  # as the beats' below, a head no frame asks
             out.pop("struckvel", None)
+    if kit:
+        given = kits[1, 3].tolist()
+        out["named"] = [(k, n, kits[0, 2, j].item() / n, kits[1, 2, j].item() / n, fscore(kits[1, :, j]))
+                        for j, (k, n) in enumerate(zip(LINES + tuple(ripmodels.PIECES), given)) if n]
+        if not keyed:  # as struckvel's, heads no frame asks
+            for p in ripmodels.PIECES:
+                out.pop(p, None)
     if timed:  # a corpus that lists no beat asks neither head, and a mean over no frame would read as a head never wrong
         out["beats"] = tuple(fscore(c) for c in beats) if metered else None
         if not metered:
@@ -836,11 +869,12 @@ def rows(model) -> dict:
 
 
 def probe(model, names: str = "") -> callable:
-    """holds every weight of a model but the rows of the heads a probe trains, those named, else a notes model's cell
-    heads that say what plays each pitch, a frame model's beat and downbeat. No other weight takes a gradient, theirs is
-    masked out of the output layer that holds them among the other heads, and the function returned puts the other rows
-    back after a step, since AdamW's decay moves a row with no gradient"""
-    probed = names.split(",") if names else ("pitchfamily", "pitchwave", "pitchvoice") if isinstance(model, ripmodels.PitchNet) else ("beat", "downbeat")
+    """holds every weight of a model but the rows of the heads a probe trains, those named, pieces every one of a kit's,
+    else a notes model's cell heads that say what plays each pitch, a frame model's beat and downbeat. No other weight
+    takes a gradient, theirs is masked out of the output layer that holds them among the other heads, and the function
+    returned puts the other rows back after a step, since AdamW's decay moves a row with no gradient"""
+    probed = [h for k in names.split(",") for h in (ripmodels.PIECES if k == "pieces" else (k,))] if names else \
+        ("pitchfamily", "pitchwave", "pitchvoice") if isinstance(model, ripmodels.PitchNet) else ("beat", "downbeat")
     heads = rows(model)
     if unknown := [k for k in probed if k not in heads]:
         raise SystemExit(f"--probe: no head {', '.join(unknown)} in this model, whose heads are {', '.join(heads)}")
@@ -934,6 +968,9 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
     if "beat" in dict(cfg.outputs):  # a beat weighs as a frame without one: audio reads each head's level as a posterior
         out["beat"] = bce("beat", t["beat"], 1.0, t["metered"] * valid)
         out["downbeat"] = bce("downbeat", t["downbeat"], 1.0, t["metered"] * valid)
+    if all(p in dict(cfg.outputs) for p in ripmodels.PIECES):  # a kit's pieces, asked where a label names its hits' keys
+        for k, p in enumerate(ripmodels.PIECES):
+            out[p] = bce(p, t["pieces"][..., k], STRUCK_POS, hearing * t["keyed"])
     if "cents" in dict(cfg.outputs):  # the notes model's alone
         place, spread = y[..., cfg.slice("cents")].chunk(2, -1)
         asked = t["asked"] * valid[..., None]
@@ -956,13 +993,13 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
         at = (t["pitchvoice"] >= 0) & (valid[..., None] > 0)
         want = torch.from_numpy(genes()[t["pitchvoice"][at].cpu().numpy()]).to(y.device)
         out["pitchvoice"] = ((torch.sigmoid(cells(y, cfg, "pitchvoice")[at]) - want) ** 2).mean(-1).sum() / at.sum().clamp(min=1)
-    # what plays a cell is weighed as what plays the frame is, by PLAYS of it
+    # what plays a cell is weighed as what plays the frame is, by PLAYS of it, and a kit's pieces as one head, as its lines are
     out["total"] = (out["onset"] + out["drums"] + out["pitch"] + 0.5 * out["voicing"] + out["strike"] + out["release"]
                     + 2.0 * out["velocity"] + 0.5 * out["wave"] + 2.0 * out["voice"] + 0.5 * out.get("family", 0.0)
                     + out.get("beat", 0.0) + out.get("downbeat", 0.0)
                     + 2.0 * out.get("cents", 0.0) + SPREAD * out.get("spread", 0.0)
                     + PLAYS * (0.5 * out.get("pitchfamily", 0.0) + 0.5 * out.get("pitchwave", 0.0) + 2.0 * out.get("pitchvoice", 0.0))
-                    + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0))
+                    + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(out.get(p, 0.0) for p in ripmodels.PIECES) / len(ripmodels.PIECES))
     return out
 
 
@@ -1224,7 +1261,7 @@ def main() -> None:
     ap.add_argument("--layers", type=int, default=4)
     ap.add_argument("--heads", type=int, default=8)
     ap.add_argument("--ffn", type=int, default=1024)
-    ap.add_argument("--towers", default="", help="stacks of their own after the shared input, layers:heads each in the heads' order, comma-separated: 2:2,4:12 gives onset and drums two layers and the rest four")
+    ap.add_argument("--towers", default="", help="stacks of their own after the shared input, layers:heads each in the heads' order, comma-separated: 2:2,4:18 gives onset and drums two layers and the rest four")
     ap.add_argument("--convs", default="", help="convolutions before the input layer, channels x frames x features / pool each, comma-separated: 16x3x3/1,16x3x3/2,32x3x3/2")
     ap.add_argument("--attention-window", type=int, default=64, help="frames attended either side")
     ap.add_argument("--block-conv", type=int, default=0, metavar="FRAMES", help="a Conformer's convolution over this many frames, odd, in each of the frame model's blocks after its attention: 15 hears 80 ms either side; none by default")
@@ -1240,7 +1277,7 @@ def main() -> None:
     ap.add_argument("--span", type=int, default=16, help="PitchNet's channels of its convolution over thirteen semitones, which the cells and the frame's heads read; the weight file carries it")
     ap.add_argument("--family-unasked", action="store_true", help="a frame model's family head grown and asked nothing: no term for it in the loss and its rows of the output layer zero from the start, so every frame's shares are even and the file says nothing there")
     ap.add_argument("--plays", type=float, default=PLAYS, help="the weight of the heads of what plays each pitch in the total, against what plays the frame: a quarter by default")
-    ap.add_argument("--probe", nargs="?", const="", metavar="HEADS", help="heads of one output layer, comma-separated, trained alone from --init's weights, every other weight held as it was; by itself a notes model's heads of what plays each pitch, or a frame model's beat and downbeat: a notes model carries no cents head, so its file rips as its start, and a frame model's other heads say what its start's did; the last step is exported")
+    ap.add_argument("--probe", nargs="?", const="", metavar="HEADS", help="heads of one output layer, comma-separated, pieces for every one of a kit's, trained alone from --init's weights, every other weight held as it was; by itself a notes model's heads of what plays each pitch, or a frame model's beat and downbeat: a notes model carries no cents head, so its file rips as its start, and a frame model's other heads say what its start's did; the last step is exported")
     ap.add_argument("--even-glides", action="store_true", help="the cents head's gliding readings weigh as much as the rest in its loss wherever a batch holds both")
     ap.add_argument("--dip", type=float, default=0.0, help="the share of the channel's windows given a dip of 6 to 20 dB centred 100 to 500 Hz, as a phone across a room hears")
     ap.add_argument("--sung", default="", help="a corpus of solo singing and the share of a shuffled window's chunks drawn from it, dir:share")
@@ -1422,7 +1459,7 @@ def main() -> None:
         # the wave, voice, velocity and family heads say how a note is played and by
         # what, and memorize the corpus's, so they do not pick the step
         v["decoders"] = sum(f * v.get(k, 0.0) for k, f in heads)
-        parts = " ".join(f"{k} {x:.3f}" for k, x in v.items() if k not in ("total", "decoders", "strikes", "hits", "read", "voices", "beats", "starts", "windows"))
+        parts = " ".join(f"{k} {x:.3f}" for k, x in v.items() if k not in ("total", "decoders", "strikes", "hits", "named", "read", "voices", "beats", "starts", "windows"))
         f1 = f", strikes' F1 {v['strikes']:.3f}" if "strikes" in v else ""
         if "beats" in v:
             f1 += ", beats' F1 {:.3f}, bar lines' {:.3f}".format(*v["beats"]) if v["beats"] else ", no beat or bar line asked"
@@ -1430,6 +1467,8 @@ def main() -> None:
             f1 += f", struck's F1 {v['hits'][0]:.3f}" if v["hits"][0] is not None else f", nothing struck, struck's peaks {v['hits'][1]:.1f} a minute"
         if "starts" in v:
             f1 += ", placed starts' F1 {:.3f} within {} frames, their strikes' {:.3f}".format(*v["starts"])
+        if v.get("named"):  # each line's and piece's hits, the shares the struck head finds and its own names, and its own's F1
+            f1 += "; hits, found, named right, names' F1: " + ", ".join(f"{k} {n} {found:.3f} {right:.3f} {f:.3f}" for k, n, found, right, f in v["named"])
         # the cents head: each kind of reading's median miss, the median error stated for it, and the share within the stated
         read = "".join(f"{'; ' if i else ', '}{k} " + (f"{stated:.1f} stated" if miss != miss else f"{miss:.1f} off, {stated:.1f} stated, {within:.0%} within")
                        for i, (k, miss, stated, within) in enumerate(v.get("read", [])))

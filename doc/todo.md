@@ -536,7 +536,10 @@ piece's genes and band ([Rip training §3](rip-training.md#a-loops-kit)); a loop
 whose label holds such a kit asks the drums head nothing ([Rip training
 §5](rip-training.md#5-the-targets)); and the frame model's struck heads, the rip's
 strikes off them and their reading by time alone
-([rip-train](../tool/rip-train/README.md#what-is-struck)). They stay where the
+([rip-train](../tool/rip-train/README.md#what-is-struck)); and a recorded kit's hits
+labelled with their keys, which name a piece to six heads of the trainer's, tom, closed
+hat, open hat, ride, crash and cross-stick, in no model in use and read by no rip
+([rip-train](../tool/rip-train/README.md#a-kits-pieces)). They stay where the
 read-back of the frame model in use, the two trained alone on it
 (`--probe struck,struckvel`), gives, on E-GMD's test takes, more of the instants than its
 lines' hits do, no more strikes a minute than those hold hits on a guitar's and on
@@ -563,7 +566,10 @@ before the next:
 - The heads that say a strike's place and genes, and the trainer that reads `piece`
   for them, from the branch, with the decoder and `tune` reading strikes so in the
   same change: a head lands with what reads it.
-- A recorded kit's labels by piece: E-GMD's hits keep their keys' drums.
+- The pieces' heads trained alone on E-GMD relabelled with its keys (`--probe pieces`)
+  and read on its test takes: a piece stays where its own head's F1 there is 0.5 or
+  more, then a rip reads it, the decoder and `tune` in the same change. One no rip
+  reads by 2027-01-31 goes.
 
 Left open by what landed:
 

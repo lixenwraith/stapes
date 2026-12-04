@@ -29,10 +29,17 @@ VOICE_GENES = 32
 FAMILIES = ("piano", "guitar", "voice", "bass", "strings", "winds", "synth", "drums", "unknown")  # RipFamilies, in its order
 NAMES = len(FAMILIES) - 1  # the families a note may be named: unknown is the absence of a name, the last
 
+# a recorded kit's pieces the frame model names beside its three lines, a head each, by the General MIDI keys that strike
+# them in E-GMD: a pedalled hat sounds the closed hat's plates and a ride's bell is the ride's, and a hit of any other key,
+# a kick's, a snare's head or rim, a clap's or a cowbell's, is of none
+PIECES = {"tom": (48, 50, 45, 47, 43, 58), "closedhat": (42, 22, 44), "openhat": (46, 26), "ride": (51, 59, 53),
+          "crash": (49, 55, 57, 52), "crossstick": (37,)}
+
 # the frame model's heads, each added after the last; struck says that something of no pitch was struck, of a line or of
-# none, and struckvel how hard
+# none, struckvel how hard, and a head of PIECES that its piece was
 HEADS = [("onset", 1), ("drums", DRUMS), ("pitch", PITCHES), ("voicing", 1), ("wave", WAVES), ("voice", VOICE_GENES), ("strike", PITCHES),
-         ("release", PITCHES), ("velocity", PITCHES), ("family", len(FAMILIES)), ("beat", 1), ("downbeat", 1), ("struck", 1), ("struckvel", 1)]
+         ("release", PITCHES), ("velocity", PITCHES), ("family", len(FAMILIES)), ("beat", 1), ("downbeat", 1), ("struck", 1), ("struckvel", 1)] + \
+    [(k, 1) for k in PIECES]
 
 
 def refused(what: str, layout) -> str:

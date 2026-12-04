@@ -29,11 +29,11 @@ VOICE_GENES = 32
 FAMILIES = ("piano", "guitar", "voice", "bass", "strings", "winds", "synth", "drums", "unknown")  # RipFamilies, in its order
 NAMES = len(FAMILIES) - 1  # the families a note may be named: unknown is the absence of a name, the last
 
-# a recorded kit's pieces the frame model names beside its three lines, a head each, by the General MIDI keys that strike
-# them in E-GMD: a pedalled hat sounds the closed hat's plates and a ride's bell is the ride's, and a hit of any other key,
-# a kick's, a snare's head or rim, a clap's or a cowbell's, is of none
-PIECES = {"tom": (48, 50, 45, 47, 43, 58), "closedhat": (42, 22, 44), "openhat": (46, 26), "ride": (51, 59, 53),
-          "crash": (49, 55, 57, 52), "crossstick": (37,)}
+# a recorded kit's pieces the frame model names beside its three lines, a head each, by E-GMD's General MIDI keys, any
+# other key, a cross-stick's too, none: three, as six heads told theirs apart less on E-GMD's test takes (named right, F1)
+# six: openhat 0.183 0.307 (the closed hat's on 66% of its frames), crash 0.250 0.392, crossstick 0.204 0.340 (snare's line)
+# three: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788
+PIECES = {"tom": (48, 50, 45, 47, 43, 58), "hat": (42, 22, 44, 46, 26), "cymbal": (51, 59, 53, 49, 55, 57, 52)}
 
 # the frame model's heads, each added after the last; struck says that something of no pitch was struck, of a line or of
 # none, struckvel how hard, and a head of PIECES that its piece was

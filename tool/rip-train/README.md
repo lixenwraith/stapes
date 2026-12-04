@@ -111,7 +111,7 @@ tool/rip-train/pipeline.sh rows judge fit readback table keep   # the fit of a p
 | `NOTES` | empty | a notes model's weight file: `notes` trains it by `train`'s knobs but the frame model's shape, with `--pitchnet`, its checkpoint beside it as `.pt`, and `bench`, `install` and the fit put it beside `OUT` as `ripnotes.bin` |
 | `DILATIONS` | empty | `notes`: the notes model's long convolutions, their frames apart, `train.py`'s `--dilations` |
 | `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (32, 8 and 16); the weight file carries them, and a `CHECKPOINT` or `INIT` of other widths is refused |
-| `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's six ([a kit's pieces](#a-kits-pieces)) |
+| `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's three ([a kit's pieces](#a-kits-pieces)) |
 | `JUDGE`, `SET` | empty | `install`: a judge's file and a `rip.toml`, one of the fit's sets, put in the root as `ripjudge.bin` and `rip.toml`; `keep` keeps `SET` |
 | `KINDS` | empty | `install`, `keep`, `readback`: the sets a kind of sound is ripped under, `kind=file` blank-separated (`voice=$FIT/sets/voice.toml`), put in the root as `rip.<kind>.toml` |
 | `BENCH_LOOPS`, `BENCH_BARS` | 12, 4 | the fresh loops `bench` grades on |
@@ -244,7 +244,7 @@ before such a change are heard again.
   within the corpus's reach, and `their strikes'`, the strike head's at the
   strikes' bars against them at their pitch.
   A frame model with a kit's pieces then gives `hits, found, named right, names'
-  F1:` and for each of the drums' three lines and the six pieces asked a hit its
+  F1:` and for each of the drums' three lines and the three pieces asked a hit its
   name, its hits, the share of them the struck head finds, the share its own head
   names, a peak at 8/9 or over within four frames as above, and its own head's F1
   ([a kit's pieces](#a-kits-pieces)).
@@ -559,13 +559,13 @@ mean and the mean itself, then the sharp plane's (`ripmodels.features`, derived
 from the stored frames), width 256, eight heads, four layers, feed-forward
 1024, a window of 64 frames either side, 3.4 million weights. `--convs
 16x3x3/1,32x3x3/2` puts convolutions before the input layer, each its
-channels, frames by bands kernel and the pooling over bands; `--towers 2:2,4:18`
+channels, frames by bands kernel and the pooling over bands; `--towers 2:2,4:15`
 splits the layers into towers over the shared input layer, each its layers and
 the run of heads it computes in `ripmodels.HEADS` order: the onset and the drums
 on two layers, the rest on four. `--block-conv 15` puts a Conformer's convolution
 over 15 frames in each block after its attention, 809,984 weights more, and
 `--gate gelu` makes the feed-forward GeGLU, at `--ffn 682` 688 weights fewer,
-each a model trained from no weights; the frame models train with both, 4,237,037
+each a model trained from no weights; the frame models train with both, 4,236,266
 weights with a kit's pieces and 4,235,495 without ([Rip training §11](../../doc/rip-training.md#a-blocks-convolution-and-gate)).
 `--pcen` gives the frame model two more planes of
 316 inputs: each band's PCEN, its energy over its own average of the last 0.4
@@ -681,32 +681,30 @@ losses.
 
 ## A kit's pieces
 
-A frame model's six heads after `struckvel` name a recorded kit's pieces beside the
-drums head's three lines, a head each: whether a tom, a closed hihat, an open one, a
-ride, a crash or a cross-stick is struck within a frame. No rip reads them: audio
-reads a frame model's heads by name and nothing of a head it does not know, so a file
-with them loads wherever one without does. A judge's digest covers only what the onset
-head reads (transformer's `Digest`), so the judge fitted on a probe's start holds for
-the probe's file. [Rip training](../../doc/rip-training.md) §5 and §8 follow the
-targets and the losses.
+A frame model's three heads after `struckvel` name a recorded kit's pieces beside the
+drums head's three lines, a head each: whether a tom, a hihat or a cymbal is struck
+within a frame. No rip reads them: audio reads a frame model's heads by name and
+nothing of a head it does not know, so a file with them loads wherever one without
+does. A judge's digest covers only what the onset head reads (transformer's `Digest`),
+so the judge fitted on a probe's start holds for the probe's file. [Rip
+training](../../doc/rip-training.md) §5 and §8 follow the targets and the losses.
 
 - **A hit's key names its piece**, by one table, `PIECES` in `ripmodels.py`, of the
   General MIDI keys E-GMD's kit strikes:
   - `tom`: 48 50 45 47 43 58, each of three toms at its head or its rim
-  - `closedhat`: 42 22 44, the closed hihat's bow or edge, or its pedal
-  - `openhat`: 46 26, the open hihat's bow or edge
-  - `ride`: 51 59 53, the ride's bow, edge or bell
-  - `crash`: 49 55 57 52, either crash's bow or edge
-  - `crossstick`: 37, the snare's cross-stick
+  - `hat`: 42 22 44 46 26, the hihat closed, pedalled or open, at its bow or its edge
+  - `cymbal`: 51 59 53 49 55 57 52, the ride at its bow, edge or bell, or either crash
 
-  A hit of any other key, a kick's, a snare's head or rim, a clap's or a cowbell's, is
-  of none, and asks each head silence. Fewer pieces that can be told apart beat more
-  that cannot: a pedalled hat sounds the closed hat's plates and a bell is the ride's,
-  so each is its piece's, and a snare's rim stays the snare's line.
+  A hit of any other key, a kick's, a snare's head, rim or cross-stick, a clap's or a
+  cowbell's, is of none, and asks each head silence. Three and not six, as fewer pieces
+  told apart beat more that are not: the pass below, named right then F1 on E-GMD's
+  test takes at step 6,000:
+  - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
+  - three heads: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788, the three lines and the struck head the start's to the last place
 - **A label must name its hits' keys**: each of a recorded kit's hits carries `key`,
   its key in its MIDI file, as `corpus <dir> from` writes it from v0.81.0 and the same
   line with `labels` after it writes into a corpus already exported, frames kept. A
-  loop whose label names none, a rendered loop's or one written before, asks the six
+  loop whose label names none, a rendered loop's or one written before, asks the three
   nothing, so a corpus on disk trains as it did. A shuffled chunk asks them where both
   its clips name their keys, a window `--over` lays drums under asks them nothing, and a
   hit its label leaves out asks nothing where it falls, as for `struck`.
@@ -715,14 +713,13 @@ targets and the losses.
   `decoders`, so they neither pick the step nor steer a pass that carries on: no rip
   reads them.
 - **They grow onto a model without them**: `--init` from its checkpoint starts their
-  six rows of the output layer fresh and carries every other weight, the run's first
-  line saying `its heads but tom, closedhat, openhat, ride, crash, crossstick, which
-  start fresh`. Six heads of one value are 1,542 weights: 4,235,495 become 4,237,037.
-  `--probe pieces` (`PROBE=pieces`) trains the six alone, every other weight held to
-  the bit, so its file's other heads say what the start's did, and exports its last
+  three rows of the output layer fresh and carries every other weight, the run's first
+  line saying `its heads but tom, hat, cymbal, which start fresh`. Three heads of one
+  value are 771 weights: 4,235,495 become 4,236,266. `--probe pieces` (`PROBE=pieces`)
+  trains the three alone, every other weight held to the bit, so its file's other heads say what the start's did, and exports its last
   step. A notes model has none of them.
 - **The lines** give `hits, found, named right, names' F1:` and, for each of the three
-  lines and the six pieces asked a hit, its hits, the share of them the struck head
+  lines and the three pieces asked a hit, its hits, the share of them the struck head
   finds, the share its own head names and its own head's F1: a line on every loop but
   a drawn kit's, a piece where a label names its keys ([reading a run](#reading-a-run)).
 

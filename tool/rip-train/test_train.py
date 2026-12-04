@@ -647,12 +647,14 @@ class AKitsPieces(unittest.TestCase):
     """The frame model's heads of a recorded kit's pieces, asked where a label names its hits' keys"""
 
     def test_a_hits_key_names_its_piece_and_a_label_that_names_none_asks_the_pieces_nothing(self):
-        """A recorded kit's hit marks its piece by its key, a frame either side as its strike: a pedalled hat the closed
-        hat's, a ride's bell the ride's, and a kick, a snare's head or rim and a clap none. A label that names a key
-        asks the pieces at every frame, one that names none at none."""
-        keys = [36, 38, 40, 39, 45, 58, 44, 22, 26, 53, 55, 37]
+        """A recorded kit's hit marks its piece by its key, a frame either side as its strike: a closed, pedalled or open
+        hat the hat's, a ride, its bell or a crash the cymbal's, and a kick, a snare's head, rim or cross-stick and a clap
+        none. Three, as six heads named E-GMD's test takes' open hat 0.183, crash 0.250 and cross-stick 0.204 right,
+        and three its tom 0.699, hat 0.822 and cymbal 0.729. A label that names a key asks the pieces at every frame,
+        one that names none at none."""
+        keys = [36, 38, 40, 37, 39, 45, 58, 42, 44, 26, 53, 55]
         t = train.targets(Frames(120), label([hit(10 + 8 * k, key=key) for k, key in enumerate(keys)], 120), 0, 128)
-        named = {45: "tom", 58: "tom", 44: "closedhat", 22: "closedhat", 26: "openhat", 53: "ride", 55: "crash", 37: "crossstick"}
+        named = {45: "tom", 58: "tom", 42: "hat", 44: "hat", 26: "hat", 53: "cymbal", 55: "cymbal"}
         want = {p: marks(120, [10 + 8 * keys.index(k) for k in named if named[k] == p]) + [0] * 8 for p in ripmodels.PIECES}
         self.assertEqual({p: t["pieces"][:, i].tolist() for i, p in enumerate(ripmodels.PIECES)}, want)
         self.assertEqual(t["keyed"].tolist(), [1] * 120 + [0] * 8)
@@ -670,17 +672,17 @@ class AKitsPieces(unittest.TestCase):
         y, cfg = model.y[0], model.cfg
         y[[20, 100, 200, 300], cfg.slice("struck").start] = 9.0  # the tom at 150 not found
         y[20, cfg.slice("drums").start], y[300, cfg.slice("drums").start + 2] = 9.0, 9.0
-        y[[100, 300], cfg.slice("tom").start] = 9.0  # one tom named right, the closed hat named a tom
-        y[200, cfg.slice("crash").start] = 9.0
+        y[[100, 300], cfg.slice("tom").start] = 9.0  # one tom named right, the hat named a tom
+        y[200, cfg.slice("cymbal").start] = 9.0
         v, none = (train.evaluate(model, *train.validation([(Frames(frames), lab)], 512, 2)[:2], "cpu") for lab in (keyed, bare))
         lines = [("kick", 1, 1.0, 1.0, 1.0), ("hihat", 1, 1.0, 1.0, 1.0)]
-        self.assertEqual(v["named"], lines + [("tom", 2, 0.5, 0.5, 0.5), ("closedhat", 1, 1.0, 0.0, 0.0), ("crash", 1, 1.0, 1.0, 1.0)])
+        self.assertEqual(v["named"], lines + [("tom", 2, 0.5, 0.5, 0.5), ("hat", 1, 1.0, 0.0, 0.0), ("cymbal", 1, 1.0, 1.0, 1.0)])
         self.assertEqual((none["named"], [p for p in ripmodels.PIECES if p in none], all(p in v for p in ripmodels.PIECES)), (lines, [], True))
         with tempfile.TemporaryDirectory() as d:
             corpus(d, [{"events": [hit(8, 0, key=36), hit(20, key=45)]}] * 2)
             said = run("--corpus", d, "--out", os.path.join(d, "out.bin"), "--holdout", "1").splitlines()
         held = next(line for line in said if line.startswith("step 1 held-out "))
-        self.assertRegex(held, r"; hits, found, named right, names' F1: kick 1 \d\.\d{3} \d\.\d{3} \d\.\d{3}, tom 1 \d\.\d{3} \d\.\d{3} \d\.\d{3} \(.* tom \d\.\d{3} closedhat \d\.\d{3}")
+        self.assertRegex(held, r"; hits, found, named right, names' F1: kick 1 \d\.\d{3} \d\.\d{3} \d\.\d{3}, tom 1 \d\.\d{3} \d\.\d{3} \d\.\d{3} \(.* tom \d\.\d{3} hat \d\.\d{3} cymbal \d\.\d{3}\)")
 
 
 def sounding(frames, events) -> np.ndarray:

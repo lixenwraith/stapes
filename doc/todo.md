@@ -536,14 +536,14 @@ piece's genes and band ([Rip training §3](rip-training.md#a-loops-kit)); a loop
 whose label holds such a kit asks the drums head nothing ([Rip training
 §5](rip-training.md#5-the-targets)); and the frame model's struck heads, the rip's
 strikes off them and their reading by time alone
-([rip-train](../tool/rip-train/README.md#what-is-struck)); and a recorded kit's hits
-labelled with their keys, which name a piece to six heads of the trainer's, tom, closed
-hat, open hat, ride, crash and cross-stick, in no model in use and read by no rip
-([rip-train](../tool/rip-train/README.md#a-kits-pieces)). They stay where the
+([rip-train](../tool/rip-train/README.md#what-is-struck)). They stay where the
 read-back of the frame model in use, the two trained alone on it
 (`--probe struck,struckvel`), gives, on E-GMD's test takes, more of the instants than its
 lines' hits do, no more strikes a minute than those hold hits on a guitar's and on
-singing, and every reading it had as it was; else they go. The heads of a strike's place and
+singing, and every reading it had as it was; else they go. A recorded kit's hits are
+labelled with their keys, which name a piece to three heads of the trainer's, tom, hat
+and cymbal, in no model in use and read by no rip
+([rip-train](../tool/rip-train/README.md#a-kits-pieces)). The heads of a strike's place and
 genes stand on the branch `drums-places`, in no model in use. What remains, each read
 before the next:
 
@@ -566,10 +566,11 @@ before the next:
 - The heads that say a strike's place and genes, and the trainer that reads `piece`
   for them, from the branch, with the decoder and `tune` reading strikes so in the
   same change: a head lands with what reads it.
-- The pieces' heads trained alone on E-GMD relabelled with its keys (`--probe pieces`)
-  and read on its test takes: a piece stays where its own head's F1 there is 0.5 or
-  more, then a rip reads it, the decoder and `tune` in the same change. One no rip
-  reads by 2027-01-31 goes.
+- A rip that reads the three pieces' heads, the decoder and `tune` in the same change,
+  read by piece on E-GMD's test takes; unread by 2027-01-31, they go. Three and not six,
+  by their pass on E-GMD relabelled, named right then F1 on its test takes:
+  - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
+  - three heads: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788
 
 Left open by what landed:
 

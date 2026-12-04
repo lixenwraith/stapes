@@ -36,12 +36,14 @@ type sampleNote struct {
 	vel  int
 }
 
-// sampleInstr is one recorded instrument, its notes by pitch, the layers in order
+// sampleInstr is one recorded instrument, its notes by pitch, the layers in
+// order; synthetic where NSynth's source says a synthesizer made it
 type sampleInstr struct {
-	name    string
-	family  int // its index in audio.RipFamilies, by nsynthFamilies
-	pitches []int
-	notes   map[int][]sampleNote
+	name      string
+	family    int // its index in audio.RipFamilies, by nsynthFamilies
+	synthetic bool
+	pitches   []int
+	notes     map[int][]sampleNote
 }
 
 // nsynthFamilies is the family each of NSynth's instrument families plays as: a
@@ -87,7 +89,7 @@ func loadSampleSet(dir string) (*sampleSet, error) {
 		rest, v, ok1 := cutLast(base, "-")
 		name, p, ok2 := cutLast(rest, "-")
 		family, _, ok3 := cutLast(name, "_")
-		family, _, ok4 := cutLast(family, "_")
+		family, source, ok4 := cutLast(family, "_")
 		pitch, err1 := strconv.Atoi(p)
 		vel, err2 := strconv.Atoi(v)
 		if !ok1 || !ok2 || !ok3 || !ok4 || err1 != nil || err2 != nil {
@@ -95,7 +97,7 @@ func loadSampleSet(dir string) (*sampleSet, error) {
 		}
 		in := byName[name]
 		if in == nil {
-			in = &sampleInstr{name: name, family: familyIndex(nsynthFamilies[family]), notes: map[int][]sampleNote{}}
+			in = &sampleInstr{name: name, family: familyIndex(nsynthFamilies[family]), synthetic: source == "synthetic", notes: map[int][]sampleNote{}}
 			byName[name] = in
 			if family == "bass" {
 				set.bass = append(set.bass, in)
@@ -156,16 +158,26 @@ func (set *sampleSet) fits(in *sampleInstr, notes []audio.RipEvent) (bool, error
 		if guitar && !inGuitar(e.MIDI) {
 			return false, nil
 		}
-		pitch := in.nearest(e.MIDI)
-		if d := pitch - e.MIDI; d < -sampledReach || d > sampledReach {
+		if d := in.nearest(e.MIDI) - e.MIDI; d < -sampledReach || d > sampledReach {
 			return false, nil
 		}
-		h, err := set.heard(in.layer(pitch, e.Vel).file)
-		if err != nil || h.level == 0 || e.For < shiftedLen(h.speak, math.Exp2(float64(e.MIDI-pitch)/12)) {
+		speak, ok, err := set.speaking(in, e.MIDI, e.Vel)
+		if err != nil || !ok || e.For < speak {
 			return false, err
 		}
 	}
 	return true, nil
+}
+
+// speaking is the engine's samples a recorded note at midi and vel takes to
+// speak, shifted as play shifts it; not ok where its layer does not sound
+func (set *sampleSet) speaking(in *sampleInstr, midi int, vel float64) (int, bool, error) {
+	pitch := in.nearest(midi)
+	h, err := set.heard(in.layer(pitch, vel).file)
+	if err != nil || h.level == 0 {
+		return 0, false, err
+	}
+	return shiftedLen(h.speak, math.Exp2(float64(midi-pitch)/12)), true, nil
 }
 
 // heard reads a recorded note once for the set: its length, what listen hears

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """corpuscount.py <corpus dir> [nowav]: a corpus counted from its labels, its WAV files and its frames' headers
-alone, with no code of stapes or of the trainer: its loops by kind and meter, the notes each key starts, the overlaps'
-instruments, intervals and velocities, a kit's strikes by piece, its genes' cover and its places, a recording's hits,
-lag and the hits its label leaves out, and each WAV's level against the level a loop is laid at. Exits 1 on what may
-not be; the README says what it counts and what may not be."""
+alone, with no code of stapes or of the trainer: its loops by kind and meter, the line-ups its arranged loops play
+as bands do, the notes each key starts, the overlaps' instruments, intervals and velocities, a kit's strikes by piece,
+its genes' cover and its places, a recording's hits, lag and the hits its label leaves out, and each WAV's level
+against the level a loop is laid at. Exits 1 on what may not be; the README says what it counts and what may not be."""
 import collections, glob, json, math, os, struct, sys, wave
 import numpy as np
 D = sys.argv[1].rstrip('/'); WAVS = 'nowav' not in sys.argv[2:]
@@ -20,6 +20,11 @@ meters = collections.Counter(); pickup = 0; parts = collections.Counter(); insts
 man = json.load(open(D + '/corpus.json')) if os.path.exists(D + '/corpus.json') else None
 fams = (man or {}).get('families') or []; G = fams.index('guitar') if 'guitar' in fams else 1; gnotes = gout = 0
 GUITAR = (25, 93)  # C#1 to A6, a guitar's range as stapes' familyRanges states it: the widest fretted, a guitar's set's highest key its top
+# stapes' arrange.go bands, copied: each line-up's chords' family, a second guitar, a sung line, and its share of the
+# arranged loops; a band's line and the family it plays on, its chords' the band's own. A band is told by its parts.
+LINEUPS = [('guitar', False, False, .05), ('guitar', False, True, .05), ('guitar', True, False, .05), ('guitar', True, True, .05), ('piano', False, False, .03), ('piano', False, True, .03)]
+PLAYS = {'bass': 'bass', 'melody': 'guitar', 'arpeggio': 'guitar', 'double': 'guitar', 'sung': 'voice'}
+lineups = collections.Counter(); astray = 0
 sizes = collections.Counter(); struck = []; by_size = collections.defaultdict(list); genes = []; bands = []; crowded = pairs = 0; shared = collections.Counter()
 for i, l in labs.items():
     ev = l['events']; notes = [e for e in ev if e['drum'] < 0 and e.get('midi', 0) > 0]
@@ -83,6 +88,13 @@ for i, l in labs.items():
         if not l.get('beats'): bad['an arranged loop with no beat'].append(f'loop {i}')
         meters[l.get('meter') or '4/4'] += 1; pickup += bool(l.get('downbeats')) and l['downbeats'][0] > 0
         parts[len({e.get('part') for e in ev})] += 1
+        by = collections.defaultdict(set)
+        for e in notes: by[e.get('part')].add(e.get('family', -1))
+        if 'comp' in by and fams:  # a band, counted as its line-up only where every line of it sounds as its family
+            comp = fams[min(by['comp'])] if len(by['comp']) == 1 and min(by['comp']) >= 0 else None
+            plays, k = dict(PLAYS, comp=comp), (comp, bool(by.keys() & {'melody', 'arpeggio', 'double'}), 'sung' in by)
+            if k in {(c, x, y) for c, x, y, _ in LINEUPS} and all(by[p] == {fams.index(plays[p])} for p in by if p in plays): lineups[k] += 1
+            else: astray += 1
 print(f'{len(labs)} loops: ' + ', '.join(f'{n} {k}' for k, n in sorted(kinds.items())) + f'; {total} notes, {recorded} on recorded instruments and {engine} on the engine\'s voices')
 fewest = min(range(21, 109), key=lambda k: keys[k])
 print(f'keys: the fewest notes a key of the 88 starts is {keys[fewest]} (midi {fewest}); outside the 88: {sum(n for k, n in keys.items() if not 21 <= k <= 108)}; ' + ', '.join(f'{r} {100 * regs[r] / max(total, 1):.1f}%' for r in ('A0 to G#1', 'A1 to B3', 'C4 to C6', 'C#6 to C8')))
@@ -91,6 +103,13 @@ print(f"notes of the guitar's family: {gnotes}, outside C#1 to A6: {gout}")
 arr = max(kinds.get('arranged', 0), 1)
 print('arranged, by meter: ' + ', '.join(f'{m} {n} ({100 * n / arr:.0f}%)' for m, n in meters.most_common()) + f'; starting part-way into a bar: {pickup} ({100 * pickup / arr:.1f}%)')
 print('arranged, by parts: ' + ', '.join(f'{k} parts {n}' for k, n in sorted(parts.items())))
+if lineups or astray:  # each line-up's share against the table's, refused past four of its binomial deviations
+    name = lambda comp, second, sung: ('two guitars' if second else 'a guitar' if comp == 'guitar' else 'keys') + ' + bass + kit' + (' + a sung line' if sung else '')
+    print("arranged, as bands (stapes' arrange.go bands): " + ', '.join(f'{name(c, x, y)} {lineups[c, x, y]} ({100 * lineups[c, x, y] / arr:.1f}%, the table {100 * s:.0f}%)' for c, x, y, s in LINEUPS)
+          + f'; a band with a line on another family: {astray}')
+    for c, second, sung, s in LINEUPS:
+        if abs(lineups[c, second, sung] - s * arr) > 4 * math.sqrt(arr * s * (1 - s)): bad["a line-up's share off the table's by more than four binomial deviations"].append(f'{name(c, second, sung)}: {lineups[c, second, sung]} of {arr}')
+elif fams and kinds.get('arranged'): print('arranged, as bands: none, drawn by a build from before them')
 ov = max(kinds.get('overlap', 0), 1)
 print(f'overlaps, by instruments: ' + ', '.join(f'{k}: {n}' for k, n in sorted(insts.items())) + f'; one alone in {100 * insts[1] / ov:.0f}%')
 print('overlaps, by the most notes sounding at once: ' + ', '.join(f'{k}: {n}' for k, n in sorted(most.items())))

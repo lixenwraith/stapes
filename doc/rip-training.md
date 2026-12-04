@@ -156,7 +156,8 @@ An event's fields:
   parts of a quintet sound in its labels.
 - `voice`: the 32 genes of the voice that played it, absent when unknown.
 - `part`: a rendered loop's, the line it plays in: an arranged loop's `drums`, `bass`,
-  `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, a bank
+  `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, or a
+  band's chords `comp` and its sung line `sung` (arranged loops, rule 6), a bank
   loop's slot (`rhythm`, `melody`, `fill`, `bass`), an overlap's `single`. `truth` reads
   a note's part as its track, `part` and `instr` together, since a slot's tracks and
   an overlap's instruments share their part's name.
@@ -186,9 +187,10 @@ a note that moves, with its `cents`; and a tracked note, a recorded note whose `
 its pitch track writes (below). `glide` draws from two streams of its own, so a loop's patterns, key, voices and tuning are those
 the same line draws without it:
 
-- A fifth of the notes of an arranged loop's melody, double, counter-line and bass on
-  the engine's voices bend into the note that follows them at once, when that is a
-  fifth away or nearer, over their last 60 to 250 ms.
+- A fifth of the notes of an arranged loop's melody, sung line, double (but a band's,
+  which doubles chords), counter-line and bass on the engine's voices bend into the
+  note that follows them at once, when that is a fifth away or nearer, over their
+  last 60 to 250 ms.
 - A seventh scoop: written a semitone or two under and rising to their pitch over
   their length, which is all a step's bend holds of a scoop.
 - Three in ten of a loop's oscillator voices take a vibrato of 4.5 to 7 Hz, 10 to 80
@@ -220,9 +222,11 @@ of corpus:
   single notes overlapping in none (below). [Rip design §3](rip-design.md#3-learning)
   lists what `aug` draws. `codec` sends a third through Opus, MP3 or AAC at 64 to 192
   kbps and back.
-- **Sampled:** the same with `sampled <dir>`, so the same seeds draw the same notes.
-  Each tonal part plays on NSynth's recorded notes with a chance of a half, an
-  overlap's instruments are drawn among the recorded ones and the engine's alike, and
+- **Sampled:** the same with `sampled <dir>`, so the same seeds draw the same notes,
+  a band's sung line held until its singer speaks aside (arranged loops, rule 6).
+  Each tonal part plays on NSynth's recorded notes with a chance of a half, a band's
+  wherever the set holds its family, an overlap's instruments are drawn among the
+  recorded ones and the engine's alike, and
   a part on a recorded instrument keeps to the pitches within 3 semitones of a note
   it has, a guitar's inside a guitar's range too, each shifted at most that far and
   cut at its note-off by a 60 ms fade, and to an instrument whose recordings speak,
@@ -277,10 +281,10 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    E1 to E7 strings, B♭1 to D7 winds; a voice on the engine's `string` wave from E1,
    `stringLowest`, whatever its family, as its line holds no longer period), and a
    recorded instrument plays only within 3 semitones of a note it has, a guitar
-   inside its range: none of the 33,358 notes of the guitar's family lies outside
+   inside its range: none of the 53,725 notes of the guitar's family lies outside
    it. Every key of the 88 starts at least 50 notes and no other pitch one: of
-   118,847 notes the fewest on a key are 76, and A0 to G♯1 hold 4.3%, A1 to B3
-   30.7%, C4 to C6 53.2% and C♯6 to C8 11.8%. The middle holds most
+   132,295 notes the fewest on a key are 65, and A0 to G♯1 hold 4.1%, A1 to B3
+   33.6%, C4 to C6 53.5% and C♯6 to C8 8.8%. The middle holds most
    because most parts live there, as in arranged music: melody, chords, pads,
    arpeggios and counter-lines all cross it, the bass and the left hand reach under it
    and high melodies and arpeggios over it. The ends hold enough that no key's cell
@@ -288,10 +292,10 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
 2. **Harmony.** Each bar's chord comes from a progression of four degrees drawn for
    the key (`corpusKeys`: major, minor, dorian, harmonic minor, a minor pentatonic
    tune over its minor's chords, phrygian), a chord held two bars in a loop in five, a
-   seventh on a quarter of them. The chordal parts sound the chord that sounds (54,505
-   of 54,506 notes), the bass its root on every bar line (2,895 of 2,895) and the
-   melody one of its tones on most of them (3,202 of 3,506). The label lists the
-   chords (`chords`, above).
+   seventh on a quarter of them. The chordal parts sound the chord that sounds (66,060
+   of 66,064 notes), the bass its root on every bar line (3,595 of 3,595) and the
+   melody or the sung line one of its tones on most of them (3,017 of 3,269). The
+   label lists the chords (`chords`, above).
 3. **Chords, hands and strings.** A chord is three to five notes struck at once, its
    inversion the one nearest the last, held, on the pulses, on their offbeats, as a
    charleston, syncopated, or rolled up half a sixteenth a note, held to the next or
@@ -299,43 +303,83 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    fifths held, the chord broken in eighths, or a stride, each note an octave down
    while it would reach the right hand's lowest. A strum is four or five strings, down
    on the pulses and up between them over the top three mostly, spread 15 to 60 ms
-   down and 10 to 35 up. Struck within three frames: 2,337 chords of three notes,
-   2,535 of four and 1,175 of five, and 1,047 single notes and 135 pairs, a rolled
-   chord's struck apart; 3,940 of the 6,047 of three or more inverted; of 733 loops of
-   chords 269 mostly short and 134 mostly held a bar; of 4,323 strokes 4,188 spread,
-   3,005 down and 1,183 up.
+   down and 10 to 35 up. Struck within three frames: 2,025 chords of three notes,
+   1,792 of four and 804 of five, and 1,006 single notes and 101 pairs, a rolled
+   chord's struck apart; 2,919 of the 4,621 of three or more inverted; of 563 loops of
+   chords 212 mostly short and 97 mostly held a bar; of 3,619 strokes 3,504 spread,
+   2,462 down and 1,042 up.
 4. **A melody from its motif.** A motif is a span's rhythm of cells and a contour of
    steps, leaps now and then, its strong pulses on the chord's tones; a fifth tie a
    note over a pulse and a quarter strike one early. Each span of the phrase plays it
    again, moved with its chord, varied, or answered, by a form drawn, and a pickup's
-   last pulse leads into it. Of the bars after a melody's first, 1,096 play its rhythm
-   again (104 as it was, 664 moved, 328 varied) and 880 answer it.
-5. **Texture.** A loop is a line alone to six parts (`textures`: one in 12 loops of
-   100, two in 18, three in 25, four in 25, five in 12, six in 8), so the arranged
-   loops hold 190 of one part, 274 of two, 364 of three, 361 of four, 194 of five and
-   95 of six. A double plays the melody's notes on another instrument, at the unison
-   in half the loops, an octave up in three of ten and down in the rest, over some
-   bars or all: 187 loops, 1,015 notes at the unison and 949 an octave apart, 156 over
-   part of the melody. One part comes in part-way in a third of the loops and another
-   drops out in a quarter: of 1,288 of more than one part, 428 and 308.
-6. **Rhythm.** A quarter of the loops not in a compound meter swing, the first of a
-   pair 56 to 68% of it, three in ten of them on the sixteenths: of 787 in quarters,
-   130 swing and 627 are straight. Triplets sound in 398 of the 1,478, notes struck
-   off the beat and held over the next in 760; 510 of 1,244 melodies rest a beat or
+   last pulse leads into it. Of the bars after a melody's first, 849 play its rhythm
+   again (68 as it was, 504 moved, 277 varied) and 691 answer it.
+5. **Texture.** A loop no band plays (rule 6) is a line alone to six parts
+   (`textures`: one in 12 loops of 100, two in 18, three in 25, four in 25, five in
+   12, six in 8), so the arranged loops, the bands' with them, hold 123 of one part,
+   203 of two, 355 of three, 491 of four, 226 of five and 80 of six. A double plays
+   the melody's notes on another instrument, at the unison in half the loops, an
+   octave up in three of ten and down in the rest, over some bars or all: 204 loops,
+   63 of them a band's, 1,111 notes at the unison and 4,343 an octave apart, 131 over
+   part of their line. One part comes in part-way in a third of the loops and another
+   drops out in a quarter, a double with its line: of 1,355 of more than one part, 445
+   and 316.
+6. **Bands.** 26 arranged loops in 100 play as bands are heard (`bands` in
+   `arrange.go`): a kit, a bass and the band's chords (`comp`) in each, every line on
+   its band's family, recorded wherever the set holds it, so `aug` redraws none of
+   them. Each line-up's share of the arranged loops:
+
+   ```
+   line-up                     without a sung line   with one
+   a guitar + bass + kit                5%              5%
+   two guitars + bass + kit             5%              5%
+   keys + bass + kit                    3%              3%
+   ```
+
+   - The chords: a guitar strums them in three bands of five and strikes or holds
+     them as keys do in the rest.
+   - The bass: in half the bands its chord's root at each of the chords' strikes and
+     on each bar line, held to the next, a strum's strings or a rolled chord one
+     strike; in the rest a line of its own, as a texture's.
+   - A second guitar: in a third of the bands with one it doubles the chords an
+     octave up, down where up is out of its reach, over the whole loop, on any
+     guitar, and never glides; in the rest it leads, an arpeggio under a sung line
+     and a melody where there is none.
+   - The sung line (`sung`): a singer's held tones on a melody's contour and form, a
+     pulse each or a third held over the next, a pulse left out now and then, the
+     last pulse of half its phrases a breath, about the middle of the singer's
+     reach, legato, one note leading in. A singer's recording sings it (NSynth's
+     acoustic and electronic vocals, never a synthesizer's). Its notes swell for up
+     to a second, so a note too short for its recording to speak holds on, a tenth
+     over, through the notes it reaches, and one that cannot speak before the loop
+     ends is left out. With no singer in the set, the engine's voice drawn beside it
+     plays the line.
+   - The figures: 370 of the 1,478 play as bands (59, 75, 79, 87, 28 and 42 in the
+     table's order), and each of their 906 lines on a family the set holds sounds as
+     its band's; the bass strikes with its chords in 176; 166 have a second guitar,
+     63 of them doubling the chords, all 3,888 of the double's notes an octave from
+     theirs. Over 300 loops of their own on a singer whose notes swell for 0.8 s, all
+     304 notes of the 41 sung lines sound on the singer, each held past its
+     speaking.
+7. **Rhythm.** A quarter of the loops not in a compound meter swing, the first of a
+   pair 56 to 68% of it, three in ten of them on the sixteenths: of 801 in quarters,
+   134 swing and 618 are straight. Triplets sound in 342 of the 1,478, notes struck
+   off the beat and held over the next in 644; 377 of 1,003 melodies rest a beat or
    more, and in a loop in seven every part stops for a pulse or two before a bar line,
-   the melody playing on in half of them, a break: 105 of 765 with drums.
-7. **Performance.** A part is played as a player would: the strong pulses accented,
+   the melody or the sung line playing on in half of them, a break: 137 of 944 with
+   drums.
+8. **Performance.** A part is played as a player would: the strong pulses accented,
    its velocities swelling, fading or both over the loop, its onsets off the grid by a
    feel of its own and a jitter of its kind's, the kick's feel none so it anchors the
    beat; the tempo steady in three loops of ten, else walking a beat at a time within
-   6% or slowing or quickening to 3 to 8% off by the end. A bar line's notes sound 4.2
-   dB over the off beat's, of 3,199 parts of 12 notes or more 586 swell and 623 fade,
-   22,456 of 104,047 onsets fall more than 15 ms off the grid and none of 4,880
-   on-beat kicks more than a frame and a half; 751 loops drift three frames or more
-   off a steady beat and 463 hold within one. The label says where each note falls as
-   played, and its beats and bar lines where the tempos put them: all 2,826 bar lines
+   6% or slowing or quickening to 3 to 8% off by the end. A bar line's notes sound 3.9
+   dB over the off beat's, of 3,250 parts of 12 notes or more 580 swell and 629 fade,
+   29,872 of 117,495 onsets fall more than 15 ms off the grid and none of 6,025
+   on-beat kicks more than a frame and a half; 759 loops drift three frames or more
+   off a steady beat and 435 hold within one. The label says where each note falls as
+   played, and its beats and bar lines where the tempos put them: all 3,495 bar lines
    the drums play over carry a kick.
-8. **Meters.** `meters` draws a loop's meter by share (`corpusMeters`): 4/4 40%, 3/4
+9. **Meters.** `meters` draws a loop's meter by share (`corpusMeters`): 4/4 40%, 3/4
    15%, 6/8 12%, 12/8 10%, 2/4 8%, 7/8 8% (2+2+3, 3+2+2 or 2+3+2 eighths), 5/4 7% (3+2
    or 2+3), and starts three loops in ten part-way into a bar: half an anacrusis, the
    melody leading in, the rest cut out of the music at a pulse, half of them half a
@@ -432,9 +476,9 @@ floor, from a stream of its own. Its test reads three such loops at -63.6, -63.3
 
 ### The words
 
-- `gen` is one word for rules 1 to 7: they are one arrangement, its parts, chords,
-  motif, texture, rhythm and performance drawn together, and none alone is music with
-  a real arrangement's textures.
+- `gen` is one word for rules 1 to 8: they are one arrangement, its parts, chords,
+  motif, texture, bands, rhythm and performance drawn together, and none alone is
+  music with a real arrangement's textures.
 - `meters` is a word of its own: it moves every beat and bar line, so a run can keep
   4/4 and `bench ... meters` grade each meter alone. It changes only the loops it puts
   in another meter or starts part-way.
@@ -674,7 +718,8 @@ and at most 1 (`velocity.go`):
 - **The unit** is one number for a recording and a MIDI program, by one rule: the
   recording's loudest notes are given the velocity the generator gives a line's
   loudest. `lineTop` reads that from the arranger's own draw, the median over the
-  tonal parts of 64 loops it arranges at a fixed seed of a part's ninetieth
+  tonal parts of 64 loops it composes alone at a fixed seed, textures and no band
+  (a band's parts play at their kinds' velocities), of a part's ninetieth
   percentile of velocity, 0.570. The unit is the ninetieth percentile, by nearest
   rank, of the levels known within the bound among the program's notes in the
   recordings measured together, over that. The `unit` column names which

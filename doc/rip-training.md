@@ -164,6 +164,9 @@ An event's fields:
   `kick`), or the recorded instrument's name in NSynth (`guitar_acoustic_002`).
 - `piece`: a strike of a loop's kit, its piece's number in the loop's `kit`; it names
   no `instr`, the drum it sounded on being no part of what was struck.
+- `key`: a recorded kit's hit, its key in its MIDI file, of a line or of none: what
+  names its piece to the frame model (§5). No other event has one, so a rendered
+  loop's label is byte for byte what it was before the field.
 - `cents`: on a note that moves, where it sits at each frame from `frame` to `end`, one
   frame at least, in cents from `midi`'s cell centre to a tenth, the tuning in it: its
   step's bend and its voice's vibrato as the engine played them (audio's
@@ -176,8 +179,9 @@ An event's fields:
 Six kinds of event are in use: a drum hit, `drum` 0 to 2 at `midi` 0; a note on a
 voice, with its `wave` and `voice`; a recorded note, such as one of NSynth's, whose
 `wave` is -1 and whose voice is unknown; a strike of no line, `drum` -1 at `midi` 0,
-something struck that no drum head or pitch owns, such as a tom or a crash from E-GMD
-or a piece of a loop's kit, which names its `piece`;
+something struck that no drum head or pitch owns, such as a tom or a crash from E-GMD,
+which names its `key` as each of a recorded kit's hits does, or a piece of a loop's
+kit, which names its `piece`;
 a note that moves, with its `cents`; and a tracked note, a recorded note whose `cents`
 its pitch track writes (below). `glide` draws from two streams of its own, so a loop's patterns, key, voices and tuning are those
 the same line draws without it:

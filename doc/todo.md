@@ -62,7 +62,8 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    nearer one, and a check that drops a render whose hits draw no onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced
    and multiphonic filters `examples.json` allows and a pipeline bench on the 53
    held-out instruments), then more loops, or width 384 (`DIM=384 HEADS=12
-   FFN=1536`, 7 million weights), each measured by `bench` on clean and
+   FFN=1024` with the blocks in use, `BLOCK_CONV=15 GATE=gelu`, its weights
+   not counted yet), each measured by `bench` on clean and
    augmented loops and by the truths on the recordings, and shipped only when it
    beats the analysis on both; a hundredfold or more needs a GPU to train and
    would not run in the engine's budget. A vocal line is a line like any other
@@ -195,18 +196,16 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    what the arrangement still lacks is a chord read per beat as the set of
    ringing pitches, rendered as a pad under the lines. The corpus plays no
    pedal: one that holds the notes, with labels that say so, is still to build.
-8. The judge as a trained stage ([Rip design](rip-design.md) §7) is built and
-   none is fitted on recordings or installed: `rows`, `tool/rip-train`'s
-   `judge.py` and the root's `ripjudge.bin`
+8. The judge as a trained stage ([Rip design](rip-design.md) §7) is built, and
+   every pair installed comes with a judge fitted on its rows: `rows`,
+   `tool/rip-train`'s `judge.py` and the root's `ripjudge.bin`
    ([a judge](../tool/rip-train/README.md#a-judge)). Left:
-   - The fit: the CC BY collections that train, renders and the engine's
-     mixes, never a set that only measures nor a full track, read with a
-     collection left out, singing reported and never a gate; a bass line
-     under drums when recordings are in the fit; and the row's next version,
-     with the note's voice.
+   - The fit: a bass line under drums, as recordings are in it, and the row's
+     next version, with the note's voice.
    - `bench` grades the loaded models under the installed scores whatever the root
      holds, as a round is benched before a judge is fitted on its weights.
-     Once a judge is accepted it should grade what `rip` hears.
+     Where the root's judge is the loaded notes model's it should grade what
+     `rip` hears.
    - `rows` knows a recording by its audio's checksum, so a truth corrected
      after its rows were written is not read again: remove the recording's
      `.json`. The smallest close: the truth's checksum beside the rows.

@@ -553,7 +553,8 @@ and the checkpoint earn their keep.
      than its spread, singing apart, which is reported and holds no stage
      back. A recording is judged in one pass. The decoder then says what it
      kept and dropped, the live view's last read. The stage stands since audio
-     v0.22.0 and stapes v0.19.0, with no fit installed: the row and the
+     v0.22.0 and stapes v0.19.0, and every pair installed comes with a judge
+     fitted on its rows: the row and the
      judge's file (library §9), `rows`, `judge.py` and the root's
      `ripjudge.bin` ([a judge](../tool/rip-train/README.md#a-judge)).
    - **Sections.** A recording is read in parts, a boundary where tempo,

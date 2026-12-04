@@ -511,8 +511,9 @@ To write your own:
   weight file carries the shape, so `ripmodels` loads any of them as long as the
   inputs and heads are its. `pipeline.sh` passes all but the window (`DIM`,
   `HEADS`, `LAYERS`, `FFN`, `BLOCK_CONV`, `GATE`); keep a head 32 wide
-  (`DIM=384 HEADS=12 FFN=1536`). A checkpoint records its shape, and `train.py`
-  refuses to resume or start from one of another, naming both.
+  (`DIM=384 HEADS=12 FFN=1024 BLOCK_CONV=15 GATE=gelu` on the blocks in use).
+  A checkpoint records its shape, and `train.py` refuses to resume or start
+  from one of another, naming both.
 
 ## By hand
 

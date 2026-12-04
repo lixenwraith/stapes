@@ -360,21 +360,6 @@ class TheBeatAndTheBarLine(unittest.TestCase):
         none = label([note(0, 10, 60, "guitar")], 200, source="b.wav").window(0, 200)
         self.assertEqual([int(none[k].sum()) for k in ("beat", "downbeat", "metered")], [0, 0, 0])
 
-    def test_a_bent_window_sways_its_beats_with_its_hits(self):
-        """A window read along a tempo that sways takes the beat and the bar line nearest along its curve, as it
-        takes every target: each stays on the hit it fell on, and the beats stand no steady grid apart."""
-        frames, kick, hat = 1654, 0, 2  # eight bars of 4/4 at 100 bpm, a hat on every beat and a kick on every line
-        grid = rendered([], frames, 8)
-        hits = [{"frame": f, "end": f, "drum": hat, "midi": 0, "vel": 0.8, "wave": -1, "family": F["drums"]} for f in grid.beats.tolist()]
-        hits += [{**h, "drum": kick} for h in hits[::4]]
-        _, t = train.bent(Frames(frames), rendered(hits, frames, 8), 512, 2, None, random.Random(2), None)
-        asked = t["metered"] > 0
-        self.assertGreater(int(asked.sum()), 400)
-        self.assertEqual(t["beat"][asked].tolist(), t["drums"][asked, hat].tolist())
-        self.assertEqual(t["downbeat"][asked].tolist(), t["drums"][asked, kick].tolist())
-        apart = np.diff(np.flatnonzero(np.diff(t["beat"].astype(int)) == 1))  # from one mark's first frame to the next's
-        self.assertFalse(set(apart.tolist()) <= {51, 52}, apart)
-
     def test_a_window_with_no_grid_of_its_own_is_asked_no_beat(self):
         """A window spliced of two clips and one real drums are laid under hold hits of another grid, and the padding
         past a loop's end holds none: each asks the beat and the bar line nothing, where a plain window asks its loop's."""
@@ -605,7 +590,7 @@ class WhatIsStruck(unittest.TestCase):
 
     def test_a_hit_a_label_left_out_asks_what_hears_a_strike_nothing(self):
         """A hit a corpus's left.tsv lists, which its loop's label leaves out as drawing no sound, asks the onset, drums,
-        struck and struckvel heads nothing on its frame and one either side, whatever they say there, plain or bent, and
+        struck and struckvel heads nothing on its frame and one either side, whatever they say there, and
         every other head what it was; a peak there is none a line reads, and a run says how many frames it covers."""
         with tempfile.TemporaryDirectory() as d:
             corpus(d, [{"events": [hit(8, 0)]}, {"events": [hit(8, 0), hit(32, 0), note(40, 60, 60, "piano")]}])
@@ -626,8 +611,6 @@ class WhatIsStruck(unittest.TestCase):
         model.y[..., model.cfg.slice("struck")] = -9.0
         model.y[0, [8, 20, 32], model.cfg.slice("struck").start] = 9.0
         self.assertEqual(train.evaluate(model, frs, tgs, "cpu")["hits"][0], 1.0)
-        _, bent = train.bent(fr, lab, 32, 2, None, random.Random(2), None)
-        self.assertTrue(bent["left"].any())
 
     def test_a_line_reads_the_heads_peaks_against_what_is_struck_or_a_minute_where_nothing_is(self):
         """A held-out or validation line gives the struck head's F1 at its peaks over the score its weight puts at a
@@ -1022,7 +1005,7 @@ class TheBatches(unittest.TestCase):
             os.mkdir(at(name))
             corpus(at(name), labels, 96, noise)
         np.savez(at("noise.npz"), white=(0.5 + rng.random((400, ripmodels.VALUES))).astype(np.float32), room=np.zeros(ripmodels.VALUES, np.float32))
-        cls.flags = ["--corpus", at("loops"), "--out", at("out.bin"), "--holdout", "0", "--batch", "2", "--pcen", "--shuffle", "0.5", "--bend", "0.5",
+        cls.flags = ["--corpus", at("loops"), "--out", at("out.bin"), "--holdout", "0", "--batch", "2", "--pcen", "--shuffle", "0.5",
                      "--ring", "0.5", "--channel", at("noise.npz") + ":0.5", "--over", at("drums") + ":0.5", "--mix", at("drums") + ":0.2",
                      "--extra", at("loops") + ":0.3", "--sung", at("loops") + ":0.5"]
 
@@ -1712,21 +1695,18 @@ class ThePlacedStart(unittest.TestCase):
         self.assertRegex(held, r", placed starts' F1 \d\.\d{3} within 3 frames, their strikes' \d\.\d{3} \(")
         self.assertNotIn("placed starts", validation)
 
-    def test_shuffled_and_bent_windows_and_drums_laid_over_carry_the_reaches(self):
+    def test_shuffled_windows_and_drums_laid_over_carry_the_reaches(self):
         """A shuffled window's chunks of a loop of placed starts keep each start's stretches where they fall in the
-        chunk, a bent window takes them nearest along its curve, cut again by its edges, and drums laid over a window
-        keep them as they were, a hit inside one marked as a hit is anywhere: the onset's and at its pitch the strike's."""
+        chunk, and drums laid over a window keep them as they were, a hit inside one marked as a hit is anywhere: the
+        onset's and at its pitch the strike's."""
         lab = label([note(40, 60, 60, "voice")], 86, reach=3, placed=True)  # a chunk long: every clip of it is the whole loop
         _, spliced = train.shuffled(lambda rng: (Frames(86), lab), 256, 2, random.Random(1))
         want = np.zeros(256, np.uint8)
         for at in (0, 86, 172):
             want[at + 36:at + 45] = 2
         self.assertEqual(spliced["stretch"].tolist(), want.tolist())
-        _, bent = train.bent(Frames(86), lab, 48, 2, None, random.Random(2), None)
-        self.assertTrue(bent["stretch"].any())
-        for t in (spliced, bent):
-            for k in ("stretch", "starts"):
-                np.testing.assert_array_equal(t["pitch" + k], np.where(np.arange(ripmodels.PITCHES) == 60 - LOW, t[k][:, None], 0), k)
+        for k in ("stretch", "starts"):
+            np.testing.assert_array_equal(spliced["pitch" + k], np.where(np.arange(ripmodels.PITCHES) == 60 - LOW, spliced[k][:, None], 0), k)
         hits = label([{"frame": f, "end": f, "drum": 0, "midi": 0, "vel": 0.8, "wave": -1, "family": F["drums"]} for f in (38, 70)], 86)
         _, plain = train.sample(Frames(86), lab, 0, 86, 2)
         _, laid = train.sample(Frames(86), lab, 0, 86, 2, (Frames(86), hits, 0.0), random.Random(1))

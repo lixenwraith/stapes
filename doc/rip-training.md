@@ -15,7 +15,7 @@ Where each part stands:
   `--channel`, `--over` with its heard-hit rule, draws by length, `skip.txt`, a recorded kit's lag
   and its hits that draw no sound (`left.tsv`),
   `make_noise.py`, `--pitchnet` and its `ripnotes.bin`, `--shuffle`, `--extra`,
-  `--cell`, `--dip`, `--ring`, `--bend`, `--dilations`, `--sung`, each event's family (`families`,
+  `--cell`, `--dip`, `--ring`, `--dilations`, `--sung`, each event's family (`families`,
   the list's `family` cell, each note's program, every part of a file), the family head and
   `--family-holdout`, `--validate`, `tune ... truth`, a moving note's `cents`, `corpus ... glide`,
   the notes model's cents head, `corpus ... labels` and a `from` list's `pitch` column,
@@ -1151,12 +1151,6 @@ attack's rise in energy, its harmonics absent and nothing labelled, as a guitar'
 rings near 104 Hz on every pluck. The rise is read in the sharp plane, which hears the attack
 when it comes, each band's energy over the times the plane's bands count a steady tone there,
 about twenty at A0 and one at the top, so a low note's rise counts once.
-
-**`--bend share`** reads that share of the plain windows along a tempo that sways: a rate up
-to 18% either way and a slow sine of up to 12 frames, the features interpolated and the
-targets taken nearest, so no steady grid or pulse is there to learn, as a pianist's isn't.
-The beat, the bar line and their mask are taken the same way and sway with the hits, and so
-are a placed start's stretches, the onset's and the strike's, cut again by the window's edges.
 
 **`--strike-weight w`** is a strike's weight against a frame without one, 20 by default.
 **`--again-weight a`** weighs a strike of a pitch still sounding a times more, a placed start's

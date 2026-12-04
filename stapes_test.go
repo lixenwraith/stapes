@@ -4098,8 +4098,9 @@ func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 // TestACorpusFromTakesABatchAfterItsLoops: a batch joining a corpus of
 // recordings numbers its loops after those on disk, which stay, so no recording
 // repeats or is lost; a MIDI file of toms alone is skipped, a tom beside a kick
-// an onset of no drum and no pitch; the list's family labels a recording's notes,
-// every strike the drums'. Under labels its loops are labelled again, frames kept.
+// an onset of no drum and no pitch, each under its key; the list's family labels
+// a recording's notes, every strike the drums'. Under labels its loops are
+// labelled again, frames kept.
 func TestACorpusFromTakesABatchAfterItsLoops(t *testing.T) {
 	dir := t.TempDir()
 	corpus, list := filepath.Join(dir, "corpus"), filepath.Join(dir, "list.csv")
@@ -4156,8 +4157,8 @@ func TestACorpusFromTakesABatchAfterItsLoops(t *testing.T) {
 			t.Fatal(err)
 		}
 		sources = append(sources, l.Source)
-		if l.Source == "a.wav" && (len(l.Events) != 2 || l.Events[1].Drum != -1 || l.Events[1].MIDI != 0 || l.Events[0].Family != familyIndex("drums") || l.Events[1].Family != familyIndex("drums")) {
-			t.Errorf("a's kick and tom read %+v, want the tom an onset of drum -1, midi 0, both the drums'", l.Events)
+		if l.Source == "a.wav" && (len(l.Events) != 2 || l.Events[1].Drum != -1 || l.Events[1].MIDI != 0 || l.Events[0].Family != familyIndex("drums") || l.Events[1].Family != familyIndex("drums") || l.Events[0].Key != 36 || l.Events[1].Key != 48) {
+			t.Errorf("a's kick and tom read %+v, want the tom an onset of drum -1, midi 0, both the drums' and each under its key", l.Events)
 		}
 		if l.Source == "d.wav" && (len(l.Events) != 1 || l.Events[0].MIDI != 64 || l.Events[0].Family != familyIndex("guitar")) {
 			t.Errorf("d's note reads %+v, want E4 the guitar's", l.Events)

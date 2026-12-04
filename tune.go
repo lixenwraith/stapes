@@ -1122,6 +1122,7 @@ type corpusEvent struct {
 	Part   string    `json:"part,omitempty"`  // the line of a rendered loop it plays in
 	Instr  string    `json:"instr,omitempty"` // what it sounds on: a voice's name, a drum's, or a recorded instrument's
 	Piece  *int      `json:"piece,omitempty"` // a strike of a loop's kit: its piece's number in the kit
+	Key    int       `json:"key,omitempty"`   // a recorded kit's hit: its key in its MIDI file
 }
 
 // centsList is where a note sits at each of its frames, NaN at a frame its pitch
@@ -1968,7 +1969,7 @@ func corpusRecording(base, wav, source string, family int, vel func(float64) flo
 		lab.Events = append(lab.Events, ev)
 	}
 	for _, h := range hits {
-		e := corpusEvent{Frame: frame(h.Start), End: frame(h.Start), Drum: int(h.Drum), Vel: vel(h.Vel), Wave: -1, Family: familyIndex("drums")}
+		e := corpusEvent{Frame: frame(h.Start), End: frame(h.Start), Drum: int(h.Drum), Vel: vel(h.Vel), Wave: -1, Family: familyIndex("drums"), Key: h.Key}
 		// a hit put on its sound whose onset reads no rise there draws none
 		if r := onsetRise(flux, h.Start+lag+lagRise); lab.Lag != nil && e.Frame >= 0 && e.Frame < frames && r < hitBound {
 			lab.Left = append(lab.Left, leftHit{Frame: e.Frame, Key: h.Key, Drum: e.Drum, Vel: h.Vel, Why: hitWhy[0], sec: h.Start, rise: r})

@@ -5479,10 +5479,11 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	labels, engine := filepath.Join(dir, "labels"), filepath.Join(dir, "engine")
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 200 2 gen glide labels\n", labels))
+	const drawn = 2000 // a voice alone gliding twice: about 4 loops in 1,000, wherever the draws put them
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s %d 2 gen glide labels\n", labels, drawn))
 	var eng corpusLoop // the first loop that is a gliding voice alone
 	at, hole, cut := -1, -1, -1
-	for i := 0; i < 200 && at < 0; i++ {
+	for i := 0; i < drawn && at < 0; i++ {
 		data, _ := os.ReadFile(filepath.Join(labels, fmt.Sprintf("loop_%03d.json", i)))
 		if eng = (corpusLoop{}); json.Unmarshal(data, &eng) != nil {
 			t.Fatalf("loop %d: %s", i, data)
@@ -5510,7 +5511,7 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 	if at < 0 {
 		t.Fatal("no loop of a gliding voice alone")
 	}
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 200 2 gen glide part %d/200\n", engine, at))
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s %d 2 gen glide part %d/%d\n", engine, drawn, at, drawn))
 	name := fmt.Sprintf("loop_%03d", at)
 	wav, _ := os.ReadFile(filepath.Join(engine, name+".wav"))
 	rendered, _ := os.ReadFile(filepath.Join(engine, name+".json"))
@@ -5720,18 +5721,20 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 	for _, in := range []struct {
 		dir, name string
 		amp       float64
-	}{{dir, "bass_synthetic_000", 0.5}, {dir, "synth_lead_synthetic_001", 0.5}, {quiet, "keyboard_acoustic_002", 0}} {
-		if err := writeNSynth(in.dir, in.name, in.amp, 21, 108, 4); err != nil { // a partial set, as a train slice holds
+	}{{dir, "bass_synthetic_000", 0.5}, {dir, "synth_lead_synthetic_001", 0.5}, {quiet, "keyboard_acoustic_002", 0},
+		{dir, "guitar_acoustic_003", 0.5}, {dir, "keyboard_electronic_004", 0.5}, {dir, "vocal_acoustic_005", 0.5}} {
+		if err := writeNSynth(in.dir, in.name, in.amp, 21, 108, 4); err != nil { // a partial set, as a train slice holds, with the families a band plays on
 			t.Fatal(err)
 		}
 	}
 	set, err := loadSampleSet(dir)
-	if err != nil || len(set.bass) != 1 || len(set.other) != 1 {
+	if err != nil || len(set.bass) != 1 || len(set.other) != 4 {
 		t.Fatalf("index: %v, %d bass and %d other instrument(s)", err, len(set.bass), len(set.other))
 	}
 	sps := audio.SamplesPerStep(120)
 	notes := []audio.RipEvent{{At: 2 * sps, For: 2 * sps, MIDI: 62, Vel: 0.8}, {At: 14*sps + 1234, For: 2 * sps, MIDI: 58, Vel: 0.5}, {At: 26 * sps, For: 2 * sps, MIDI: 71, Vel: 1}}
-	_, line, err := set.play(set.other[0], notes, 32*sps, cents, map[sampleKey][]float64{}, true)
+	lead := set.other[slices.IndexFunc(set.other, func(in *sampleInstr) bool { return in.name == "synth_lead_synthetic_001" })]
+	_, line, err := set.play(lead, notes, 32*sps, cents, map[sampleKey][]float64{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -5781,7 +5784,7 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 		}
 		labels[i] = data
 		for _, e := range lab.Events {
-			if e.Drum == -1 && (e.Wave != -1 || e.Voice != nil || e.Family != familyIndex("bass") && e.Family != familyIndex("synth")) {
+			if e.Drum == -1 && (e.Wave != -1 || e.Voice != nil || !slices.ContainsFunc(append(slices.Clip(set.bass), set.other...), func(in *sampleInstr) bool { return in.family == e.Family })) {
 				t.Errorf("loop %d: sampled midi %d labelled wave %d, voice %v, family %d", i, e.MIDI, e.Wave, e.Voice, e.Family)
 			}
 			if e.Drum >= 0 && e.Family != familyIndex("drums") {
@@ -6258,6 +6261,17 @@ func writeNSynth(dir, name string, amp float64, lo, hi, step int) error {
 	})
 }
 
+// swelling is a singer's recorded note at pitch p: a sine at 0.5 rising over
+// its first 0.8 s, held 3 s and released over the last, at the set's rate
+func swelling(p int) []float64 {
+	x := make([]float64, 4*nsynthRate)
+	for i := range x {
+		at := float64(i) / nsynthRate
+		x[i] = 0.5 * min(1, at/0.8, 4-at) * math.Sin(2*math.Pi*audio.NoteFreq(p)*at)
+	}
+	return x
+}
+
 // writeNotes writes note's samples at each pitch, every step semitones from lo
 // to hi, as NSynth names and writes a recorded note: 16-bit, at the set's rate
 func writeNotes(dir, name string, lo, hi, step int, note func(pitch int) []float64) error {
@@ -6476,11 +6490,12 @@ func TestAGuitarPlaysInsideAGuitarsRange(t *testing.T) {
 
 // TestAnArrangedLoopsHarmonyMovesUnderItsParts: every arranged loop's chords
 // change in its bars, each of its key; its chordal parts sound the chord that
-// sounds, its bass the chord's root on each bar line, and its melody one of the
-// chord's tones on more bar lines than notes of the scale alone would
+// sounds, its bass the chord's root on each bar line, and its melody or sung
+// line one of the chord's tones on more bar lines than notes of the scale alone
+// would
 func TestAnArrangedLoopsHarmonyMovesUnderItsParts(t *testing.T) {
 	c := labelCorpus(t)
-	chordal := []string{"chords", "left", "strum", "pad", "arpeggio"}
+	chordal := []string{"chords", "left", "strum", "comp", "pad", "arpeggio"}
 	var in, out, roots, lines, melodyIn, melodyLines int
 	for i, l := range c.loops {
 		if l.Kind != "arranged" {
@@ -6524,7 +6539,7 @@ func TestAnArrangedLoopsHarmonyMovesUnderItsParts(t *testing.T) {
 				if e.MIDI%12 == chordAt(l, e.Frame+2)[0] {
 					roots++
 				}
-			case e.Part == "melody" && onLine(l, e.Frame):
+			case (e.Part == "melody" || e.Part == "sung") && onLine(l, e.Frame):
 				melodyLines++
 				if heard {
 					melodyIn++
@@ -6690,10 +6705,10 @@ func TestAMelodyGrowsFromItsMotif(t *testing.T) {
 	}
 }
 
-// TestPartsDoubleEnterAndDropOut: a double plays the melody's notes at the
-// unison or an octave over some or all of a loop; a part comes in part-way or
-// drops out in a share of the loops of more than one; and a loop is a line
-// alone to six parts, each size in a share
+// TestPartsDoubleEnterAndDropOut: a double plays the melody's notes, or a
+// band's chords', at the unison or an octave over some or all of a loop; a part
+// comes in part-way or drops out in a share of the loops of more than one; and
+// a loop is a line alone to six parts, each size in a share
 func TestPartsDoubleEnterAndDropOut(t *testing.T) {
 	c := labelCorpus(t)
 	sizes := map[int]int{}
@@ -6708,6 +6723,9 @@ func TestPartsDoubleEnterAndDropOut(t *testing.T) {
 		if dbl := parts["double"]; len(dbl) > 0 {
 			doubled++
 			mel := parts["melody"]
+			if comp := parts["comp"]; len(comp) > 0 {
+				mel = comp
+			}
 			for _, e := range dbl {
 				near := func(m corpusEvent) bool { return abs(m.Frame-e.Frame) <= 6 }
 				j := slices.IndexFunc(mel, func(m corpusEvent) bool { return near(m) && (m.MIDI-e.MIDI)%12 == 0 })
@@ -6717,7 +6735,7 @@ func TestPartsDoubleEnterAndDropOut(t *testing.T) {
 				case j >= 0:
 					octave++
 				case e.Cents == nil && e.Frame < l.Frames-8 && !slices.ContainsFunc(mel, func(m corpusEvent) bool { return near(m) && m.Cents != nil }):
-					t.Errorf("loop %d: the double's midi %d at frame %d, no melody note there", i, e.MIDI, e.Frame)
+					t.Errorf("loop %d: the double's midi %d at frame %d, no note of its line there", i, e.MIDI, e.Frame)
 				}
 			}
 			if dbl[len(dbl)-1].Frame-dbl[0].Frame < (mel[len(mel)-1].Frame-mel[0].Frame)*3/4 {
@@ -6748,7 +6766,7 @@ func TestPartsDoubleEnterAndDropOut(t *testing.T) {
 		enters += b2i(in)
 		drops += b2i(out)
 	}
-	t.Logf("%d arranged loops by their parts %v; %d doubled, %d notes at the unison and %d an octave apart, %d over part of the melody; of %d of more than one part a part enters in %d and drops out in %d", arranged, sizes, doubled, unison, octave, partly, several, enters, drops)
+	t.Logf("%d arranged loops by their parts %v; %d doubled, %d notes at the unison and %d an octave apart, %d over part of their line; of %d of more than one part a part enters in %d and drops out in %d", arranged, sizes, doubled, unison, octave, partly, several, enters, drops)
 	if unison == 0 || octave == 0 || partly == 0 || partly == doubled || enters < several/8 || drops < several/8 {
 		t.Error("doubles, entries or drops are missing")
 	}
@@ -6759,6 +6777,178 @@ func TestPartsDoubleEnterAndDropOut(t *testing.T) {
 	}
 	if sizes[7] > 0 {
 		t.Errorf("%d loop(s) of seven parts", sizes[7])
+	}
+}
+
+// TestBandsPlayInTheirShares: an arranged loop plays as each band of the table
+// in its share, within four of its binomial deviations, a kit, a bass and the
+// band's chords in every one, and each line on a family the set holds sounds
+// as its band's: the chords on a guitar or the keys, the bass on a bass, a
+// second guitar on a guitar
+func TestBandsPlayInTheirShares(t *testing.T) {
+	c := labelCorpus(t)
+	held := map[int]bool{}
+	for _, in := range append(slices.Clip(c.set.bass), c.set.other...) {
+		held[in.family] = true
+	}
+	got := make([]int, len(bands))
+	var arranged, lines int
+	for i, l := range c.loops {
+		if l.Kind != "arranged" {
+			continue
+		}
+		arranged++
+		parts := byPart(l)
+		if len(parts["comp"]) == 0 {
+			continue
+		}
+		comp := "unlabelled"
+		if f := parts["comp"][0].Family; f >= 0 {
+			comp = audio.RipFamilies[f]
+		}
+		second := len(parts["melody"])+len(parts["arpeggio"])+len(parts["double"]) > 0
+		k := slices.IndexFunc(bands, func(b band) bool { return b.comp == comp && b.second == second && b.sung == (len(parts["sung"]) > 0) })
+		if k < 0 || len(parts["drums"]) == 0 || len(parts["bass"]) == 0 {
+			t.Errorf("loop %d: a band of %v, its chords on %s", i, slices.Sorted(maps.Keys(parts)), comp)
+			continue
+		}
+		got[k]++
+		for name, evs := range parts {
+			if name == "drums" {
+				continue
+			}
+			kind := partKinds[slices.IndexFunc(partKinds, func(p partKind) bool { return p.name == name })]
+			if want := familyIndex(cmp.Or(kind.band, bands[k].comp)); held[want] {
+				lines++
+				if j := slices.IndexFunc(evs, func(e corpusEvent) bool { return e.Family != want }); j >= 0 {
+					t.Errorf("loop %d: a band's %s note sounds as family %d on %s", i, name, evs[j].Family, evs[j].Instr)
+				}
+			}
+		}
+	}
+	t.Logf("%d arranged loops, as each band %v; %d lines of theirs on a family the set holds", arranged, got, lines)
+	for k, b := range bands {
+		n := float64(arranged)
+		if want, sd := b.share*n, math.Sqrt(n*b.share*(1-b.share)); math.Abs(float64(got[k])-want) > 4*sd {
+			t.Errorf("%d loops play as band %d (%+v), want %.0f within %.0f", got[k], k, b, want, 4*sd)
+		}
+	}
+}
+
+// TestABandStacksItsLinesAsTheyArePlayed: in about half the bands the bass
+// strikes with the band's chords, at each of their strikes and elsewhere on a
+// bar line alone, where both play; a second guitar doubles the chords an octave
+// apart in a third of the bands with one, and leads in the rest, an arpeggio
+// under a sung line and a melody where there is none
+func TestABandStacksItsLinesAsTheyArePlayed(t *testing.T) {
+	c := labelCorpus(t)
+	var played, locked, seconds, doubles, notes, octaves int
+	for i, l := range c.loops {
+		parts := byPart(l)
+		comp, bass := parts["comp"], parts["bass"]
+		if l.Kind != "arranged" || len(comp) == 0 || len(bass) == 0 {
+			continue
+		}
+		played++
+		step := 15 / (float64(l.BPM) * audio.RipFrameSec) // a sixteenth's frames
+		from, to := max(comp[0].Frame, bass[0].Frame)-3, min(comp[len(comp)-1].Frame, bass[len(bass)-1].Frame)+3
+		var struck, on []int // the chords' strikes, each onset over three quarters of a step after the one before, and the bass's onsets
+		for k, e := range comp {
+			if (k == 0 || float64(e.Frame-comp[k-1].Frame) > 0.75*step) && e.Frame >= from && e.Frame <= to {
+				struck = append(struck, e.Frame)
+			}
+		}
+		for _, e := range bass {
+			if e.Frame >= from && e.Frame <= to {
+				on = append(on, e.Frame)
+			}
+		}
+		near := func(at []int) func(int) bool {
+			return func(f int) bool { return slices.ContainsFunc(at, func(g int) bool { return abs(g-f) <= 3 }) }
+		}
+		with, where := 0, 0
+		for _, f := range struck {
+			with += b2i(near(on)(f))
+		}
+		for _, f := range on {
+			where += b2i(near(struck)(f) || near(l.Downbeats)(f))
+		}
+		if len(struck) > 1 && float64(with) >= 0.95*float64(len(struck)) && float64(where) >= 0.95*float64(len(on)) {
+			locked++
+		}
+		lead, sung := len(parts["melody"])+len(parts["arpeggio"]) > 0, len(parts["sung"]) > 0
+		switch dbl := parts["double"]; {
+		case len(dbl) > 0:
+			seconds++
+			doubles++
+			for _, e := range dbl {
+				notes++
+				octaves += b2i(slices.ContainsFunc(comp, func(m corpusEvent) bool { return abs(m.Frame-e.Frame) <= 6 && abs(m.MIDI-e.MIDI) == 12 }))
+			}
+		case lead:
+			seconds++
+			if len(parts["arpeggio"]) > 0 != sung {
+				t.Errorf("loop %d: a second guitar's %v beside a sung line: %v", i, slices.Sorted(maps.Keys(parts)), sung)
+			}
+		}
+	}
+	t.Logf("%d bands, their bass struck with their chords in %d; %d with a second guitar, doubling the chords in %d, %d of the double's %d notes an octave from theirs", played, locked, seconds, doubles, octaves, notes)
+	if share := float64(locked) / float64(played); share < 0.4 || share > 0.65 {
+		t.Errorf("the bass struck with the chords in %.2f of the bands", share)
+	}
+	if n := float64(seconds); math.Abs(float64(doubles)-n/3) > 4*math.Sqrt(n*2/9) || float64(octaves) < 0.95*float64(notes) {
+		t.Error("a second guitar doubles the chords otherwise than in a third of its bands, an octave apart")
+	}
+}
+
+// TestASungLineIsHeldUntilItsSingerSpeaks: over 300 loops on a singer whose
+// notes swell for 0.8 s and a synthesizer's vocal, a band's sung line is sung by
+// the singer, never by the synthesizer or the engine's voice standing in, each
+// note held past the time its recording takes to speak, heard here apart
+func TestASungLineIsHeldUntilItsSingerSpeaks(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeNotes(dir, "vocal_acoustic_000", 48, 72, 2, swelling); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNSynth(dir, "vocal_synthetic_001", 0.5, 36, 96, 2); err != nil {
+		t.Fatal(err)
+	}
+	set, err := loadSampleSet(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	singer := set.other[slices.IndexFunc(set.other, func(in *sampleInstr) bool { return !in.synthetic })]
+	speaks := func(midi int) float64 { // the seconds the singer's note takes to speak, shifted to midi
+		pitch := singer.nearest(midi)
+		h := listen(swelling(pitch)[:int(nsynthHold*nsynthRate)], nsynthRate)
+		return float64(shiftedLen(h.speak, math.Exp2(float64(midi-pitch)/12))) / audio.AudioSampleRate
+	}
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	loops, err := s.corpus(tuneOptions{loops: 300, bars: 4, seed: 5, gen: true, labels: true, samples: set})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines, notes, held int
+	for i, l := range loops {
+		evs := byPart(l.label)["sung"]
+		if len(evs) == 0 {
+			continue
+		}
+		lines++
+		for _, e := range evs {
+			if e.Instr != singer.name {
+				t.Errorf("loop %d: a sung note on %s", i, e.Instr)
+				continue
+			}
+			notes++
+			held += b2i(float64(e.End-e.Frame+1)*audio.RipFrameSec >= speaks(e.MIDI))
+		}
+	}
+	t.Logf("%d sung lines, %d notes on the singer, %d of them held past its speaking", lines, notes, held)
+	if lines == 0 || held < notes {
+		t.Error("a sung note is let go before its singer speaks")
 	}
 }
 

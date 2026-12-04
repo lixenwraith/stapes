@@ -846,6 +846,22 @@ proves wrong or that a document now states, and link the document instead.
   hand keep two octaves over their instrument's lowest key. A note is cut to the
   loop's span before the performance moves it, and one played early then starts
   the loop, or a pickup's first note vanishes at frame 0.
+- The sampler judges each part apart (`fits`): a recording too slow to speak in
+  one part's shortest notes leaves that part to the engine's voice and still
+  plays the next part, so a left hand can sound on another instrument than its
+  chords. A singer's held tones are such a recording: put into `theLabels`' set,
+  they failed `TestChordsSound` and `TestOverlaps`, so a band's sung line is
+  tested on a corpus of its own (`TestASungLineIsHeldUntilItsSingerSpeaks`). A
+  band's parts play their family alone, so a set a test gives them holds a
+  guitar, keys and a singer, or its lines fall to the engine's voices.
+- A corpus's loop draws its band where it is arranged (`arrange`), and a loop
+  composed alone draws a texture: `lineTop`, the measured velocity's unit,
+  composes 64 loops so, and an extra draw from the arranger's stream there moves
+  it and with it every recorded set's measured velocities at their next labels.
+- A test that takes the first drawn loop of a kind (a voice alone gliding, in
+  `TestAPitchTrackPlacesARecordingsNotes`) draws enough for any draw: one more
+  value from the arranger's stream redraws every loop, and the bands' put the
+  first such loop of the 200 it once drew at 1,200.
 - **A guitar's range is one number in three places**: `familyRanges`' guitar row
   (C♯1 to A6), read by the generator for a recorded guitar and the engine's; the
   guitar's set's `highest_key` in a root (A6), which takes out what a guitar

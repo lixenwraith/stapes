@@ -436,7 +436,9 @@ Left open by what landed, each with the option not taken:
 ### A set a kind of sound
 
 - Priority: P1
-- Affected files: `kinds.go`, `tune.go`, `tool/rip-train/pipeline.sh`, `lixenwraith/audio` (the decoders)
+- Affected files: `kinds.go`, `tune.go`, `fit.go`, `cmd_doc.go` (`live`), `arrange.go`
+  (`familyRanges`), `tool/rip-train/pipeline.sh`, `tool/rip-lab/audit/corpuscount.py`,
+  `lixenwraith/audio` (the decoders)
 
 A recording read as singing is ripped under singing's own set (`rip.voice.toml`), one
 read as drums under the drums', one read as a guitar under the guitar's (the built-in
@@ -472,11 +474,54 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
   reads what the models hear of a kit over the recording, by part and by line, not a
   rate over the whole.
 - `fits` and a live stream rip under the root's own set and read no kind, so a sung
-  line's fit there is held to the voice heard, and a guitar ripped live keeps notes
-  over its highest key and fits its lines free of the string.
+  line's fit there is held to the voice heard and a guitar played live keeps notes
+  over its highest key with no line held to the string, until both read the kind as
+  `rip` does, the stream from what it has heard.
 - The kind is the recording's, so a sung line in a recording read as drums or as none
   (a song with a kit and a singer) is still held to a guessed voice: it wants the line's
   own family.
+- A generated loop read as a guitar takes the guitar's whole recipe, the string wave
+  among it, on every line whatever plays it, until a guitar's highest key and string
+  hold only the lines a guitar plays, by each line's own family.
+- `tune ... truth`'s log names no set by recording, so a table by kind cannot say which
+  set a recording was ripped under, until the log names each recording's kind and its
+  set.
+- A guitar's range is one number in three places, `familyRanges`, a root's
+  `rip.guitar.toml` (`highest_key`) and `tool/rip-lab/audit/corpuscount.py` (`GUITAR`),
+  that nothing compares at run time, until `loadKinds` says where the guitar's set names
+  a highest key other than `familyRanges`' top and a test holds `corpuscount.py`'s range
+  to it.
+
+### Read the rip on real mixes
+
+- Priority: P1
+- Affected files: `tool/rip-train/pipeline.sh` (`readback`), `lixenwraith/audio`
+  (`rip.go`)
+
+The read-back holds no real mix, so what an ear test found on real mixes counts
+nowhere: a quiet passage of a loud recording written faint, notes far over a line and
+octave doubles written, and drums written where none play (the lab's
+`rounds/ear-twin/RECORD.md`, 2026-12-04; audio's rip is being mended for them), until
+the read-back holds real mixes, which only measure, and counts each.
+
+### Hold each stand-in to its family's keys
+
+- Priority: P2
+- Affected files: `arrange.go` (`sampledKeys`, `guitarsInRange`)
+
+Another family's stand-in, the engine's instrument that plays a recorded part where the
+recording cannot, plays the recording's keys and not its family's (`familyKeys`), until
+each is held to its family's keys as the guitar's is (`guitarsInRange`).
+
+### Draw a loop's line-up as a band's
+
+- Priority: P2
+- Affected files: `arrange.go` (`instrument`)
+
+The generator draws each part's instrument alone, by its kind's families, so its
+line-ups are not a band's (a guitar with a bass in 17% of arranged loops, a voice in
+2%), until it draws a loop's instruments together, as bands play, and a count of a
+corpus's line-ups reads so.
 
 ### Hear what is struck
 

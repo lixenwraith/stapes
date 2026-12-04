@@ -67,9 +67,9 @@ flowchart TD
    - the frame model, `ripframe.bin` (`ripmodels.FrameSpec`, §3): a
      transformer over the band frames, its heads the onsets, the drums, the wave
      and voice genes a frame, the family of the highest note
-     (`RipFrames.Family`, which no decoder reads yet), and whether a beat and a
-     bar line fall on the frame (`Beat`, `Downbeat`); alone, each pitch's
-     salience, strike, release and velocity too;
+     (`RipFrames.Family`, which `kinds.go` reads for a recording's kind), and
+     whether a beat and a bar line fall on the frame (`Beat`, `Downbeat`);
+     alone, each pitch's salience, strike, release and velocity too;
    - the notes model, `ripnotes.bin` (`ripmodels.NotesSpec`, the trainer's
      PitchNet), read only beside a frame model: a cell net over the harmonic
      stack, the same weights at every key, its heads each pitch's salience,

@@ -525,34 +525,14 @@ def ringing(e, rng):
     e += out[:, None] * ripmodels.sine_response(hz)
 
 
-# Bent windows: a tempo read along a slow curve, so no grid or steady pulse is there to learn
-BEND_RATE, BEND_SWAY = 0.18, 12  # the window's tempo up to this share either way, swaying this many frames
-
-
-def bent(fr, lab, window: int, planes: int, over, rng, heard):
-    """a window read along a curve over the frames of a longer or shorter one: the features interpolated, the targets nearest"""
-    rate = math.exp(rng.uniform(-BEND_RATE, BEND_RATE))
-    sway, period, phase = rng.uniform(0, BEND_SWAY), rng.uniform(150, 500), rng.uniform(0, 2 * math.pi)
-    n = int(window * rate + 2 * BEND_SWAY) + 2
-    x, out = sample(fr, lab, rng.randrange(max(len(fr) - n, 0) + 1), n, planes, over, rng, heard)
-    t = np.arange(window)
-    g = np.clip(t * rate + BEND_SWAY + sway * np.sin(2 * math.pi * t / period + phase), 0, n - 1.001)
-    lo = g.astype(np.int64)
-    f = (g - lo)[:, None].astype(np.float32)
-    near = np.rint(g).astype(np.int64)
-    out = {k: v[near] for k, v in out.items()}
-    out["stretch"], out["pitchstretch"] = edged(out["stretch"]), edged(out["pitchstretch"])
-    return x[lo] * (1 - f) + x[lo + 1] * f, out
-
-
 def stack(samples):
     frs, tgs = zip(*samples)
     out = {k: torch.from_numpy(np.stack([t[k] for t in tgs])) for k in tgs[0]}
     return torch.from_numpy(np.stack(frs)), {k: v if v.dtype in (torch.int8, torch.int32, torch.int64) else v.float() for k, v in out.items()}
 
 
-def batch(draw, window: int, size: int, rng: random.Random, planes: int, channel=None, share: float = 0.0, pick=None, shuffle: float = 0.0, bend: float = 0.0):
-    """size random windows of `window` frames from the loops draw(rng) picks, a share through the channel, a share shuffled, a share of the rest bent"""
+def batch(draw, window: int, size: int, rng: random.Random, planes: int, channel=None, share: float = 0.0, pick=None, shuffle: float = 0.0):
+    """size random windows of `window` frames from the loops draw(rng) picks, a share through the channel, a share shuffled"""
     samples = []
     for _ in range(size):
         heard = channel if channel is not None and rng.random() < share else None
@@ -560,9 +540,7 @@ def batch(draw, window: int, size: int, rng: random.Random, planes: int, channel
             samples.append(shuffled(pick, window, planes, rng, heard))
             continue
         fr, lab, over = draw(rng)
-        if rng.random() < bend:
-            samples.append(bent(fr, lab, window, planes, over, rng, heard))
-            continue
+        rng.random()  # the draw --bend took, kept so that a seed gives the batches it gave before
         samples.append(sample(fr, lab, rng.randrange(max(len(fr) - window, 0) + 1), window, planes, over, rng, heard))
     return stack(samples)
 
@@ -1254,7 +1232,6 @@ def main() -> None:
     ap.add_argument("--pcen", action="store_true", help="two more input planes, each band's PCEN and their mean, the fine plane's and the sharp one's; a notes model hears all four")
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
-    ap.add_argument("--bend", type=float, default=0.0, help="the share of windows read along a tempo that sways, so no grid or steady pulse is there to learn")
     ap.add_argument("--ring", type=float, default=0.0, help="the share of windows with a body's ring at every attack, at one pitch whatever the note")
     ap.add_argument("--dilations", default="", help="PitchNet's long convolutions, their frames apart, comma-separated: 3,9,27 hears half a second either way; "
                     "from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")
@@ -1544,7 +1521,7 @@ def main() -> None:
         score()
     # Processes, since a batch is Python holding the interpreter's lock; forked, they share the corpora's pages until a
     # write copies one, and the collector, frozen while they fork, writes to no header of theirs
-    build = lambda rng: batch(draw, args.window, args.batch, rng, planes, channel, channel_share, pick, args.shuffle, args.bend)
+    build = lambda rng: batch(draw, args.window, args.batch, rng, planes, channel, channel_share, pick, args.shuffle)
     loader = torch.utils.data.DataLoader(Batches(build, args.seed, args.shard_seed), batch_size=None, sampler=range(step, args.steps),
                                          num_workers=args.builders, prefetch_factor=2, multiprocessing_context="fork")
     gc.freeze()

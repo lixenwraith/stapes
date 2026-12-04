@@ -860,7 +860,7 @@ proves wrong or that a document now states, and link the document instead.
 - A corpus cycles six tempos (`tuneTempos`) and its last loops are the ones
   held out, so a held-out loop's tempo was always trained on: a beat head's
   held-out F1 says nothing of a tempo it never met. `tempos a,b,c` takes a
-  list of any length, and `--bend` sways a window's tempo.
+  list of any length.
 - A change that must not move the corpus or the bench is read before and after
   with an empty root and `XDG_CONFIG_HOME`: the hash of `corpus <dir> 24 4 aug
   gen meters overlaps nowav`'s files, `bench 12 4` and `bench 24 16 meters`.

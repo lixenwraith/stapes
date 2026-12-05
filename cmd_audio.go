@@ -541,7 +541,7 @@ func cmdStat(s *Session, a []string) error {
 	if err := s.eng.SpecError(); err != nil {
 		fmt.Fprintf(s.out, "spec error: %v\n", err)
 	}
-	ear := "the analysis"
+	ear := "no model, so a rip refuses"
 	if s.frontEnd != nil {
 		ear = s.ear()
 	}

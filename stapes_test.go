@@ -1190,28 +1190,6 @@ func TestAFrameModelUnderItsOldNameIsNamedNotLoaded(t *testing.T) {
 	}
 }
 
-// TestASetNamingAHarnessKeyLoadsAndIsTold: a root's set that names a key only
-// audio's analysis reads loads as it is, and the session says in one line that no
-// rip with models reads the key.
-func TestASetNamingAHarnessKeyLoadsAndIsTold(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, ripFile), "[rip]\nkick_share = 0.06\ncross = 0.003\nstrike = 0.6\n")
-	files, err := ResolveFiles(root, "", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out bytes.Buffer
-	s, err := NewSession(Options{Backend: "null", Out: &out, Files: files})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer teardown(t, s)
-	if s.rip.Strike != 0.6 || !strings.Contains(out.String(), ": kick_share, cross read by no rip with models") {
-		t.Errorf("a set naming kick_share and cross loaded strike %v and said: %s", s.rip.Strike, out.String())
-	}
-}
-
 // TestDocumentsFollowTheSearchPath: the documents are found in vif's audio folder,
 // whatever the root, and save back there, an untitled one included, where vif reads
 // it next run; -config-music and -config-sounds name a document outright.

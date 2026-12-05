@@ -301,9 +301,6 @@ func NewSession(o Options) (*Session, error) {
 		} else {
 			s.rip, s.ripSrc = p, f
 			fmt.Fprintf(out, "rip params %s\n", f)
-			if keys := harnessKeys(data); keys != nil {
-				fmt.Fprintln(out, harnessSays(f, keys))
-			}
 		}
 	}
 	if t := files.ripTarget; t != "" {

@@ -67,8 +67,8 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   naming both, a development build's `(devel)` reading any, and a file it names
   that is not its bytes, or one of these it does not name, is refused by name;
   refused, no model loads and a rip refuses, at the built-in parameters. A set
-  that names a key only audio's analysis reads (audio's `RipHarnessKeys`) loads,
-  and the session says in one line that no rip with models reads it.
+  that names a key only audio's analysis reads (audio's `RipHarnessKeys`) loads
+  silently, and no rip with models reads the key.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:

@@ -301,7 +301,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   every loop's voices do, augmented or not. So a note sounds as its label says:
   on its pitch, as loud as its velocity, spoken before it is let go, each a
   test's rule. No pedal holds a note on past its label's end, since that ring
-  is a held key's sound and taught two answers for one ([todo](todo.md) item 7
+  is a held key's sound and taught two answers for one ([todo](todo.md) item 6
   holds the pedal that would say so). It renders the loop off A440 by up to a
   quarter tone either way (`SetTuning`), since recordings are.
   Every loop, augmented or not, is laid at a level drawn between -32 and -14

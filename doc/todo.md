@@ -65,28 +65,21 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    FFN=1024` with the blocks in use, `BLOCK_CONV=15 GATE=gelu`, its weights
    not counted yet), each measured by `bench` on clean and
    augmented loops and by the truths on the recordings, and shipped only when it
-   beats the analysis on both; a hundredfold or more needs a GPU to train and
+   beats the models on both; a hundredfold or more needs a GPU to train and
    would not run in the engine's budget. A vocal line is a line like any other
    to the rip; a voice has a vibrato and a vowel's formants now
    (`tool/rip-train/focus/vocal.toml` draws them), neither a gene, so the fit
    and the models' voice heads do not search them: genes for both once a corpus
-   with them has trained, and a real vocal recording held out. The analysis also
-   leans on a lone oscillator starting every note at phase 0: at random phases
-   two lines on one instrument stop parting
-   (`TestRipTellsTheLeadByItsCharacter`), as a recording's would. Then the
+   with them has trained, and a real vocal recording held out. Then the
    weights and a tuned parameter set shipped as data, `DefaultRipParams` kept
    for a recording nothing tuned for.
-3. A bass attack reads as a kick and a chord's attack as a snare in the analysis:
-   a harmonic check on the hit (a percussive rise with a pitched tail is a note)
-   until the frame model takes the front end.
-4. Key changes within a recording are outside the rip: a key per phrase (a
-   chromatic note is an accidental on its step now). Through the analysis two
-   voices in one register are decoded together; from a model's strikes any
-   number of notes sound at once, parted into two lines, so a chord's inner
-   notes land in the under line rather than a line of their own.
-5. A sustained note with a wide vibrato can still read as two: the front end
-   reads a recording's tuning first now, and a vibrato wider than a quarter
-   tone would still cross rows. A pitch prior that holds a semitone wobble (a
+3. Key changes within a recording are outside the rip: a key per phrase (a
+   chromatic note is an accidental on its step now). From a model's strikes
+   any number of notes sound at once, parted into two lines, so a chord's
+   inner notes land in the under line rather than a line of their own.
+4. A sustained note with a wide vibrato can still read as two: a model's front
+   end reads no tuning, and a vibrato wider than a quarter tone would still
+   cross rows. A pitch prior that holds a semitone wobble (a
    higher cost for a one-semitone move than per semitone of a leap, or the
    salience smoothed across the neighbours before the path), measured on a
    rendered vibrato voice, which the voices have now. Through a notes model
@@ -105,8 +98,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    - One error from validation carried in the weight file, the same margin at
      every reading, was the other rule with no number set by hand. Not taken:
      the miss differs by place, steady or gliding, so one number joins legato
-     steps on a steady voice or nothing on a glide, and the file gains a field
-     (a transformer change and a format version). It is the fallback if
+     steps on a steady voice or nothing on a glide. It is the fallback if
      `within` reads well under 63% on real singing.
    - A corpus scoop rises over its note's whole length, since a step's bend
      ends with its note: a scoop that settles early, as a singer's does, needs
@@ -142,10 +134,10 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
        next if settled frames fill the gliding row on real singing.
      - Two strings holding one pitch at one onset, a unison, give both of the
        score's notes the first string's contour.
-6. The decoder's and the parting's constants tuned against truths: the
-   stream costs (`streamJump`, `streamLength`, `streamLevel`, `streamSwitch`),
-   the lead rule's default and `cross` would be tuned on music rather than set
-   by hand. The models' thresholds (`strike`, `strike_low`, `strike_again`,
+5. The decoder's and the parting's constants tuned against truths: the
+   stream costs (`streamJump`, `streamLength`, `streamLevel`, `streamSwitch`)
+   and the lead rule's default would be tuned on music rather than set by
+   hand. The models' thresholds (`strike`, `strike_low`, `strike_again`,
    `release`, `voicing`) are searched by `tune ... truth <list>` through the
    loaded models by pitch and onset, as the mean over its list's conditions
    under a guard, the frames kept between runs ([Rip design
@@ -187,13 +179,12 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    of them its resample: samples kept at the rip's rate beside its frames, or
    a resample at 2:1 that low-passes only the samples it keeps (audio's), would
    spare most of it.
-7. The pedal: a piano arpeggio under pedal rings three or four notes at once,
-   and the analysis's two lines hold two, so the second line's eighths read as
-   held notes. A model's strikes start every note struck however many ring;
-   what the arrangement still lacks is a chord read per beat as the set of
-   ringing pitches, rendered as a pad under the lines. The corpus plays no
-   pedal: one that holds the notes, with labels that say so, is still to build.
-8. The judge as a trained stage ([Rip design](rip-design.md) §7) is built, and
+6. The pedal: a piano arpeggio under pedal rings three or four notes at once,
+   and a model's strikes start every note struck however many ring; what the
+   arrangement still lacks is a chord read per beat as the set of ringing
+   pitches, rendered as a pad under the lines. The corpus plays no pedal: one
+   that holds the notes, with labels that say so, is still to build.
+7. The judge as a trained stage ([Rip design](rip-design.md) §7) is built, and
    every pair installed comes with a judge fitted on its rows: `rows`,
    `tool/rip-train`'s `judge.py` and the root's `ripjudge.bin`
    ([a judge](../tool/rip-train/README.md#a-judge)). Left:
@@ -201,7 +192,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
      next version, with the note's voice.
    - `bench` grades the loaded models under the installed scores whatever the root
      holds, as a round is benched before a judge is fitted on its weights.
-     Where the root's judge is the loaded notes model's it should grade what
+     Where the root's judge is the loaded models' it should grade what
      `rip` hears.
    - `rows` knows a recording by its audio's checksum, so a truth corrected
      after its rows were written is not read again: remove the recording's
@@ -214,13 +205,13 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    - A count from rows reads apart from `truth`'s decode (the trainer's README
      says why); audio's own open items are in
      [its todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#close-what-a-judge-leaves-open).
-9. A performance's character, generated: `corpus ... gen` draws one by hand,
+8. A performance's character, generated: `corpus ... gen` draws one by hand,
    accents, swells and fades, a feel and a jitter a part and a tempo's drift
    ([Rip training §3](rip-training.md#arranged-loops)). Left: how loudness
    and timing move in the performances of a set that trains (GuitarSet's
    annotations against a steady grid), measured there and the draws set from
    it, judged as any corpus change, a pair. No round may learn it from a track.
-10. A recorded note's velocity is measured from its recording under the
+9. A recorded note's velocity is measured from its recording under the
     `measured` word ([Rip training §3](rip-training.md#a-recordings-velocities)).
     Left:
     - The bent voices: the bank's piano and bass, whose hammer's filter and
@@ -405,10 +396,10 @@ Left open by what landed, each with the option not taken:
   a place in the weight file ([Rip training §7](rip-training.md#7-the-models)),
   is the way if audio must tell every pitch of a frame its voice, not twelve.
 - The measure rides in the weight file as a frame head of no weights, and a
-  measure a family would fit the same head at eight values. Not taken: named
-  constants in a version of the file after 5, which changes transformer's
-  format and loader; what brings them is a constant not the notes model's own
-  or one a caller needs before any frame is heard ([audio's
+  measure a family would fit the same head at eight values. Not taken: a named
+  constant, which a file states since transformer's version 6, as it states
+  its frames' layout (`ripmodels.Layout`), until the trainer's export writes
+  it ([audio's
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#carry-a-notes-voice-further)).
 - What plays a cell is taught at a quarter of the frame's like weights
   (`PLAYS`), since its heads teach the channels the decoders read ([Rip
@@ -509,16 +500,6 @@ the read-back holds real mixes, which only measure, and counts each.
 Another family's stand-in, the engine's instrument that plays a recorded part where the
 recording cannot, plays the recording's keys and not its family's (`familyKeys`), until
 each is held to its family's keys as the guitar's is (`guitarsInRange`).
-
-### Draw a loop's line-up as a band's
-
-- Priority: P2
-- Affected files: `arrange.go` (`instrument`)
-
-The generator draws each part's instrument alone, by its kind's families, so its
-line-ups are not a band's (a guitar with a bass in 17% of arranged loops, a voice in
-2%), until it draws a loop's instruments together, as bands play, and a count of a
-corpus's line-ups reads so.
 
 ### Hear a loop beside its label in the app
 
@@ -791,8 +772,8 @@ rip are in place; what remains:
 2. Matching by reconstruction: a bar's distance to a member as the rip of the
    member's render against the bar, in place of `BarDistance`, with `Memoize`
    paying for each render once; measure it against the mechanical grouping.
-3. Several voices in a register: the two lines are decoded together now and
-   parted again by pitch, length and strength, the lead the busier line or
+3. Several voices in a register: the melody register's notes are parted into
+   two lines by pitch, length and strength, the lead the busier line or
    the one the listener names (`rip ... lead`); a colour per note as one more
    thing a line keeps in `streams`, from `RipNote.Bright`, an unmeasured note
    (`RipUnmeasured`, its fundamental under a concurrent note's partial
@@ -807,7 +788,7 @@ rip are in place; what remains:
    trained front end attributes to the note.
 5. `refine` takes minutes a round, every judge a render and a hearing of the
    song: candidates judged in parallel through private engines (the registry
-   is the one shared thing), and the sweep's bars rendered once a pattern.
+   is the one shared thing).
 6. Listening as data: an A/B of two renders where the listener picks the
    nearer, and a line named as the lead, kept as files beside the truths; a
    few dozen such pairs would set the weights of `Fidelity`'s three terms and

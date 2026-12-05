@@ -100,7 +100,7 @@ func cmdTune(s *Session, a []string) error {
 		o.generations = n
 		return nil
 	}
-	usage := errors.New("want tune [generations] [file], or tune [pool] [generations] truth <list> [guard <x>] [frames <dir>] [hold <GB>] [weigh <reading,...>] [genes <gene,...>]")
+	usage := errors.New("want tune [pool] [generations] truth <list> [guard <x>] [frames <dir>] [hold <GB>] [weigh <reading,...>] [genes <gene,...>]")
 	if i := slices.Index(a, "truth"); i >= 0 {
 		if i > 2 || i+1 >= len(a) {
 			return usage
@@ -156,19 +156,7 @@ func cmdTune(s *Session, a []string) error {
 		}
 		return s.tuneTruth(o, s.path(a[i+1]), "", s.frontEnd)
 	}
-	if len(a) > 2 {
-		return usage
-	}
-	if len(a) > 0 {
-		if err := generations(a[0]); err != nil {
-			return err
-		}
-	}
-	file := ""
-	if len(a) > 1 {
-		file = s.path(a[1])
-	}
-	return s.tune(o, file)
+	return fmt.Errorf("tune needs truth <list>: it tunes the models' decoders on recordings and their truths (%w)", usage)
 }
 
 // corpus renders the loops, each with its expected rip, all held at once: what
@@ -2534,20 +2522,20 @@ func (t *benchTally) mean() audio.RipScore {
 	return audio.RipScore{Tempo: t.sum.Tempo / d, Bars: t.sum.Bars / d, Drums: t.sum.Drums / d, Melody: t.sum.Melody / d, Bass: t.sum.Bass / d, Total: t.sum.Total / d}
 }
 
-// bench grades the session's front ends, the analysis and the model when one
-// loaded, on fresh arranged loops at a steady tempo from a bar line, clean and
-// augmented, by the mean of each rip's score against the loop's expected rip,
-// so a trained model is measured before it is trusted with a recording; under
-// meters each meter's mean with the rips that read it, verbose every loop
+// bench grades the loaded models on fresh arranged loops at a steady tempo from
+// a bar line, clean and augmented, by the mean of each rip's score against the
+// loop's expected rip, so a trained model is measured before it is trusted with
+// a recording; under meters each meter's mean with the rips that read it,
+// verbose every loop. With no model loaded it refuses
 func (s *Session) bench(o tuneOptions, verbose bool) error {
 	type front struct {
 		name string
 		fe   audio.RipFrontEnd
 	}
-	fronts := []front{{"analysis", nil}}
-	if s.frontEnd != nil {
-		fronts = append(fronts, front{"model", s.frontEnd})
+	if s.frontEnd == nil {
+		return fmt.Errorf("bench grades the models: %w", errNoModels)
 	}
+	fronts := []front{{"model", s.frontEnd}}
 	var rows []benchRow
 	for _, aug := range []bool{false, true} {
 		o.aug = aug
@@ -2627,36 +2615,6 @@ func (r benchRow) read() string {
 
 func benchScore(sc audio.RipScore) string {
 	return fmt.Sprintf("%.3f (tempo %.2f bars %.2f drums %.2f melody %.2f bass %.2f)", sc.Total, sc.Tempo, sc.Bars, sc.Drums, sc.Melody, sc.Bass)
-}
-
-// tune searches the rip's parameters over the loops the corpus renders, each
-// candidate scored by how its rip of every loop, through the package's own
-// analysis, compares with the loop's expected rip
-func (s *Session) tune(o tuneOptions, file string) error {
-	loops, err := s.corpus(o)
-	if err != nil {
-		return err
-	}
-	ranges := audio.RipGeneRanges()
-	bounds := make([]genetic.ParameterBounds, len(ranges))
-	for i, r := range ranges {
-		bounds[i] = genetic.ParameterBounds{Min: r[0], Max: r[1]}
-	}
-	over := fmt.Sprintf("%d loop(s) of %d bar(s)", len(loops), o.bars)
-	best, base, err := s.search(o, over, bounds, s.rip.Genes(), false, func(genes []float64) float64 {
-		p := audio.RipParamsFromGenes(genes)
-		var sum float64
-		for _, l := range loops {
-			if r, err := audio.RipSamples(l.audio, audio.AudioSampleRate, p); err == nil {
-				sum += audio.CompareRips(r, l.want).Total
-			}
-		}
-		return sum / float64(len(loops))
-	})
-	if err != nil {
-		return err
-	}
-	return s.keepRip(file, audio.RipParamsFromGenes(best.Data), best.Score, base)
 }
 
 // search runs the generational engine over genes within bounds from start, a

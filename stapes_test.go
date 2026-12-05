@@ -6,7 +6,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"hash/fnv"
+	"io/fs"
 	"maps"
 	"math"
 	"math/cmplx"
@@ -42,6 +46,7 @@ func newTestSession(t *testing.T, out *bytes.Buffer) *Session {
 	if s.startErr != nil {
 		t.Fatalf("null backend must start: %v", s.startErr)
 	}
+	s.harness = audio.RipTestHarness() // a rip with no model hears through audio's analysis, as only a test's may
 	// the searches sized for a test: enough to run every path, not to be good
 	s.fit = fitOptions{notes: 2, generations: 1, pool: 4, seed: 1}
 	s.compressOpt = compressOptions{generations: 3, pool: 6, seed: 1}
@@ -946,7 +951,7 @@ func saveModel(t *testing.T, file string, cfg transformer.Config) {
 
 // TestTheNotesModelLoadsBesideTheFrameModel: ripnotes.bin beside ripframe.bin gives
 // rip its notes, and the session and stat name the frame model and the notes
-// model with their files; alone, it is named and the analysis listens.
+// model with their files; alone, it is named and no model loads.
 func TestTheNotesModelLoadsBesideTheFrameModel(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
@@ -990,9 +995,10 @@ func TestTheNotesModelLoadsBesideTheFrameModel(t *testing.T) {
 }
 
 // TestARootIsLoadedByItsBundle: bundle writes a root's files as one line once they
-// load together, the root is then loaded by it, and a file it names swapped, or
-// one of the root's rip it does not name, is refused by name and the analysis
-// listens at the built-in parameters; a judge the models do not read is no bundle.
+// load together, the root is then loaded by it, and a file it names swapped or
+// gone, or one of the root's rip it does not name, is refused by name, at the
+// built-in parameters, and a rip refuses; a judge the models do not read is no
+// bundle.
 func TestARootIsLoadedByItsBundle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root, table := t.TempDir(), filepath.Join(t.TempDir(), "table.txt")
@@ -1014,6 +1020,12 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, loops[0].audio)
 	line := fmt.Sprintf("bundle %s table %s needs v0.1.0\n", root, table)
 	if err := Execute(s, line); err == nil || !strings.Contains(err.Error(), "notes model") {
 		t.Errorf("a bundle of a judge fitted through another notes model: %v", err)
@@ -1046,12 +1058,16 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	}{
 		{kindFile(root, soundVoice), "rip.voice.toml is not the bundle's: its sha256", func() { writeFile(t, kindFile(root, soundVoice), "[rip]\nrelease = 0.6\n") }},
 		{kindFile(root, soundGuitar), "rip.guitar.toml is not the bundle's: it names no such file", func() { writeFile(t, kindFile(root, soundGuitar), "[rip]\n") }},
+		{filepath.Join(root, judgeFile), judgeFile + ": open ", func() { os.Remove(filepath.Join(root, judgeFile)) }},
 	} {
 		was, _ := os.ReadFile(c.file)
 		c.change()
 		r, said := open()
-		if r.frontEnd != nil || r.judge != nil || r.kinds != nil || r.rip.Strike != audio.DefaultRipParams().Strike || !strings.Contains(said, c.says) || !strings.Contains(said, "(the analysis listens") {
+		if r.frontEnd != nil || r.judge != nil || r.kinds != nil || r.rip.Strike != audio.DefaultRipParams().Strike || !strings.Contains(said, c.says) || !strings.Contains(said, "(no model loads, so a rip refuses") {
 			t.Errorf("a root whose %s changed loaded models %v, a judge %v, kinds %v: %s", filepath.Base(c.file), r.frontEnd != nil, r.judge != nil, r.kinds, said)
+		}
+		if err := Execute(r, "rip "+wav+" loop"); err == nil || !strings.Contains(err.Error(), errNoModels.Error()) {
+			t.Errorf("a root whose %s changed rips: %v", filepath.Base(c.file), err)
 		}
 		if was == nil {
 			os.Remove(c.file)
@@ -1142,7 +1158,7 @@ func TestTheNoticesNameWhatTheBinaryLinks(t *testing.T) {
 
 // TestAFrameModelUnderItsOldNameIsNamedNotLoaded: a root that holds ripmodel.bin
 // and no ripframe.bin says the file is to be renamed, loads nothing from it and
-// hears with the analysis.
+// a rip refuses.
 func TestAFrameModelUnderItsOldNameIsNamedNotLoaded(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
@@ -1168,7 +1184,7 @@ func TestAFrameModelUnderItsOldNameIsNamedNotLoaded(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer teardown(t, s)
-	said := oldFrameFile + " is now " + frameFile + ", so rename " + old + " (the analysis listens)"
+	said := oldFrameFile + " is now " + frameFile + ", so rename " + old + " (no model loads, so a rip refuses)"
 	if s.frontEnd != nil || !strings.Contains(out.String(), said) {
 		t.Errorf("a root holding %s alone loaded a model %v and said: %s", oldFrameFile, s.frontEnd != nil, out.String())
 	}
@@ -2319,35 +2335,66 @@ func TestFilesOverlayMergesAMIDIFile(t *testing.T) {
 	}
 }
 
-// TestTuneSearchesTheRipParameters is the verb's contract on a search too small
-// to be good: it renders a corpus from the registered patterns, scores the
-// current parameters, runs the generations asked, and leaves the session with
-// parameters that load back, written when a candidate beat the start.
-func TestTuneSearchesTheRipParameters(t *testing.T) {
+// TestNoFileButATestNamesTheHarness: audio's analysis is the tests' alone, so no
+// file of the repository but a test's names audio.RipTestHarness, and a rip a
+// person runs hears through its models or refuses.
+func TestNoFileButATestNamesTheHarness(t *testing.T) {
+	fset := token.NewFileSet()
+	files := 0
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && path != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata"):
+			return filepath.SkipDir
+		case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go"):
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		files++
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Name == "RipTestHarness" {
+				t.Errorf("%s names the tests' harness", fset.Position(id.Pos()))
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil || files == 0 {
+		t.Fatalf("read %d files: %v", files, err)
+	}
+}
+
+// TestARipWithNoModelsIsRefused: a session no model loaded in, as a person runs
+// it, rips nothing: rip and live refuse naming the file a root needs, tune
+// without truth refuses, and bench, which grades the models, refuses too.
+func TestARipWithNoModelsIsRefused(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	file := filepath.Join(t.TempDir(), "rip.toml")
-	if err := s.tune(tuneOptions{loops: 2, bars: 2, generations: 1, pool: 4, seed: 1}, file); err != nil {
-		t.Fatalf("tune: %v\n%s", err, out.String())
+	s.harness = nil
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "generation 0") || !strings.Contains(out.String(), "current parameters score") {
-		t.Fatalf("no search reported:\n%s", out.String())
-	}
-	if audio.ValidateRipParams(s.rip) != nil {
-		t.Errorf("the session listens with parameters out of range: %+v", s.rip)
-	}
-	if data, err := os.ReadFile(file); err == nil {
-		if _, err := audio.LoadRipParams(data); err != nil {
-			t.Errorf("the written parameters do not load: %v", err)
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, loops[0].audio)
+	for _, c := range []struct{ line, says string }{
+		{"rip " + wav + " loop", errNoModels.Error()},
+		{"live " + wav + " heard", errNoModels.Error()},
+		{"tune 1", "tune needs truth <list>"},
+		{"bench 1 2", errNoModels.Error()},
+	} {
+		if err := Execute(s, c.line); err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s with no model: %v, want %q", c.line, err, c.says)
 		}
-	} else if !strings.Contains(out.String(), "they stay") {
-		t.Errorf("neither written nor kept:\n%s", out.String())
 	}
-	runOrFatal(t, s, &out, `
-! tune 0
-! tune 1 2 3
-`)
+	if len(s.rips) != 0 {
+		t.Errorf("a rip kept with no model: %v", slices.Collect(maps.Keys(s.rips)))
+	}
 }
 
 // hearCount counts what a front end hears
@@ -2599,7 +2646,7 @@ func TestAReadingJoinsTheScoresOnlyWhenWeighed(t *testing.T) {
 type analysisEar struct{}
 
 func (analysisEar) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
-	return audio.Ripper{Params: p}.Hear(x, rate)
+	return audio.Ripper{Params: p, FrontEnd: audio.RipTestHarness()}.Hear(x, rate)
 }
 
 // crescendoTruth is loop.wav in a new folder, four bars of a bass line over a
@@ -2652,7 +2699,7 @@ func crescendoTruth(t *testing.T, s *Session) (list string, r *audio.Rip, lab co
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err = audio.Ripper{Params: s.rip, Lead: s.lead}.Samples(x, rate)
+	r, err = audio.Ripper{Params: s.rip, FrontEnd: audio.RipTestHarness(), Lead: s.lead}.Samples(x, rate)
 	if err != nil || len(r.Notes) == 0 || len(r.Hits()) == 0 || len(r.Bars) < 2 {
 		t.Fatalf("the start's rip: %v, %d notes, %d hits, %d bars: no fixture", err, len(r.Notes), len(r.Hits()), len(r.Bars))
 	}
@@ -2809,7 +2856,7 @@ func TestTuneTruthMovesOnlyTheGenesItIsTold(t *testing.T) {
 type builtHeads struct{ beat, down map[int]float64 }
 
 func (h builtHeads) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
-	f, err := audio.Ripper{Params: p}.Hear(x, rate)
+	f, err := audio.Ripper{Params: p, FrontEnd: audio.RipTestHarness()}.Hear(x, rate)
 	if err != nil {
 		return nil, err
 	}
@@ -3017,7 +3064,7 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := audio.Ripper{Params: start, Lead: s.lead}.Samples(x, rate)
+		r, err := audio.Ripper{Params: start, FrontEnd: audio.RipTestHarness(), Lead: s.lead}.Samples(x, rate)
 		if err != nil || len(r.Hits()) == 0 {
 			t.Fatalf("the start's rip of %s: %v, %d hits: no fixture", name, err, len(r.Hits()))
 		}
@@ -3075,7 +3122,7 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 type builtStruck map[int]float64
 
 func (h builtStruck) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
-	f, err := audio.Ripper{Params: p}.Hear(x, rate)
+	f, err := audio.Ripper{Params: p, FrontEnd: audio.RipTestHarness()}.Hear(x, rate)
 	if err != nil {
 		return nil, err
 	}
@@ -3266,7 +3313,7 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 		s.rip = start
 		out.Reset()
 		os.Remove(file)
-		if err := s.tuneTruth(tuneOptions{generations: 1, pool: 4, seed: 1, guard: 1, hold: hold, frames: frames}, list, file, nil); err != nil {
+		if err := s.tuneTruth(tuneOptions{generations: 1, pool: 4, seed: 1, guard: 1, hold: hold, frames: frames}, list, file, audio.RipTestHarness()); err != nil {
 			t.Fatalf("tune truth holding %g GB: %v\n%s", hold, err, out.String())
 		}
 		for _, l := range strings.SplitAfter(out.String(), "\n") {
@@ -3294,11 +3341,11 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 	if w, err := audio.LoadRipParams(wrote); err == nil {
 		p = w
 	}
-	held, conds, err := readTruthList(list, nil, "", "")
+	held, conds, err := readTruthList(list, audio.RipTestHarness(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone, _, err := readTruthList(list, nil, "", "")
+	gone, _, err := readTruthList(list, audio.RipTestHarness(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3951,7 +3998,7 @@ corpus %s 2 2
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := audio.RipWAV(f, s.rip)
+	r, err := audio.Ripper{Params: s.rip, FrontEnd: audio.RipTestHarness()}.WAV(f)
 	f.Close()
 	if err != nil {
 		t.Fatal(err)
@@ -5886,17 +5933,26 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 }
 
 // TestBenchGradesEachMeterAndListsEveryLoop: bench renders fresh loops, clean
-// and augmented, and grades the analysis on both; meters grades each meter's
+// and augmented, and grades the model on both; meters grades each meter's
 // loops apart, with the rips that read the meter; verbose lists a line per loop
 // with its meter, and then the three worst by total
 func TestBenchGradesEachMeterAndListsEveryLoop(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
+	cfg := ripmodels.FrameSpec()
+	cfg.Dim, cfg.Heads, cfg.Layers, cfg.FFN = 8, 2, 1, 8
+	m, err := transformer.NewRandom(cfg, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.frontEnd, err = ripmodels.New(m); err != nil {
+		t.Fatal(err)
+	}
 	const loops = 2
 	runOrFatal(t, s, &out, fmt.Sprintf("bench %d 3 meters verbose\n", loops)) // the seed's second loop is 12/8
 	said := out.String()
-	for _, row := range []string{"analysis on 2 clean loop(s): ", "analysis on 2 augmented loop(s): ", "  in 12/8, 1 loop(s): ", "  in 4/4, 1 loop(s): ", ", its bar in "} {
+	for _, row := range []string{"model on 2 clean loop(s): ", "model on 2 augmented loop(s): ", "  in 12/8, 1 loop(s): ", "  in 4/4, 1 loop(s): ", ", its bar in "} {
 		if !strings.Contains(said, row) {
 			t.Errorf("no %q in what bench graded:\n%s", row, said)
 		}

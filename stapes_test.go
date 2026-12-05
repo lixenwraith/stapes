@@ -995,9 +995,10 @@ func TestTheNotesModelLoadsBesideTheFrameModel(t *testing.T) {
 }
 
 // TestARootIsLoadedByItsBundle: bundle writes a root's files as one line once they
-// load together, the root is then loaded by it, and a file it names swapped, or
-// one of the root's rip it does not name, is refused by name, at the built-in
-// parameters, and a rip refuses; a judge the models do not read is no bundle.
+// load together, the root is then loaded by it, and a file it names swapped or
+// gone, or one of the root's rip it does not name, is refused by name, at the
+// built-in parameters, and a rip refuses; a judge the models do not read is no
+// bundle.
 func TestARootIsLoadedByItsBundle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root, table := t.TempDir(), filepath.Join(t.TempDir(), "table.txt")
@@ -1057,6 +1058,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	}{
 		{kindFile(root, soundVoice), "rip.voice.toml is not the bundle's: its sha256", func() { writeFile(t, kindFile(root, soundVoice), "[rip]\nrelease = 0.6\n") }},
 		{kindFile(root, soundGuitar), "rip.guitar.toml is not the bundle's: it names no such file", func() { writeFile(t, kindFile(root, soundGuitar), "[rip]\n") }},
+		{filepath.Join(root, judgeFile), judgeFile + ": open ", func() { os.Remove(filepath.Join(root, judgeFile)) }},
 	} {
 		was, _ := os.ReadFile(c.file)
 		c.change()

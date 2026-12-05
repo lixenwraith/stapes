@@ -1093,7 +1093,7 @@ proves wrong or that a document now states, and link the document instead.
   reads from it, which can rise as its onset head grows surer while
   its beats' F1 rises. Read a line at its last step, each head by its own score
   on the recordings, not by one sum. A round's `.bin` is its pick's export: a
-  line's file is its `.last.pt` through `average.py --out`.
+  line's file is its checkpoint's `.pt` through `average.py --out`.
 - `ripmodels.features` over a whole long recording overflows: its PCEN average
   is one running sum over growing weights, past float64 near 24,000 frames
   (284 s), and every frame after is NaN under a RuntimeWarning alone. Hear a

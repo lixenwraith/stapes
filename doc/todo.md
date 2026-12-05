@@ -523,6 +523,19 @@ line-ups are not a band's (a guitar with a bass in 17% of arranged loops, a voic
 2%), until it draws a loop's instruments together, as bands play, and a count of a
 corpus's line-ups reads so.
 
+### Hear a loop beside its label in the app
+
+- Priority: P2
+- Affected files: `tui.go`, `cmd_doc.go`, a GUI when there is one
+
+A loop is put to the ear beside its label on a page outside the app: the loop and the
+label's own sound by turns on one timeline, a zoom and a pan in time, a stretch looped,
+a half to an eighth of the speed with each hit kept crisp, and a time marked. stapes
+plays a pattern and a song with none of these, so a generated loop, the engine's own
+patterns and voices, is judged in a browser and carried to the bank by hand, until the
+TUI plays a loop and its label so with those controls, and a GUI beside it does the
+same, as vif has both.
+
 ### Hear what is struck
 
 - Priority: P1

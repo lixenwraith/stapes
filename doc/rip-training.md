@@ -1300,7 +1300,8 @@ only a notes model's may lack the cents head, as a probe's does (§9).
 `--pitchnet` builds another model on the same heads but `family`, `beat`, `downbeat`, `struck`,
 `struckvel` and a kit's pieces, the frame model's to hear:
 convolutions only, the same weights at every pitch, so 172,181 weights in all, 66 of them the
-cents head's and 1,485 those of what plays each pitch. Its file is `ripnotes.bin` (§9).
+cents head's and 1,485 those of what plays each pitch, and stapes loads the one installed,
+trained wider (`--cell`), as 1,145,038. Its file is `ripnotes.bin` (§9).
 `--dilations 3,9,27` adds a residual 3x3 over the cells for each, its frames that far apart:
 each note head then hears half a second either way instead of 80 ms, 199,925 weights, about
 1.5 times the compute. `--init` grows them onto a model of none, or of the first of them, every

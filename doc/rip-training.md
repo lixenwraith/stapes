@@ -1521,9 +1521,10 @@ The training lines name each head's loss, a model with the family, beat and down
 heads printing theirs last. The wave head is taught on the engine's voices alone, so on
 a real instrument its guess means little, which is why a rip can play a piano on a saw.
 
-The checkpoint, a PyTorch `.pt`, holds `model`, `opt`, `step`, `cfg` (the shape, which a
-resumed run must match), `best` (the best held-out score, its step and its weights) and
-`validated` (the best validation score, its step, its weights and the held-out score there),
+The checkpoint, a PyTorch `.pt`, holds `model`, `opt`, `step`, `layout` (the frames' layout
+it heard), `cfg` (the shape, which a resumed run must match), `best` (the best held-out
+score, its step and its weights) and `validated` (the best validation score, its step, its
+weights and the held-out score there),
 and in a pass that carries on `rate` (below), with the weights and optimizer's state it
 may go back to, up to twice the file; no stream, since the step is all a batch's draws
 need.

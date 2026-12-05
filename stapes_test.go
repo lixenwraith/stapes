@@ -2961,6 +2961,61 @@ func TestTuneTruthsBarsCountTheBeats(t *testing.T) {
 	}
 }
 
+// TestATruthNamesAKitsPiecesByTheirKeys: a truth's strikes read by a kit's five
+// drums name a tom, a hat and a cymbal by their keys, keep another key's line and
+// leave out a strike of neither; a rip read against three lines has its cymbals
+// on the hihat's and no tom
+func TestATruthNamesAKitsPiecesByTheirKeys(t *testing.T) {
+	strikes := []audio.RipHit{{Start: 1, Drum: audio.InstrKick, Key: 36}, {Start: 2, Drum: audio.InstrSnare, Key: 37},
+		{Start: 3, Drum: audio.InstrHihat, Key: 51}, {Start: 4, Drum: -1, Key: 43}, {Start: 5, Drum: audio.InstrHihat, Key: 44},
+		{Start: 6, Drum: -1, Key: 49}, {Start: 7, Drum: -1, Key: 39}}
+	var got []audio.InstrumentType
+	for _, h := range byPiece(strikes) {
+		got = append(got, h.Drum)
+	}
+	if want := []audio.InstrumentType{audio.InstrKick, audio.InstrSnare, audio.InstrCymbal, audio.InstrTom, audio.InstrHihat, audio.InstrCymbal}; !slices.Equal(got, want) {
+		t.Errorf("read by five drums as %v, want %v", got, want)
+	}
+	got = got[:0]
+	for _, h := range onLines([]audio.RipHit{{Drum: audio.InstrTom}, {Drum: audio.InstrCymbal}, {Drum: audio.InstrKick}}) {
+		got = append(got, h.Drum)
+	}
+	if want := []audio.InstrumentType{audio.InstrHihat, audio.InstrKick}; !slices.Equal(got, want) {
+		t.Errorf("on three lines %v, want %v", got, want)
+	}
+}
+
+// TestAKitsPieceKeysAreTheTrainers: the keys a truth names a kit's pieces by are
+// the trainer's PIECES, piece by piece
+func TestAKitsPieceKeysAreTheTrainers(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("tool", "rip-train", "ripmodels.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`(?m)^PIECES = \{(.*)\}$`).FindSubmatch(src)
+	if line == nil {
+		t.Fatal("no PIECES in the trainer's ripmodels.py")
+	}
+	of := map[string]audio.InstrumentType{"tom": audio.InstrTom, "hat": audio.InstrHihat, "cymbal": audio.InstrCymbal}
+	pieces := regexp.MustCompile(`"(\w+)": \(([\d, ]+)\)`).FindAllSubmatch(line[1], -1)
+	if len(pieces) != len(pieceKeys) {
+		t.Fatalf("the trainer names %d pieces, the truth %d", len(pieces), len(pieceKeys))
+	}
+	for _, m := range pieces {
+		var keys []int
+		for _, k := range strings.Split(string(m[2]), ",") {
+			n, err := strconv.Atoi(strings.TrimSpace(k))
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys = append(keys, n)
+		}
+		if d, ok := of[string(m[1])]; !ok || !slices.Equal(pieceKeys[d], keys) {
+			t.Errorf("the trainer's %s is keys %v, the truth's %v", m[1], keys, pieceKeys[d])
+		}
+	}
+}
+
 // TestTuneTruthCountsATimedTruthsHitsWhereTheyStand: a rendered loop played
 // twice, against its own label taken timed, counts its hits at no shift, though
 // the label shifted by the loop, a whole number of beats, matches as many or more

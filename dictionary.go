@@ -282,7 +282,7 @@ func (s *Session) songScore(d *audio.SongDef, want *audio.Rip) (audio.RipScore, 
 	// plucks read as kicks and grade the song on drums it has none of
 	if !hasDrums(want) {
 		for b := range got.Bars {
-			got.Bars[b].Drums = [audio.InstrClap][]audio.Step{}
+			got.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
 		}
 	}
 	return audio.CompareRips(got, want), nil

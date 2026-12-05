@@ -6,7 +6,11 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"hash/fnv"
+	"io/fs"
 	"maps"
 	"math"
 	"math/cmplx"
@@ -42,7 +46,7 @@ func newTestSession(t *testing.T, out *bytes.Buffer) *Session {
 	if s.startErr != nil {
 		t.Fatalf("null backend must start: %v", s.startErr)
 	}
-	s.harness = true // a rip with no model hears through audio's analysis, as only a test's may
+	s.harness = audio.RipTestHarness() // a rip with no model hears through audio's analysis, as only a test's may
 	// the searches sized for a test: enough to run every path, not to be good
 	s.fit = fitOptions{notes: 2, generations: 1, pool: 4, seed: 1}
 	s.compressOpt = compressOptions{generations: 3, pool: 6, seed: 1}
@@ -1152,7 +1156,7 @@ func TestTheNoticesNameWhatTheBinaryLinks(t *testing.T) {
 
 // TestAFrameModelUnderItsOldNameIsNamedNotLoaded: a root that holds ripmodel.bin
 // and no ripframe.bin says the file is to be renamed, loads nothing from it and
-// hears with the analysis.
+// a rip refuses.
 func TestAFrameModelUnderItsOldNameIsNamedNotLoaded(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
@@ -2351,6 +2355,39 @@ func TestFilesOverlayMergesAMIDIFile(t *testing.T) {
 	}
 }
 
+// TestNoFileButATestNamesTheHarness: audio's analysis is the tests' alone, so no
+// file of the repository but a test's names audio.RipTestHarness, and a rip a
+// person runs hears through its models or refuses.
+func TestNoFileButATestNamesTheHarness(t *testing.T) {
+	fset := token.NewFileSet()
+	files := 0
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && path != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "testdata"):
+			return filepath.SkipDir
+		case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go"):
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		files++
+		ast.Inspect(f, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && id.Name == "RipTestHarness" {
+				t.Errorf("%s names the tests' harness", fset.Position(id.Pos()))
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil || files == 0 {
+		t.Fatalf("read %d files: %v", files, err)
+	}
+}
+
 // TestARipWithNoModelsIsRefused: a session no model loaded in, as a person runs
 // it, rips nothing: rip and live refuse naming the files a root needs, tune
 // without truth refuses, and bench, which grades the models, refuses too.
@@ -2358,7 +2395,7 @@ func TestARipWithNoModelsIsRefused(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	s.harness = false
+	s.harness = nil
 	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7})
 	if err != nil {
 		t.Fatal(err)
@@ -2629,7 +2666,7 @@ func TestAReadingJoinsTheScoresOnlyWhenWeighed(t *testing.T) {
 type analysisEar struct{}
 
 func (analysisEar) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
-	return audio.Ripper{Params: p}.Hear(x, rate)
+	return audio.Ripper{Params: p, FrontEnd: audio.RipTestHarness()}.Hear(x, rate)
 }
 
 // crescendoTruth is loop.wav in a new folder, four bars of a bass line over a
@@ -2682,7 +2719,7 @@ func crescendoTruth(t *testing.T, s *Session) (list string, r *audio.Rip, lab co
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err = audio.Ripper{Params: s.rip, Lead: s.lead}.Samples(x, rate)
+	r, err = audio.Ripper{Params: s.rip, FrontEnd: audio.RipTestHarness(), Lead: s.lead}.Samples(x, rate)
 	if err != nil || len(r.Notes) == 0 || len(r.Hits()) == 0 || len(r.Bars) < 2 {
 		t.Fatalf("the start's rip: %v, %d notes, %d hits, %d bars: no fixture", err, len(r.Notes), len(r.Hits()), len(r.Bars))
 	}
@@ -2839,7 +2876,7 @@ func TestTuneTruthMovesOnlyTheGenesItIsTold(t *testing.T) {
 type builtHeads struct{ beat, down map[int]float64 }
 
 func (h builtHeads) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
-	f, err := audio.Ripper{Params: p}.Hear(x, rate)
+	f, err := audio.Ripper{Params: p, FrontEnd: audio.RipTestHarness()}.Hear(x, rate)
 	if err != nil {
 		return nil, err
 	}
@@ -3047,7 +3084,7 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := audio.Ripper{Params: start, Lead: s.lead}.Samples(x, rate)
+		r, err := audio.Ripper{Params: start, FrontEnd: audio.RipTestHarness(), Lead: s.lead}.Samples(x, rate)
 		if err != nil || len(r.Hits()) == 0 {
 			t.Fatalf("the start's rip of %s: %v, %d hits: no fixture", name, err, len(r.Hits()))
 		}
@@ -3105,7 +3142,7 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 type builtStruck map[int]float64
 
 func (h builtStruck) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
-	f, err := audio.Ripper{Params: p}.Hear(x, rate)
+	f, err := audio.Ripper{Params: p, FrontEnd: audio.RipTestHarness()}.Hear(x, rate)
 	if err != nil {
 		return nil, err
 	}
@@ -3296,7 +3333,7 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 		s.rip = start
 		out.Reset()
 		os.Remove(file)
-		if err := s.tuneTruth(tuneOptions{generations: 1, pool: 4, seed: 1, guard: 1, hold: hold, frames: frames}, list, file, nil); err != nil {
+		if err := s.tuneTruth(tuneOptions{generations: 1, pool: 4, seed: 1, guard: 1, hold: hold, frames: frames}, list, file, audio.RipTestHarness()); err != nil {
 			t.Fatalf("tune truth holding %g GB: %v\n%s", hold, err, out.String())
 		}
 		for _, l := range strings.SplitAfter(out.String(), "\n") {
@@ -3324,11 +3361,11 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 	if w, err := audio.LoadRipParams(wrote); err == nil {
 		p = w
 	}
-	held, conds, err := readTruthList(list, nil, "", "")
+	held, conds, err := readTruthList(list, audio.RipTestHarness(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone, _, err := readTruthList(list, nil, "", "")
+	gone, _, err := readTruthList(list, audio.RipTestHarness(), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3981,7 +4018,7 @@ corpus %s 2 2
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := audio.RipWAV(f, s.rip)
+	r, err := audio.Ripper{Params: s.rip, FrontEnd: audio.RipTestHarness()}.WAV(f)
 	f.Close()
 	if err != nil {
 		t.Fatal(err)

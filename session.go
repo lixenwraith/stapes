@@ -68,9 +68,9 @@ type Session struct {
 	// judge rules the model's strikes in the installed scores' place: the root's
 	// ripjudge.bin, fitted through the heads its row reads; nil for the installed scores
 	judge *audio.RipJudge
-	// harness has a rip with no model hear through audio's analysis: the tests' own
-	// front end, which no session a person runs sets
-	harness bool
+	// harness is what a rip with no model hears through: audio's analysis, the
+	// tests' own front end, which no session a person runs sets
+	harness audio.RipLiveFrontEnd
 	// rips keeps what rip heard of each recording, by the name it was ripped as,
 	// with the samples, so fit and compress work on it without the file; songs
 	// are the timelines compress makes and the pattern document carries
@@ -458,7 +458,9 @@ func (s *Session) ripper() audio.Ripper {
 	switch {
 	case s.frontEnd != nil:
 		r.FrontEnd, r.Judge = s.frontEnd, s.judge
-	case !s.harness:
+	case s.harness != nil:
+		r.FrontEnd = s.harness
+	default:
 		r.FrontEnd = noModels{}
 	}
 	return r

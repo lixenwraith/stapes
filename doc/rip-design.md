@@ -631,7 +631,7 @@ and the checkpoint earn their keep.
 - **Accidentals, not a chromatic scale.** A step keeps its degree in the key
   and carries the semitones left as `acc`, so the harmony, the chord following
   and the editor's rows keep their meaning while a transcript loses no note.
-- **The front end reads the tuning.** A440 is an assumption a recording need
+- **The analysis reads the tuning.** A440 is an assumption a recording need
   not share: forty cents off puts every pitch between two salience rows, and
   no decoder downstream can repair the wobble that makes.
   And the engine renders at it: a song played at A440 beside a recording forty

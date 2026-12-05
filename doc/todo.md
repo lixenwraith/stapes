@@ -489,8 +489,8 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 The read-back holds no real mix, so what an ear test found on real mixes counts
 nowhere: a quiet passage of a loud recording written faint, notes far over a line and
 octave doubles written, and drums written where none play (the lab's
-`rounds/ear-twin/RECORD.md`, 2026-12-04; audio's rip is being mended for them), until
-the read-back holds real mixes, which only measure, and counts each.
+`rounds/ear-twin/RECORD.md`, 2026-12-04; the first is mended in audio's rip, the others
+open), until the read-back holds real mixes, which only measure, and counts each.
 
 ### Hold each stand-in to its family's keys
 

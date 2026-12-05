@@ -20,14 +20,16 @@ import (
 // ripBundle is a root's rip.bundle.toml, the rip's files as one line, what a
 // client takes in place of a file: the models in the order they load, the frame
 // model first, each with its heads; the judge, with the digests of the heads its
-// row reads; the sets by kind; the read-back's table they were read with, a line a
-// row; and the audio whose decoders they were read under. Each file is named in
-// the root as the root names it, with its sha256.
+// row reads; the hold's bars, with the notes model they were fitted through; the
+// sets by kind; the read-back's table they were read with, a line a row; and the
+// audio whose decoders they were read under. Each file is named in the root as
+// the root names it, with its sha256.
 type ripBundle struct {
 	Needs  string        `toml:"needs"`
 	Table  []string      `toml:"table"`
 	Models []bundleModel `toml:"model"`
 	Judge  *bundleJudge  `toml:"judge,omitempty"`
+	Bars   *bundleBars   `toml:"bars,omitempty"`
 	Set    *bundleSet    `toml:"set,omitempty"`
 	Kinds  []bundleSet   `toml:"kind,omitempty"`
 }
@@ -45,6 +47,14 @@ type bundleJudge struct {
 	FrameDigest string `toml:"frame_digest"`
 }
 
+// bundleBars is the hold's bars' file, with the sha256 of the notes model's
+// file they were fitted through
+type bundleBars struct {
+	File   string `toml:"file"`
+	Sha256 string `toml:"sha256"`
+	Notes  string `toml:"notes"`
+}
+
 // bundleSet is a set's file: the root's own, rip.toml, or a kind's, which Name names
 type bundleSet struct {
 	Name   string `toml:"name,omitempty"`
@@ -54,7 +64,7 @@ type bundleSet struct {
 
 // rootRipFiles are the files a root's rip reads by their names
 func rootRipFiles() []string {
-	files := []string{frameFile, oldFrameFile, notesFile, judgeFile, ripFile}
+	files := []string{frameFile, oldFrameFile, notesFile, judgeFile, barsFile, ripFile}
 	for _, k := range ripKinds {
 		files = append(files, filepath.Base(kindFile("", k.name)))
 	}
@@ -65,6 +75,9 @@ func rootRipFiles() []string {
 func (b *ripBundle) count() int {
 	n := len(b.Models) + len(b.Kinds)
 	if b.Judge != nil {
+		n++
+	}
+	if b.Bars != nil {
 		n++
 	}
 	if b.Set != nil {
@@ -147,6 +160,11 @@ func readBundle(root string) (*ripBundle, error) {
 			return nil, err
 		}
 	}
+	if h := b.Bars; h != nil {
+		if err := hold(h.File, h.Sha256, barsFile); err != nil {
+			return nil, err
+		}
+	}
 	if set := b.Set; set != nil {
 		if err := hold(set.File, set.Sha256, ripFile); err != nil {
 			return nil, err
@@ -213,8 +231,8 @@ type bundleOptions struct {
 
 // bundleOf is the bundle of the files dir's rip reads, as a root reads them, once
 // they load together: its models, each with its heads; its judge, loaded through
-// them, with the digests of the heads its row reads; its sets; o's table and the
-// audio o names, or this build's
+// them, with the digests of the heads its row reads; its bars, fitted through its
+// notes model; its sets; o's table and the audio o names, or this build's
 func bundleOf(dir string, o bundleOptions) (*ripBundle, error) {
 	var b ripBundle
 	files := []string{filepath.Join(dir, frameFile)}
@@ -247,6 +265,20 @@ func bundleOf(dir string, o bundleOptions) (*ripBundle, error) {
 		sum := sha256.Sum256(data)
 		b.Judge = &bundleJudge{File: judgeFile, Sha256: hex.EncodeToString(sum[:]),
 			NotesDigest: fmt.Sprintf("%016x", fe.Weights.Notes), FrameDigest: fmt.Sprintf("%016x", fe.Weights.Frame)}
+	}
+	if f := regular(filepath.Join(dir, barsFile)); f != "" {
+		_, notes, err := readBars(f)
+		if err == nil && (len(files) < 2 || notes != b.Models[1].Sha256) {
+			err = fmt.Errorf("fitted through the notes model %.16s, which %s does not hold", notes, dir)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+		sum, err := fileSum(f)
+		if err != nil {
+			return nil, err
+		}
+		b.Bars = &bundleBars{File: barsFile, Sha256: sum, Notes: notes}
 	}
 	set := func(name, file string) (*bundleSet, error) {
 		data, err := os.ReadFile(file)

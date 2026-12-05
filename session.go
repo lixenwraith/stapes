@@ -71,6 +71,7 @@ type Session struct {
 	// harness is what a rip with no model hears through: audio's analysis, the
 	// tests' own front end, which no session a person runs sets
 	harness audio.RipLiveFrontEnd
+	bars    holdBars // what a fit is held to the voice heard by: the root's ripbars.toml, or the built-in
 	// rips keeps what rip heard of each recording, by the name it was ripped as,
 	// with the samples, so fit and compress work on it without the file; songs
 	// are the timelines compress makes and the pattern document carries
@@ -101,6 +102,7 @@ const (
 	oldFrameFile = "ripmodel.bin"    // frameFile's old name, which a root is told to rename and is never loaded from
 	notesFile    = "ripnotes.bin"    // a notes model beside the frame model, which then gives the notes
 	judgeFile    = "ripjudge.bin"    // a judge of the strikes beside the weights it was fitted on, which then rules them
+	barsFile     = "ripbars.toml"    // the bars a fit is held to the voice heard by, beside the notes model they were fitted through
 	bundleFile   = "rip.bundle.toml" // the rip's files as one line, which the root is then loaded by
 	musicFile    = "music.toml"
 	soundsFile   = "sounds.toml"
@@ -119,6 +121,7 @@ type Files struct {
 	oldFrame                  string   // "" = no frame model under its old name, which is named and never loaded
 	notes                     string   // "" = no notes model: the frame model gives the notes
 	judge                     string   // "" = no judge: the installed scores judge the strikes
+	bars                      string   // "" = no bars: a fit is held to the voice heard by the built-in ones
 	bundle                    string   // "" = no bundle: the root's files are read by their names
 	models                    []string // a bundle's models in the order they load, the frame model first
 	musicTarget, soundsTarget string   // "" = no search path
@@ -162,7 +165,7 @@ func ResolveFiles(dir, music, sounds string) (Files, error) {
 		return f, nil
 	}
 	f.rip, f.frame, f.ripTarget = regular(filepath.Join(root, ripFile)), regular(filepath.Join(root, frameFile)), filepath.Join(root, ripFile)
-	f.notes, f.judge = regular(filepath.Join(root, notesFile)), regular(filepath.Join(root, judgeFile))
+	f.notes, f.judge, f.bars = regular(filepath.Join(root, notesFile)), regular(filepath.Join(root, judgeFile)), regular(filepath.Join(root, barsFile))
 	f.oldFrame, f.bundle = regular(filepath.Join(root, oldFrameFile)), regular(filepath.Join(root, bundleFile))
 	file := filepath.Join(root, settingsFile)
 	data, err := os.ReadFile(file)
@@ -279,6 +282,7 @@ func NewSession(o Options) (*Session, error) {
 		scale:  audio.ScalePhrygian,
 		files:  files,
 		rip:    audio.DefaultRipParams(),
+		bars:   builtInBars,
 		rips:   map[string]*ripped{},
 		songs:  newSongDoc(),
 		fit:    defaultFit,
@@ -287,7 +291,7 @@ func NewSession(o Options) (*Session, error) {
 	if f := files.bundle; f != "" {
 		if b, err := readBundle(filepath.Dir(f)); err != nil {
 			fmt.Fprintf(out, "bundle %s: %v (no model loads, so a rip refuses; the built-in parameters)\n", f, err)
-			files.rip, files.frame, files.notes, files.judge, files.oldFrame, files.ripTarget = "", "", "", "", "", ""
+			files.rip, files.frame, files.notes, files.judge, files.bars, files.oldFrame, files.ripTarget = "", "", "", "", "", "", ""
 		} else {
 			fmt.Fprintf(out, "bundle %s: its %d file(s) as it names them, read under audio %s\n", f, b.count(), b.Needs)
 			files.notes, files.models = "", b.files(filepath.Dir(f))
@@ -316,6 +320,7 @@ func NewSession(o Options) (*Session, error) {
 				}
 			}
 			fmt.Fprintf(out, "rip hears with %s\n", s.ear())
+			fmt.Fprintln(out, s.loadBars(files.bars))
 		}
 	} else if files.oldFrame != "" {
 		fmt.Fprintf(out, "frame model: %s is now %s, so rename %s (no model loads, so a rip refuses)\n", oldFrameFile, frameFile, files.oldFrame)
@@ -425,6 +430,36 @@ func (s *Session) loadJudge(file string) error {
 	}
 	s.judge = j
 	return nil
+}
+
+// loadBars makes the bars of a ripbars.toml fitted through the loaded notes
+// model what a fit is held to the voice heard by, and says which it is held by:
+// the built-in where the root holds none, one it cannot read or another model's
+func (s *Session) loadBars(file string) string {
+	if file == "" {
+		return fmt.Sprintf("bars: the root holds no %s (built-in used)", barsFile)
+	}
+	b, notes, err := readBars(file)
+	if have := s.notesModel(); err == nil && notes != have {
+		err = fmt.Errorf("fitted through the notes model %.16s, not the one loaded, %.16s", notes, cmp.Or(have, "none"))
+	}
+	if err != nil {
+		return fmt.Sprintf("bars %s: %v (built-in used)", file, err)
+	}
+	s.bars = b
+	return "bars " + file
+}
+
+// notesModel is the sha256 of the notes model's file the front end loaded, ""
+// where it loaded none
+func (s *Session) notesModel() string {
+	for _, f := range s.modelFiles {
+		if filepath.Base(f) == notesFile {
+			sum, _ := fileSum(f)
+			return sum
+		}
+	}
+	return ""
 }
 
 // ear names each model the front end loaded with its file and its weights, and

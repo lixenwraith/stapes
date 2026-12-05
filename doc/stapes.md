@@ -50,7 +50,7 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   string's twenty-fourth fret, the top of the range the generator gives a
   guitar), past which a note is out of its range;
 - `ripframe.bin`, the frame model, the rip's learned front end: what `rip`
-  hears with when it is there, the built-in analysis when it is not
+  hears with, a rip refused without it
   ([rip-train](../tool/rip-train/README.md)); under its old name,
   `ripmodel.bin`, it is named at the start to be renamed and never loaded;
 - `ripnotes.bin`, the notes model: beside `ripframe.bin` it gives the notes, the

@@ -20,10 +20,10 @@ links there.
 - Affected files: `lixenwraith/audio` (`rip.go`, `rip_test.go`), the root
   package
 
-`RipSamples` ([Audio library
+Audio's `Ripper` ([Audio library
 §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)) reads tempo, bars, key,
-drums, melody and bass off a recording under `RipParams`, through the built-in
-analysis or `ripmodels`; [Rip design](rip-design.md) is the whole plan.
+drums, melody and bass off a recording under `RipParams`, through
+`ripmodels`; [Rip design](rip-design.md) is the whole plan.
 The search over the parameters is in place (`tune`), as are the corpus the
 engine exports (`corpus`), the frame model and the notes model, their trainer
 (`tool/rip-train`) and the front-end seam. What remains, in the design's order:
@@ -142,13 +142,10 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
        next if settled frames fill the gliding row on real singing.
      - Two strings holding one pitch at one onset, a unison, give both of the
        score's notes the first string's contour.
-6. The decoder's and the parting's constants tuned against truths: `tune`
-   searches `RipParams` over rendered loops whose truth is the render's; with
-   `truth` files (rhythms, corrected transcripts, MIDI) on real recordings,
-   the same search can take their agreement as its score, and the stream
-   costs (`streamJump`, `streamLength`, `streamLevel`, `streamSwitch`), the
-   lead rule's default and `cross` would be tuned on music rather than set by
-   hand. The models' thresholds (`strike`, `strike_low`, `strike_again`,
+6. The decoder's and the parting's constants tuned against truths: the
+   stream costs (`streamJump`, `streamLength`, `streamLevel`, `streamSwitch`),
+   the lead rule's default and `cross` would be tuned on music rather than set
+   by hand. The models' thresholds (`strike`, `strike_low`, `strike_again`,
    `release`, `voicing`) are searched by `tune ... truth <list>` through the
    loaded models by pitch and onset, as the mean over its list's conditions
    under a guard, the frames kept between runs ([Rip design

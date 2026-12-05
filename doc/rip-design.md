@@ -83,10 +83,11 @@ flowchart TD
    - the bundle, `rip.bundle.toml`: these files as one line, by which a root
      that holds one is loaded.
 
-   With no `ripframe.bin`, or where the models fail to load, the built-in
-   analysis listens: a harmonic and a percussive part split by medians, each
-   drum's onsets from its band, each pitch's salience from its partials, and
-   no strike, voice, beat or bar line.
+   With no `ripframe.bin`, or where the models fail to load, a rip is refused,
+   naming the files a root needs. Audio's analysis, a harmonic and a percussive
+   part split by medians, each drum's onsets from its band, each pitch's
+   salience from its partials, and no strike, voice, beat or bar line, is its
+   tests' harness alone (`RipTestHarness`).
 3. **Decoders**, over the frames alone:
    - **The grid.** The tempo by autocorrelation under a prior, the beats by
      dynamic programming over the onsets, the bar lines by a path over the
@@ -146,9 +147,7 @@ flowchart TD
      register's voice is the frame model's genes over its notes, one over the
      melody's two lines; the analysis hears none.
    - **The thresholds** (`RipParams`) are the root's `rip.toml` or the built-in
-     set, and `tune` searches them: all (`RipGeneRanges`) through the analysis,
-     scored by `CompareRips` against what rendered loops should rip to
-     (`ExpectedRip`), or, `tune ... truth`, the strike and path thresholds
+     set, and `tune ... truth` searches the strike and path thresholds
      (`modelGenes`) through the loaded models and judge, scored by the mean
      over a truth list's conditions of the F1 by pitch and onset (`MatchNotes`:
      a note pairs one of its pitch within 0.1 s of its place, under a time map

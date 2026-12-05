@@ -245,6 +245,11 @@ proves wrong or that a document now states, and link the document instead.
 - **Four bars of a short meter can be under four seconds**: a 2/4 loop of
   `corpus ... 4 ... meters` at 128 or more, and a 3/4 or 6/8 at 176 that
   quickens, gives no rip, 26 of 600 loops.
+- **A test's session hears through audio's analysis, by name**: `newTestSession`
+  sets `harness` to `audio.RipTestHarness()`, and a test of a session as a person
+  runs it sets it nil, so a rip refuses. A front end a test hands a verb is the
+  harness, never nil, which audio refuses; no file but a test's names the
+  harness (`TestNoFileButATestNamesTheHarness`).
 - **A test of what the heads decide writes them over the analysis's frames.**
   The analysis carries no head and a test's small random model marks no beat,
   so a rule the heads settle (a 12/8 read over its eighths or over its dotted
@@ -288,8 +293,8 @@ proves wrong or that a document now states, and link the document instead.
   the merge holds on what the rip is for.
 - **An installed root's frame model is `ripframe.bin`.** A root from before
   v0.23.0 holds `ripmodel.bin`, which stapes names at the start ("frame model:
-  ripmodel.bin is now ripframe.bin, so rename ...") and never loads, so the rip
-  hears with the analysis, the notes model and the judge unread.
+  ripmodel.bin is now ripframe.bin, so rename ...") and never loads, so a rip
+  refuses, the notes model and the judge unread.
 
 - A truth holds one note a frame and pitch, since a rip reports one, and none
   outside the pitches the rip's front end tells apart, or notes no rip can give
@@ -367,8 +372,9 @@ proves wrong or that a document now states, and link the document instead.
   distance from itself, so `own` is the voice that played; but it plays the
   notes the rip heard, and a line whose `matched` is far under its `notes`
   reads the label's voice at notes it never played, which `given` does not.
-  The analysis hears no voice, so a container's rows carry no `heard`: a test
-  fills them with a random frame model, whose rips hold a note or two a line.
+  A container holds no models, so `fits` rips nothing there, and the tests'
+  harness hears no voice, so its rows carry no `heard`: a test fills them with
+  a random frame model, whose rips hold a note or two a line.
 - **A window is heard as the mix of what plays in it.** Set against one note
   rendered alone at its peak, the recording around it holds the line's other
   notes, the other lines and the drums, and a voice whose attack or ring fills
@@ -618,8 +624,8 @@ proves wrong or that a document now states, and link the document instead.
   `bench 24 16 meters`: a rip can find a loop's bar and miss its label (a 6/8
   tracked in quarters reads 3/4, a 3/4 in dotted quarters 6/8), which is why the
   bench counts both.
-- `bench` grades the analysis as it is today, so a run's numbers compare only
-  with the analysis benched beside them.
+- `bench` grades the models loaded, so a run's numbers compare only with the
+  same models benched beside them.
 - `corpus ... glide` draws its bends and scoops from one stream and its
   vibratos from another, each seeded apart from the loop's own, so a loop's
   patterns, key, voices and tuning are those the line draws without the word,
@@ -1129,9 +1135,8 @@ proves wrong or that a document now states, and link the document instead.
   A near pool moves one gene in four, and a score sees only some of the genes it
   is given: a model without the two heads reads no `beat_comb`, heard beats no
   `bar_beat` or `bar_move`, a loop under six bars no margin of how a reading
-  repeats. `tune` through the analysis draws the heads' weights across their
-  ranges. `search` puts each moved gene of its best back alone and keeps it back
-  unless the score falls (`settled`); a new gene needs no rule of its own.
+  repeats. `search` puts each moved gene of its best back alone and keeps it
+  back unless the score falls (`settled`); a new gene needs no rule of its own.
 - A MIDI truth gives the search notes and drum hits, never bars: a
   transcription's file holds its writer's default signature and tempo
   (GuitarSet's, MusicNet's), and the search would fit the bars to it. Bars
@@ -1304,7 +1309,7 @@ proves wrong or that a document now states, and link the document instead.
   the notes, a sung one 0.08. No decoder reads the name.
 - **A root that holds a bundle is loaded by it alone**: `tune` writes the root's
   `rip.toml`, and at the next start the bundle refuses the root by that file's
-  name and the analysis listens. A reading or a search runs in a copy of the
+  name and a rip refuses. A reading or a search runs in a copy of the
   fit's root, which holds none (`pipeline.sh`'s `reading`, `fit`), and
   `install` writes the bundle again over what it put there.
 - **`tune 2 1 truth` is the smallest reading, and it writes.** A pool is two at

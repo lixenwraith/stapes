@@ -697,7 +697,7 @@ losses.
 
 A frame model's three heads after `struckvel` name a recorded kit's pieces beside the
 drums head's three lines, a head each: whether a tom, a hihat or a cymbal is struck
-within a frame. Audio from v0.58.0 reads them by name, all three or none
+within a frame. Audio from v0.58.1 reads them by name, all three or none
 (`ripmodels.HeadTom`, `HeadHat`, `HeadCymbal`), and a rip names strikes with them: a
 tom, or a cymbal off the hihat's line, where the struck head strikes, and a hihat's
 hit a cymbal where the cymbal's head is surer of it than the hat's; the hat's head

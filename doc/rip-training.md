@@ -1635,7 +1635,7 @@ constants it states, a count and for each a name and a float32: one, `layout`, t
 of the frames it hears, 1 (audio's `ripmodels.Layout`, §2). Audio refuses a file of another
 layout, or of none, by name, and so do the trainer's `--init` and `average.py`; it loads a
 frame model that holds `FrameSpec`'s heads by name wherever its file lays them, reads a kit's
-three pieces where a file gives all three (from v0.58.0, `HeadTom`, `HeadHat`, `HeadCymbal`),
+three pieces where a file gives all three (from v0.58.1, `HeadTom`, `HeadHat`, `HeadCymbal`),
 and reads nothing of a head it does not know.
 A frame model with a block's convolution or a gate writes version 7, the kernel and the
 gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`, `conv.depth`,

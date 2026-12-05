@@ -421,8 +421,9 @@ class TheBeatAndTheBarLine(unittest.TestCase):
 
     def test_init_grows_the_heads_and_carries_every_other_weight(self):
         """A frame model from before a head added later starts a run through --init: the run grows the heads after its
-        own, every weight it had carried over, so after a step at a rate of 0 every output it had is the start's to the
-        bit, and the weight file lists the heads in order; a notes model has none of what is struck nor of a kit's pieces."""
+        own, every weight it had carried over, so after a step at a rate of 0 every weight it had is the start's to the bit
+        and every output it had the start's within what the wider output layer's sums give, and the weight file lists
+        the heads in order; a notes model has none of what is struck nor of a kit's pieces."""
         x = torch.randn(1, 40, 2 * ripmodels.INPUTS, generator=torch.Generator().manual_seed(1))
         head = lambda name, size: struct.pack("<H", len(name)) + name.encode() + struct.pack("<I", size)
         layout = struct.pack("<IH", 1, 6) + b"layout" + struct.pack("<f", ripmodels.LAYOUT)
@@ -446,7 +447,8 @@ class TheBeatAndTheBarLine(unittest.TestCase):
                 with torch.no_grad():
                     was, now = start(x), grown(x)
                 self.assertEqual(now.shape[-1], ripmodels.Config().out_size)
-                self.assertTrue(torch.equal(now[..., :old.out_size], was))
+                self.assertTrue(all(torch.equal(after["model"][k][:len(t)], t) for k, t in start.state_dict().items()))
+                self.assertTrue(torch.allclose(now[..., :old.out_size], was, rtol=0, atol=1e-6))
                 listed = b"".join(head(k, n) for k, n in ripmodels.HEADS[names.index("family"):])
                 self.assertIn(listed + layout + struct.pack("<I", len(after["model"])), body)
         self.assertFalse({"struck", "struckvel", *ripmodels.PIECES} & set(dict(ripmodels.PITCHNET_HEADS)))
@@ -485,9 +487,9 @@ class TheBeatAndTheBarLine(unittest.TestCase):
     def test_a_probe_trains_the_heads_it_names_alone_on_a_frame_model_held_as_it_was(self):
         """--probe on a frame model started from one without the heads trained, the beat and the downbeat by itself or
         those it names, pieces a kit's, trains their rows of the output layer and holds the rest: the file it exports,
-        its last step's, holds every other weight of the start's file, its every other output is the start's to the
-        bit, every other head's loss its lines print is the start's at every step, and the heads trained say something
-        else. A head the model lacks, or heads of two output layers, are refused."""
+        its last step's, holds every other weight of the start's file, its every other output is the start's within
+        what the wider output layer's sums give, every other head's loss its lines print is the start's at every step,
+        and the heads trained say something else. A head the model lacks, or heads of two output layers, are refused."""
         shape = dict(dim=8, heads=2, layers=1, ffn=16, window=4)
         x = torch.randn(1, 40, 2 * ripmodels.INPUTS, generator=torch.Generator().manual_seed(1))
         for first, words, trained in (("beat", ["--probe"], {"beat", "downbeat"}), ("struck", ["--probe", "struck,struckvel"], {"struck", "struckvel"}),
@@ -515,7 +517,7 @@ class TheBeatAndTheBarLine(unittest.TestCase):
             rows = train.rows(model)
             with torch.no_grad():
                 said_by, says = start(x), model(x)
-            self.assertTrue(torch.equal(says[..., :old.out_size], said_by))
+            self.assertTrue(torch.allclose(says[..., :old.out_size], said_by, rtol=0, atol=1e-6))
             for k in was:
                 moved = np.zeros(len(was[k]), bool)
                 if k.startswith("out."):
@@ -1090,8 +1092,9 @@ class TheBatches(unittest.TestCase):
 
     def test_a_run_asks_every_other_head_as_a_model_without_the_struck_heads_and_the_pieces_is_asked(self):
         """Over a run's batches drawn through every share, recorded drums naming their keys among them, a model grown
-        the struck heads and a kit's pieces has every other head's loss a model without them has, bit for bit, and its
-        total is that and theirs, the pieces' mean; the pieces are asked in some batches and not in others."""
+        the struck heads and a kit's pieces has every other head's loss a model without them has, within what the wider
+        output layer's sums give, and its total is that and theirs, the pieces' mean; the pieces are asked in some
+        batches and not in others."""
         old = ripmodels.Config(channels=4, dim=8, heads=2, layers=1, ffn=16, window=4, outputs=heads_before("struck"))
         start = ripmodels.FrameModel(old)
         grown = ripmodels.FrameModel(ripmodels.Config(**{**asdict(old), "outputs": list(ripmodels.HEADS)}))
@@ -1100,9 +1103,13 @@ class TheBatches(unittest.TestCase):
         for x, t in handed(*self.flags, steps=12):
             with torch.no_grad():
                 was, now = train.losses(start, x, t), train.losses(grown, x, t)
-            self.assertEqual({k: v.item() for k, v in now.items() if k not in added}, {k: v.item() for k, v in was.items() if k != "total"})
+            self.assertEqual({k for k in now if k not in added}, {k for k in was if k != "total"})
+            for k, v in was.items():
+                if k != "total":
+                    self.assertAlmostEqual(now[k].item(), v.item(), delta=1e-6 * max(1.0, abs(v.item())), msg=k)
             pieces = sum(now[p] for p in ripmodels.PIECES) / len(ripmodels.PIECES)
-            self.assertEqual(now["total"].item(), (was["total"] + now["struck"] + 2.0 * now["struckvel"] + pieces).item())
+            want = (was["total"] + now["struck"] + 2.0 * now["struckvel"] + pieces).item()
+            self.assertAlmostEqual(now["total"].item(), want, delta=1e-6 * max(1.0, abs(want)))
             asked.add(bool(t["keyed"].any()))
         self.assertEqual(asked, {True, False})
 

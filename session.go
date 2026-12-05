@@ -463,8 +463,9 @@ func (s *Session) ripper() audio.Ripper {
 	return r
 }
 
-// errNoModels is a rip's refusal where no model loaded: the files a root needs
-var errNoModels = fmt.Errorf("no models loaded: a rip needs %s and %s in the root", frameFile, notesFile)
+// errNoModels is a rip's refusal where no model loaded: the file a root needs,
+// the frame model, a notes model beside it loaded where there is one (Files.load)
+var errNoModels = fmt.Errorf("no models loaded: a rip needs %s in the root", frameFile)
 
 // noModels is the front end of a session no model loaded in: it hears nothing,
 // so every rip, offline or live, refuses with errNoModels

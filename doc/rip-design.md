@@ -84,7 +84,7 @@ flowchart TD
      that holds one is loaded.
 
    With no `ripframe.bin`, or where the models fail to load, a rip is refused,
-   naming the files a root needs. Audio's analysis, a harmonic and a percussive
+   naming the file a root needs. Audio's analysis, a harmonic and a percussive
    part split by medians, each drum's onsets from its band, each pitch's
    salience from its partials, and no strike, voice, beat or bar line, is its
    tests' harness alone (`RipTestHarness`).

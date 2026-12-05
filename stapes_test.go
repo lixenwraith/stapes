@@ -2369,7 +2369,7 @@ func TestNoFileButATestNamesTheHarness(t *testing.T) {
 }
 
 // TestARipWithNoModelsIsRefused: a session no model loaded in, as a person runs
-// it, rips nothing: rip and live refuse naming the files a root needs, tune
+// it, rips nothing: rip and live refuse naming the file a root needs, tune
 // without truth refuses, and bench, which grades the models, refuses too.
 func TestARipWithNoModelsIsRefused(t *testing.T) {
 	var out bytes.Buffer

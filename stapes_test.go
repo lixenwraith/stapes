@@ -2408,6 +2408,51 @@ func TestARipWithNoModelsIsRefused(t *testing.T) {
 	}
 }
 
+// piecesEar gives the frames it holds, and says it gives every head or none
+type piecesEar struct {
+	f      *audio.RipFrames
+	pieces bool
+}
+
+func (e piecesEar) Hear([]float64, int, audio.RipParams) (*audio.RipFrames, error) { return e.f, nil }
+
+func (e piecesEar) Gives(string) bool { return e.pieces }
+
+// TestKeptFramesThatLackThePiecesAreHeardAgain: frames a file keeps with no
+// kit's pieces are read for a front end that gives none; for one that gives
+// them the recording is heard again and kept whole, and read from then on
+func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "take-ear.frames")
+	kept := &audio.RipFrames{Flux: []float64{0.1, 0.2}}
+	if err := writeFrames(file, kept); err != nil {
+		t.Fatal(err)
+	}
+	heard := &audio.RipFrames{Flux: []float64{0.3, 0.4}}
+	for k := range heard.Pieces {
+		heard.Pieces[k] = []float64{0.5, 0.6}
+	}
+	x := make([]float64, 2*audio.RipHop)
+	for i := range x {
+		x[i] = 0.3 * math.Sin(float64(i)*2*math.Pi*220/audio.RipRate)
+	}
+	for i, c := range []struct {
+		pieces, read bool
+		want         *audio.RipFrames
+	}{{false, true, kept}, {true, false, heard}, {true, true, heard}} {
+		h := &heardOnce{fe: piecesEar{heard, c.pieces}, file: file}
+		f, err := h.Hear(x, audio.RipRate, audio.DefaultRipParams())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.read != c.read || !slices.Equal(f.Flux, c.want.Flux) || !reflect.DeepEqual(f.Pieces, c.want.Pieces) {
+			t.Errorf("%d, a front end giving the pieces %v: read from the file %v, frames %+v; want %v, %+v", i, c.pieces, h.read, f, c.read, c.want)
+		}
+		if err := h.keep(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // hearCount counts what a front end hears
 type hearCount struct {
 	audio.RipFrontEnd

@@ -27,6 +27,7 @@ import (
 	"sync"
 
 	"github.com/lixenwraith/audio"
+	"github.com/lixenwraith/audio/ripmodels"
 	"github.com/lixenwraith/genetic"
 )
 
@@ -1249,7 +1250,7 @@ func (l corpusLoop) strikes() []audio.RipHit {
 	var out []audio.RipHit
 	for _, e := range l.Events {
 		if e.Drum >= 0 || e.MIDI == 0 {
-			out = append(out, audio.RipHit{Start: float64(e.Frame) * audio.RipFrameSec, Drum: audio.InstrumentType(e.Drum), Vel: e.Vel})
+			out = append(out, audio.RipHit{Start: float64(e.Frame) * audio.RipFrameSec, Drum: audio.InstrumentType(e.Drum), Vel: e.Vel, Key: e.Key})
 		}
 	}
 	return out
@@ -3024,6 +3025,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 			now, _ := after[c].drumScore(sums[c], rate)
 			if sums[c].drums.given > 0 {
 				fmt.Fprintf(s.out, "%s: drums F1 %.3f before, %.3f after\n", name, was, now)
+				if b := sums[c].byDrum; b[audio.InstrTom].given+b[audio.InstrCymbal].given > 0 {
+					fmt.Fprintf(s.out, "%s: by drum before %s; after %s\n", name, drumFigures(b), drumFigures(after[c].byDrum))
+				}
 			} else {
 				fmt.Fprintf(s.out, "%s: drums %.3f before, %.3f after: %.1f and %.1f hit(s) a minute heard where none plays, against %.0f given elsewhere\n",
 					name, was, now, float64(sums[c].drums.heard)/sums[c].drumless, float64(after[c].drums.heard)/sums[c].drumless, rate)
@@ -3105,7 +3109,8 @@ func guarded(got, start []float64, guard float64) float64 {
 // while the front end it wraps ignores the parameters, as the model does, so a
 // search over the decoders pays them alone; a recording whose passage the ear
 // lifts (audio.RipLift) keeps its frames under the lift's checksum, so none an ear
-// that lifted it otherwise, or not at all, kept is read for it
+// that lifted it otherwise, or not at all, kept is read for it; and one whose kept
+// frames lack the kit's pieces its front end gives is heard again (lacksPieces)
 type heardOnce struct {
 	fe   audio.RipFrontEnd
 	file string // where the frames are kept between runs, "" for nowhere
@@ -3125,13 +3130,21 @@ func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFr
 			sum := sha256.Sum256(b)
 			h.file = fmt.Sprintf("%s-lift%x.frames", strings.TrimSuffix(h.file, ".frames"), sum[:8])
 		}
-		if h.f = readFrames(h.file); h.f != nil {
+		if h.f = readFrames(h.file); h.f != nil && !lacksPieces(h.f, h.fe) {
 			h.read = true
 		} else {
 			h.f, h.err = (audio.Ripper{Params: p, FrontEnd: h.fe}).Hear(x, rate)
 		}
 	})
 	return h.f, h.err
+}
+
+// lacksPieces says whether kept frames lack the kit's pieces fe gives: gob reads a
+// field a file lacks as none, so frames kept before the pieces were read hold no
+// tom and no cymbal
+func lacksPieces(f *audio.RipFrames, fe audio.RipFrontEnd) bool {
+	g, ok := fe.(interface{ Gives(head string) bool })
+	return ok && f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom)
 }
 
 // keep writes what h heard to its file, where it has one and the frames did
@@ -3198,6 +3211,7 @@ type truthTake struct {
 	given          truthCount      // what the truth gives, all missed by a rip that fails
 	cond           int             // its condition, an index into the list's
 	timed          bool            // the truth's seconds are the recording's
+	pieces         bool            // its hits are read by a kit's five drums where its keys name a piece (byPiece)
 	judge          *audio.RipJudge // what rules its rip's strikes, nil for the installed scores
 	said           *labelSaid      // a label's key and chords, nil for a truth that is no label
 	// kinds are the sets a root holds for a kind of sound, and kind what its
@@ -3265,8 +3279,8 @@ func (t *truthTake) sound() (*takeSound, error) {
 // read from dir, its condition, whether the truth's seconds are the recording's
 // and whether no drum plays in it
 type truthLine struct {
-	dir, wav, truth, cond string
-	timed, drumless       bool
+	dir, wav, truth, cond   string
+	timed, drumless, pieces bool
 }
 
 func (l truthLine) at(p string) string {
@@ -3297,11 +3311,12 @@ func readTruthLines(list string) ([]truthLine, error) {
 		if len(f) == 4 {
 			words = strings.Fields(f[3])
 		}
-		other := func(w string) bool { return w != "timed" && w != "drumless" }
+		other := func(w string) bool { return w != "timed" && w != "drumless" && w != "pieces" }
 		if len(f) < 2 || len(f) > 4 || f[0] == "" || f[1] == "" || slices.ContainsFunc(words, other) {
-			return nil, fmt.Errorf("%s line %d: want wav<TAB>truth[<TAB>condition[<TAB>[timed] [drumless]]]", list, i+1)
+			return nil, fmt.Errorf("%s line %d: want wav<TAB>truth[<TAB>condition[<TAB>[timed] [drumless] [pieces]]]", list, i+1)
 		}
-		l := truthLine{dir: filepath.Dir(list), wav: f[0], truth: f[1], cond: f[0], timed: slices.Contains(words, "timed"), drumless: slices.Contains(words, "drumless")}
+		l := truthLine{dir: filepath.Dir(list), wav: f[0], truth: f[1], cond: f[0], timed: slices.Contains(words, "timed"), drumless: slices.Contains(words, "drumless"),
+			pieces: slices.Contains(words, "pieces")}
 		if len(f) > 2 && f[2] != "" {
 			l.cond = f[2]
 		}
@@ -3321,7 +3336,7 @@ func (l truthLine) take(sum [sha256.Size]byte, fe audio.RipFrontEnd, frames, wei
 	if err != nil {
 		return nil, err
 	}
-	t := &truthTake{wav: l.wav, truthFile: l.truth, path: l.at(l.wav), fe: fe, timed: l.timed, drums: l.drumless}
+	t := &truthTake{wav: l.wav, truthFile: l.truth, path: l.at(l.wav), fe: fe, timed: l.timed, drums: l.drumless, pieces: l.pieces}
 	if frames != "" {
 		name := filepath.Join(frames, fmt.Sprintf("%x-%.16s", sum[:8], weights))
 		if _, err := os.Stat(name + ".frames"); err == nil { // without the ear's mark: frames heard whole, by Forward
@@ -3352,6 +3367,9 @@ func (l truthLine) take(sum [sha256.Size]byte, fe audio.RipFrontEnd, frames, wei
 	}
 	if l.drumless && len(t.strikes) > 0 {
 		return nil, fmt.Errorf("%s: drumless, and its truth gives %d strike(s)", l.truth, len(t.strikes))
+	}
+	if l.pieces {
+		t.hits = byPiece(t.strikes)
 	}
 	t.drums = t.drums || len(t.hits) > 0
 	return t, nil
@@ -3444,9 +3462,13 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	var hg *audio.HitsAgreement
 	tol := 30 / float64(r.BPM) / audio.StepsPerBeat
 	if t.drums {
-		hg = new(audio.MatchHits(r.Hits(), t.hits, tol, t.timed))
-		for _, l := range hg.Drums {
-			c.drums = c.drums.plus(noteCount{l.Matched, l.B, l.A})
+		heard := r.Hits()
+		if !t.pieces {
+			heard = onLines(heard)
+		}
+		hg = new(audio.MatchHits(heard, t.hits, tol, t.timed))
+		for d, l := range hg.Drums {
+			c.drums, c.byDrum[d] = c.drums.plus(noteCount{l.Matched, l.B, l.A}), noteCount{l.Matched, l.B, l.A}
 		}
 	}
 	if t.drums || len(t.strikes) > 0 {
@@ -3486,6 +3508,7 @@ type truthCount struct {
 	stated                      statedCount
 	stages                      audio.StageReading       // what each stage of the decoders lost and added
 	paths                       [audio.PathJoint + 1]int // the rips whose grid each path decoded
+	byDrum                      [audio.DrumCount]noteCount
 }
 
 // keyCount is of the recordings whose truth names a key those whose rip names
@@ -3517,7 +3540,7 @@ func (c truthCount) plus(o truthCount) truthCount {
 		c.keys.plus(o.keys),
 		audio.ChordReading{Given: c.chords.Given + o.chords.Given, Right: c.chords.Right + o.chords.Right},
 		statedCount{c.stated.ends + o.stated.ends, c.stated.loud + o.stated.loud, c.stated.hitLoud + o.stated.hitLoud, c.stated.parts + o.stated.parts, c.stated.keys + o.stated.keys, c.stated.chords + o.stated.chords},
-		addStages(c.stages, o.stages), addPaths(c.paths, o.paths)}
+		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum)}
 }
 
 func addPaths(a, b [audio.PathJoint + 1]int) [audio.PathJoint + 1]int {
@@ -3702,6 +3725,67 @@ func (c noteCount) plus(o noteCount) noteCount {
 
 // f1 is twice the hits over the notes given and heard
 func (c noteCount) f1() float64 { return 2 * float64(c.hits) / float64(max(c.given+c.heard, 1)) }
+
+// pieceKeys are the General MIDI keys a recorded kit's hit is read by as one of a
+// kit's pieces (audio.RipPieces): the trainer's PIECES (tool/rip-train), whose
+// keys these must be
+var pieceKeys = map[audio.InstrumentType][]int{
+	audio.InstrTom:    {48, 50, 45, 47, 43, 58},
+	audio.InstrHihat:  {42, 22, 44, 46, 26},
+	audio.InstrCymbal: {51, 59, 53, 49, 55, 57, 52},
+}
+
+// byPiece is a truth's strikes as hits of a kit's five drums: one whose key names
+// a piece is that piece's drum, one of another key keeps its line, and one of no
+// line and no piece is left out
+func byPiece(strikes []audio.RipHit) []audio.RipHit {
+	var out []audio.RipHit
+	for _, h := range strikes {
+		for d, keys := range pieceKeys {
+			if slices.Contains(keys, h.Key) {
+				h.Drum = d
+			}
+		}
+		if h.Drum >= 0 {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// onLines is a rip's hits as the drums' three lines name them, for a truth that
+// names no piece: a cymbal is the hihat's, a tom no line's
+func onLines(hits []audio.RipHit) []audio.RipHit {
+	var out []audio.RipHit
+	for _, h := range hits {
+		switch h.Drum {
+		case audio.InstrTom:
+			continue
+		case audio.InstrCymbal:
+			h.Drum = audio.InstrHihat
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+func addDrums(a, b [audio.DrumCount]noteCount) [audio.DrumCount]noteCount {
+	for d := range a {
+		a[d] = a[d].plus(b[d])
+	}
+	return a
+}
+
+// drumFigures is each drum's F1 and the hits given of it, a drum neither side has left out
+func drumFigures(b [audio.DrumCount]noteCount) string {
+	var out []string
+	for d, c := range b {
+		if c.given+c.heard > 0 {
+			out = append(out, fmt.Sprintf("%s %.3f of %d", audio.InstrumentType(d), c.f1(), c.given))
+		}
+	}
+	return strings.Join(out, ", ")
+}
 
 // conditionCounts is each of n conditions' count under p, its recordings' as
 // one, a take at a time: a rip that fails hears none of what its truth gives,

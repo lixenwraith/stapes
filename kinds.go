@@ -86,7 +86,7 @@ func readKind(r *audio.Rip, f *audio.RipFrames) (kind string, nodrums bool) {
 // to and no strike of no pitch
 func dropDrums(r *audio.Rip) {
 	for b := range r.Bars {
-		r.Bars[b].Drums = [audio.InstrClap][]audio.Step{}
+		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
 	}
 	r.Tone, r.Struck = [audio.InstrClap]audio.RipTone{}, nil
 }

@@ -1838,7 +1838,7 @@ func TestLiveKeepsTheRipRipMakes(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 8, seed: 1, tempos: []int{160}})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 8, seed: 11, tempos: []int{160}}) // a loop whose bars the stream freezes in time, as most do not
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2910,7 +2910,7 @@ func TestTuneTruthCountsATimedTruthsHitsWhereTheyStand(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 1})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 7}) // a loop whose hits repeat a loop on
 	if err != nil {
 		t.Fatal(err)
 	}

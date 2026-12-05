@@ -334,7 +334,10 @@ Over the library's rip (library
   between runs, a gob of the `RipFrames` named by the checksums of the
   recording and of the weight files (`Session.earSum`) and `-ear`, the mark of
   the ear audio hears a recording in hand with; one kept by a build that heard
-  it whole, without the mark, is refused by name. What a rip reads of a
+  it whole, without the mark, is refused by name. A recording whose passage the
+  ear lifts to its own level (audio's `RipLift`) keeps its frames under the lift's
+  checksum too, so none an ear that lifted it otherwise, or not at all, kept is
+  read for it. What a rip reads of a
   take (`takeSound`), its samples at the rip's rate and its frames, some 450 kB
   a second of sound, is held after its first rip in the list's order while
   `hold` has room (`truthTake.held`); every other take is read again as each

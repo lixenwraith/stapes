@@ -3145,7 +3145,9 @@ func guarded(got, start []float64, guard float64) float64 {
 
 // heardOnce hears one recording once, or reads the frames kept in file: valid
 // while the front end it wraps ignores the parameters, as the model does, so a
-// search over the decoders pays them alone
+// search over the decoders pays them alone; a recording whose passage the ear
+// lifts (audio.RipLift) keeps its frames under the lift's checksum, so none an ear
+// that lifted it otherwise, or not at all, kept is read for it
 type heardOnce struct {
 	fe   audio.RipFrontEnd
 	file string // where the frames are kept between runs, "" for nowhere
@@ -3157,6 +3159,14 @@ type heardOnce struct {
 
 func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
 	h.once.Do(func() {
+		if lift := audio.RipLift(audio.Resample(x, rate, audio.RipRate)); lift != nil && h.file != "" {
+			b := make([]byte, 0, 8*len(lift))
+			for _, g := range lift {
+				b = binary.LittleEndian.AppendUint64(b, math.Float64bits(g))
+			}
+			sum := sha256.Sum256(b)
+			h.file = fmt.Sprintf("%s-lift%x.frames", strings.TrimSuffix(h.file, ".frames"), sum[:8])
+		}
 		if h.f = readFrames(h.file); h.f != nil {
 			h.read = true
 		} else {

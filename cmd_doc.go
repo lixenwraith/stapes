@@ -361,7 +361,7 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	s.root, s.scale, s.prog = r.Root, r.Scale, r.Progression
 	s.tuning = r.Tuning // the transport plays at the recording's pitch, as the song will
 	s.eng.SetTuning(r.Tuning)
-	var hits [audio.InstrClap]int
+	var hits [audio.DrumCount]int
 	notes, under, low := 0, 0, 0
 	for _, b := range r.Bars {
 		for d := range b.Drums {
@@ -377,8 +377,12 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if r.Tuning <= -5 || r.Tuning >= 5 {
 		tuned = fmt.Sprintf(" tuned %+.0f cents", r.Tuning)
 	}
-	fmt.Fprintf(s.out, "ripped %s: %d bpm %s%s, %s%s, %d bar(s) %s; kicks %d snares %d hats %d, melody notes %d and %d under, bass notes %d\n",
-		file, r.BPM, r.Meter, feltWord(r.Meter, r.BPM), s.keyName(), tuned, len(r.Bars), from, hits[audio.InstrKick], hits[audio.InstrSnare], hits[audio.InstrHihat], notes, under, low)
+	pieces := "" // a kit's pieces, where a front end names them
+	if hits[audio.InstrTom]+hits[audio.InstrCymbal] > 0 {
+		pieces = fmt.Sprintf(" toms %d cymbals %d", hits[audio.InstrTom], hits[audio.InstrCymbal])
+	}
+	fmt.Fprintf(s.out, "ripped %s: %d bpm %s%s, %s%s, %d bar(s) %s; kicks %d snares %d hats %d%s, melody notes %d and %d under, bass notes %d\n",
+		file, r.BPM, r.Meter, feltWord(r.Meter, r.BPM), s.keyName(), tuned, len(r.Bars), from, hits[audio.InstrKick], hits[audio.InstrSnare], hits[audio.InstrHihat], pieces, notes, under, low)
 	names := make([]string, 0, len(defs))
 	for _, d := range defs {
 		names = append(names, d.Name)

@@ -2408,6 +2408,51 @@ func TestARipWithNoModelsIsRefused(t *testing.T) {
 	}
 }
 
+// piecesEar gives the frames it holds, and says it gives every head or none
+type piecesEar struct {
+	f      *audio.RipFrames
+	pieces bool
+}
+
+func (e piecesEar) Hear([]float64, int, audio.RipParams) (*audio.RipFrames, error) { return e.f, nil }
+
+func (e piecesEar) Gives(string) bool { return e.pieces }
+
+// TestKeptFramesThatLackThePiecesAreHeardAgain: frames a file keeps with no
+// kit's pieces are read for a front end that gives none; for one that gives
+// them the recording is heard again and kept whole, and read from then on
+func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "take-ear.frames")
+	kept := &audio.RipFrames{Flux: []float64{0.1, 0.2}}
+	if err := writeFrames(file, kept); err != nil {
+		t.Fatal(err)
+	}
+	heard := &audio.RipFrames{Flux: []float64{0.3, 0.4}}
+	for k := range heard.Pieces {
+		heard.Pieces[k] = []float64{0.5, 0.6}
+	}
+	x := make([]float64, 2*audio.RipHop)
+	for i := range x {
+		x[i] = 0.3 * math.Sin(float64(i)*2*math.Pi*220/audio.RipRate)
+	}
+	for i, c := range []struct {
+		pieces, read bool
+		want         *audio.RipFrames
+	}{{false, true, kept}, {true, false, heard}, {true, true, heard}} {
+		h := &heardOnce{fe: piecesEar{heard, c.pieces}, file: file}
+		f, err := h.Hear(x, audio.RipRate, audio.DefaultRipParams())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if h.read != c.read || !slices.Equal(f.Flux, c.want.Flux) || !reflect.DeepEqual(f.Pieces, c.want.Pieces) {
+			t.Errorf("%d, a front end giving the pieces %v: read from the file %v, frames %+v; want %v, %+v", i, c.pieces, h.read, f, c.read, c.want)
+		}
+		if err := h.keep(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // hearCount counts what a front end hears
 type hearCount struct {
 	audio.RipFrontEnd
@@ -2957,6 +3002,61 @@ func TestTuneTruthsBarsCountTheBeats(t *testing.T) {
 		l, b := n.shares()
 		if err != nil || r.Meter != c.want || l != 1 || math.Abs(b-c.beats) > 0.05 || n.bars() != (l+b)/2 {
 			t.Errorf("a beat head on %s: %s at %d, downbeats on a line %.3f, beats on a beat %.3f, bars %.3f (%v); want %s, every line, %.2f of the beats", c.name, r.Meter, r.BPM, l, b, n.bars(), err, c.want, c.beats)
+		}
+	}
+}
+
+// TestATruthNamesAKitsPiecesByTheirKeys: a truth's strikes read by a kit's five
+// drums name a tom, a hat and a cymbal by their keys, keep another key's line and
+// leave out a strike of neither; a rip read against three lines has its cymbals
+// on the hihat's and no tom
+func TestATruthNamesAKitsPiecesByTheirKeys(t *testing.T) {
+	strikes := []audio.RipHit{{Start: 1, Drum: audio.InstrKick, Key: 36}, {Start: 2, Drum: audio.InstrSnare, Key: 37},
+		{Start: 3, Drum: audio.InstrHihat, Key: 51}, {Start: 4, Drum: -1, Key: 43}, {Start: 5, Drum: audio.InstrHihat, Key: 44},
+		{Start: 6, Drum: -1, Key: 49}, {Start: 7, Drum: -1, Key: 39}}
+	var got []audio.InstrumentType
+	for _, h := range byPiece(strikes) {
+		got = append(got, h.Drum)
+	}
+	if want := []audio.InstrumentType{audio.InstrKick, audio.InstrSnare, audio.InstrCymbal, audio.InstrTom, audio.InstrHihat, audio.InstrCymbal}; !slices.Equal(got, want) {
+		t.Errorf("read by five drums as %v, want %v", got, want)
+	}
+	got = got[:0]
+	for _, h := range onLines([]audio.RipHit{{Drum: audio.InstrTom}, {Drum: audio.InstrCymbal}, {Drum: audio.InstrKick}}) {
+		got = append(got, h.Drum)
+	}
+	if want := []audio.InstrumentType{audio.InstrHihat, audio.InstrKick}; !slices.Equal(got, want) {
+		t.Errorf("on three lines %v, want %v", got, want)
+	}
+}
+
+// TestAKitsPieceKeysAreTheTrainers: the keys a truth names a kit's pieces by are
+// the trainer's PIECES, piece by piece
+func TestAKitsPieceKeysAreTheTrainers(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("tool", "rip-train", "ripmodels.py"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := regexp.MustCompile(`(?m)^PIECES = \{(.*)\}$`).FindSubmatch(src)
+	if line == nil {
+		t.Fatal("no PIECES in the trainer's ripmodels.py")
+	}
+	of := map[string]audio.InstrumentType{"tom": audio.InstrTom, "hat": audio.InstrHihat, "cymbal": audio.InstrCymbal}
+	pieces := regexp.MustCompile(`"(\w+)": \(([\d, ]+)\)`).FindAllSubmatch(line[1], -1)
+	if len(pieces) != len(pieceKeys) {
+		t.Fatalf("the trainer names %d pieces, the truth %d", len(pieces), len(pieceKeys))
+	}
+	for _, m := range pieces {
+		var keys []int
+		for _, k := range strings.Split(string(m[2]), ",") {
+			n, err := strconv.Atoi(strings.TrimSpace(k))
+			if err != nil {
+				t.Fatal(err)
+			}
+			keys = append(keys, n)
+		}
+		if d, ok := of[string(m[1])]; !ok || !slices.Equal(pieceKeys[d], keys) {
+			t.Errorf("the trainer's %s is keys %v, the truth's %v", m[1], keys, pieceKeys[d])
 		}
 	}
 }

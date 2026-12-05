@@ -11,7 +11,7 @@ the reasoning.
 Where each part stands:
 
 - **In released code:** `BandFrames` and its layout, the four input planes, the heads,
-  weight file versions 3 and 4, `corpus`, `corpus <dir> from`, `corpus ... sampled`, `--mix`,
+  weight file versions 6 and 7, `corpus`, `corpus <dir> from`, `corpus ... sampled`, `--mix`,
   `--channel`, `--over` with its heard-hit rule, draws by length, `skip.txt`, a recorded kit's lag
   and its hits that draw no sound (`left.tsv`),
   `make_noise.py`, `--pitchnet` and its `ripnotes.bin`, `--shuffle`, `--extra`,
@@ -273,7 +273,7 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    octaves at least over its instrument's lowest key where a left hand plays under it,
    a strum's between E2 and E3, a pad's between E3 and F♯4, an arpeggio two octaves
    from between C3 and E5, a counter-line between G3 and G5, the melody centred
-   between D4 and D6 in three loops of four and between C6 and D♭7 in the rest. A note
+   between D4 and D6 in three loops of four and between C6 and E♭7 in the rest. A note
    is folded by octaves into its instrument's range (`familyRanges`: the 88 keys for a
    keyboard and a synthesizer, A0 to G4 a bass, C♯1 to A6 a guitar, recorded or the
    engine's, the widest fretted (a nine-string's lowest open string to a high A
@@ -606,7 +606,7 @@ E-GMD's list says `none`: a module maps a velocity to a level and a layer by its
 curve, so n/127 is not known to be a hit's amplitude over its loudest. Whether it
 states each hit's strength, an empty cell, is the lab's to set once the trainer has
 read back whether a kit's stated strengths follow the levels its hits sound at
-([todo](todo.md)). No head asks a hit's `vel` yet (§5).
+([todo](todo.md)). `struckvel` alone asks a hit's `vel` (§5).
 
 A measured velocity is the one at which the engine plays a note as loud as the
 recording played it. The engine's law is straight (`vel`, above), so it is the
@@ -1300,7 +1300,8 @@ only a notes model's may lack the cents head, as a probe's does (§9).
 `--pitchnet` builds another model on the same heads but `family`, `beat`, `downbeat`, `struck`,
 `struckvel` and a kit's pieces, the frame model's to hear:
 convolutions only, the same weights at every pitch, so 172,181 weights in all, 66 of them the
-cents head's and 1,485 those of what plays each pitch. Its file is `ripnotes.bin` (§9).
+cents head's and 1,485 those of what plays each pitch, and stapes loads the one installed,
+trained wider (`--cell`), as 1,145,038. Its file is `ripnotes.bin` (§9).
 `--dilations 3,9,27` adds a residual 3x3 over the cells for each, its frames that far apart:
 each note head then hears half a second either way instead of 80 ms, 199,925 weights, about
 1.5 times the compute. `--init` grows them onto a model of none, or of the first of them, every
@@ -1521,9 +1522,10 @@ The training lines name each head's loss, a model with the family, beat and down
 heads printing theirs last. The wave head is taught on the engine's voices alone, so on
 a real instrument its guess means little, which is why a rip can play a piano on a saw.
 
-The checkpoint, a PyTorch `.pt`, holds `model`, `opt`, `step`, `cfg` (the shape, which a
-resumed run must match), `best` (the best held-out score, its step and its weights) and
-`validated` (the best validation score, its step, its weights and the held-out score there),
+The checkpoint, a PyTorch `.pt`, holds `model`, `opt`, `step`, `layout` (the frames' layout
+it heard), `cfg` (the shape, which a resumed run must match), `best` (the best held-out
+score, its step and its weights) and `validated` (the best validation score, its step, its
+weights and the held-out score there),
 and in a pass that carries on `rate` (below), with the weights and optimizer's state it
 may go back to, up to twice the file; no stream, since the step is all a batch's draws
 need.

@@ -3,8 +3,8 @@
 stapes' code is under the BSD 3-Clause licence in [LICENSE](LICENSE). The rip's
 models learn from the collections below or are measured on them, each credited
 here as its licence asks. No file of any collection is in this repository, and
-neither are the weight files (`ripframe.bin`, `ripnotes.bin`): a weight file
-passed on carries this file.
+neither are the weight files (`ripframe.bin`, `ripnotes.bin`, `ripjudge.bin`):
+a weight file passed on carries this file.
 
 A collection under the Creative Commons Attribution 4.0 International licence
 (CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>, its text in

@@ -155,6 +155,27 @@ func loadKinds(root string, say func(string)) map[string]audio.RipParams {
 		}
 		kinds[k.name] = p
 		say(fmt.Sprintf("rip params %s, for a recording read as %s", f, k.name))
+		if keys := harnessKeys(data); keys != nil {
+			say(harnessSays(f, keys))
+		}
 	}
 	return kinds
+}
+
+// harnessKeys is the keys a set's text names that only audio's analysis reads
+// (audio.RipHarnessKeys), nil for none: a set naming one loads, and no rip with
+// models reads them
+func harnessKeys(data []byte) []string {
+	var named []string
+	for _, line := range strings.Split(string(data), "\n") {
+		if k, _, ok := strings.Cut(line, "="); ok && slices.Contains(audio.RipHarnessKeys, strings.TrimSpace(k)) {
+			named = append(named, strings.TrimSpace(k))
+		}
+	}
+	return named
+}
+
+// harnessSays is the line a set naming harness keys gets
+func harnessSays(file string, keys []string) string {
+	return fmt.Sprintf("rip params %s: %s read by no rip with models, as audio's analysis alone reads them, the tests' harness", file, strings.Join(keys, ", "))
 }

@@ -66,7 +66,9 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   one that needs an audio newer than this stapes was built with is refused
   naming both, a development build's `(devel)` reading any, and a file it names
   that is not its bytes, or one of these it does not name, is refused by name;
-  refused, the analysis listens at the built-in parameters.
+  refused, no model loads and a rip refuses, at the built-in parameters. A set
+  that names a key only audio's analysis reads (audio's `RipHarnessKeys`) loads,
+  and the session says in one line that no rip with models reads it.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:
@@ -254,12 +256,9 @@ Over the library's rip (library
   a run keeps what is there and parts need no numbering; `rows.json` names
   the row and the digests of the heads it reads, of the notes model and of the
   frame model, and a directory of another kind is refused.
-- `tune` searches the rip's parameters over loops rendered from the registered
-  patterns across tempos and keys with `lixenwraith/genetic`'s generational
-  engine, the current set seeding the pool, and writes a set that beats it
-  ([todo](todo.md#tune-the-rip) for what the corpus still lacks). `tune ...
-  truth <list>` searches instead the thresholds the loaded models' decoders
-  read (`modelGenes`), the rest held, against recordings, a line
+- `tune ... truth <list>` searches with `lixenwraith/genetic`'s generational
+  engine, the current set seeding the pool, the thresholds the loaded models'
+  decoders read (`modelGenes`), the rest held, against recordings, a line
   `wav<TAB>truth[<TAB>condition[<TAB>[timed] [drumless]]]` each, from a pool
   drawn near the current thresholds (`search`'s `near`). A truth gives notes,
   and may give
@@ -325,10 +324,11 @@ Over the library's rip (library
   kind the root holds a set for is ripped under that set, as `rip` rips it
   (`truthTake.kinds`), so a root with such a file reads as the app does and a
   search leaves that kind's takes where the file puts them;
-  and either search's best has each gene whose move the score does not see,
+  and the search's best has each gene whose move the score does not see,
   put back alone, back at the start's (`settled`), since a pool moves genes by
-  chance and a search through the analysis, a model without the heads or loops
-  under six bars sees only some of them. The front end's `Hear` ignores the
+  chance and a model without the heads or loops under six bars sees only some
+  of them. `tune` without `truth` refuses: nothing tunes audio's analysis, the
+  tests' harness alone. The front end's `Hear` ignores the
   parameters searched, so each recording is heard once (`heardOnce`) and a
   candidate pays the decoders alone; `frames <dir>` keeps what was heard
   between runs, a gob of the `RipFrames` named by the checksums of the
@@ -365,7 +365,7 @@ Over the library's rip (library
   distance from the recording's notes, so the score of the mix does not drift a
   voice into one that fills the mix, and to the voice heard and its kind's wave
   as the fit holds it.
-- `bench` grades the analysis and the loaded models on fresh loops arranged as
+- `bench` grades the loaded models, refused with none, on fresh loops arranged as
   `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops
   in the corpus's seven meters by its shares, so the bars of a loop match its

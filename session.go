@@ -58,7 +58,7 @@ type Session struct {
 	files    Files
 	// rip is what rip listens with, the root's rip.toml when one holds it, and
 	// ripSrc that file, where tune writes; frontEnd is the frame model the root's
-	// ripframe.bin holds, with its notes model, nil for the package's own analysis
+	// ripframe.bin holds, with its notes model, nil where none loaded and a rip refuses
 	rip        audio.RipParams
 	ripSrc     string
 	kinds      map[string]audio.RipParams // the sets the root holds for a kind of sound (kindOf), nil for none
@@ -68,6 +68,9 @@ type Session struct {
 	// judge rules the model's strikes in the installed scores' place: the root's
 	// ripjudge.bin, fitted through the heads its row reads; nil for the installed scores
 	judge *audio.RipJudge
+	// harness has a rip with no model hear through audio's analysis: the tests' own
+	// front end, which no session a person runs sets
+	harness bool
 	// rips keeps what rip heard of each recording, by the name it was ripped as,
 	// with the samples, so fit and compress work on it without the file; songs
 	// are the timelines compress makes and the pattern document carries
@@ -112,7 +115,7 @@ const (
 type Files struct {
 	music, sounds             string   // "" = the bank
 	rip                       string   // "" = the built-in parameters
-	frame                     string   // "" = no frame model: the analysis listens
+	frame                     string   // "" = no frame model: a rip refuses
 	oldFrame                  string   // "" = no frame model under its old name, which is named and never loaded
 	notes                     string   // "" = no notes model: the frame model gives the notes
 	judge                     string   // "" = no judge: the installed scores judge the strikes
@@ -283,7 +286,7 @@ func NewSession(o Options) (*Session, error) {
 	s.compressOpt, s.refineOpt = defaultCompress, defaultRefine
 	if f := files.bundle; f != "" {
 		if b, err := readBundle(filepath.Dir(f)); err != nil {
-			fmt.Fprintf(out, "bundle %s: %v (the analysis listens, at the built-in parameters)\n", f, err)
+			fmt.Fprintf(out, "bundle %s: %v (no model loads, so a rip refuses; the built-in parameters)\n", f, err)
 			files.rip, files.frame, files.notes, files.judge, files.oldFrame, files.ripTarget = "", "", "", "", "", ""
 		} else {
 			fmt.Fprintf(out, "bundle %s: its %d file(s) as it names them, read under audio %s\n", f, b.count(), b.Needs)
@@ -298,6 +301,9 @@ func NewSession(o Options) (*Session, error) {
 		} else {
 			s.rip, s.ripSrc = p, f
 			fmt.Fprintf(out, "rip params %s\n", f)
+			if keys := harnessKeys(data); keys != nil {
+				fmt.Fprintln(out, harnessSays(f, keys))
+			}
 		}
 	}
 	if t := files.ripTarget; t != "" {
@@ -305,7 +311,7 @@ func NewSession(o Options) (*Session, error) {
 	}
 	if f := files.frame; f != "" {
 		if err := s.loadModels(files.load()); err != nil {
-			fmt.Fprintf(out, "frame model %s: %v (the analysis listens)\n", f, err)
+			fmt.Fprintf(out, "frame model %s: %v (no model loads, so a rip refuses)\n", f, err)
 		} else {
 			if j := files.judge; j != "" {
 				if err := s.loadJudge(j); err != nil {
@@ -315,9 +321,9 @@ func NewSession(o Options) (*Session, error) {
 			fmt.Fprintf(out, "rip hears with %s\n", s.ear())
 		}
 	} else if files.oldFrame != "" {
-		fmt.Fprintf(out, "frame model: %s is now %s, so rename %s (the analysis listens)\n", oldFrameFile, frameFile, files.oldFrame)
+		fmt.Fprintf(out, "frame model: %s is now %s, so rename %s (no model loads, so a rip refuses)\n", oldFrameFile, frameFile, files.oldFrame)
 	} else if files.notes != "" {
-		fmt.Fprintf(out, "notes model %s: no %s beside it (the analysis listens)\n", files.notes, frameFile)
+		fmt.Fprintf(out, "notes model %s: no %s beside it (no model loads, so a rip refuses)\n", files.notes, frameFile)
 	}
 	// A failed Start latches silent mode but the engine stays valid, and
 	// rendering is engine-independent: edit, validate and export all work
@@ -444,15 +450,32 @@ func (s *Session) ear() string {
 	return strings.Join(parts, ", ")
 }
 
-// ripper is what rip listens with: the parameters, and the model when one
-// loaded, with its judge
+// ripper is what rip listens with: the parameters, and the models with their
+// judge; with none loaded, a front end that refuses every rip (noModels), audio's
+// analysis being the tests' harness alone (harness)
 func (s *Session) ripper() audio.Ripper {
 	r := audio.Ripper{Params: s.rip, Lead: s.lead, Stages: true}
-	if s.frontEnd != nil {
+	switch {
+	case s.frontEnd != nil:
 		r.FrontEnd, r.Judge = s.frontEnd, s.judge
+	case !s.harness:
+		r.FrontEnd = noModels{}
 	}
 	return r
 }
+
+// errNoModels is a rip's refusal where no model loaded: the files a root needs
+var errNoModels = fmt.Errorf("no models loaded: a rip needs %s and %s in the root", frameFile, notesFile)
+
+// noModels is the front end of a session no model loaded in: it hears nothing,
+// so every rip, offline or live, refuses with errNoModels
+type noModels struct{}
+
+func (noModels) Hear([]float64, int, audio.RipParams) (*audio.RipFrames, error) {
+	return nil, errNoModels
+}
+
+func (noModels) Ear(audio.RipParams, bool) (audio.RipEar, error) { return nil, errNoModels }
 
 // StartError is why the engine runs silent, nil when a backend took the stream;
 // editing, validation and export work either way.

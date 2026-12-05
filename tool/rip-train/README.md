@@ -27,8 +27,8 @@ about.
    augmentation is what keeps the models from learning the synthesizer.
 2. **A frame model.** `train.py` trains `ripmodels.FrameSpec` on random windows of the loops,
    holds some loops out, scores them every so often and exports the step whose
-   onset, drum, pitch and voicing heads score best on them, the heads the rip's
-   decoders read.
+   heads the rip's decoders read score best on them, the `decoders` its lines
+   give.
 3. **A grade.** Stapes' `bench` rips fresh loops, clean and augmented, through
    the models loaded, and scores each rip against the loop's expected rip; a
    recording is judged by ear, with `rip`, `notes` and `song score`.

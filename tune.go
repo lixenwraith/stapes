@@ -27,6 +27,7 @@ import (
 	"sync"
 
 	"github.com/lixenwraith/audio"
+	"github.com/lixenwraith/audio/ripmodels"
 	"github.com/lixenwraith/genetic"
 )
 
@@ -3108,7 +3109,8 @@ func guarded(got, start []float64, guard float64) float64 {
 // while the front end it wraps ignores the parameters, as the model does, so a
 // search over the decoders pays them alone; a recording whose passage the ear
 // lifts (audio.RipLift) keeps its frames under the lift's checksum, so none an ear
-// that lifted it otherwise, or not at all, kept is read for it
+// that lifted it otherwise, or not at all, kept is read for it; and one whose kept
+// frames lack the kit's pieces its front end gives is heard again (lacksPieces)
 type heardOnce struct {
 	fe   audio.RipFrontEnd
 	file string // where the frames are kept between runs, "" for nowhere
@@ -3128,13 +3130,21 @@ func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFr
 			sum := sha256.Sum256(b)
 			h.file = fmt.Sprintf("%s-lift%x.frames", strings.TrimSuffix(h.file, ".frames"), sum[:8])
 		}
-		if h.f = readFrames(h.file); h.f != nil {
+		if h.f = readFrames(h.file); h.f != nil && !lacksPieces(h.f, h.fe) {
 			h.read = true
 		} else {
 			h.f, h.err = (audio.Ripper{Params: p, FrontEnd: h.fe}).Hear(x, rate)
 		}
 	})
 	return h.f, h.err
+}
+
+// lacksPieces says whether kept frames lack the kit's pieces fe gives: gob reads a
+// field a file lacks as none, so frames kept before the pieces were read hold no
+// tom and no cymbal
+func lacksPieces(f *audio.RipFrames, fe audio.RipFrontEnd) bool {
+	g, ok := fe.(interface{ Gives(head string) bool })
+	return ok && f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom)
 }
 
 // keep writes what h heard to its file, where it has one and the frames did

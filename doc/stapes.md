@@ -334,7 +334,9 @@ Over the library's rip (library
   between runs, a gob of the `RipFrames` named by the checksums of the
   recording and of the weight files (`Session.earSum`) and `-ear`, the mark of
   the ear audio hears a recording in hand with; one kept by a build that heard
-  it whole, without the mark, is refused by name. A recording whose passage the
+  it whole, without the mark, is refused by name, and one that lacks the kit's
+  pieces the models give (audio's `RipFrames.Pieces`), kept before they were
+  read, is heard again and kept whole (`lacksPieces`). A recording whose passage the
   ear lifts to its own level (audio's `RipLift`) keeps its frames under the lift's
   checksum too, so none an ear that lifted it otherwise, or not at all, kept is
   read for it. What a rip reads of a

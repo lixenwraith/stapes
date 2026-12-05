@@ -757,10 +757,11 @@ Which strikes of the notes model are notes is the accounting's verdict, two
 installed scores. A judge rules in their place: a small network a stage, the
 notes the decoder reported and the strikes it dropped, over a strike's row
 ([audio §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)).
-It is fitted on the rows one notes model gives, needs no round, and audio
-refuses it beside any other notes model. None ships yet: one is installed on
-its readings with a collection left out ([Rip design](../../doc/rip-design.md)
-§7).
+It is fitted on the rows the models give, needs no round, and audio refuses
+it, naming the model, beside models whose heads its row reads, the notes
+model's and the frame model's, are not those. Every pair installed comes with
+one, installed on its readings with a collection left out ([Rip
+design](../../doc/rip-design.md) §7).
 
 `pipeline.sh rows judge` runs the two for a pair ([the fit of a
 pair](#the-fit-of-a-pair)); by hand:
@@ -820,13 +821,13 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   at. Under a judge a dropped strike is measured against the notes the judge
   kept, where its row was written against those the installed scores kept.
 - **The file.** `--out` writes `ripjudge.bin`, which stapes loads from the
-  root beside `ripnotes.bin`: `rip`, `truth`, `tune` and `live` then run under
-  it, and the session and `stat` name it. It names the row's version and the
-  digests `rows.json` names (version 2; of a directory of version 1, the notes
-  weights' checksum, version 1): a pass that trains other heads alone on either
-  model leaves it, and another trunk or a new row refuses it by name, the
-  installed scores judging until it is fitted again; remove the file to go
-  back to them.
+  root beside `ripnotes.bin`: `rip`, `truth`, `tune ... truth` and `live` then
+  run under it, and the session and `stat` name it. It names the row's version
+  and the digests `rows.json` names (version 2; of a directory of version 1, the
+  notes weights' checksum, version 1): a pass that trains other heads alone on
+  either model leaves it, and another trunk or a new row refuses it by name, the
+  installed scores judging until it is fitted again; remove the file, and write
+  the root's bundle again where it holds one, to go back to them.
 
 ## Parity
 

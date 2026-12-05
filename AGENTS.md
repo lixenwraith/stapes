@@ -113,11 +113,12 @@ it there in the same PR.
   4 aug gen nowav` before and after, `diff -r`), and so whether a new round is
   needed.
 - Weights live in the main checkout's `weights/`, which git ignores and Lixen
-  backs up: when a round ends, its `.last.pt` (the step a later round starts
-  from), its `.best.pt`, the `.bin` files exported from either and its log are
-  copied there, each with its line in `MANIFEST.txt`, and the installed pair
-  with its `rip.toml` whenever it changes. A weight file held only in a
-  round's own folder is one disk from lost.
+  backs up: when a round ends, `pipeline.sh keep` copies there each model's
+  `.bin` and its checkpoint's `.pt` (the step a later round starts from), the
+  judge, the hold's bars, the sets, the table and its log, each with its line
+  in `MANIFEST.txt`, and their bundle; and the installed root's files whenever
+  they change. A weight file held only in a round's own folder is one disk from
+  lost.
 - A change to what a rip decodes, to a model's heads or to a fit is read with
   trained models on recordings before it merges: by kind of sound (a guitar,
   singing, recorded drums, generated mixes), each kind before and after and

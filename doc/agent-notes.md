@@ -160,7 +160,7 @@ proves wrong or that a document now states, and link the document instead.
   writes over `bank.MusicTOML()`; once a save names a file, the file wins. The
   seed parses the bank's document for its order, 9.6 ms once: the registry
   holds the code-owned `melody_gen` first, by its fixed ID, where the bank
-  writes it 29th, and only in the bank's order is a seeded document saved
+  writes it 31st, and only in the bank's order is a seeded document saved
   with no edit the bank's bytes.
 - Nothing checks a doc's links or its verbs. A short script slugs each heading
   as GitHub does (lowercase, punctuation and `§` dropped, spaces to hyphens)
@@ -173,9 +173,9 @@ proves wrong or that a document now states, and link the document instead.
   `TestASavedDocumentIsStillItsAuthors`, the sounds' and their `include` by
   `TestADocumentSavedElsewhereCarriesItsMacrosAndComments`. To see that what
   stapes made saves as it did before a change, run one `.slab` (render, rip,
-  compress, save, load, edit, save) through a binary of each tree, headless
-  with an empty `XDG_CONFIG_HOME` and `-config-dir`: the rip and the default
-  fit repeat, so the files `cmp` equal, ten seconds a run.
+  compress, save, load, edit, save) through a binary of each tree, headless with
+  an empty `XDG_CONFIG_HOME` and a `-config-dir` holding `ripframe.bin`: the rip
+  and the default fit repeat, so the files `cmp` equal, ten seconds a run.
 
 ## Songs and the TUI
 
@@ -608,7 +608,7 @@ proves wrong or that a document now states, and link the document instead.
   energy under 250 Hz, a white floor a recording's mix would cover sits bare
   over a synthesizer's empty treble, and a reverb after the clip passes full
   scale.
-- `bench` and `tune` loops shorter than four seconds give no rip (a two-bar loop
+- Loops under four seconds give `bench` no rip and stop `tune` (a two-bar loop
   at 176 bpm is 2.7 s): size a test's loops by bars, not loops, and read the
   count `bench` prints; `bench ... verbose` names each loop that gave none.
 - An augmented corpus draws its room, mix and voices from a stream seeded apart
@@ -620,8 +620,8 @@ proves wrong or that a document now states, and link the document instead.
 - `corpus ... meters` draws a loop's meter and its start from a stream of its
   own, and a loop it leaves in 4/4 from a bar line is drawn as without the word,
   which a test compares; without `gen` a loop it moves is arranged, the bank
-  having only 4/4 from a bar line. The rip reads a meter other than 4/4 only
-  over more than eight bars of beats, so
+  having only 4/4 from a bar line. The rip tells a meter by how it repeats only
+  over more than six bars of beats, so
   `bench 24 16 meters`: a rip can find a loop's bar and miss its label (a 6/8
   tracked in quarters reads 3/4, a 3/4 in dotted quarters 6/8), which is why the
   bench counts both.
@@ -692,8 +692,8 @@ proves wrong or that a document now states, and link the document instead.
 - A listening page plays in a hidden tab, where `requestAnimationFrame` never
   fires: what must run while a clip plays, such as the check that it moves, is
   on a timer.
-- The bench's loops play no piano: a piano change moves no bench number, a bass
-  change does.
+- The bench's loops are arranged, the piano among the instruments drawn: a
+  piano change can move a bench number, as a bass change does.
 - `corpus <dir> from` writes a MIDI file's velocities as labels. GuitarSet's and
   the singing set's are one constant, which the velocity head would learn as a
   fact about recordings: their list's `velocity` cell says `none`, and each note
@@ -783,7 +783,7 @@ proves wrong or that a document now states, and link the document instead.
   note's own rise. audio's `ReadWAV` mixes channels to one, so `readChannels`
   patches the header's count to one and deals the samples out by the file's.
 - **A pickup is not the microphone**, by several dB a note
-  ([todo](todo.md#tune-the-rip), item 10): a map from a string's
+  ([todo](todo.md#tune-the-rip), item 9): a map from a string's
   level to the microphone's, fitted any way, missed the bound on notes left out.
   Look at the same note played again with every other string silent before
   fitting a finer one.
@@ -885,8 +885,9 @@ proves wrong or that a document now states, and link the document instead.
   held-out F1 says nothing of a tempo it never met. `tempos a,b,c` takes a
   list of any length.
 - A change that must not move the corpus or the bench is read before and after
-  with an empty root and `XDG_CONFIG_HOME`: the hash of `corpus <dir> 24 4 aug
-  gen meters overlaps nowav`'s files, `bench 12 4` and `bench 24 16 meters`.
+  with an empty `XDG_CONFIG_HOME` and one root holding the models: the hash of
+  `corpus <dir> 24 4 aug gen meters overlaps nowav`'s files, `bench 12 4` and
+  `bench 24 16 meters`.
 - A gene at its range's floor is not near the voice: an unset parameter reads
   as gene 0, so a draw about it held to 0..1 can only raise it, and turned a
   sub, a filter or FM on in half the redraws. `VoiceFromGenes(w, v.Genes())`
@@ -969,8 +970,8 @@ proves wrong or that a document now states, and link the document instead.
 - A model's decoder thresholds belong to its weights: a new head's scale moves
   them, so tune them (`tune ... truth <list>`) before judging a round, and pin
   them in the root's `rip.toml` beside the weights. Compare rounds on one tree's
-  bench loops. The drums' `onset_min` is one: a share of the recording's loudest
-  frame, so a surer drums head wants a higher bar. The search sets it, and the
+  bench loops. The drums' `onset_min` is one: a level the drums head itself must
+  pass, so a surer drums head wants a higher bar. The search sets it, and the
   bars' weights, only where its list's truths give hits and bars: give it
   rendered loops' labels beside the recordings, at a seed no training corpus or
   evaluation set uses. Never read a new model through the old one's `rip.toml`.
@@ -986,7 +987,7 @@ proves wrong or that a document now states, and link the document instead.
   strike head for the shared layers. Keep them, their loader and their
   round-trip test.
 - A notes model's per-pitch heads are rows of two tables, `CELL_HEADS` in
-  `ripmodels.py` and audio's `notesHeads`: a new head adds a row to each, with
+  `ripmodels.py` and audio's `heads`: a new head adds a row to each, with
   the values it reads at a pitch, and goes after the others in
   `PITCHNET_HEADS`. `--init` carries each head's rows by its name
   (`ripmodels.carried`), so a start one head short or with one this code has
@@ -1092,7 +1093,7 @@ proves wrong or that a document now states, and link the document instead.
   reads from it, which can rise as its onset head grows surer while
   its beats' F1 rises. Read a line at its last step, each head by its own score
   on the recordings, not by one sum. A round's `.bin` is its pick's export: a
-  line's file is its `.last.pt` through `average.py --out`.
+  line's file is its checkpoint's `.pt` through `average.py --out`.
 - `ripmodels.features` over a whole long recording overflows: its PCEN average
   is one running sum over growing weights, past float64 near 24,000 frames
   (284 s), and every frame after is NaN under a RuntimeWarning alone. Hear a
@@ -1151,8 +1152,8 @@ proves wrong or that a document now states, and link the document instead.
   holds the bar there: a hit heard where none plays weighs what a false hit does
   in as long a recording with drums. A test that wants the bar to rise takes a
   beat of one velocity alone as its recording with drums.
-- A pool drawn near its start suits `tune ... truth` and not `tune`, so `search`
-  takes `near` from the truth search alone.
+- A pool drawn near its start suits `tune ... truth`, `search`'s one caller, so
+  it always sets `near`: no search draws across the ranges.
 - A test of `tune ... truth` cannot count on the pool: a near draw moves a
   gene one time in four, a rip of the tiny model's 4.3 s loop costs 0.1 s, and
   a recording under four seconds is refused. Force the outcome in the fixture
@@ -1193,9 +1194,9 @@ proves wrong or that a document now states, and link the document instead.
 - A model's heads are left out of a rip through the same weights by a
   `RipFrontEnd` that wraps `ripmodels`' and sets the frames' `Beat` and
   `Downbeat` nil, in a scratch module on audio's tag over `Ripper` and
-  `MatchBars`, the truth the bar lines the loop's label lists; or by
-  the same step exported with the output layer's last two rows cut, which stapes
-  benches. The two rip row for row alike. `BarScore.Phase` is a median folded
+  `MatchBars`, the truth the bar lines the loop's label lists; the same step
+  exported with those heads' rows cut is refused, as is any frame model
+  without one of `FrameSpec`'s heads. `BarScore.Phase` is a median folded
   into a bar, so half a bar off reads as anything between: count `Downbeats`.
 - **A checkpoint states its layout, and one of another or of none is no
   start.** `train.py` and `average.py` refuse it before reading its shape,
@@ -1258,9 +1259,10 @@ proves wrong or that a document now states, and link the document instead.
   sits under the loss a cell by the share of such windows. The names' is printed
   a cell apart (`names`); pool any other the same way before holding it to a
   bound.
-- **No decoder reads the voicing head**, from either model: audio's `read` fills
-  no plane from it, and `RipParams.Voicing` is a bar on the salience. It weighs
-  a half in `DECODERS` all the same, and is in no pass's sum that carries on.
+- **No decoder reads the voicing head**, from either model: audio's `readInto`
+  fills no plane from it, and `RipParams.Voicing` is a bar on the salience. It
+  weighs a half in `DECODERS` all the same, and is in no pass's sum that
+  carries on.
 - **A grown long convolution is read by how far each head moves before a step**,
   through the start and the grown model over a batch of engine windows, each head
   as audio reads it; the frame's heads stay to the bit, hearing the wide layer

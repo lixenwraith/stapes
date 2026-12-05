@@ -41,10 +41,10 @@ own files.
 5. NSynth: `datasets/nsynth_families.py <nsynth-train>/audio <notes dir> 1
    bass=all ... vocal=all`, every family, the folder a generated corpus's
    `sampled` names ([the round's corpora](../rip-train/README.md#the-rounds-corpora)).
-6. A corpus, from a list or from the generator, is counted and read against its
-   sound before it trains (`audit/corpuscount.py`, `audit/corpusheard.py`), and
-   heard on `audit/loop_sheet.py`'s page, or `audit/from_sheet.py`'s where it is
-   made from recordings.
+6. A corpus, from a list or from the generator, is counted before it trains
+   (`audit/corpuscount.py`), a rendered one read against its sound
+   (`audit/corpusheard.py`), and heard on `audit/loop_sheet.py`'s page, or
+   `audit/from_sheet.py`'s where it is made from recordings.
 
 A tool writes only where its arguments say. The sets' folders come from the
 environment, each with the default of the machine the labels were made on:
@@ -153,7 +153,7 @@ alone were heard).
   `stray` of its voiced frames further than `far` from their note's key (sound that is not its notes); a note
   shorter than `even` of the take's median note, each taken against the length the sheet gives it (a note that was
   not sung, made of a slide's frames).
-Every bound is in BOUNDS as it was first tried; place.json beside this file, when placefit.py has written it,
+Every bound is in TRIED as it was first tried; place.json beside this file, when placefit.py has written it,
 replaces them, and RULED, what Lixen has ruled on, is laid over that. A note sung most of a semitone off is still the note meant and has to pass; a take with a note
 missing, a wrong note, a bar sung twice or a restart has not.
 ```
@@ -168,7 +168,7 @@ takes are right, some with one note sung most of a semitone off; the rest have a
 sung twice or a restart. Two fits, each from the bounds as first tried (place.TRIED), a bound at a time over its
 grid, the best value taken only if its gain's 2.5th percentile over a thousand redraws of the takes is above
 nothing (of values that score alike the middle one, which sits furthest from where the score falls off on either
-side), passes until one takes nothing:
+side), passes, three at most, until one takes nothing:
   1. the placing (the low-pass, the periodicity bound, the seconds the pitch's centre is taken over, what a frame
      read an octave from its note pays, how far from its key a note's own sound reaches, whether a note's start
      waits for its key or for where the note settles, how near the pitch has to have come, and the steps cut

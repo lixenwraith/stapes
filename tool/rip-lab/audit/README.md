@@ -1,6 +1,6 @@
 # Checks that share no code with what they check
 
-Seven scripts that read what the generator and the label tools write, from the files alone: the labels, the WAVs, a set's own annotations; and one that lays two loops end to end, for a reading of a recording that changes. None imports stapes, the trainer or a label tool, so a figure here that agrees with theirs was reached twice. They print figures; `corpuscount.py`, `guitarcount.py`, `vocalcheck.py` and `linescheck.py` exit 1 on what may not be. They need Python with numpy; the listening page also needs `ffmpeg`. `corpuscount.py` has a smoke test, on a corpus of recordings it writes by hand (`python3 -m unittest discover tool/rip-lab/audit`, which CI does not run); the others have none yet.
+Eight scripts that read what the generator and the label tools write, from the files alone: the labels, the WAVs, a set's own annotations; and one that lays two loops end to end, for a reading of a recording that changes. None imports stapes, the trainer or a label tool, so a figure here that agrees with theirs was reached twice. They print figures; `corpuscount.py`, `guitarcount.py`, `vocalcheck.py` and `linescheck.py` exit 1 on what may not be. They need Python with numpy; the listening page also needs `ffmpeg`. `corpuscount.py` has a smoke test, on corpora it writes by hand (`python3 -m unittest discover tool/rip-lab/audit`, which CI does not run); the others have none yet.
 
 ## A corpus
 

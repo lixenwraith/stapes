@@ -91,7 +91,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `WAV` | `nowav` | frames and labels only; empty keeps each loop's WAV too (300 MB per 200 loops) |
 | `CODEC` | empty | `codec`: a third of the loops through Opus, MP3 or AAC at 64 to 192 kbps and back, by ffmpeg, which the export then needs |
 | `SAMPLED` | empty | a directory of NSynth notes (`family_source_NNN-pitch-velocity.wav`, a partial set too): each tonal part plays on one of its instruments in half the loops, and an overlap draws among them and the engine's voices alike, labelled with no voice and by its instrument's family; empty for the engine's voices alone |
-| `TEMPOS` | the default spread | `80-120` for six tempos over a range, `96,128,160` for a list; the sequencer's range is 80 to 200 |
+| `TEMPOS` | the default spread | `80-120` for six tempos over a range, `96,128,160` for a list; the sequencer's range is 40 to 200 |
 | `SEED` | empty | `seed n`: every loop drawn from seed `n`; empty for the verb's own, 1 |
 | `FOCUS` | none | a stapes script run before the corpus renders: the voices and patterns the loops draw from, see below |
 | `STAPES` | empty | a stapes binary every stage runs, such as the build a corpus was rendered by ([the round's corpora](#the-rounds-corpora)); empty for the checkout's |
@@ -150,7 +150,7 @@ every set on recordings no fit saw, which is where the rip stands. Nothing here
 trains a model.
 
 ```bash
-export OUT=ripframe.bin NOTES=ripnotes.bin FIT=fit                    # the pair, and where its fit goes
+export OUT=ripframe.bin NOTES=ripnotes.bin FIT=fit WEIGHTS=weights    # the pair, where its fit goes and where it is kept
 export ROWS="judge-guitar.tsv judge-voice.tsv corpus-kept-with-audio"  # what the judge is fitted on
 export VOICES=voices-kept-with-audio                                  # what the hold's bars are fitted on
 export TRUTH=search.tsv READBACK=readback.tsv START=rip.toml           # the search's list, the read-back's, the set in use
@@ -548,7 +548,7 @@ python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin"
 printf 'bench 12 4\n' > "$dir/bench.slab"
 cp "$dir/ripframe.bin" "$dir/root/ripframe.bin"
 go run ./cmd/stapes -headless -config-dir "$dir/root" -s "$dir/bench.slab"
-mkdir -p ~/.config/stapes && cp "$dir/ripframe.bin" ~/.config/stapes/ripframe.bin
+mkdir -p ~/.config/stapes && cp "$dir/ripframe.bin" ~/.config/stapes/ripframe.bin   # then, where it holds a bundle, fit its judge again and bundle ~/.config/stapes
 ```
 
 `train.py` trains on `--batch` windows of `--window` frames (512, six seconds)
@@ -658,8 +658,8 @@ python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin"
 Read a round's bars with the heads and without before its file is installed,
 since a weak head can cost the bars. The heads are left out of a rip by a
 `RipFrontEnd` that sets the frames' `Beat` and `Downbeat` nil, in a scratch
-program over audio's `Ripper` and `MatchBars`, or by a file of the same step
-exported with ten heads, which stapes itself then benches; the two rip alike.
+program over audio's `Ripper` and `MatchBars`: a frame model's file without
+the two is refused, both being of `FrameSpec`'s twelve, so stapes benches none.
 
 ## What is struck
 
@@ -803,7 +803,7 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   heard between runs, as `tune ... truth` does.
 - **The fit**, one stated procedure, nothing picked by a held-out score. A
   stage's rows are standardized by their mean and spread (a value that never
-  varies is left as it is); the network is two hidden layers of 256 and 64
+  varies is only centred); the network is two hidden layers of 256 and 64
   with ReLU, dropout of .2 after the first, and one output; the loss is binary
   cross-entropy against `right`; AdamW at 1e-3 with weight decay 1e-4 under
   PyTorch's `OneCycleLR` to a peak of 2e-3, which sets the rate at every step
@@ -898,8 +898,8 @@ the note passes the measure the weight file carries. A run measures it by holdin
 a family out and ships it with none held out:
 
 ```bash
-python3 train.py --pitchnet ... --family-holdout guitar --out held.bin   # its held-out line: guitar's notes reach R
-python3 train.py --pitchnet ... --sure R --out ripnotes.bin              # every name taught, the measure carried
+python3 tool/rip-train/train.py --pitchnet ... --family-holdout guitar --out held.bin   # its held-out line: guitar's notes reach R
+python3 tool/rip-train/train.py --pitchnet ... --sure R --out ripnotes.bin              # every name taught, the measure carried
 ```
 
 `--probe` trains those three heads alone on the notes model `--init` gives: every

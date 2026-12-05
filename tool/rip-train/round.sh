@@ -15,6 +15,7 @@ stage train
 [ -z "${NOTES:-}" ] || stage notes
 stage bench
 [ -z "${ROWS:-}" ] || stage rows judge
+[ -z "${VOICES:-}" ] || stage hold
 [ -z "${TRUTH:-}" ] || stage fit
 [ -z "${READBACK:-}" ] || stage readback table
 [ -z "${WEIGHTS:-}" ] || stage keep

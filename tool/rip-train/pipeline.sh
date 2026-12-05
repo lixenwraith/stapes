@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The rip's training pipeline, a stage a word and several in a row: corpus, train,
-# notes, bench and install make the models; rows, judge, fit, readback, table and
-# keep fit them and say where the rip stands; shard and merge spread a round. Run
+# notes, bench and install make the models; rows, judge, hold, fit, readback, table
+# and keep fit them and say where the rip stands; shard and merge spread a round. Run
 # from the stapes checkout; every knob is an environment variable, the README the guide.
 set -euo pipefail
 
@@ -53,6 +53,7 @@ PROBE=${PROBE:-}                     # heads of INIT's model trained alone, by c
 FIT=${FIT:-$CORPUS/fit}              # where a pair's fit goes: its root, rows, sets, logs and table; a new pair takes a new folder
 ROWS=${ROWS:-}                       # rows: the truth lists and corpus directories the judge is fitted on, blank-separated
 LEAVE_OUT=${LEAVE_OUT:-}             # judge: conditions its fit leaves out and counts, blank-separated
+VOICES=${VOICES:-}                   # hold: a corpus directory whose labels state each voice, its audio kept, the hold's bars are fitted on
 TRUTH=${TRUTH:-}                     # fit: the truth list the thresholds are searched on, a kind of sound a condition, or a corpus directory
 READBACK=${READBACK:-}               # readback: the truth list every set is read on, of recordings no fit saw, or a corpus directory
 FRAMES=${FRAMES:-$FIT/frames}        # what the models heard of each recording, kept between runs
@@ -65,6 +66,7 @@ WEIGH=${WEIGH-ends}                  # fit: the readings a search weighs beside 
 GENES=${GENES:-}                     # fit: the genes a search moves, by commas; empty for all the list can score
 JUDGE=${JUDGE:-}                     # install: a judge's file, put beside the notes model as ripjudge.bin; empty for none
 SET=${SET:-}                         # install: a rip.toml, one of FIT's sets, put in the root; empty for none
+HOLD_BARS=${HOLD_BARS:-}             # install: the hold's bars, a ripbars.toml such as $FIT/ripbars.toml, put in the root; empty for none
 KINDS=${KINDS:-}                     # install, readback: the sets a kind of sound is ripped under, kind=file blank-separated (voice=$FIT/sets/voice.toml); empty for none
 WEIGHTS=${WEIGHTS:-}                 # keep: the folder a round's files are copied under, each a line in its MANIFEST.txt
 TABLE=${TABLE:-$FIT/table.txt}       # keep, install: the read-back's table the files were read with, which their bundle states
@@ -203,6 +205,10 @@ install() {
 		cp "$SET" "$ROOT/rip.toml"
 		echo "== installed $SET as $ROOT/rip.toml; rip hears with its thresholds, remove the file for the built-in ones"
 	fi
+	if [ -n "$HOLD_BARS" ]; then
+		cp "$HOLD_BARS" "$ROOT/ripbars.toml"
+		echo "== installed $HOLD_BARS as $ROOT/ripbars.toml; a fit is held to the voice heard by its bars, remove the file for the built-in ones"
+	fi
 	local kv
 	for kv in $KINDS; do
 		cp "${kv#*=}" "$ROOT/rip.${kv%%=*}.toml"
@@ -285,6 +291,17 @@ judge() {
 	# shellcheck disable=SC2086 # blank-separated
 	"$PYTHON" "$here/judge.py" --rows "${dirs[@]}" ${LEAVE_OUT:+--leave-out $LEAVE_OUT} --out "$FIT/root/ripjudge.part" | tee "$FIT/logs/judge.log"
 	mv "$FIT/root/ripjudge.part" "$FIT/root/ripjudge.bin"
+}
+
+# The hold's bars are the notes model's: fits rips each loop of VOICES through the
+# root and reads its lines' search against their labels, and bars fits them on
+# those rows. They go beside the root, not into it, so the stages after read what
+# they read before, and keep and install take them as ripbars.toml
+hold() {
+	[ -d "$VOICES" ] || { echo "hold: VOICES names a corpus directory whose labels state each voice, its audio kept; '$VOICES' is none" >&2; exit 2; }
+	fitroot
+	echo "== hold: the hold's bars fitted on $VOICES through the pair, into $FIT/ripbars.toml"
+	slab hold "$FIT/root" "fits $FIT/voices from $(realpath "$VOICES")" "bars $FIT/ripbars.toml from $FIT/voices"
 }
 
 # Each kind of sound is searched apart, from START, in a copy of the root, since
@@ -403,6 +420,7 @@ keep() {
 			"$NOTES" ripnotes.bin "the notes model" \
 			"${NOTES%.bin}.pt" ripnotes.pt "the notes model's checkpoint, the step a later pass starts from" \
 			"$FIT/root/ripjudge.bin" ripjudge.bin "the judge fitted on this notes model's rows" \
+			"$FIT/ripbars.toml" ripbars.toml "the hold's bars fitted through this notes model" \
 			"$TABLE" table.txt "the read-back's table: where the rip stands under each set" \
 			"$CORPUS/round.log" round.log "the round's log" \
 			"$SET" rip.toml "the set the line is ripped under"
@@ -423,9 +441,9 @@ keep() {
 [ $# -gt 0 ] || set -- all
 for stage in "$@"; do
 	case "$stage" in
-	corpus | train | notes | shard | merge | bench | install | rows | judge | fit | readback | table | keep) "$stage" ;;
+	corpus | train | notes | shard | merge | bench | install | rows | judge | hold | fit | readback | table | keep) "$stage" ;;
 	line) corpus_slab ;;
 	all) corpus; train; bench; install ;;
-	*) echo "usage: $0 corpus|line|train|notes|shard|merge|bench|install|rows|judge|fit|readback|table|keep|all ..." >&2; exit 2 ;;
+	*) echo "usage: $0 corpus|line|train|notes|shard|merge|bench|install|rows|judge|hold|fit|readback|table|keep|all ..." >&2; exit 2 ;;
 	esac
 done

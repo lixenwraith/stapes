@@ -27,7 +27,7 @@ flowchart TD
     rec["recording"] --> bands["band frames"]
     bands --> frame["frame model, ripframe.bin"] --> frames["RipFrames"]
     bands --> notes["notes model, ripnotes.bin"] --> frames
-    rec --> ana["analysis, with no ripframe.bin"] --> frames
+    rec --> ana["analysis, the tests' harness alone"] --> frames
     subgraph decoders
         grid["tempo, beats, bar lines, key, hits"]
         lines["notes, two melody lines, bass"] --> acc["accounting, voices"]
@@ -80,8 +80,8 @@ flowchart TD
      over a strike's row, ruling which strikes are notes in the installed
      scores' place, loaded only beside a frame model and refused beside models
      whose heads its row reads are not those it was fitted through;
-   - the bundle, `rip.bundle.toml`: these files as one line, by which a root
-     that holds one is loaded.
+   - the bundle, `rip.bundle.toml`: these files, `ripbars.toml` and the root's
+     sets as one line, by which a root that holds one is loaded.
 
    With no `ripframe.bin`, or where the models fail to load, a rip is refused,
    naming the file a root needs. Audio's analysis, a harmonic and a percussive
@@ -147,7 +147,8 @@ flowchart TD
      register's voice is the frame model's genes over its notes, one over the
      melody's two lines; the analysis hears none.
    - **The thresholds** (`RipParams`) are the root's `rip.toml` or the built-in
-     set, and `tune ... truth` searches the strike and path thresholds
+     set, or a kind's (`rip.<kind>.toml`) for a recording read as that kind,
+     and `tune ... truth` searches the strike and path thresholds
      (`modelGenes`) through the loaded models and judge, scored by the mean
      over a truth list's conditions of the F1 by pitch and onset (`MatchNotes`:
      a note pairs one of its pitch within 0.1 s of its place, under a time map
@@ -373,7 +374,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
 
 ## 4. Layout
 
-- `lixenwraith/audio`: the rip, its parameters, the decoders, the built-in
+- `lixenwraith/audio`: the rip, its parameters, the decoders, the tests'
   analysis, the features, the truth (`ExpectedRip`, `ExpectedEvents`) and the
   score (`CompareRips`), the offline renders (`RenderMusic`, `RenderTimeline`,
   `RenderNote`), the distances (`MelDistance`, `BarDistance`), the mechanical
@@ -545,7 +546,7 @@ and the checkpoint earn their keep.
      lines, a solo cello filed on two and a guitar's notes on a bass line wait
      on it.
    - **The judge.** A small trained stage whose reach is its fit's breadth:
-     fitted on the notes model in use, from the CC BY collections with truths
+     fitted through both models in use, from the CC BY collections with truths
      that train, renders and the engine's mixes; refitted after each round,
      reading the note's voice once notes carry one; and installed only when no
      collection left out of the fit scores under the installed rip by more
@@ -608,8 +609,8 @@ and the checkpoint earn their keep.
 - **The engine labels its own corpus.** Exact labels for free, with the
   synthesizer's domain as the cost to pay down with augmentation and held-out
   recordings.
-- **The models are optional.** The analysis ships and works everywhere; a weight
-  file in the root upgrades the hearing without a build.
+- **The models are required.** A rip with none in the root is refused, naming
+  the file it needs; the analysis is the tests' harness, nothing a person runs.
 - **Pure Go inference.** No CGO, no runtime to ship, the same path on the
   desktop, the browser and the phone.
 - **The searches live in stapes.** `lixenwraith/audio` holds the primitives,
@@ -620,8 +621,8 @@ and the checkpoint earn their keep.
   tempo and a key of its own, so a ripped song is edited, saved and played like
   anything else authored, and the conductor's tiers stay the game's.
 - **The score is the rip of the render.** A song is as good as the rip it rips
-  back to; the same `CompareRips` grades a parameter set, a model and a
-  compression, so their numbers compare.
+  back to; the same `CompareRips` grades the models on rendered loops (`bench`)
+  and a compression, so their numbers compare.
 - **The render is heard against the recording itself.** The rip-back is blind
   to the rip's own errors, so a search on it polishes a wrong transcript;
   `refine` judges a render by `Fidelity`, its frames against the recording's
@@ -691,6 +692,5 @@ and the checkpoint earn their keep.
   the recording. Each voice now has a tonal floor, its distance from the
   recording's notes as the fit measures it, and the search hears no candidate
   past the floor by more than a tenth; the score picks among voices that sound
-  like the notes. The sweep's proposals keep within a fifth of their track's
-  nearest note for the same reason: a pitch the mix is strongest at is not
-  thereby the line's.
+  like the notes. No round moves a note, for a like reason: `Fidelity` puts
+  no price on a wrong note.

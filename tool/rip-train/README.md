@@ -697,9 +697,11 @@ losses.
 
 A frame model's three heads after `struckvel` name a recorded kit's pieces beside the
 drums head's three lines, a head each: whether a tom, a hihat or a cymbal is struck
-within a frame. No rip reads them: audio reads a frame model's heads by name and
-nothing of a head it does not know, so a file with them loads wherever one without
-does. A judge's digest covers only what the onset head reads (transformer's `Digest`),
+within a frame. Audio from v0.58.0 reads them by name, all three or none
+(`ripmodels.HeadTom`, `HeadHat`, `HeadCymbal`), and a rip names strikes with them: a
+tom, or a cymbal off the hihat's line, where the struck head strikes, and a hihat's
+hit a cymbal where the cymbal's head is surer of it than the hat's; the hat's head
+alone writes nothing. A file without them rips as before. A judge's digest covers only what the onset head reads (transformer's `Digest`),
 so the judge fitted on a probe's start holds for the probe's file. [Rip
 training](../../doc/rip-training.md) §5 and §8 follow the targets and the losses.
 

@@ -11,7 +11,7 @@ the reasoning.
 Where each part stands:
 
 - **In released code:** `BandFrames` and its layout, the four input planes, the heads,
-  weight file versions 3 and 4, `corpus`, `corpus <dir> from`, `corpus ... sampled`, `--mix`,
+  weight file versions 6 and 7, `corpus`, `corpus <dir> from`, `corpus ... sampled`, `--mix`,
   `--channel`, `--over` with its heard-hit rule, draws by length, `skip.txt`, a recorded kit's lag
   and its hits that draw no sound (`left.tsv`),
   `make_noise.py`, `--pitchnet` and its `ripnotes.bin`, `--shuffle`, `--extra`,
@@ -273,7 +273,7 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    octaves at least over its instrument's lowest key where a left hand plays under it,
    a strum's between E2 and E3, a pad's between E3 and F♯4, an arpeggio two octaves
    from between C3 and E5, a counter-line between G3 and G5, the melody centred
-   between D4 and D6 in three loops of four and between C6 and D♭7 in the rest. A note
+   between D4 and D6 in three loops of four and between C6 and E♭7 in the rest. A note
    is folded by octaves into its instrument's range (`familyRanges`: the 88 keys for a
    keyboard and a synthesizer, A0 to G4 a bass, C♯1 to A6 a guitar, recorded or the
    engine's, the widest fretted (a nine-string's lowest open string to a high A
@@ -606,7 +606,7 @@ E-GMD's list says `none`: a module maps a velocity to a level and a layer by its
 curve, so n/127 is not known to be a hit's amplitude over its loudest. Whether it
 states each hit's strength, an empty cell, is the lab's to set once the trainer has
 read back whether a kit's stated strengths follow the levels its hits sound at
-([todo](todo.md)). No head asks a hit's `vel` yet (§5).
+([todo](todo.md)). `struckvel` alone asks a hit's `vel` (§5).
 
 A measured velocity is the one at which the engine plays a note as loud as the
 recording played it. The engine's law is straight (`vel`, above), so it is the

@@ -10,6 +10,7 @@ import (
 	"go/parser"
 	"go/token"
 	"hash/fnv"
+	"io"
 	"io/fs"
 	"maps"
 	"math"
@@ -997,8 +998,8 @@ func TestTheNotesModelLoadsBesideTheFrameModel(t *testing.T) {
 // TestARootIsLoadedByItsBundle: bundle writes a root's files as one line once they
 // load together, the root is then loaded by it, and a file it names swapped or
 // gone, or one of the root's rip it does not name, is refused by name, at the
-// built-in parameters, and a rip refuses; a judge the models do not read is no
-// bundle.
+// built-in parameters, and a rip refuses; a judge the models do not read, or
+// bars fitted through another notes model, is no bundle.
 func TestARootIsLoadedByItsBundle(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root, table := t.TempDir(), filepath.Join(t.TempDir(), "table.txt")
@@ -1026,11 +1027,19 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	}
 	wav := filepath.Join(t.TempDir(), "loop.wav")
 	writeWAV(t, wav, loops[0].audio)
+	bars := filepath.Join(root, barsFile)
+	runOrFatal(t, s, &out, "bars "+bars+"\n")
 	line := fmt.Sprintf("bundle %s table %s needs v0.1.0\n", root, table)
 	if err := Execute(s, line); err == nil || !strings.Contains(err.Error(), "notes model") {
 		t.Errorf("a bundle of a judge fitted through another notes model: %v", err)
 	}
 	writeFile(t, filepath.Join(root, judgeFile), string(judgeBytes(fe.Weights, [2]float64{0.9, 0.1})))
+	if err := Execute(s, line); err == nil || !strings.Contains(err.Error(), barsFile+": fitted through the notes model") {
+		t.Errorf("a bundle of bars fitted through another notes model: %v", err)
+	}
+	sum, _ := fileSum(filepath.Join(root, notesFile))
+	data, _ := os.ReadFile(bars)
+	writeFile(t, bars, strings.Replace(string(data), builtInBarsNotes, sum, 1))
 	runOrFatal(t, s, &out, line)
 	open := func() (*Session, string) {
 		files, err := ResolveFiles(root, "", "")
@@ -1047,16 +1056,17 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	}
 	r, said := open()
 	b, err := readBundle(root)
-	if err != nil || r.frontEnd == nil || len(r.frontEnd.Models) != 2 || r.judge == nil || r.rip.Strike != 0.6 || r.kinds[soundVoice].Release != 0.575 ||
-		!strings.Contains(said, "its 5 file(s) as it names them, read under audio v0.1.0") || len(b.Table) != 2 || len(b.Models[1].Heads) != len(notes.Outputs) ||
-		b.Judge.NotesDigest != fmt.Sprintf("%016x", fe.Weights.Notes) {
-		t.Fatalf("the root's bundle %+v (%v) loaded models %v, a judge %v, strike %v: %s", b, err, r.frontEnd != nil, r.judge != nil, r.rip.Strike, said)
+	if err != nil || r.frontEnd == nil || len(r.frontEnd.Models) != 2 || r.judge == nil || r.rip.Strike != 0.6 || r.kinds[soundVoice].Release != 0.575 || r.bars.file != bars ||
+		!strings.Contains(said, "its 6 file(s) as it names them, read under audio v0.1.0") || len(b.Table) != 2 || len(b.Models[1].Heads) != len(notes.Outputs) ||
+		b.Judge.NotesDigest != fmt.Sprintf("%016x", fe.Weights.Notes) || b.Bars.Notes != sum {
+		t.Fatalf("the root's bundle %+v (%v) loaded models %v, a judge %v, strike %v, %s: %s", b, err, r.frontEnd != nil, r.judge != nil, r.rip.Strike, r.bars, said)
 	}
 	for _, c := range []struct {
 		file, says string
 		change     func()
 	}{
 		{kindFile(root, soundVoice), "rip.voice.toml is not the bundle's: its sha256", func() { writeFile(t, kindFile(root, soundVoice), "[rip]\nrelease = 0.6\n") }},
+		{bars, barsFile + " is not the bundle's: its sha256", func() { writeFile(t, bars, strings.Replace(string(data), builtInBarsNotes, sum, 1)+"\n") }},
 		{kindFile(root, soundGuitar), "rip.guitar.toml is not the bundle's: it names no such file", func() { writeFile(t, kindFile(root, soundGuitar), "[rip]\n") }},
 		{filepath.Join(root, judgeFile), judgeFile + ": open ", func() { os.Remove(filepath.Join(root, judgeFile)) }},
 	} {
@@ -2369,8 +2379,8 @@ func TestNoFileButATestNamesTheHarness(t *testing.T) {
 }
 
 // TestARipWithNoModelsIsRefused: a session no model loaded in, as a person runs
-// it, rips nothing: rip and live refuse naming the file a root needs, tune
-// without truth refuses, and bench, which grades the models, refuses too.
+// it, rips nothing: rip, live and fits refuse naming the file a root needs,
+// tune without truth refuses, and bench, which grades the models, refuses too.
 func TestARipWithNoModelsIsRefused(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -2387,6 +2397,7 @@ func TestARipWithNoModelsIsRefused(t *testing.T) {
 		{"live " + wav + " heard", errNoModels.Error()},
 		{"tune 1", "tune needs truth <list>"},
 		{"bench 1 2", errNoModels.Error()},
+		{"fits " + t.TempDir() + " from " + t.TempDir(), errNoModels.Error()},
 	} {
 		if err := Execute(s, c.line); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s with no model: %v, want %q", c.line, err, c.says)
@@ -3618,9 +3629,10 @@ func TestRowsReadACorpusThatKeptItsAudio(t *testing.T) {
 }
 
 // TestFitsReadTheSameRowsWhateverTheCores: fits rips and fits each loop of a
-// corpus that kept its audio and writes a row a line, read against its label;
-// one seed gives the same rows with one candidate scored at a time or several,
-// a part takes its share, a run after keeps it, and other sizes are refused.
+// corpus that kept its audio and writes a row a line, read against its label,
+// with each gene's rise from the search's end where a voice was heard; one seed
+// gives the same rows with one candidate scored at a time or several, a part
+// takes its share, a run after keeps it, and other sizes are refused.
 func TestFitsReadTheSameRowsWhateverTheCores(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -3655,7 +3667,7 @@ func TestFitsReadTheSameRowsWhateverTheCores(t *testing.T) {
 	}
 	var owned, held int
 	for _, r := range all {
-		if r.Fit == nil || r.Seed == nil || r.Listened < 1 || r.Listened+r.Held > r.Notes || r.Heard != nil {
+		if r.Fit == nil || r.Seed == nil || r.Listened < 1 || r.Listened+r.Held > r.Notes || r.Heard != nil || r.Rises != nil || r.BestWave == "" {
 			t.Errorf("a row of the analysis's rip reads %+v", r)
 		}
 		if r.Own != nil && r.Share > 0 && r.Share <= 1 && r.Voice != "" && r.Wave != "" && len(r.FitGenes) == audio.VoiceGeneCount && r.FitFar != nil {
@@ -3684,12 +3696,12 @@ func TestFitsReadTheSameRowsWhateverTheCores(t *testing.T) {
 	after, all := rows(many)
 	heard := 0
 	for _, r := range all {
-		if r.Heard != nil && r.HeardWave != "" {
+		if r.Heard != nil && r.HeardWave != "" && len(r.Rises) == len(redraws) {
 			heard++
 		}
 	}
 	if len(after) != 3 || heard == 0 || !strings.Contains(out.String(), "1 loop(s) were there") || !strings.Contains(out.String(), "one voice") {
-		t.Errorf("a run after the part left %d file(s), %d row(s) with a voice heard:\n%s", len(after), heard, out.String())
+		t.Errorf("a run after the part left %d file(s), %d row(s) with a voice heard and each gene's rise:\n%s", len(after), heard, out.String())
 	}
 }
 
@@ -3754,8 +3766,8 @@ func TestFitsGivenFitsEachVoiceOnItsOwnNotes(t *testing.T) {
 // stay the fit's, and a ceiling on the measure keeps the dearest of the rest.
 func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
 	n := audio.VoiceGeneCount
-	if len(heardBars) != n-1 {
-		t.Fatalf("%d bars for %d genes but the level", len(heardBars), n-1)
+	if len(builtInBars.genes) != n-1 {
+		t.Fatalf("%d bars for %d genes but the level", len(builtInBars.genes), n-1)
 	}
 	fit, heard, bars := make([]float64, n+1), make([]float64, n+1), make([]float64, n-1)
 	for i := range fit {
@@ -3809,10 +3821,128 @@ func TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar(t *testing.T) {
 		bar  float64
 		want string
 	}{{false, 0.03, "modal"}, {false, 0.01, "saw"}, {true, 0.03, "saw"}} {
-		if got := audio.VoiceWaves[waveOf(fs.keepHeard(heard, c.held, c.bar, heardBars[:]))]; got != c.want {
+		if got := audio.VoiceWaves[waveOf(fs.keepHeard(heard, c.held, c.bar, builtInBars.genes))]; got != c.want {
 			t.Errorf("held %v at a bar of %v: the %s wave, want %s", c.held, c.bar, got, c.want)
 		}
 	}
+}
+
+// TestTheHoldsBarsAreFittedWhereTheLabelsAreNearest: a gene's bar is the
+// middle of those at which a hold's first round brings it nearest the labels
+// over the lines whose label's wave reads it, or the least that puts every line
+// back where that is nearest; the wave's names the labels' waves right on most.
+func TestTheHoldsBarsAreFittedWhereTheLabelsAreNearest(t *testing.T) {
+	ring := geneKey("ring")
+	row := func(wave, heard, best string, waveRise float64, genes ...[4]float64) fitRow {
+		r := fitRow{Wave: wave, HeardWave: heard, BestWave: best, Rises: make([]*float64, len(redraws)),
+			HeardGenes: make([]float64, audio.VoiceGeneCount), BestGenes: make([]float64, audio.VoiceGeneCount)}
+		if heard != best {
+			r.WaveRise = &waveRise
+		}
+		for _, g := range genes { // gene, its rise, its distance back and kept
+			k := int(g[0])
+			r.Rises[k], r.HeardGenes[k], r.BestGenes[k] = &g[1], g[2], g[3]
+		}
+		return r
+	}
+	rows := []fitRow{
+		row("saw", "modal", "saw", 1, [4]float64{0, 0.1, 0, 1}),
+		row("saw", "saw", "saw", 0, [4]float64{0, 0.3, 0, 1}, [4]float64{float64(ring), 0.1, 3, 0}), // the saw reads no ring
+		row("saw", "saw", "saw", 0, [4]float64{0, 0.5, 1, 0}),
+		row("string", "string", "modal", 0.2, [4]float64{0, 0.2, 3, 0}, [4]float64{float64(ring), 0.2, 0, 1}), // nor the string unison
+		row("string", "string", "saw", 0.6, [4]float64{float64(ring), 0.6, 0, 1}),
+	}
+	b := fitBars(io.Discard, rows)
+	for _, c := range []struct {
+		what      string
+		got, want float64
+	}{{"unison", b.genes[0], 0.4}, {"ring", b.genes[ring], 0.6}, {"detune, which no line moves", b.genes[1], builtInBars.genes[1]}, {"the wave", b.wave, 0.8}} {
+		if math.Abs(c.got-c.want) > 1e-12 {
+			t.Errorf("%s's bar %v, want %v", c.what, c.got, c.want)
+		}
+	}
+}
+
+// TestTheHoldsBarsAreARootsFileOfItsNotesModel: bars writes the built-in bars
+// as a root's ripbars.toml holds them, each under the key of the field its gene
+// sets; a root holds a fit to its bars where they name the notes model it
+// loads, and says where it holds to the built-in instead, and why.
+func TestTheHoldsBarsAreARootsFileOfItsNotesModel(t *testing.T) {
+	none := audio.VoiceFromGenes("modal", make([]float64, audio.VoiceGeneCount))
+	for k, r := range redraws {
+		genes := make([]float64, audio.VoiceGeneCount)
+		genes[k] = 1
+		v, moved := audio.VoiceFromGenes("modal", genes), []int{}
+		for f := range reflect.TypeFor[audio.VoiceDef]().NumField() {
+			if !reflect.ValueOf(*v).Field(f).Equal(reflect.ValueOf(*none).Field(f)) {
+				moved = append(moved, f)
+			}
+		}
+		if !slices.Equal(moved, []int{redrawFields()[k]}) {
+			t.Errorf("gene %d sets the fields %v, and its bar is named %s, field %d", k, moved, r.key, redrawFields()[k])
+		}
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	frame, notes := ripmodels.FrameSpec(), ripmodels.NotesSpec()
+	frame.Dim, frame.Heads, frame.Layers, frame.FFN = 8, 2, 1, 8
+	notes.Cells.Reduce, notes.Cells.Wide, notes.Cells.Cell, notes.Cells.Frame = 2, 3, 4, 5
+	saveModel(t, filepath.Join(root, frameFile), frame)
+	saveModel(t, filepath.Join(root, notesFile), notes)
+	sum, err := fileSum(filepath.Join(root, notesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	file := filepath.Join(root, barsFile)
+	runOrFatal(t, s, &out, "bars "+file+"\n")
+	if b, of, err := readBars(file); err != nil || of != builtInBarsNotes || b.wave != builtInBars.wave || !slices.Equal(b.genes, builtInBars.genes) {
+		t.Fatalf("the built-in bars read back as %+v of %s (%v)", b, of, err)
+	}
+	open := func() (holdBars, string) {
+		files, err := ResolveFiles(root, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var said bytes.Buffer
+		r, err := NewSession(Options{Backend: "null", Out: &said, Files: files})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer teardown(t, r)
+		return r.bars, said.String()
+	}
+	data, _ := os.ReadFile(file)
+	ring := geneKey("ring")
+	moved := strings.Replace(strings.Replace(string(data), builtInBarsNotes, sum, 1), fmt.Sprintf("ring = %v\n", builtInBars.genes[ring]), "ring = 0.5\n", 1)
+	for _, c := range []struct {
+		text, says string
+		ring       float64
+	}{
+		{string(data), "not the one loaded, " + sum[:16] + " (built-in used)", builtInBars.genes[ring]},
+		{moved, "bars " + file + "\n", 0.5},
+		{"", "the root holds no " + barsFile + " (built-in used)", builtInBars.genes[ring]},
+	} {
+		os.Remove(file)
+		if c.text != "" {
+			writeFile(t, file, c.text)
+		}
+		if b, said := open(); b.genes[ring] != c.ring || (b.file == "") != (c.ring != 0.5) || !strings.Contains(said, c.says) {
+			t.Errorf("a root holding %q holds to %s, ring %v: %s", c.text, b, b.genes[ring], said)
+		}
+	}
+}
+
+// geneKey is the index of a voice's gene by the key of the field it sets
+func geneKey(key string) int {
+	for k, r := range redraws {
+		if r.key == key {
+			return k
+		}
+	}
+	return -1
 }
 
 // TestAKindHoldsItsLinesAsItsRowSays: a fit and a round hold each line to the

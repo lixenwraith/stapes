@@ -458,14 +458,15 @@ proves wrong or that a document now states, and link the document instead.
   voice cost a modal line's measure 5% at the median and the search's was the
   nearer the label on 76 of 87 lines, while drive cost 0.06% and the search's,
   far on a few lines, held its RMS at 0.25 against the heard voice's 0.10. No
-  one bar keeps both, so each gene has its own (`heardBars`): the middle of
+  one bar keeps both, so each gene has its own (`builtInBars`): the middle of
   the bars whose first round brings that gene nearest the labels (its squared
   distance summed over the lines whose wave uses it), or where every line goes
   back the least of those. Where the fit names another wave than the models
   heard (68 of 267 lines), the label's was the heard on 44 and the fit's on 14,
-  hence `heardWaveBar`. Both were fitted through the installed notes model
+  hence the wave's bar. Both were fitted through the installed notes model
   (937c16dc), whose heard voices the fit is held to: another notes model's
-  heard voices want them fitted again.
+  heard voices want them fitted again, which `bars` does on `fits` rows
+  (`hold` in `tool/rip-train`) into the root's `ripbars.toml`.
 - **The hold serves the engine's voices.** Held on every kind, BQ's eight sung
   takes fell after a round of refine (0.466 to 0.437, one 0.409 to 0.285): a
   singer's heard voice is none of the engine's, and the walk took the fit back

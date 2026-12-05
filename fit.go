@@ -5,10 +5,12 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/genetic"
+	"github.com/lixenwraith/toml"
 )
 
 // fitOptions sizes a voice fit: the notes of a register it listens to, the
@@ -267,12 +270,16 @@ func (rp *ripped) heldWave(named string) string {
 }
 
 // fitVoices fits a voice to each line of a rip from its voice in hand, held to
-// the voice the front end heard for it (heldTo) and on the wave its kind holds
-// it to (heldWave), and says how far the fit came.
+// the voice the front end heard for it (heldTo) by the session's bars and on
+// the wave its kind holds it to (heldWave), and says the bars and how far the
+// fit came.
 func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 	o.wave = rp.heldWave(o.wave)
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
 	heard := rp.heldTo()
+	if slices.ContainsFunc(heard[:], func(v *audio.VoiceDef) bool { return v != nil }) {
+		fmt.Fprintf(s.out, "the lines held to the voices the models heard by %s\n", s.bars)
+	}
 	for reg, at := range lineVoices(rp.rip) {
 		notes := sc.lines[reg].notes
 		if len(notes) == 0 {
@@ -693,10 +700,13 @@ func dampedSolve(a, b []float64, lambda float64, x []float64) bool {
 }
 
 // fitted is a fit's outcome: the voice, its level set, the seed the measure put
-// nearest, and the distance of each on the notes listened to
+// nearest, the distance of each on the notes listened to, and the search with
+// each wave's best as it ended, before the hold scored more
 type fitted struct {
 	voice, seed *audio.VoiceDef
 	to, from    float64
+	search      *voiceSearch
+	ended       [len(audio.VoiceWaves)]waveBest
 }
 
 // fitVoice searches for the voice whose engine-rendered notes sound most like
@@ -708,7 +718,8 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior, heard *audio.VoiceDef,
 	if fs == nil {
 		return nil
 	}
-	g := fs.keepHeard(heard, o.wave != "", heardWaveBar, heardBars[:])
+	ended := fs.waves
+	g := fs.keepHeard(heard, o.wave != "", s.bars.wave, s.bars.genes)
 	// the measure fits each part's gain, so the level is the search's blind
 	// spot: set it so the voice's notes carry the loudness the recording has
 	// around them
@@ -722,17 +733,23 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior, heard *audio.VoiceDef,
 	if have > 0 && want > 0 {
 		v.Level = min(max(v.Level*want/have, 0.1), 4) // the level ValidateVoice allows
 	}
-	return &fitted{voice: v, seed: fs.seed, to: -fs.eval(g), from: fs.from}
+	return &fitted{voice: v, seed: fs.seed, to: -fs.eval(g), from: fs.from, search: fs, ended: ended}
 }
 
-// heardWaveBar is how much nearer the recording the measure must put another
-// wave than the models heard for the fit to leave theirs, a share of the
-// distance; heardBars is the rise in the measure, a share of the distance,
-// under which each gene goes back to theirs, in VoiceDef.Genes' order, the
-// level aside. Fitted on generated loops whose labels state each voice.
-const heardWaveBar = 1.11
+// holdBars hold a fit to the voice the models heard (keepHeard): how much
+// nearer the recording the measure must put another wave than theirs for the
+// fit to leave it, and the rise in the measure under which each gene goes back
+// to theirs, in VoiceDef.Genes' order, the level aside, both shares of the
+// distance; the root's ripbars.toml they came from and its sha256, "" built in
+type holdBars struct {
+	wave      float64
+	genes     []float64
+	file, sum string
+}
 
-var heardBars = [...]float64{
+// builtInBars were fitted on generated loops whose labels state each voice,
+// through the notes model whose file's sha256 is builtInBarsNotes
+var builtInBars = holdBars{wave: 1.11, genes: []float64{
 	// unison, detune, sub, fm_ratio, fm_index, fm_decay, bright, ring
 	0.007143506, 0.1468149, 0.1574225, 0.6238788, 0.4026654, 0.3372779, 0.2906644, 0.05226258,
 	// partials, strike_pos, tilt, inharm, inharm_track, decay_time, decay_track, damp_hz
@@ -741,6 +758,65 @@ var heardBars = [...]float64{
 	0.03151833, 0.136551, 0.03458913, 1.080298, 0.001915667, 0.01220139, 3.943127, 0.2477811,
 	// env_decay, q, attack, decay, sustain, release, drive
 	0.3778756, 0.1358458, 0.2925122, 0.002153558, 0.0001293399, 0.1991623, 2.245184,
+}}
+
+const builtInBarsNotes = "937c16dc7ff40f4da8a8e050508d4cebd823b1d2aa0ab40e0da95ce4957291b7"
+
+func (b holdBars) String() string {
+	if b.file == "" {
+		return "the built-in bars"
+	}
+	return "the bars of " + b.file
+}
+
+// barsDoc is a ripbars.toml: the sha256 of the notes model's file the bars were
+// fitted through, the wave's bar, and each gene's under its key in a voice
+type barsDoc struct {
+	Notes string             `toml:"notes"`
+	Wave  float64            `toml:"wave"`
+	Genes map[string]float64 `toml:"genes"`
+}
+
+// readBars reads a ripbars.toml, its bars and the notes model they were fitted
+// through, refusing a key it does not know, a gene it gives no bar or no voice
+// has, and a bar that is no share
+func readBars(file string) (holdBars, string, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return holdBars{}, "", err
+	}
+	doc, err := toml.ParseDocument(data)
+	if err != nil {
+		return holdBars{}, "", err
+	}
+	var d barsDoc
+	if keys := doc.Unmapped(&d); len(keys) > 0 {
+		return holdBars{}, "", toml.UnknownKeys(keys)
+	}
+	if err := doc.Decode(&d); err != nil {
+		return holdBars{}, "", err
+	}
+	share := func(bar float64) bool { return bar >= 0 && !math.IsInf(bar, 1) }
+	if !share(d.Wave) {
+		return holdBars{}, "", fmt.Errorf("the wave's bar %v is no share", d.Wave)
+	}
+	sum := sha256.Sum256(data)
+	b := holdBars{wave: d.Wave, genes: make([]float64, len(redraws)), file: file, sum: hex.EncodeToString(sum[:])}
+	for i, r := range redraws {
+		bar, ok := d.Genes[r.key]
+		if !ok {
+			return holdBars{}, "", fmt.Errorf("it gives no bar for %s", r.key)
+		}
+		if !share(bar) {
+			return holdBars{}, "", fmt.Errorf("%s's bar %v is no share", r.key, bar)
+		}
+		b.genes[i] = bar
+		delete(d.Genes, r.key)
+	}
+	if extra := slices.Sorted(maps.Keys(d.Genes)); len(extra) > 0 {
+		return holdBars{}, "", fmt.Errorf("%s is no gene of a voice's", extra[0])
+	}
+	return b, d.Notes, nil
 }
 
 // voiceSearch is a fit's search done: its memoized score of a genome, the
@@ -750,13 +826,16 @@ type voiceSearch struct {
 	eval    func([]float64) float64
 	targets []fitTarget
 	best    []float64
-	waves   [len(audio.VoiceWaves)]struct {
-		g     []float64
-		score float64
-	}
-	seed  *audio.VoiceDef
-	from  float64
-	cores int
+	waves   [len(audio.VoiceWaves)]waveBest
+	seed    *audio.VoiceDef
+	from    float64
+	cores   int
+}
+
+// waveBest is the best genome a search scored on a wave, and its score
+type waveBest struct {
+	g     []float64
+	score float64
 }
 
 // searchVoice searches a genome of genes and wave, or of genes alone on the
@@ -968,10 +1047,10 @@ func cmdGenes(s *Session, a []string) error {
 	return nil
 }
 
-// fitsManifest is a fits directory's fits.json: the sizes its fits ran at and
-// the wave they were held to, the checksum of the weight files its rips heard
-// through, or that it fitted the labels' own notes and ripped nothing; a
-// directory holds one kind
+// fitsManifest is a fits directory's fits.json: the sizes its fits ran at, the
+// wave they were held to and the bars they were held to the voice heard by,
+// the checksum of the weight files its rips heard through, or that it fitted
+// the labels' own notes and ripped nothing; a directory holds one kind
 type fitsManifest struct {
 	Version     int    `json:"version"`
 	Notes       int    `json:"notes"`
@@ -979,16 +1058,21 @@ type fitsManifest struct {
 	Generations int    `json:"generations"`
 	Seed        uint64 `json:"seed"`
 	Wave        string `json:"wave,omitempty"`
+	Bars        string `json:"bars"`
 	Weights     string `json:"weights"`
 	Given       bool   `json:"given,omitempty"`
 }
 
-const fitsFile = "fits.json"
+const (
+	fitsFile    = "fits.json"
+	fitsVersion = 5
+)
 
 // fitRow is one line's fit read against its loop's label. A distance is the
 // fit's measure of a voice on the notes the fit listened to, or held on the
 // line's other notes; a voice's genes are its own less the label's, far their
-// RMS. Null where the label, the front end or the line gives none.
+// RMS; a rise is the measure's over the search's best, less 1. Null where the
+// label, the front end or the line gives none.
 type fitRow struct {
 	Loop       string    `json:"loop"`
 	Line       string    `json:"line"`
@@ -1017,6 +1101,12 @@ type fitRow struct {
 	HeardFar   *float64  `json:"heard_far"`
 	SeedFar    *float64  `json:"seed_far"`
 	FitFar     *float64  `json:"fit_far"`
+	// the search's end, before the hold: its best's wave and genes, each gene
+	// put back alone to the heard voice's and the heard wave's best
+	BestWave  string     `json:"best_wave"`
+	BestGenes []float64  `json:"best_genes"`
+	Rises     []*float64 `json:"rises"`
+	WaveRise  *float64   `json:"wave_rise"`
 }
 
 func cmdFits(s *Session, a []string) error {
@@ -1055,6 +1145,9 @@ func cmdFits(s *Session, a []string) error {
 // fitted (fitRows) goes to <dir>/<the loop's checksum>.json. A loop on disk is
 // kept; parts take the loops i%parts == part.
 func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bool) error {
+	if _, none := s.ripper().FrontEnd.(noModels); none && !given {
+		return errNoModels // every loop would fail its rip, and the rows would hold none
+	}
 	if info, err := os.Stat(from); err != nil {
 		return err
 	} else if !info.IsDir() {
@@ -1084,9 +1177,9 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 		}
 		return os.Rename(tmp, file)
 	}
-	m := fitsManifest{Version: 4, Notes: o.notes, Pool: o.pool, Generations: o.generations, Seed: o.seed, Wave: o.wave, Weights: s.earSum, Given: given}
+	m := fitsManifest{Version: fitsVersion, Notes: o.notes, Pool: o.pool, Generations: o.generations, Seed: o.seed, Wave: o.wave, Bars: cmp.Or(s.bars.sum, "built-in"), Weights: s.earSum, Given: given}
 	if given {
-		m.Weights = "" // nothing is ripped
+		m.Weights, m.Bars = "", "" // nothing is ripped, so nothing heard holds a fit
 	}
 	manifest := filepath.Join(dir, fitsFile)
 	if data, err := os.ReadFile(manifest); err == nil {
@@ -1183,7 +1276,7 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 
 // String names the kind of fits m holds
 func (m fitsManifest) String() string {
-	of := fmt.Sprintf("through the weights %q", m.Weights)
+	of := fmt.Sprintf("held by the bars %q through the weights %q", m.Bars, m.Weights)
 	if m.Given {
 		of = "on the labels' notes"
 	}
@@ -1191,7 +1284,7 @@ func (m fitsManifest) String() string {
 	if m.Wave != "" {
 		held = ", held to the " + m.Wave + " wave"
 	}
-	return fmt.Sprintf("fits of %d note(s), %d generation(s) of %d, seed %d%s, %s", m.Notes, m.Generations, m.Pool, m.Seed, held, of)
+	return fmt.Sprintf("fits of version %d, %d note(s), %d generation(s) of %d, seed %d%s, %s", m.Version, m.Notes, m.Generations, m.Pool, m.Seed, held, of)
 }
 
 // labelVoice is a voice a label's notes state: its instrument's name, its wave
@@ -1297,9 +1390,23 @@ func (s *Session) fitRows(loop string, sc *fitScene, lines []fitLine, lab corpus
 		rest := slices.DeleteFunc(fitSamples(notes, len(notes)), func(m audio.RipNote) bool { return slices.Contains(picked, m) })
 		listened, held := sc.hear(i, picked), sc.hear(i, rest)
 		sc.lines[i].voice = f.voice // the lines after hear this one as fitted
+		fs, best := f.search, voiceFromGenome(f.search.best)
 		row := fitRow{Loop: loop, Line: l.word, Notes: len(notes), Listened: len(listened), Held: len(held), Fitted: cmp.Or(f.voice.Wave, "sine"), HeardWave: waveName(l.heard),
 			Heard: near(l.heard, notes, listened), Seed: finite(f.from), Fit: finite(f.to),
-			HeardHeld: near(l.heard, notes, held), SeedHeld: near(f.seed, notes, held), FitHeld: near(f.voice, notes, held)}
+			HeardHeld: near(l.heard, notes, held), SeedHeld: near(f.seed, notes, held), FitHeld: near(f.voice, notes, held), BestWave: waveName(best)}
+		if l.heard != nil {
+			h, d := voiceGenome(l.heard), -fs.eval(fs.best)
+			row.Rises = make([]*float64, len(s.bars.genes))
+			inParallel(len(row.Rises), fs.cores, func(k int) {
+				if c := slices.Clone(fs.best); c[k] != h[k] {
+					c[k] = h[k]
+					row.Rises[k] = finite(-fs.eval(c)/d - 1)
+				}
+			})
+			if w := f.ended[waveOf(h)]; waveOf(fs.best) != waveOf(h) && w.g != nil {
+				row.WaveRise = finite(-w.score/d - 1)
+			}
+		}
 		if owner, share, matched := lineOwner(notes, voices, given); owner != nil {
 			if l.voice != nil { // a voice's own notes are its line, whatever doubles them
 				owner = l.voice
@@ -1312,11 +1419,168 @@ func (s *Session) fitRows(loop string, sc *fitScene, lines []fitLine, lab corpus
 				row.HeardGenes, row.HeardFar = apart(l.heard, owner.genes)
 				row.SeedGenes, row.SeedFar = apart(f.seed, owner.genes)
 				row.FitGenes, row.FitFar = apart(f.voice, owner.genes)
+				row.BestGenes, _ = apart(best, owner.genes)
 			}
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// cmdBars writes the hold's bars to a file beside the sha256 of the notes
+// model they were fitted through: fitted on the rows of fits directories ripped
+// through the loaded models (fitBars), or with none the built-in ones
+func cmdBars(s *Session, a []string) error {
+	file, b, notes := s.path(a[0]), builtInBars, builtInBarsNotes
+	if len(a) > 1 {
+		if a[1] != "from" || len(a) < 3 {
+			return errors.New("want bars <file> [from <fits dir>...]")
+		}
+		if notes = s.notesModel(); notes == "" {
+			return errors.New("bars are fitted through the notes model that heard the voices, and none is loaded")
+		}
+		var rows []fitRow
+		for _, dir := range a[2:] {
+			r, err := s.fitsRows(s.path(dir))
+			if err != nil {
+				return err
+			}
+			rows = append(rows, r...)
+		}
+		b = fitBars(s.out, rows)
+	}
+	d := barsDoc{Notes: notes, Wave: b.wave, Genes: map[string]float64{}}
+	for i, r := range redraws {
+		d.Genes[r.key] = b.genes[i]
+	}
+	data, err := toml.Marshal(d)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(file+".part", data, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(file+".part", file); err != nil {
+		return err
+	}
+	fmt.Fprintf(s.out, "wrote %s: the wave's bar %.4g and %d genes', fitted through the notes model %.16s\n", file, b.wave, len(b.genes), notes)
+	return nil
+}
+
+// fitsRows are the rows of a fits directory ripped through the loaded models
+// with no wave held, the fits the hold's bars are fitted on
+func (s *Session) fitsRows(dir string) ([]fitRow, error) {
+	var m fitsManifest
+	if data, err := os.ReadFile(filepath.Join(dir, fitsFile)); err != nil {
+		return nil, err
+	} else if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, err)
+	}
+	if m.Version != fitsVersion || m.Given || m.Wave != "" || m.Weights != s.earSum {
+		return nil, fmt.Errorf("%s holds %s: bars are fitted on fits of version %d ripped through the weights loaded, %q, no wave held", dir, m, fitsVersion, s.earSum)
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	var rows []fitRow
+	for _, f := range files {
+		if filepath.Base(f) == fitsFile {
+			continue
+		}
+		var loop []fitRow
+		if data, err := os.ReadFile(f); err != nil {
+			return nil, err
+		} else if err := json.Unmarshal(data, &loop); err != nil {
+			return nil, fmt.Errorf("%s: %w", f, err)
+		}
+		rows = append(rows, loop...)
+	}
+	return rows, nil
+}
+
+// fitBars fits the hold's bars on fits' rows and prints them by gene beside
+// the built-in: a gene's where a hold's first round, from the search's best,
+// brings it nearest the labels, its squared distance summed over the lines
+// whose label's wave reads it; the wave's where the labels' waves are named
+// right on the most of the lines whose search ended off the heard wave
+func fitBars(w io.Writer, rows []fitRow) holdBars {
+	b := holdBars{genes: make([]float64, len(redraws))}
+	fmt.Fprintf(w, "%-12s %6s %6s %11s %11s\n", "gene", "lines", "moved", "bar", "built-in")
+	for k, r := range redraws {
+		var cases []barCase
+		lines := 0
+		for _, row := range rows {
+			if row.Rises == nil || row.BestGenes == nil || row.HeardGenes == nil || r.kinds&waveKind(row.Wave) == 0 {
+				continue
+			}
+			lines++
+			if x := row.Rises[k]; x != nil {
+				cases = append(cases, barCase{*x, row.HeardGenes[k] * row.HeardGenes[k], row.BestGenes[k] * row.BestGenes[k]})
+			}
+		}
+		b.genes[k] = builtInBars.genes[k]
+		if len(cases) > 0 {
+			b.genes[k] = barOf(cases)
+		}
+		fmt.Fprintf(w, "%-12s %6d %6d %11.4g %11.4g\n", r.key, lines, len(cases), b.genes[k], builtInBars.genes[k])
+	}
+	var cases []barCase
+	wrong := func(named bool) float64 {
+		if named {
+			return 0
+		}
+		return 1
+	}
+	for _, row := range rows {
+		if row.Rises != nil && row.WaveRise != nil && row.HeardGenes != nil {
+			cases = append(cases, barCase{*row.WaveRise, wrong(row.Wave == row.HeardWave), wrong(row.Wave == row.BestWave)})
+		}
+	}
+	b.wave = builtInBars.wave
+	if len(cases) > 0 {
+		b.wave = barOf(cases)
+	}
+	fmt.Fprintf(w, "%-12s %6d %6d %11.4g %11.4g\n", "wave", len(cases), len(cases), b.wave, builtInBars.wave)
+	return b
+}
+
+// barCase is a line a bar rules: what it costs back, its rise at or under the
+// bar, and what it costs kept, past it
+type barCase struct{ rise, back, kept float64 }
+
+// barOf is the middle of the bars that cost the cases least, or the least of
+// them where they run past the last rise: every bar between two rises costs
+// the same, so the rises alone are tried, from no bar up
+func barOf(cases []barCase) float64 {
+	bars := []float64{0}
+	for _, c := range cases {
+		bars = append(bars, max(c.rise, 0))
+	}
+	slices.Sort(bars)
+	bars = slices.Compact(bars)
+	cost := make([]float64, len(bars))
+	for i, bar := range bars {
+		for _, c := range cases {
+			if c.rise <= bar {
+				cost[i] += c.back
+			} else {
+				cost[i] += c.kept
+			}
+		}
+	}
+	least := slices.Min(cost)
+	near := func(c float64) bool { return c <= least+1e-12 }
+	first, last := slices.IndexFunc(cost, near), 0
+	for i, c := range cost {
+		if near(c) {
+			last = i
+		}
+	}
+	if last == len(bars)-1 {
+		return bars[first]
+	}
+	return (bars[first] + bars[last+1]) / 2
 }
 
 // fitCounts prints the rows counted, the lines of one voice alone and the rest

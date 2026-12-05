@@ -59,8 +59,13 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   through it rules which strikes are notes, in the installed scores' place, and
   beside models whose heads its row reads are others' it is refused, naming the
   model, and they judge ([a judge](../tool/rip-train/README.md#a-judge));
+- `ripbars.toml`, the hold's bars (`bars`): beside the notes model whose file's
+  sha256 it names they are what a fit is held to the voice the models heard by,
+  and beside another, or where the root holds none, the built-in ones are, and
+  the session says which;
 - `rip.bundle.toml`, the bundle: these files as one line, each with its sha256,
-  each model's heads, the judge's digests, the sets by kind, the read-back's
+  each model's heads, the judge's digests, the notes model the bars were fitted
+  through, the sets by kind, the read-back's
   table they were read with and `needs`, the audio whose decoders they were read
   under (the `bundle` verb writes it). A root that holds one is loaded by it:
   one that needs an audio newer than this stapes was built with is refused
@@ -156,10 +161,12 @@ Over the library's rip (library
   the kit, each part at a gain of its own (`fitDistance`, `mixDistance`,
   [Rip design §2](rip-design.md#2-stages)), then holds what it found to the
   voice heard (`keepHeard`): on the heard wave where the best the search
-  scored there lies within `heardWaveBar` of its best, then each gene put back
-  to the heard one where that costs the measure less than the gene's bar
-  (`heardBars`), in rounds until none goes back (`holdHeard`), every bar fitted
-  on generated loops by their labels' genes ([agent notes](agent-notes.md#the-rip-and-its-truths)),
+  scored there lies within the wave's bar of its best, then each gene put back
+  to the heard one where that costs the measure less than the gene's bar,
+  in rounds until none goes back (`holdHeard`), the bars the root's
+  `ripbars.toml`'s or the built-in (`holdBars`), which `rip`, `fit` and
+  `refine` name, every bar fitted on generated loops by their labels' genes
+  (`bars`, [agent notes](agent-notes.md#the-rip-and-its-truths)),
   a recording read as voice fitted free and every line of one read as a guitar
   held to the string, as `fit ... wave string` holds it (`ripKinds`,
   `heldWave`);
@@ -182,11 +189,23 @@ Over the library's rip (library
   own voice nearer than the fit is a search that stopped short; the fit
   nearer than it is a measure that prefers another voice. A loop is a file
   under its audio's checksum, so a run keeps what is there and `part k/n`
-  needs no numbering; `fits.json` names the sizes, the wave held and the
-  weights, or `given`, and a row the wave the front end heard. The search
+  needs no numbering; `fits.json` names the sizes, the wave held, the bars
+  and the weights, or `given`, and a row the wave the front end heard and,
+  where it heard one, the search's end before the hold: its best's wave and
+  genes, and the measure's rise with each gene put back alone to the voice
+  heard's and on the heard wave's best. The search
   draws its candidates from one seeded stream and scores them side by side,
   so a seed's rows are the same on any number of cores
   ([todo](todo.md#close-the-rips-loop), item 9, for the one way they may not be).
+- `bars <file> from <fits dir>...` fits the hold's bars on those rows, ripped
+  through the root's models with no wave held, and writes them as a root's
+  `ripbars.toml` holds them, with the sha256 of the notes model's file they
+  were fitted through (`fitBars`): each gene's bar the middle of those at which
+  the hold's first round, from the search's best, brings the gene nearest the
+  labels' over the lines whose label's wave reads it, or the least that puts
+  every line back where that is nearest; the wave's where the labels' waves
+  are named right on the most of the lines whose search ended off the heard
+  wave. `bars <file>` writes the built-in ones.
 - `agree` compares two rips of one piece (`MatchNotes`); `truth` scores a rip
   against notes given as text or a tapped rhythm (`ParseTranscript`), a MIDI
   file (`truth <name> <file.mid>`) or a corpus loop's label (`truth <name>

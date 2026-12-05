@@ -30,12 +30,11 @@ about.
    onset, drum, pitch and voicing heads score best on them, the heads the rip's
    decoders read.
 3. **A grade.** Stapes' `bench` rips fresh loops, clean and augmented, through
-   the built-in analysis and through the frame model, and scores each rip against the
-   loop's expected rip. A model that scores under the analysis is not ready for
-   a recording; a recording is judged by ear, with `rip`, `notes` and `song score`.
+   the models loaded, and scores each rip against the loop's expected rip; a
+   recording is judged by ear, with `rip`, `notes` and `song score`.
 4. **Data.** The weight file goes to the stapes root as `ripframe.bin`, beside
-   `rip.toml`; `rip` hears with it when it is there and with the analysis when
-   it is not. A notes model's, `--pitchnet`'s, goes beside it as `ripnotes.bin`
+   `rip.toml`; `rip` hears with it, and refuses a recording when it is not there.
+   A notes model's, `--pitchnet`'s, goes beside it as `ripnotes.bin`
    and gives the notes.
 
 ## Setup
@@ -64,7 +63,7 @@ Everything below runs from the stapes checkout's root.
 
 `pipeline.sh` runs a stage a word, several in a row, with every knob an
 environment variable: the four that make a frame model, `notes` for the notes
-model, the six that fit a pair and say where the rip stands ([the fit of a
+model, the seven that fit a pair and say where the rip stands ([the fit of a
 pair](#the-fit-of-a-pair)), and `shard` and `merge`, which spread a run over
 several machines ([Training in parallel](#training-in-parallel)):
 
@@ -76,7 +75,7 @@ tool/rip-train/pipeline.sh notes          # the notes model, into NOTES
 tool/rip-train/pipeline.sh bench
 tool/rip-train/pipeline.sh install
 tool/rip-train/pipeline.sh line           # the corpus's script, printed: nothing renders
-tool/rip-train/pipeline.sh rows judge fit readback table keep   # the fit of a pair
+tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit of a pair
 ```
 
 | Knob | Default | What it does |
@@ -112,7 +111,7 @@ tool/rip-train/pipeline.sh rows judge fit readback table keep   # the fit of a p
 | `DILATIONS` | empty | `notes`: the notes model's long convolutions, their frames apart, `train.py`'s `--dilations` |
 | `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (32, 8 and 16); the weight file carries them, and a `CHECKPOINT` or `INIT` of other widths is refused |
 | `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's three ([a kit's pieces](#a-kits-pieces)) |
-| `JUDGE`, `SET` | empty | `install`: a judge's file and a `rip.toml`, one of the fit's sets, put in the root as `ripjudge.bin` and `rip.toml`; `keep` keeps `SET` |
+| `JUDGE`, `SET`, `HOLD_BARS` | empty | `install`: a judge's file, a `rip.toml`, one of the fit's sets, and the hold's bars, `$FIT/ripbars.toml`, put in the root as `ripjudge.bin`, `rip.toml` and `ripbars.toml`; `keep` keeps `SET` |
 | `KINDS` | empty | `install`, `keep`, `readback`: the sets a kind of sound is ripped under, `kind=file` blank-separated (`voice=$FIT/sets/voice.toml`), put in the root as `rip.<kind>.toml` |
 | `BENCH_LOOPS`, `BENCH_BARS` | 12, 4 | the fresh loops `bench` grades on |
 | `INIT`, `SHARD` | none, 0 | the `.pt` a training starts from, `train.py`'s `--init`: a shard's round, or a pass's, the pass before it; and `shard`'s stream of windows, which writes `$CORPUS/shard$SHARD.pt` and `.bin` |
@@ -144,21 +143,35 @@ hand](#by-hand)), and its steps a second follow what they get.
 
 ## The fit of a pair
 
-A pair of weights is fitted and read by six stages, each going on from what it
-left, in `FIT`: a judge of its strikes, its thresholds a kind of sound at a
-time, and one table of every set on recordings no fit saw, which is where the
-rip stands. Nothing here trains a model.
+A pair of weights is fitted and read by seven stages, each going on from what
+it left, in `FIT`: a judge of its strikes, the bars its fits are held to the
+voice heard by, its thresholds a kind of sound at a time, and one table of
+every set on recordings no fit saw, which is where the rip stands. Nothing here
+trains a model.
 
 ```bash
 export OUT=ripframe.bin NOTES=ripnotes.bin FIT=fit                    # the pair, and where its fit goes
 export ROWS="judge-guitar.tsv judge-voice.tsv corpus-kept-with-audio"  # what the judge is fitted on
+export VOICES=voices-kept-with-audio                                  # what the hold's bars are fitted on
 export TRUTH=search.tsv READBACK=readback.tsv START=rip.toml           # the search's list, the read-back's, the set in use
-tool/rip-train/pipeline.sh rows judge fit readback table keep
+tool/rip-train/pipeline.sh rows judge hold fit readback table keep
 ```
 
 - `rows` writes each of `ROWS` through the pair as `rows <dir> from` does,
   into `$FIT/rows`, and `judge` fits [a judge](#a-judge) on them, into
   `$FIT/root`; one that stands there is kept.
+- `hold` fits the bars a fit is held to the voice the models heard by, which
+  are the notes model's: `fits` rips each loop of `VOICES` through `$FIT/root`,
+  judge and all, into `$FIT/voices`, a loop already there kept, and `bars`
+  fits them on those rows, into `$FIT/ripbars.toml`, beside the root and not
+  in it, so the stages after read what they read before. `VOICES` is a corpus
+  whose labels state every voice and that kept its audio, such as `corpus
+  <dir> 400 4 gen meters overlaps` (no `aug`, `glide` or `sampled`, whose lines
+  a fit hears otherwise or that state no voice), 400 loops or more; at the fit's
+  sizes a loop takes 1.6 to 2.2 minutes on one core (11 to 14 hours for 400),
+  its candidates scored on as many cores as a generation holds (16). The bars
+  the stage writes go into a root only where, on loops none was fitted on, they
+  bring no gene further from the labels than two halves of the loops differ.
 - `fit` searches each kind apart: a kind is a condition of `TRUTH`'s lines
   (`wav<TAB>truth<TAB>condition<TAB>words`, `tune ... truth`'s), and its search
   is `tune POOL GENERATIONS truth` over its lines from `START`, weighing `WEIGH`
@@ -184,14 +197,15 @@ tool/rip-train/pipeline.sh rows judge fit readback table keep
   each fitted set's falls of more than 0.005 against the start, or the judge
   where no start is named, and with them such notes where they rose by over
   0.5 a minute.
-- `keep` copies the pair, its checkpoints, the judge, the sets and `TABLE`
-  under `$WEIGHTS/$NAME`, a file not there yet or changed, each with its line
-  in `$WEIGHTS/MANIFEST.txt`, `SET` and `KINDS` as a root names them. `install`
-  takes `JUDGE`, `SET` and `KINDS` by name: which sets a root hears with is a
-  decision, not a stage's. Both then write `rip.bundle.toml` beside the files
-  (stapes' `bundle`, `TABLE` the table it states), which the root is loaded by:
-  each file with its sha256, each model's heads, the judge's digests, the sets
-  by kind, the table and the audio the build ran on.
+- `keep` copies the pair, its checkpoints, the judge, the hold's bars, the
+  sets and `TABLE` under `$WEIGHTS/$NAME`, a file not there yet or changed,
+  each with its line in `$WEIGHTS/MANIFEST.txt`, `SET` and `KINDS` as a root
+  names them. `install` takes `JUDGE`, `SET`, `KINDS` and `HOLD_BARS` by name:
+  which sets a root hears with is a decision, not a stage's. Both then write
+  `rip.bundle.toml` beside the files (stapes' `bundle`, `TABLE` the table it
+  states), which the root is loaded by: each file with its sha256, each
+  model's heads, the judge's digests, the bars' notes model, the sets by
+  kind, the table and the audio the build ran on.
 
 A list's paths are absolute, since `fit` cuts it a kind into `FIT`. `TRUTH`
 and `READBACK` may name a corpus directory that kept its audio: its loops of
@@ -206,6 +220,7 @@ before such a change are heard again.
 | `FIT` | `$CORPUS/fit` | where a pair's fit goes: its root, rows, lists, sets, logs and table |
 | `ROWS` | empty | `rows`: truth lists and corpus directories that kept their audio, blank-separated |
 | `LEAVE_OUT` | empty | `judge`: conditions its fit leaves out and counts, `judge.py`'s `--leave-out` |
+| `VOICES` | empty | `hold`: a corpus directory whose labels state every voice, its audio kept, the hold's bars are fitted on |
 | `TRUTH`, `READBACK` | empty | the list `fit` searches on, a kind of sound a condition, and the list `readback` reads every set on |
 | `FRAMES` | `$FIT/frames` | what the models heard of each recording, kept between runs |
 | `START` | empty | the `rip.toml` every search starts from and the read-back reads beside the sets; empty for the built-in thresholds |
@@ -257,9 +272,8 @@ before such a change are heard again.
   release, a frame model's onset, drums, beat, downbeat, struck and struckvel.
   A training loss that keeps falling after the held-out loss turns is a
   model learning the corpus by heart; more loops, not more steps, is the cure.
-- `bench` prints four lines: the analysis and the frame model, on clean and on
-  augmented loops, each the mean score with its parts (tempo, bars, drums,
-  melody, bass).
+- `bench` prints the models' lines on clean and on augmented loops, each the
+  mean score with its parts (tempo, bars, drums, melody, bass).
 - A recording: `rip`, then `notes <name>` for the transcript with each note's
   support, `compress`, `refine`, and `song <name> score` for how the song
   sounds against the recording's own frames and how it rips back. The ear is
@@ -292,7 +306,7 @@ tool/rip-train/round.sh               # corpus, the models, the bench and the fi
 `round.sh` renders the corpus unless its `corpus.json`, which the export
 writes last, is there, then trains and benches, the notes model too where
 `NOTES` names one, and runs [the fit](#the-fit-of-a-pair)'s stages whose lists
-are named (`ROWS`, `TRUTH`, `READBACK`, `WEIGHTS`), every line appended to
+are named (`ROWS`, `VOICES`, `TRUTH`, `READBACK`, `WEIGHTS`), every line appended to
 `$CORPUS/round.log`. Run it again after a stop and it goes on: the corpus from
 the loops on disk, whose randomness the export draws all the same, and the
 training from `CHECKPOINT`, which carries the best held-out step, drawing from
@@ -300,8 +314,8 @@ its step the batches the unbroken run drew; either way the result is an
 unbroken run's.
 
 `install` copies the weights into the stapes root (`ROOT`) as `ripframe.bin`;
-do it when the bench says the frame model beats the analysis on both
-lines, and judge it by ear on the recordings. For another shape set `DIM`,
+do it when the read-back's table by kind says the model gains, and judge it by
+ear on the recordings. For another shape set `DIM`,
 `HEADS`, `LAYERS`
 and `FFN`, with `LOOPS` and `STEPS` raised together, since a bigger model
 overfits a small corpus sooner; the held-out line every `EVERY` steps is the

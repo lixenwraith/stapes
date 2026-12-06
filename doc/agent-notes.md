@@ -550,6 +550,11 @@ proves wrong or that a document now states, and link the document instead.
   judge's fit included. Music is shared too: an evaluation's loop can share a
   stretch of a score with a training loop, so after a round read whether such
   loops pull ahead, naming every corpus trained on.
+- **E-GMD's test split is a few performances on many kits**: a take's name ends
+  in its kit (`5_funk-groove5_84_beat_4-4_<kit>`), so a fit on some test takes
+  heard the rest's performances on other kits. Of its takes free of every
+  training, validation and fit list, few share a GuitarSet song's tempo, so few
+  mixes lay a kit in time with a guitar.
 - **A song only measures.** No song's recording, bought or not, nor anything
   taken from one (a take of it through a room or a phone), nor a commercial
   song's transcription is in a corpus or a fit's list, and no song shapes an
@@ -1324,6 +1329,13 @@ proves wrong or that a document now states, and link the document instead.
   set's, and a set that beats it lands in the root's `rip.toml`. So a read-back
   and a search each run in a copy of the fit's root (`pipeline.sh`'s `reading`
   and `fit`), and a table takes the figures before.
+- **A mix trains through `corpus <dir> from` as one recording.** A list's
+  columns state one thing a recording (`family`, `velocity`, `starts`,
+  `pitch`), so `mixes.py corpus` carries a mix's parts in its files: each part's
+  family as its MIDI program, its cents as a JAMS of tracks that hold one note at
+  a time, `velocity` none and `starts` placed where a sung take is in it, its
+  corpus's `reach` copied; `placeHits` moves only a take of hits alone, so the
+  kit's hits go in at its label's frames, already on their sound.
 - **A truth list refuses a loop under four seconds**, as `rip` does
   (`audio`'s `Samples`); `rows ... from <corpus dir>` passes such loops by
   itself. `pipeline.sh` leaves them out where it lists a corpus directory

@@ -56,6 +56,8 @@ LEAVE_OUT=${LEAVE_OUT:-}             # judge: conditions its fit leaves out and 
 VOICES=${VOICES:-}                   # hold: a corpus directory whose labels state each voice, its audio kept, the hold's bars are fitted on
 TRUTH=${TRUTH:-}                     # fit: the truth list the thresholds are searched on, a kind of sound a condition, or a corpus directory
 READBACK=${READBACK:-}               # readback: the truth list every set is read on, of recordings no fit saw, or a corpus directory
+MIXES=${MIXES:-}                     # readback, table: a mixes list (mixes.py lists), read under the sets rip rips with, its table first
+BASE=${BASE:-}                       # table: the row the others are set beside, a log's name or [name=]path of another's; empty for models, judge or start
 FRAMES=${FRAMES:-$FIT/frames}        # what the models heard of each recording, kept between runs
 START=${START:-}                     # fit: the rip.toml every search starts from; empty for the built-in thresholds
 POOL=${POOL:-12}                     # fit: the sets a generation
@@ -334,63 +336,75 @@ fit() {
 	rm -rf "$FIT/search"
 }
 
-# reading reads set $2 on the read-back's list as $1, under the judge unless
-# $3 is alone: tune's smallest search, whose figures before are the set's own.
+# reading reads set $2 on list $3 (readback or mixes) as $1, under the judge unless
+# $4 is alone: tune's smallest search, whose figures before are the set's own.
 # A reading stands while the root it read from and the list do
 reading() {
 	local from
 	rm -rf "$FIT/read"
 	cp -r "$FIT/root" "$FIT/read"
-	[ "${3:-}" != alone ] || rm -f "$FIT/read/ripjudge.bin"
+	[ "${4:-}" != alone ] || rm -f "$FIT/read/ripjudge.bin"
 	[ -z "$2" ] || cp "$2" "$FIT/read/rip.toml"
 	if [ "$1" = kinds ]; then # each recording under the set of the kind it is read as
 		for from in $KINDS; do cp "${from#*=}" "$FIT/read/rip.${from%%=*}.toml"; done
 	fi
-	from=$(cat "$FIT/read"/* "$FIT/lists/readback.tsv" | sha256sum)
-	if [ ! -s "$FIT/logs/readback-$1.log" ] || [ "$from" != "$(cat "$FIT/logs/readback-$1.from" 2> /dev/null)" ]; then
-		echo "== readback: $1"
-		slab "readback-$1" "$FIT/read" "tune 2 1 truth $FIT/lists/readback.tsv frames $FRAMES${HOLD:+ hold $HOLD}"
-		echo "$from" > "$FIT/logs/readback-$1.from"
+	from=$(cat "$FIT/read"/* "$FIT/lists/$3.tsv" | sha256sum)
+	if [ ! -s "$FIT/logs/$3-$1.log" ] || [ "$from" != "$(cat "$FIT/logs/$3-$1.from" 2> /dev/null)" ]; then
+		echo "== $3: $1"
+		slab "$3-$1" "$FIT/read" "tune 2 1 truth $FIT/lists/$3.tsv frames $FRAMES${HOLD:+ hold $HOLD}"
+		echo "$from" > "$FIT/logs/$3-$1.from"
 	fi
 	rm -rf "$FIT/read"
 }
 
 # The read-back's rows: the models alone, under their judge, under START, under
 # each kind's set that is not the start's own, and under KINDS, as rip rips; a
-# row whose set is gone leaves the logs, so the table holds what stands
+# row whose set is gone leaves the logs, so the table holds what stands. A mixes
+# list is read once, as rip rips: under KINDS, else START, else the judge
 readback() {
-	[ -e "$READBACK" ] || { echo "readback: READBACK names the truth list or corpus directory every set is read on; '$READBACK' is neither" >&2; exit 2; }
+	[ -e "$READBACK" ] || [ -e "$MIXES" ] || { echo "readback: READBACK names the truth list or corpus directory every set is read on, MIXES a mixes list; '$READBACK$MIXES' is neither" >&2; exit 2; }
 	fitroot
-	listed "$READBACK" > "$FIT/lists/readback.tsv"
-	local set rows=" models "
-	reading models "" alone
-	if [ -s "$FIT/root/ripjudge.bin" ]; then
-		reading judge ""
-		rows+="judge "
-	fi
-	if [ -n "$START" ]; then
-		reading start "$START"
-		rows+="start "
-	fi
-	for set in "$FIT"/sets/*.toml; do
-		if [ -s "$set" ] && ! cmp -s "$set" "${START:-/dev/null}"; then
-			reading "fit-$(basename "$set" .toml)" "$set"
-			rows+="fit-$(basename "$set" .toml) "
+	local set rows=" "
+	if [ -e "$READBACK" ]; then
+		listed "$READBACK" > "$FIT/lists/readback.tsv"
+		reading models "" readback alone
+		rows+="readback-models "
+		if [ -s "$FIT/root/ripjudge.bin" ]; then
+			reading judge "" readback
+			rows+="readback-judge "
 		fi
-	done
-	if [ -n "$KINDS" ]; then
-		reading kinds "$START"
-		rows+="kinds "
+		if [ -n "$START" ]; then
+			reading start "$START" readback
+			rows+="readback-start "
+		fi
+		for set in "$FIT"/sets/*.toml; do
+			if [ -s "$set" ] && ! cmp -s "$set" "${START:-/dev/null}"; then
+				reading "fit-$(basename "$set" .toml)" "$set" readback
+				rows+="readback-fit-$(basename "$set" .toml) "
+			fi
+		done
+		if [ -n "$KINDS" ]; then
+			reading kinds "$START" readback
+			rows+="readback-kinds "
+		fi
 	fi
-	for set in "$FIT"/logs/readback-*.log; do
+	if [ -e "$MIXES" ]; then
+		cp "$MIXES" "$FIT/lists/mixes.tsv"
+		set=$([ -n "$KINDS" ] && echo kinds || { [ -n "$START" ] && echo start; } || { [ -s "$FIT/root/ripjudge.bin" ] && echo judge; } || echo models)
+		reading "$set" "$START" mixes "$([ "$set" = models ] && echo alone)"
+		rows+="mixes-$set "
+	fi
+	for set in ${READBACK:+"$FIT"/logs/readback-*.log} ${MIXES:+"$FIT"/logs/mixes-*.log}; do
 		set=$(basename "$set" .log)
-		[[ $rows == *" ${set#readback-} "* ]] || rm -f "$FIT/logs/$set".*
+		[[ $rows == *" $set "* ]] || rm -f "$FIT/logs/$set".*
 	done
 }
 
 table() {
-	local set
-	"$PYTHON" "$here/table.py" "$FIT"/logs/readback-*.log > "$FIT/table.txt"
+	local set logs=()
+	[ ! -s "$FIT/lists/mixes.tsv" ] || logs+=(--list "$FIT/lists/mixes.tsv")
+	for set in "$FIT"/logs/mixes-*.log "$FIT"/logs/readback-*.log; do [ ! -e "$set" ] || logs+=("$set"); done
+	"$PYTHON" "$here/table.py" ${BASE:+--base "$BASE"} "${logs[@]}" > "$FIT/table.txt"
 	for set in "$FIT"/sets/*.toml; do
 		if [ -e "$set" ] && { [ ! -s "$set" ] || cmp -s "$set" "${START:-/dev/null}"; }; then
 			echo "fit-$(basename "$set" .toml): no set beat the one its search started from" >> "$FIT/table.txt"

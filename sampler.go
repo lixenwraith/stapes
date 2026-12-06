@@ -30,6 +30,73 @@ const (
 	sampledSpeak  = 6     // dB under its loudest window a note has spoken by
 )
 
+// sampledLines are the recorded instruments notes ... sampled plays a rip's lines
+// on, in ripLines' order: an acoustic keyboard, guitar and bass of NSynth's
+// training split with no reverb, distortion or multiphonics, each reaching every
+// key its line is written at, every note sounding and none off its octave
+var sampledLines = [len(ripLines)]string{"keyboard_acoustic_003", "guitar_acoustic_001", "bass_acoustic_000"}
+
+// sampledRip is a rip's transcript on recorded notes: each line on its instrument
+// of sampledLines, each note at its own time, pitch, length and velocity at the
+// rip's tuning, no bend, the level a corpus lays a recorded part at; each hit its
+// drum's sound in the registry at its velocity; no room. It runs to the later of
+// seconds and a second past its last note's end and its last hit.
+func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, error) {
+	const sr = audio.AudioSampleRate
+	at := func(sec float64) int { return max(int(math.Round(sec*sr)), 0) }
+	hits, end := r.Hits(), seconds
+	for _, n := range r.Notes {
+		end = max(end, n.End+1)
+	}
+	for _, h := range hits {
+		end = max(end, h.Start+1)
+	}
+	out, all := make([]float64, at(end)), slices.Concat(set.other, set.bass)
+	for reg, name := range sampledLines {
+		i := slices.IndexFunc(all, func(in *sampleInstr) bool { return in.name == name })
+		if i < 0 {
+			return nil, fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, name, ripLines[reg].word)
+		}
+		var line []audio.RipEvent
+		for _, n := range lineNotes(r, reg) {
+			line = append(line, audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
+		}
+		if len(line) == 0 {
+			continue
+		}
+		_, x, err := set.play(all[i], line, len(out), r.Tuning, map[sampleKey][]float64{}, true)
+		if err != nil {
+			return nil, err
+		}
+		for j, v := range x {
+			out[j] += sampledLevel * v
+		}
+	}
+	takes := map[audio.InstrumentType]int{}
+	for _, h := range hits {
+		sd := audio.SoundDefByName(audio.InstrumentName(h.Drum))
+		if sd == nil {
+			return nil, fmt.Errorf("no sound %q to play its hits on", audio.InstrumentName(h.Drum))
+		}
+		take, err := audio.RenderHit(sd, audio.SoundShape{}, h.Vel, takes[h.Drum])
+		if err != nil {
+			return nil, err
+		}
+		takes[h.Drum]++
+		for j, k := 0, at(h.Start); j < len(take) && k+j < len(out); j++ {
+			out[k+j] += take[j]
+		}
+	}
+	var peak float64 // brought under full scale, where WriteWAV would clip
+	for _, v := range out {
+		peak = max(peak, math.Abs(v))
+	}
+	for j := range out {
+		out[j] /= max(peak, 1)
+	}
+	return out, nil
+}
+
 // sampleNote is one recorded note on disk, its velocity layer
 type sampleNote struct {
 	file string

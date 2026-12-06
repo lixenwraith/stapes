@@ -185,9 +185,11 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   `KINDS`, each recording under the set of the kind stapes reads it as, which
   is what `rip` does with that root:
   `tune 2 1 truth`, the smallest search, whose figures before are the set's.
-  A reading stands while its root and the list do, and one whose set is gone
-  leaves the logs.
-- `table` writes `$FIT/table.txt` from those logs (`table.py`): a kind a
+  `MIXES`, a list of [mixes](#mixes), is read once, as `rip` rips: under
+  `KINDS`, else `START`, else the judge. A reading stands while its root and
+  the list do, and one whose set is gone leaves the logs.
+- `table` writes `$FIT/table.txt` from those logs (`table.py`): the mixes'
+  rows first, every figure with its interval, then the read-back's, a kind a
   block and a set a row, notes (a minute, where a kind's truths give none:
   what a rip writes over drums alone), ends (their share and the notes whose
   end is right), loudness, drums, what is struck by instant and beside it the
@@ -195,8 +197,8 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   the rips whose grid the joint path decoded (`joint grids`), parts, key and
   chords, and before the rows
   each fitted set's falls of more than 0.005 against the start, or the judge
-  where no start is named, and with them such notes where they rose by over
-  0.5 a minute.
+  where no start is named, or `BASE`, and with them such notes where they rose
+  by over 0.5 a minute; with none of those, no row is set beside another.
 - `keep` copies the pair, its checkpoints, the judge, the hold's bars, the
   sets and `TABLE` under `$WEIGHTS/$NAME`, a file not there yet or changed,
   each with its line in `$WEIGHTS/MANIFEST.txt`, `SET` and `KINDS` as a root
@@ -222,6 +224,8 @@ before such a change are heard again.
 | `LEAVE_OUT` | empty | `judge`: conditions its fit leaves out and counts, `judge.py`'s `--leave-out` |
 | `VOICES` | empty | `hold`: a corpus directory whose labels state every voice, its audio kept, the hold's bars are fitted on |
 | `TRUTH`, `READBACK` | empty | the list `fit` searches on, a kind of sound a condition, and the list `readback` reads every set on |
+| `MIXES` | empty | a [mixes](#mixes) list `readback` reads as `rip` rips, its rows the table's first |
+| `BASE` | empty | the row `table` sets the others beside: a log's name, or `name=path` of another fit's log; empty for the start, the judge or the models |
 | `FRAMES` | `$FIT/frames` | what the models heard of each recording, kept between runs |
 | `START` | empty | the `rip.toml` every search starts from and the read-back reads beside the sets; empty for the built-in thresholds |
 | `POOL`, `GENERATIONS` | 12, 5 | a search's sets a generation and its generations |
@@ -230,6 +234,63 @@ before such a change are heard again.
 | `GENES` | empty | the genes a search moves, by commas; empty for all the list can score |
 | `WEIGHTS`, `NAME` | empty, `CORPUS`'s name | `keep`: the folder the round's files go under, and the round's folder in it |
 | `TABLE` | `$FIT/table.txt` | `keep`, `install`: the read-back's table the files were read with, which their bundle states |
+
+## Mixes
+
+Takes of the recorded sets laid over each other, as music is: `mixes.py` draws
+a guitar, a kit and a singer by a seed from lists of takes (a line a recording
+and its label, `wav<TAB>label<TAB>set|who|take`, as `tune ... truth` reads
+them, `who` the singer whose takes one voice strings one after another), cuts
+them to 20 to 40 s, sets each part at a level drawn 6 dB either side of equal
+sounding loudness (its power over the blocks within 30 dB of its loudest), and
+lays the kit under the guitar downbeat on downbeat, unstretched, where their
+labels' tempos agree within 0.2% and their meters do, every beat and bar line
+within three frames; a pair that cannot be is laid free. Every place is in whole
+band frames, so a label moves with its sound to the frame.
+
+```bash
+python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit <list> --voice <list> [--apart <takes.tsv>] --seed <n>
+```
+
+- **`lists`** draws one list, a draw a guitar take, each used once: the kit
+  laid in time where one is, else the least used kit laid free, a kit laid
+  again only once every kit is, and a singer's takes in turn, each used once;
+  `--apart` leaves out every take of another list, so no take is in both. A
+  draw is six recordings, each with its label as a corpus loop's: each part
+  alone on the cut (`g`, `k`, `v`) and the mixes (`gk`, `gv`, `gkv`); a label
+  holds its parts' events, each named by its part (`instr`), the beats of the
+  guitar where it plays, else the kit's, none where both play laid free, and
+  `mix`, each part's level and its takes, where each lies. `list.tsv` lists
+  each recording as its own condition, `<recording>|<draw>|time` or `free`,
+  and the three's mix twice more against one part's label (`gkv:g`, `gkv:v`);
+  `takes.tsv` names each draw's takes.
+- **The table's rows.** `MIXES=<list.tsv> pipeline.sh readback table` reads it
+  and puts its rows first: a guitar's notes found, false notes a minute and
+  ends right, alone, under a kit and under a kit and a singer, the same notes
+  each time; sung notes found, alone and over both; a kit's hits found and
+  false a minute, alone, under a guitar and under both; bars where the kit is
+  laid in time.
+  A figure is a sum over a sum across its row's recordings, given with half
+  the 95% range of it over the recordings drawn again 1000 times and what it is
+  over; a row against its block's first, and with `BASE` each figure against
+  the base's, what fell first, is said only where it moves over twice the
+  wider interval. Each count is the log's F1 again to the third place or the
+  table refuses the log.
+- **`corpus`** writes mixes of training takes into a corpus through `corpus
+  <dir> from`, a batch at a time without end (`--mixes` to stop), two or three
+  parts a mix, each mix drawn from the seed and its number, so a run stopped
+  goes on where it stopped. A mix is a WAV, gone once stapes has written its
+  frames, a MIDI file of its notes, each part on its own program (its family
+  by `programFamilies`), and its hits at their keys, a JAMS file of its beats
+  and of its parts' pitch, tracks that hold one note at a time so each note's
+  cents come back as its label gave them, and its own label; the list's row
+  says `velocity` none, and `starts` placed where a sung take is in it, its
+  corpus's `reach` copied into the manifest. `mixes.tsv` keeps each mix's parts,
+  levels and takes. `train.py` takes the corpus by `--extra`.
+
+```bash
+python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> --stapes <binary> --mixes 1000
+```
 
 ## Reading a run
 

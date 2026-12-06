@@ -1,14 +1,20 @@
-"""Where the rip stands after a fit: the read-back's logs as one table, a kind of
-sound a block and a set a row, what fell under a fitted set said first, and with
-it the notes a minute heard where none plays where they rose.
+"""Where the rip stands: the read-back's logs as one table. A mixes list's reading (mixes.py's lists, a recording a
+condition) comes first, every figure with its interval and the recordings it is over; then a list read by kind of sound,
+a kind a block and a set a row. What fell under a row against the base named is said first, on the mixes only where it
+is over twice its interval; a table with nothing to set beside says nothing of it.
 
-    python3 table.py fit/logs/readback-*.log
+    python3 table.py [--list mixes.tsv] [--base name|log] [name=]log...
 """
 from __future__ import annotations
 
+import argparse
+import json
 import os
 import re
 import sys
+import wave
+
+import numpy as np
 
 # a column, and how a condition's line of `tune ... truth` gives its figure before any search
 READINGS = (
@@ -27,12 +33,42 @@ WRONG = r"ends (\d+) wrong"
 GRIDS = r"grids tracked (\d+) before, \d+ after, joint (\d+), \d+, cues (\d+),"  # what decoded each rip's grid
 QUIET = r"struck ([0-9.]+) strike\(s\) a minute before, [0-9.]+ after, the lines' hits ([0-9.]+),"  # where none plays
 NOTELESS = r"notes ([0-9.]+) a minute before, [0-9.]+ after, heard where none plays"
+LOST, ADDED = r"lost (\d+) of the notes given", r"added (\d+), by stage"
+HITS = r"hits (\d+) lost, by stage: .*?; (\d+) added, by stage"
+BY_DRUM = r"by drum before (.*?); after"  # each drum's F1 and the hits given of it, where a truth gives a tom or a cymbal
+ON_BARS = r"bars [0-9.]+ before, [0-9.]+ after: downbeats on a line ([0-9.]+), [0-9.]+, beats on a beat ([0-9.]+),"
 # the table's columns and their widths: the readings, the ends right in notes after the ends' share, the grids the joint path
 # decoded of the rips after the bars
 COLUMNS = (("notes", 10), ("ends", 7), ("ends right", 15), ("loudness", 10), ("drums", 7), ("struck", 9), ("by line", 9), ("bars", 7), ("joint grids", 13), ("parts", 7), ("key", 7), ("chords", 8))
 FIRST = ("models", "judge", "start")  # the rows no search made, in the order they stand
 FELL = 0.005  # a fall under this is not said
 ROSE = 0.5  # nor a rise of the notes a minute heard where none plays under this
+DRAWS, SEED = 1000, 0  # a mix's figure's interval: its recordings drawn again this many times, by this seed
+# a mixes list's blocks: a title, what its counts are over, its figures, and a row each: its name, the condition its part
+# is read on (the part's own label) and the one its whole mix is (the label of every part), as mixes.py names them; a row
+# after the first is set beside the first
+BLOCKS = (
+    ("a guitar's notes", "notes", ("found", "false a minute", "ends right"),
+     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv:g", "gkv"))),
+    ("sung notes", "notes", ("found",), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
+    ("a kit's hits", "hits", ("hits found", "hits false a minute"),
+     (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
+    ("bars, a kit laid in time", "bar lines", ("downbeats on a line", "beats on a beat"),
+     (("the guitar alone", "g", "g"), ("guitar and kit", "gk", "gk"), ("guitar, kit and singer", "gkv", "gkv"))),
+)
+# a figure: what it sums over a row's recordings, from its part's reading and its whole mix's, over what; whether a rise is
+# a gain; and its places
+FIGURES = {
+    "found": (lambda p, w: (p["given"] - p["lost"], p["given"]), True, 3),
+    "false a minute": (lambda p, w: (w["added"], w["minutes"]), False, 1),
+    "ends right": (lambda p, w: (p["matched"] - p["wrong"], p["matched"]), True, 3),
+    "hits found": (lambda p, w: (p["hits given"] - p["hits lost"], p["hits given"]), True, 3),
+    "hits false a minute": (lambda p, w: (w["hits added"], w["minutes"]), False, 1),
+    "downbeats on a line": (lambda p, w: (p["on line"], p["lines"]), True, 3),
+    "beats on a beat": (lambda p, w: (p["on beat"], p["beats"]), True, 3),
+}
+OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"]}
+MIX = re.compile(r"^(g|k|v|gk|gv|gkv|gkv:g|gkv:v)\|([^|]+)\|(time|free)$")  # a mixes list's condition: what, its draw, how laid
 
 
 def read(path: str) -> dict[str, dict[str, float]]:
@@ -43,37 +79,49 @@ def read(path: str) -> dict[str, dict[str, float]]:
             kind, colon, rest = line.rstrip("\n").partition(": ")
             if not colon:
                 continue
+            row = kinds.setdefault(kind, {})
             if m := re.match(WRONG, rest):
-                kinds.setdefault(kind, {})["wrong"] = int(m.group(1))
-                continue
-            if m := re.match(GRIDS, rest):
-                kinds.setdefault(kind, {})["grids"] = tuple(int(g) for g in m.groups())
-                continue
-            if m := re.match(QUIET, rest):
-                kinds.setdefault(kind, {}).update({"struck a minute": float(m.group(1)), "by line a minute": float(m.group(2))})
-                continue
-            if m := re.match(NOTELESS, rest):
-                kinds.setdefault(kind, {})["notes a minute"] = float(m.group(1))
-                continue
-            for column, pattern in READINGS:
-                if m := re.match(pattern, rest):
-                    row = kinds.setdefault(kind, {})
-                    row[column] = float(m.group(1))
-                    if column == "ends":
-                        row["matched"] = int(m.group(2))
+                row["wrong"] = int(m.group(1))
+            elif m := re.match(GRIDS, rest):
+                row["grids"] = tuple(int(g) for g in m.groups())
+            elif m := re.match(QUIET, rest):
+                row.update({"struck a minute": float(m.group(1)), "by line a minute": float(m.group(2))})
+            elif m := re.match(NOTELESS, rest):
+                row["notes a minute"] = float(m.group(1))
+            elif m := re.match(LOST, rest):
+                row["lost"] = int(m.group(1))
+            elif m := re.match(ADDED, rest):
+                row["added"] = int(m.group(1))
+            elif m := re.match(HITS, rest):
+                row["hits lost"], row["hits added"] = int(m.group(1)), int(m.group(2))
+            elif m := re.match(BY_DRUM, rest):
+                row["by drum"] = {d: (float(f1), int(n)) for d, f1, n in re.findall(r"(\w+) ([0-9.]+) of (\d+)", m.group(1))}
+            else:
+                if m := re.match(ON_BARS, rest):
+                    row["on line share"], row["on beat share"] = float(m.group(1)), float(m.group(2))
+                for column, pattern in READINGS:
+                    if m := re.match(pattern, rest):
+                        row[column] = float(m.group(1))
+                        if column == "ends":
+                            row["matched"] = int(m.group(2))
+            if not row:
+                del kinds[kind]
     return kinds
 
 
-def table(paths: list[str]) -> str:
-    sets = {os.path.basename(p).removeprefix("readback-").removesuffix(".log"): read(p) for p in paths}
+def table(paths: list[str] | dict[str, str], base: str | None = None) -> str:
+    """the by-kind table of read-back logs, each a row named as given or by its file (readback-<row>.log), base the row
+    the others' falls are said against: the one named, else the first of FIRST there"""
+    named = paths if isinstance(paths, dict) else {os.path.basename(p).removeprefix("readback-").removesuffix(".log"): p for p in paths}
+    sets = {n: read(p) for n, p in named.items()}
     order = [s for s in FIRST if s in sets] + sorted(s for s in sets if s not in FIRST)
     if not order:
         return "no read-back to table\n"
-    base = next((s for s in reversed(FIRST) if s in sets), order[0])
+    base = base if base in sets else next((s for s in reversed(FIRST) if s in sets), None)
     kinds = list(dict.fromkeys(k for s in order for k in sets[s]))
     out = []
     for s in order:
-        if s in FIRST:
+        if s in FIRST or base is None or s == base:
             continue
         falls = [f"{c} on {k} {sets[base][k][c]:.3f} to {sets[s][k][c]:.3f}" for k in kinds for c, _ in READINGS
                  if c in sets[s].get(k, {}) and c in sets[base].get(k, {}) and sets[base][k][c] - sets[s][k][c] > FELL]
@@ -85,7 +133,7 @@ def table(paths: list[str]) -> str:
     for k in kinds:
         for s in order:
             row = sets[s].get(k)
-            if row is None:
+            if row is None or not any(c in row or c + " a minute" in row for c, _ in READINGS):
                 continue
             right = f"{row['matched'] - row['wrong']} of {row['matched']}" if "wrong" in row and "matched" in row else "-"
             cells = [f"{row[c]:.3f}" if c in row else f"{row[c + ' a minute']:.1f}/min" if c + " a minute" in row else "-" for c, _ in READINGS]
@@ -95,5 +143,126 @@ def table(paths: list[str]) -> str:
     return "\n".join(out) + "\n"
 
 
+def recordings(listfile: str, log: str) -> dict[str, dict]:
+    """each mix condition's counts: its log's, and what its label gives and its recording lasts, each count the log's
+    F1 recomputed from to the third place, or the table refuses the log"""
+    rows, out = read(log), {}
+    with open(listfile) as f:
+        lines = [line.rstrip("\n").split("\t") for line in f if line.strip()]
+    for wav, label, cond, *_ in lines:
+        if not MIX.match(cond):
+            continue
+        if cond not in rows:
+            raise SystemExit(f"{log}: no reading of {cond}")
+        with open(label) as f:
+            r, lab = dict(rows[cond]), json.load(f)
+        with wave.open(wav) as w:
+            r["minutes"] = w.getnframes() / w.getframerate() / 60
+        ev = lab["events"]
+        r["given"] = sum(1 for e in ev if e["drum"] < 0 and e.get("midi", 0) > 0)
+        r["hits given"] = sum(n for _, n in r["by drum"].values()) if "by drum" in r else sum(1 for e in ev if e["drum"] >= 0)
+        r["lines"], r["beats"] = len(lab.get("downbeats", [])), len(lab.get("beats", [])) if lab.get("downbeats") else 0
+        r["on line"], r["on beat"] = round(r.get("on line share", 0) * r["lines"]), round(r.get("on beat share", 0) * r["beats"])
+        for k in ("matched", "wrong", "lost", "added", "hits lost", "hits added"):  # a rip that failed says none
+            r.setdefault(k, 0)
+        for f1, given, lost, added in (("notes", "given", "lost", "added"), ("drums", "hits given", "hits lost", "hits added")):
+            if r[given] and f1 in r and abs(2 * (r[given] - r[lost]) / (2 * r[given] - r[lost] + r[added]) - r[f1]) > 6e-4:
+                raise SystemExit(f"{log}: {cond}'s {f1} F1 {r[f1]:.3f} is not its counts' ({r[given]} given, {r[lost]} lost, {r[added]} added)")
+        out[cond] = r
+    return out
+
+
+def figure(rows: list[tuple[dict, dict]], fn, rng: np.random.Generator) -> tuple[float, float]:
+    """a figure over a row's recordings, a sum over a sum, and half the 95% range of it over the recordings drawn again"""
+    sums = np.array([fn(p, w) for p, w in rows], float)
+    if sums[:, 1].sum() == 0:
+        return float("nan"), float("nan")
+    drawn = sums[rng.integers(0, len(sums), (DRAWS, len(sums)))].sum(1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        lo, hi = np.nanpercentile(drawn[:, 0] / drawn[:, 1], (2.5, 97.5))
+    return sums[:, 0].sum() / sums[:, 1].sum(), (hi - lo) / 2
+
+
+def blocks(counts: dict[str, dict]) -> dict:
+    """the mixes' rows: each figure with its interval, over the recordings and the notes, hits, minutes or bar lines its
+    row's recordings give; the bars only on the draws laid in time"""
+    draws = sorted({MIX.match(c).group(2) for c in counts})
+    timed = {MIX.match(c).group(2) for c in counts if c.endswith("|time")}
+    out = {}
+    for title, over, figs, rows in BLOCKS:
+        for name, part, whole in rows:
+            at = lambda what, d: next((counts[c] for c in counts if c.startswith(f"{what}|{d}|")), None)
+            pairs = [(at(part, d), at(whole, d)) for d in draws if (d in timed or not title.startswith("bars")) and at(part, d) and at(whole, d)]
+            if pairs:
+                rng = np.random.default_rng(SEED)
+                out[(title, name)] = (len(pairs), sum(OVER[over](p) for p, _ in pairs), {f: figure(pairs, FIGURES[f][0], rng) for f in figs})
+    return out
+
+
+def apart(a: tuple, b: tuple, f: str) -> str:
+    """b set beside a: fell or rose by how much where over twice the wider interval, else nothing"""
+    if not abs(b[0] - a[0]) > 2 * max(a[1], b[1]):
+        return ""
+    return f"{'rose' if b[0] > a[0] else 'fell'} {abs(b[0] - a[0]):.{FIGURES[f][2]}f}"
+
+
+def worse(a: tuple, b: tuple, f: str) -> bool:
+    return (b[0] < a[0]) == FIGURES[f][1]
+
+
+def shown(f: str, v: tuple) -> str:
+    return "-" if np.isnan(v[0]) else f"{v[0]:.{FIGURES[f][2]}f} ± {v[1]:.{FIGURES[f][2]}f}"
+
+
+def mixes(listfile: str, logs: dict[str, str], base: str | None = None) -> str:
+    """the mixes' table of each log, base's last: every figure with its interval and what it is over, a row set beside its
+    block's first, and with a base each figure beside the base's, what fell first, each said only over twice the interval"""
+    counts = {n: recordings(listfile, p) for n, p in logs.items()}
+    rows = {n: blocks(c) for n, c in counts.items()}
+    names = [n for n in logs if n != base] + ([base] if base in logs else [])
+    out = []
+    for n in names[:-1] if base in logs else []:
+        moved = [(worse(rows[base][k][2][f], v, f), f"{k[0]} {k[1]}, {f}: {shown(f, rows[base][k][2][f])} to {shown(f, v)}")
+                 for k, (_, _, figs) in rows[n].items() if k in rows[base] for f, v in figs.items() if apart(rows[base][k][2][f], v, f)]
+        for bad, word, how in ((True, "fell", "a share down or a false rate up"), (False, "rose", "a share up or a false rate down")):
+            said = [s for b, s in moved if b == bad]
+            out.append(f"{word} under {n}, against {base}, over twice the interval ({how}): {'; '.join(said)}" if said else f"nothing {word} under {n}, against {base}, over twice the interval")
+    for n in names:
+        draws = len({MIX.match(c).group(2) for c in counts[n]})
+        out.append(f"mixes under {n}: {draws} draws, each figure ± half the 95% range of its recordings drawn again {DRAWS} times, "
+                   f"a row against its block's first said over twice the interval")
+        for title, over, figs, rs in BLOCKS:
+            got = [(r, rows[n][(title, r)]) for r, _, _ in rs if (title, r) in rows[n]]
+            if got:
+                out.append(f"  {title:<36}{'recordings':>11}{over:>11}" + "".join(f"{f:>22}" for f in figs))
+                first = got[0][1][2]
+                for r, (k, total, fv) in got:
+                    out.append(f"    {r:<34}{k:>11}{total:>11.0f}" + "".join(f"{shown(f, fv[f]):>22}" for f in figs) +
+                               "".join(f"  {f} {apart(first[f], fv[f], f)}" for f in figs if fv is not first and apart(first[f], fv[f], f)))
+    return "\n".join(out) + "\n"
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--list", help="the mixes list whose reading a log of its conditions is")
+    ap.add_argument("--base", help="the row the others are set beside: a log's name, or [name=]path for another log")
+    ap.add_argument("logs", nargs="+", help="read-back logs, each [name=]path, a path named by its file")
+    args = ap.parse_args()
+    mixed = lambda p: any(MIX.match(c) for c in read(p))
+    name = lambda a: a.split("=", 1) if "=" in a else (os.path.basename(a).removesuffix(".log").removeprefix("readback-").removeprefix("mixes-"), a)
+    logs = [name(a) for a in args.logs]
+    mixes_, rest = {n: p for n, p in logs if mixed(p)}, {n: p for n, p in logs if not mixed(p)}
+    base = args.base
+    if base and "=" in base or base and os.path.isfile(base):
+        base, path = name(base)
+        (mixes_ if mixed(path) else rest)[base] = path
+    if mixes_ and not args.list:
+        raise SystemExit(f"{', '.join(mixes_.values())}: a mixes list's reading wants its list, --list")
+    out = mixes(args.list, mixes_, base if base in mixes_ else None) if mixes_ else ""
+    if rest:
+        out += ("\n" if out else "") + table(rest, base if base in rest else None)
+    sys.stdout.write(out)
+
+
 if __name__ == "__main__":
-    sys.stdout.write(table(sys.argv[1:]))
+    main()

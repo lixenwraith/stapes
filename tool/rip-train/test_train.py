@@ -1,4 +1,5 @@
 """The trainer's rules, each a test: python3 -m unittest discover tool/rip-train"""
+import argparse
 import array
 import contextlib
 import hashlib
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import wave
 from dataclasses import asdict
 from unittest import mock
 
@@ -23,6 +25,7 @@ import torch
 
 import average
 import datacheck
+import mixes
 import ripmodels
 import table
 import train
@@ -1954,6 +1957,187 @@ class TheRoundsTable(unittest.TestCase):
         self.assertEqual(lines[5].split()[:3], ["voice", "fit-voice", "0.470"])
         self.assertEqual(lines[6].split(), ["E-GMD", "start", "35.9/min"] + ["-"] * 4 + ["0.912", "0.882"] + ["-"] * 5)
 
+    def test_a_table_with_nothing_beside_says_nothing_fell(self):
+        """One log, or logs of which none is the start, the judge, the models or the base named, set no row beside
+        another, so no line says what fell; a base named sets the rest beside it."""
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for name, f1 in (("kinds", "0.817"), ("fit-voice", "0.790")):
+                paths.append(os.path.join(d, f"readback-{name}.log"))
+                with open(paths[-1], "w") as f:
+                    f.write(f"guitar: F1 {f1} before, {f1} after\n")
+            for given in ([paths[0]], paths):
+                self.assertNotIn("fell", table.table(given))
+            self.assertEqual(table.table(paths, "kinds").splitlines()[0], "fell under fit-voice, against kinds: notes on guitar 0.817 to 0.790")
+
+
+def reading(given: int, lost: int, added: int, hits: int = 0, hits_lost: int = 0, hits_added: int = 0) -> str:
+    """a mix condition's lines as tune ... truth writes them, its F1s its counts'"""
+    f1 = lambda g, l, a: 2 * (g - l) / max(2 * g - l + a, 1)
+    lines = [f"F1 {f1(given, lost, added):.3f} before, 0 after", f"ends 0.500 before, 0.5 after, of {given - lost} note(s) matched whose end is given",
+             f"lost {lost} of the notes given, by stage: strikes {lost}", f"added {added}, by stage: strikes {added}", "ends 0 wrong, by stage: none"]
+    if hits:
+        lines.append(f"drums F1 {f1(hits, hits_lost, hits_added):.3f} before, 0 after")
+    return lines + [f"hits {hits_lost} lost, by stage: none; {hits_added} added, by stage: none"]
+
+
+class TheMixesTable(unittest.TestCase):
+    """table.py's rows of a mixes list's reading: three draws of a second each, a guitar of 20 notes, a kit of 10 hits
+    and a singer of 10 notes, each part alone and each mix"""
+
+    def tabled(self, logs: dict, base: str | None = None) -> list:
+        with tempfile.TemporaryDirectory() as d:
+            note = {"frame": 1, "end": 5, "drum": -1, "midi": 60}
+            rows = []
+            for draw in ("a", "b", "c"):
+                for c, notes, hits in (("g", 20, 0), ("k", 0, 10), ("v", 10, 0), ("gk", 20, 10), ("gv", 30, 0), ("gkv", 30, 10)):
+                    lab, wav = os.path.join(d, f"{draw}-{c}.json"), os.path.join(d, f"{draw}-{c}.wav")
+                    with open(lab, "w") as f:
+                        json.dump({"frames": 86, "events": [note] * notes + [{"frame": 1, "end": 1, "drum": 0, "midi": 0}] * hits}, f)
+                    mixes.write_wav(wav, np.zeros(mixes.RATE))
+                    rows.append(f"{wav}\t{lab}\t{c}|{draw}|free\ttimed")
+                rows += [f"{d}/{draw}-gkv.wav\t{d}/{draw}-{p}.json\tgkv:{p}|{draw}|free\ttimed" for p in "gv"]
+            with open(os.path.join(d, "list.tsv"), "w") as f:
+                f.write("\n".join(rows) + "\n")
+            paths = {}
+            for name, conds in logs.items():
+                paths[name] = os.path.join(d, f"{name}.log")
+                with open(paths[name], "w") as f:
+                    f.write("".join(f"{c}: {line}\n" for c, lines in conds.items() for line in lines))
+            return table.mixes(os.path.join(d, "list.tsv"), paths, base).splitlines()
+
+    @staticmethod
+    def read(lost: dict) -> dict:
+        """every condition of the three draws read, each part losing as lost says by its draw"""
+        g, v = lambda draw: lost.get(("g", draw), 0), lambda draw: lost.get(("v", draw), 0)
+        out = {}
+        for draw in ("a", "b", "c"):
+            out |= {f"g|{draw}|free": reading(20, g(draw), 2), f"k|{draw}|free": reading(0, 0, 0, 10, 1, 1), f"v|{draw}|free": reading(10, v(draw), 1),
+                    f"gk|{draw}|free": reading(20, g(draw), 4, 10, 2, 3), f"gv|{draw}|free": reading(30, g(draw) + v(draw), 3),
+                    f"gkv|{draw}|free": reading(30, g(draw) + v(draw), 6, 10, 3, 3), f"gkv:g|{draw}|free": reading(20, g(draw), 9), f"gkv:v|{draw}|free": reading(10, v(draw), 21)}
+        return out
+
+    def test_a_mixs_figure_is_pooled_over_its_recordings_with_its_interval(self):
+        """A figure is a sum over a sum across a row's recordings, beside the recordings and the notes it is over, its
+        interval nothing where every recording reads alike and something where they differ."""
+        lines = self.tabled({"same": self.read({}), "apart": self.read({("g", "a"): 0, ("g", "b"): 10, ("g", "c"): 20})})
+        alone = {n: lines[lines.index(next(x for x in lines if f"under {n}:" in x)) + 2].split() for n in ("same", "apart")}  # a guitar's first row
+        self.assertEqual(alone["same"][:6], ["alone", "3", "60", "1.000", "±", "0.000"])
+        self.assertEqual(alone["apart"][:5], ["alone", "3", "60", "0.500", "±"])
+        self.assertGreater(float(alone["apart"][5]), 0.1)
+
+    def test_a_fall_against_the_base_is_said_only_over_twice_its_interval(self):
+        """Against a base, a share found that falls far from recordings that read alike is said first, as fallen; one
+        that moves as little as its recordings differ is not said."""
+        base = self.read({})
+        fell = self.read({("v", d): 5 for d in "abc"})
+        wavers = self.read({("g", "a"): 1})
+        lines = self.tabled({"base": base, "fell": fell, "wavers": wavers}, "base")
+        self.assertTrue(lines[0].startswith("fell under fell, against base, over twice the interval (a share down or a false rate up): sung notes alone, found: 1.000 ± 0.000 to 0.500 ± 0.000"))
+        self.assertNotIn("a guitar's notes", "".join(x for x in lines if x.startswith("fell under wavers")))
+
+
+def take(d: str, name: str, frames: int, events: list, beats: range = range(0), bar: int = 4) -> str:
+    """a take for mixes.py of digital silence but a burst at each event's frame, and its label, as a list's line"""
+    x = np.zeros(frames * mixes.HOP)
+    for e in events:
+        x[e["frame"] * mixes.HOP:e["frame"] * mixes.HOP + 64] = 0.5
+    wav, lab = os.path.join(d, name + ".wav"), os.path.join(d, name + ".json")
+    mixes.write_wav(wav, x)
+    with open(lab, "w") as f:
+        json.dump({"frames": frames, "events": events, **({"beats": list(beats), "downbeats": list(beats)[::bar]} if beats else {})}, f)
+    return f"{wav}\t{lab}\tc\ttimed\n"
+
+
+def bursts(wav: str) -> list:
+    """the frames a written take's bursts start in"""
+    with wave.open(wav) as w:
+        x = np.abs(np.frombuffer(w.readframes(w.getnframes()), "<i2"))
+    on = np.flatnonzero(x > 0)
+    return sorted({int(i) // mixes.HOP for i in on[np.diff(on, prepend=-mixes.HOP) > 64]})
+
+
+class TheMixes(unittest.TestCase):
+    """mixes.py's truth lists over takes of bursts, ten seconds each: two guitars, one at the tempo of one of the two
+    kits and one at neither's, and two singers of three takes each, drawn into two lists of one draw each"""
+    FRAMES = 861
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = tempfile.TemporaryDirectory()
+        d, n = cls.dir.name, cls.FRAMES
+        played = lambda beats, midi=60: [{"frame": f, "end": f + 10, "drum": -1, "midi": midi, "vel": -1, "wave": -1, "family": 1} for f in beats]
+        struck = lambda beats, drum: [{"frame": f, "end": f, "drum": drum, "midi": 0, "vel": -1, "wave": -1, "family": 7, "key": (36, 38)[drum]} for f in beats]
+        lines = {"guitar": take(d, "g1", n, played(range(10, n, 43)), range(10, n, 43)) + take(d, "g2", n, played(range(7, n, 50)), range(7, n, 50)),
+                 "kit": take(d, "k1", n, struck(range(5, n, 43), 1), range(5, n, 43)) + take(d, "k2", n, struck(range(3, n, 37), 0), range(3, n, 37)),
+                 "voice": "".join(take(d, f"s{i // 3}_{i}", 260, played(range(20, 260, 60), midi=64)) for i in range(6))}
+        for name, text in lines.items():
+            with open(os.path.join(d, name + ".tsv"), "w") as f:
+                f.write(text)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.dir.cleanup()
+
+    @staticmethod
+    def read(path: str):
+        with open(path) as f:
+            return json.load(f) if path.endswith(".json") else f.read()
+
+    def lists(self, out: str, seed: int, name: str = "a", draws: int = 0, apart: list | None = None) -> str:
+        d = self.dir.name
+        with contextlib.redirect_stdout(io.StringIO()):
+            mixes.lists(argparse.Namespace(out=os.path.join(d, out), name=name, guitar=f"{d}/guitar.tsv", kit=f"{d}/kit.tsv", voice=f"{d}/voice.tsv",
+                                           draws=draws, apart=apart, seed=seed, spread=mixes.SPREAD, shortest=4.0, longest=8.0))
+        return os.path.join(d, out)
+
+    def files(self, out: str) -> dict:
+        """every file a list wrote, by its name, out's own path taken out of each"""
+        got = {}
+        for f in sorted(os.listdir(os.path.join(out, "a"))):
+            with open(os.path.join(out, "a", f), "rb") as fh:
+                got[f] = fh.read().replace(out.encode(), b"OUT")
+        return got
+
+    def test_a_seed_draws_the_same_mixes(self):
+        once, again, other = (self.files(self.lists(f"seed{k}", seed)) for k, seed in enumerate((3, 3, 4)))
+        self.assertEqual(once, again)
+        self.assertNotEqual(once, other)
+
+    def test_a_parts_label_lies_on_its_own_cut(self):
+        """Each part alone sounds a burst at every event its label gives and nowhere else, and the whole mix's label
+        holds the parts' events, each named by its part."""
+        out = self.lists("cut", 5)
+        for i in range(2):
+            draw = os.path.join(out, "a", f"a{i:02d}")
+            whole = self.read(f"{draw}-gkv.json")
+            for p, part in mixes.PARTS.items():
+                lab = self.read(f"{draw}-{p}.json")
+                with self.subTest(draw=i, part=part):
+                    self.assertEqual(bursts(f"{draw}-{p}.wav"), sorted({e["frame"] for e in lab["events"]}))
+                    with wave.open(f"{draw}-{p}.wav") as w:
+                        self.assertEqual(w.getnframes(), lab["frames"] * mixes.HOP)
+                    self.assertEqual([e for e in whole["events"] if e["instr"] == part], lab["events"])
+
+    def test_no_take_is_in_two_lists(self):
+        """A list drawn apart from another holds none of its takes, though both draw from the same pools."""
+        out = self.lists("apart", 6, draws=1)
+        self.lists("apart", 6, name="b", apart=[os.path.join(out, "a", "takes.tsv")])
+        a, b = ({line.split("\t")[2] for line in self.read(os.path.join(out, n, "takes.tsv")).splitlines()} for n in "ab")
+        self.assertTrue(a and b and not a & b)
+
+    def test_a_kit_whose_tempo_agrees_is_laid_downbeat_on_downbeat(self):
+        """The guitar and the kit that share a tempo are laid in time, the mix keeping the guitar's beats and every bar
+        line of the kit's on one of them; the other guitar takes the least used kit, laid free, its mix with no beats."""
+        out = self.lists("time", 7)
+        rows = {line.split("\t")[2] for line in self.read(os.path.join(out, "a", "list.tsv")).splitlines()}
+        timed = [r.split("|")[1] for r in rows if r.startswith("gk|") and r.endswith("|time")]
+        free = [r.split("|")[1] for r in rows if r.startswith("gk|") and r.endswith("|free")]
+        self.assertEqual((len(timed), len(free)), (1, 1))
+        mix, k, g = (self.read(os.path.join(out, "a", f"{timed[0]}-{c}.json")) for c in ("gk", "k", "g"))
+        self.assertEqual((mix["beats"], mix["downbeats"]), (g["beats"], g["downbeats"]))
+        self.assertTrue(all(min(abs(x - y) for y in mix["downbeats"]) <= mixes.TOL for x in k["downbeats"]))
+        self.assertNotIn("beats", self.read(os.path.join(out, "a", f"{free[0]}-gk.json")))
 
 if __name__ == "__main__":
     unittest.main()

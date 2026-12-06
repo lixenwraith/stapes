@@ -429,24 +429,23 @@ Left open by what landed, each with the option not taken:
   `lixenwraith/audio` (the decoders)
 
 A recording read as singing is ripped under singing's own set (`rip.voice.toml`), one
-read as drums under the drums', one read as a guitar under the guitar's (the built-in
-thresholds and `highest_key` at A6) with its lines held to the string, the others under
-the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
+read as a guitar under the guitar's (the built-in thresholds and `highest_key` at A6)
+with its lines held to the string, and every other, a mix, under the mix's
+(`rip.mix.toml`), which `pipeline.sh mix` searches on the mixes list
+([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 
 - **The grid's margin by kind.** The joint path is run, and its grid taken where the
   heads agree with it by `grid_margin` more than with the tracked path's, only under a
-  kind's set that names a margin under 2: drums 0.19, the highest pooled bars of the
-  fit side's E-GMD validation takes and generated loops of a seed no round drew. A
-  guitar has none, the joint path reading no guitar right that the tracked path
-  misses, nor a recording of no kind, whose curve rises along no stretch; a root with
-  no set rips as before. Drums alone and drums under music are one kind to `kindOf`,
-  and a guitar read as drums takes the drums' margin. No real mix with its bars given
-  has been read. Close: such a list, read under the sets.
-- **Drums alone are not told from drums under music**: over a kit the pitch head finds
-  pitches and the family head a bass, and the pair writes a median of 40 notes a minute
-  on E-GMD's test takes, where none plays. No reading counts them. Close: `tune ...
-  truth` counts the notes a minute heard on a recording whose truth holds hits alone,
-  as it counts hits where no drum plays, and the table carries it.
+  kind's set that names a margin under 2, as the mix's search may; a guitar's names
+  none, the joint path reading no guitar right that the tracked path misses. The
+  mixes list gives bar lines on its draws laid in time alone (6 of the open list's
+  60), so the mix's search moves the margin on few. Close: more draws laid in time.
+- **Drums alone are not told from drums under music**: both are a mix to `kindOf`, and
+  over a kit the pitch head finds pitches and the family head a bass, and the pair
+  writes a median of 40 notes a minute on E-GMD's test takes, where none plays. No
+  reading counts them. Close: `tune ... truth` counts the notes a minute heard on a
+  recording whose truth holds hits alone, as it counts hits where no drum plays, and
+  the table carries it.
 - **The notes model states no measure** (`sure` 0), so no note is named a family and
   the kind is read from the frame model's family head. Close: a measure from a family
   held out, or the names dropped from a note.
@@ -465,9 +464,8 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
   line's fit there is held to the voice heard and a guitar played live keeps notes
   over its highest key with no line held to the string, until both read the kind as
   `rip` does, the stream from what it has heard.
-- The kind is the recording's, so a sung line in a recording read as drums or as none
-  (a song with a kit and a singer) is still held to a guessed voice: it wants the line's
-  own family.
+- The kind is the recording's, so a sung line in a recording read as a mix (a song with
+  a kit and a singer) is still held to a guessed voice: it wants the line's own family.
 - A generated loop read as a guitar takes the guitar's whole recipe, the string wave
   among it, on every line whatever plays it, until a guitar's highest key and string
   hold only the lines a guitar plays, by each line's own family.

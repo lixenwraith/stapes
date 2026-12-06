@@ -41,6 +41,7 @@
 23 TestDocumentsMadeHereSaveAsMarshalled
 23 TestLabelsWritesWhatTheExportWrote
 22 TestACorpusFromPutsARecordedKitsHitsOnItsSound
+21 TestAMixIsRippedUnderTheMixsSet
 20 TestAStringIsGivenNoKeyUnderItsLowest
 17 TestAKitsLabelSaysWhatWasStruck
 13 TestACorpusGoesOnWhereItStopped

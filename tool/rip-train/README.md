@@ -112,7 +112,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (32, 8 and 16); the weight file carries them, and a `CHECKPOINT` or `INIT` of other widths is refused |
 | `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's three ([a kit's pieces](#a-kits-pieces)) |
 | `JUDGE`, `SET`, `HOLD_BARS` | empty | `install`: a judge's file, a `rip.toml`, one of the fit's sets, and the hold's bars, `$FIT/ripbars.toml`, put in the root as `ripjudge.bin`, `rip.toml` and `ripbars.toml`; `keep` keeps `SET` |
-| `KINDS` | empty | `install`, `keep`, `readback`: the sets a kind of sound is ripped under, `kind=file` blank-separated (`voice=$FIT/sets/voice.toml`), put in the root as `rip.<kind>.toml` |
+| `KINDS` | empty | `install`, `keep`, `readback`, `mix`: the sets a kind of sound is ripped under, `kind=file` blank-separated (`mix=$FIT/sets/mix.toml`), put in the root as `rip.<kind>.toml`; a root with no `rip.mix.toml` rips a mix under the built-in thresholds |
 | `BENCH_LOOPS`, `BENCH_BARS` | 12, 4 | the fresh loops `bench` grades on |
 | `INIT`, `SHARD` | none, 0 | the `.pt` a training starts from, `train.py`'s `--init`: a shard's round, or a pass's, the pass before it; and `shard`'s stream of windows, which writes `$CORPUS/shard$SHARD.pt` and `.bin` |
 | `MERGE_FILES`, `TRIM` | none, 0 | `merge`: the round's shard checkpoints, blank-separated or a glob, and the share of them dropped at each end of each weight before the mean |
@@ -143,18 +143,19 @@ hand](#by-hand)), and its steps a second follow what they get.
 
 ## The fit of a pair
 
-A pair of weights is fitted and read by seven stages, each going on from what
+A pair of weights is fitted and read by eight stages, each going on from what
 it left, in `FIT`: a judge of its strikes, the bars its fits are held to the
-voice heard by, its thresholds a kind of sound at a time, and one table of
-every set on recordings no fit saw, which is where the rip stands. Nothing here
-trains a model.
+voice heard by, its thresholds a kind of sound at a time, a mix's on the mixes
+list, and one table of every set on recordings no fit saw, which is where the
+rip stands. Nothing here trains a model.
 
 ```bash
 export OUT=ripframe.bin NOTES=ripnotes.bin FIT=fit WEIGHTS=weights    # the pair, where its fit goes and where it is kept
 export ROWS="judge-guitar.tsv judge-voice.tsv corpus-kept-with-audio"  # what the judge is fitted on
 export VOICES=voices-kept-with-audio                                  # what the hold's bars are fitted on
 export TRUTH=search.tsv READBACK=readback.tsv START=rip.toml           # the search's list, the read-back's, the set in use
-tool/rip-train/pipeline.sh rows judge hold fit readback table keep
+export MIXES=open/list.tsv KINDS="mix=fit/sets/mix.toml"              # the mixes list, the sets a root rips with
+tool/rip-train/pipeline.sh rows judge hold fit mix readback table keep
 ```
 
 - `rows` writes each of `ROWS` through the pair as `rows <dir> from` does,
@@ -180,6 +181,16 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   thresholds. A set stands while what it was searched from does (the root,
   the start, the kind's lines, the search's words), and is searched again
   when one of them changes.
+- `mix` searches the set a mix is ripped under, `$FIT/sets/mix.toml`, on
+  `MIXES`, a [mixes](#mixes) list, as `fit` searches, a part a condition (`g`,
+  `k`, `v`, `gk`, `gv`, `gkv`, each part alone among them), the lines read
+  against one part's label left out, as they count the other parts' notes as
+  false. It searches first on each half of the list's draws, dealt in turn,
+  and reads each half under the other half's set as `rip` rips (`KINDS`, the
+  half's set as `rip.mix.toml`), so that no figure is of a draw its set was
+  searched on: `$FIT/mix` holds each half's draws, list, set, log and table,
+  the table naming the half its set came from and set beside `BASE` where it
+  names a log of the whole list. The set searched on every draw comes last.
 - `readback` reads `READBACK` under the models alone, under their judge,
   under `START`, under each kind's set that is not the start's own, and under
   `KINDS`, each recording under the set of the kind stapes reads it as, which
@@ -224,8 +235,8 @@ before such a change are heard again.
 | `LEAVE_OUT` | empty | `judge`: conditions its fit leaves out and counts, `judge.py`'s `--leave-out` |
 | `VOICES` | empty | `hold`: a corpus directory whose labels state every voice, its audio kept, the hold's bars are fitted on |
 | `TRUTH`, `READBACK` | empty | the list `fit` searches on, a kind of sound a condition, and the list `readback` reads every set on |
-| `MIXES` | empty | a [mixes](#mixes) list `readback` reads as `rip` rips, its rows the table's first |
-| `BASE` | empty | the row `table` sets the others beside: a log's name, or `name=path` of another fit's log; empty for the start, the judge or the models |
+| `MIXES` | empty | a [mixes](#mixes) list: `mix` searches the mix's set on it, `readback` reads it as `rip` rips, its rows the table's first |
+| `BASE` | empty | the row `table` sets the others beside: a log's name, or `name=path` of another fit's log; empty for the start, the judge or the models; `mix` sets each half's table beside such a log of the whole mixes list |
 | `FRAMES` | `$FIT/frames` | what the models heard of each recording, kept between runs |
 | `START` | empty | the `rip.toml` every search starts from and the read-back reads beside the sets; empty for the built-in thresholds |
 | `POOL`, `GENERATIONS` | 12, 5 | a search's sets a generation and its generations |

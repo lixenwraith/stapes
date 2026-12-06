@@ -1,6 +1,7 @@
 package stapes
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,11 +27,11 @@ func kindFrames(n, sounding int, family string, share float32) *audio.RipFrames 
 	return f
 }
 
-// TestAKindIsReadFromWhatTheModelsSay: singing or a guitar where the family
-// head gives it half or more of the frames something sounds in, no kind where
-// it gives less, nothing sounds or no head says; a rip that holds hits is of
-// drums, but under such a family only at kindDrums a minute, its hits else to go
-func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
+// TestARecordingIsAMixUnlessPlainlyOneInstrument: singing or a guitar where the
+// family head gives it half or more of the frames something sounds in and the
+// rip's hits stay under kindDrums a minute, its hits then to go; a mix where it
+// gives less, nothing sounds, no head says or the hits pass the rate, its hits kept
+func TestARecordingIsAMixUnlessPlainlyOneInstrument(t *testing.T) {
 	quiet := &audio.Rip{}
 	struck := &audio.Rip{Meter: audio.Meter{Num: 4, Den: 4}, Beats: []float64{0, 0.5, 1, 1.5, 2}, Bars: []audio.RipBar{{}}}
 	struck.Bars[0].Drums[audio.InstrKick] = []audio.Step{{Pos: 0, Vel: 1}}
@@ -46,19 +47,67 @@ func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
 	}{
 		{"singing", quiet, kindFrames(100, 60, "voice", 0.8), soundVoice, false},
 		{"a guitar", quiet, kindFrames(100, 60, "guitar", 0.5), soundGuitar, false},
-		{"a guitar under half", quiet, kindFrames(100, 60, "guitar", 0.4), "", false},
-		{"strings", quiet, kindFrames(100, 60, "strings", 1), "", false},
-		{"nothing sounding", quiet, kindFrames(100, 0, "voice", 1), "", false},
-		{"no frames", quiet, nil, "", false},
-		{"no family head", quiet, &audio.RipFrames{Salience: make([]float32, audio.RipPitches)}, "", false},
-		{"drums under singing", struck, kindFrames(60, 40, "voice", 1), soundDrums, false},
+		{"a guitar under half", quiet, kindFrames(100, 60, "guitar", 0.4), soundMix, false},
+		{"strings", quiet, kindFrames(100, 60, "strings", 1), soundMix, false},
+		{"nothing sounding", quiet, kindFrames(100, 0, "voice", 1), soundMix, false},
+		{"no frames", quiet, nil, soundMix, false},
+		{"no family head", quiet, &audio.RipFrames{Salience: make([]float32, audio.RipPitches)}, soundMix, false},
+		{"drums under singing", struck, kindFrames(60, 40, "voice", 1), soundMix, false},
 		{"a guitar's few false hits", struck, kindFrames(2000, 1500, "guitar", 0.9), soundGuitar, true},
-		{"a few hits under no family", struck, kindFrames(2000, 1500, "strings", 1), soundDrums, false},
-		{"no rip", nil, kindFrames(100, 60, "voice", 1), "", false},
+		{"a few hits under no family", struck, kindFrames(2000, 1500, "strings", 1), soundMix, false},
+		{"no rip", nil, kindFrames(100, 60, "voice", 1), soundMix, false},
 	} {
 		if got, nodrums := readKind(c.r, c.f); got != c.want || nodrums != c.nodrums {
 			t.Errorf("%s: read as %q, its hits to go %v; want %q, %v", c.name, got, nodrums, c.want, c.nodrums)
 		}
+	}
+}
+
+// TestAMixIsRippedUnderTheMixsSet: a recording read as a mix is ripped under the
+// root's rip.mix.toml, and where the root holds none under the built-in
+// thresholds, not its own, which the rip says
+func TestAMixIsRippedUnderTheMixsSet(t *testing.T) {
+	root := t.TempDir()
+	wav := filepath.Join(root, "loop.wav")
+	writeFile(t, filepath.Join(root, ripFile), "[rip]\nstrike = 0.6\n")
+	for _, c := range []struct {
+		mix, says string
+		strike    float64
+	}{
+		{"", "is read as mix and ripped under the built-in thresholds, as the root holds no rip.mix.toml", audio.DefaultRipParams().Strike},
+		{"[rip]\nstrike = 0.7\n", "is read as mix and ripped under rip.mix.toml", 0.7},
+	} {
+		if c.mix != "" {
+			writeFile(t, kindFile(root, soundMix), c.mix)
+		}
+		files, err := ResolveFiles(root, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		s, err := NewSession(Options{Backend: "null", Out: &out, Files: files})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.harness = audio.RipTestHarness()
+		if c.mix == "" { // two bars at 110 bpm, little over the four seconds a rip takes at least
+			var slots [audio.MusicSlots]audio.PatternID
+			for _, p := range audio.RegisteredPatterns() {
+				if r := p.Role; (r == audio.RoleRhythm || r == audio.RoleMelody || r == audio.RoleBass) && slots[r-1] == audio.PatternSilence {
+					slots[r-1] = p.ID
+				}
+			}
+			x, err := s.eng.RenderMusic(slots, 110, audio.Meter{}, 2, audio.DefaultRootNote, audio.ScalePhrygian, nil, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeWAV(t, wav, x)
+		}
+		runOrFatal(t, s, &out, "rip "+wav+" loop\n")
+		if got := s.rips["loop"].rip.Params.Strike; s.rip.Strike != 0.6 || got != c.strike || !strings.Contains(out.String(), c.says) {
+			t.Errorf("the root's own strike %v, the mix ripped at %v; want 0.6 and %v, and %q said:\n%s", s.rip.Strike, got, c.strike, c.says, out.String())
+		}
+		teardown(t, s)
 	}
 }
 

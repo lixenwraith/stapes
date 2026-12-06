@@ -410,7 +410,7 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 	}
 	ripper.Meter = meter
 	var ear *heardOnce
-	if len(s.kinds) > 0 && ripper.FrontEnd != nil { // a model hears once what both rips read
+	if s.files.ripTarget != "" && ripper.FrontEnd != nil { // a model hears once what both rips read
 		ear = &heardOnce{fe: ripper.FrontEnd}
 		ripper.FrontEnd = ear
 	}
@@ -418,17 +418,20 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 	if err != nil {
 		return nil, err
 	}
-	// a recording of a kind the root holds a set for is ripped again under it,
-	// with no drums where its hits are of a kind no drum plays in
+	// a recording is ripped again under the set of the kind it is read as, a mix
+	// unless plainly one instrument, with no drums where its hits are of a kind no
+	// drum plays in
 	k, nodrums := "", false
 	if ear != nil {
 		k, nodrums = readKind(r, ear.f)
-		if p, ok := s.kinds[k]; ok && p != ripper.Params {
-			ripper.Params = p
-			if r, err = ripper.Samples(x, rate); err != nil {
-				return nil, err
+		if p, named, ok := s.kindSet(k); ok {
+			if p != ripper.Params {
+				ripper.Params = p
+				if r, err = ripper.Samples(x, rate); err != nil {
+					return nil, err
+				}
 			}
-			fmt.Fprintf(s.out, "%s is read as %s and ripped under %s\n", file, k, filepath.Base(kindFile("", k)))
+			fmt.Fprintf(s.out, "%s is read as %s and ripped under %s\n", file, k, named)
 		}
 	}
 	if nodrums {

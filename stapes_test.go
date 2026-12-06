@@ -4054,7 +4054,7 @@ func TestAKindHoldsItsLinesAsItsRowSays(t *testing.T) {
 	for _, c := range []struct {
 		kind, wave string
 		free       bool
-	}{{soundDrums, "", false}, {soundVoice, "", true}, {soundGuitar, "string", false}, {"", "", false}} {
+	}{{soundMix, "", false}, {soundVoice, "", true}, {soundGuitar, "string", false}, {"", "", false}} {
 		rp, want := &ripped{kind: c.kind, heard: heard}, heard
 		if c.free {
 			want = [3]*audio.VoiceDef{}

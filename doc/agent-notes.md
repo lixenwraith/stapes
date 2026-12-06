@@ -1324,6 +1324,11 @@ proves wrong or that a document now states, and link the document instead.
   name and a rip refuses. A reading or a search runs in a copy of the
   fit's root, which holds none (`pipeline.sh`'s `reading`, `fit`), and
   `install` writes the bundle again over what it put there.
+- **A search reads no kind; a reading as `rip` rips names the mix's set.** `tune
+  ... truth` reads a take's kind only where the root holds a kind's set, so a
+  search's root, which holds none, rips every take under its candidates, where
+  `rip` would rip a mix under the built-in thresholds; a reading puts the mix's
+  set in its root as `rip.mix.toml` (`KINDS`), as `pipeline.sh`'s `mix` does.
 - **`tune 2 1 truth` is the smallest reading, and it writes.** A pool is two at
   least and a search one generation: the figures `before` are the root's own
   set's, and a set that beats it lands in the root's `rip.toml`. So a read-back

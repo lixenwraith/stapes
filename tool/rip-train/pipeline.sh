@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The rip's training pipeline, a stage a word and several in a row: corpus, train,
-# notes, bench and install make the models; rows, judge, hold, fit, readback, table
-# and keep fit them and say where the rip stands; shard and merge spread a round. Run
-# from the stapes checkout; every knob is an environment variable, the README the guide.
+# notes, bench and install make the models; rows, judge, hold, fit, mix, readback,
+# table and keep fit them and say where the rip stands; shard and merge spread a
+# round. Run from the stapes checkout; every knob is an environment variable, the
+# README the guide.
 set -euo pipefail
 
 CORPUS=${CORPUS:-${XDG_STATE_HOME:-$HOME/.local/state}/stapes/corpus}   # where the loops go
@@ -56,7 +57,7 @@ LEAVE_OUT=${LEAVE_OUT:-}             # judge: conditions its fit leaves out and 
 VOICES=${VOICES:-}                   # hold: a corpus directory whose labels state each voice, its audio kept, the hold's bars are fitted on
 TRUTH=${TRUTH:-}                     # fit: the truth list the thresholds are searched on, a kind of sound a condition, or a corpus directory
 READBACK=${READBACK:-}               # readback: the truth list every set is read on, of recordings no fit saw, or a corpus directory
-MIXES=${MIXES:-}                     # readback, table: a mixes list (mixes.py lists), read under the sets rip rips with, its table first
+MIXES=${MIXES:-}                     # mix: a mixes list (mixes.py lists) the mix's set is searched on; readback, table: one read under the sets rip rips with, its table first
 BASE=${BASE:-}                       # table: the row the others are set beside, a log's name or [name=]path of another's; empty for models, judge or start
 FRAMES=${FRAMES:-$FIT/frames}        # what the models heard of each recording, kept between runs
 START=${START:-}                     # fit: the rip.toml every search starts from; empty for the built-in thresholds
@@ -306,34 +307,70 @@ hold() {
 	slab hold "$FIT/root" "fits $FIT/voices from $(realpath "$VOICES")" "bars $FIT/ripbars.toml from $FIT/voices"
 }
 
-# Each kind of sound is searched apart, from START, in a copy of the root, since
-# tune writes the set it finds there: the set a search leaves is the kind's,
-# the start's own where nothing beat it. A set stands while what it was searched
-# from does: the root, the start, the kind's lines and the search's words
+# search searches list $2 from START into set $1, saying it is $3, in a copy of the
+# root, since tune writes the set it finds there: the start's own where nothing beat
+# it. A set stands while what it was searched from does: the root, the start, the
+# list and the search's words
+search() {
+	local from line="tune $POOL $GENERATIONS truth LIST${GUARD:+ guard $GUARD} frames $FRAMES${HOLD:+ hold $HOLD}${WEIGH:+ weigh $WEIGH}${GENES:+ genes $GENES}"
+	rm -rf "$FIT/search"
+	cp -r "$FIT/root" "$FIT/search"
+	[ -z "$START" ] || cp "$START" "$FIT/search/rip.toml"
+	from=$(cat "$FIT/search"/* "$2" | sha256sum)$line
+	if [ ! -e "$1" ] || [ "$from" != "$(cat "${1%.toml}.from" 2> /dev/null)" ]; then
+		echo "== $3, on $(wc -l < "$2") recording(s)${START:+, from $START}"
+		slab "fit-$(basename "$1" .toml)" "$FIT/search" "${line/LIST/$2}"
+		[ -f "$FIT/search/rip.toml" ] || : > "$FIT/search/rip.toml"
+		mv "$FIT/search/rip.toml" "$1"
+		echo "$from" > "${1%.toml}.from"
+	fi
+	rm -rf "$FIT/search"
+}
+
+# Each kind of sound is searched apart: the set a search leaves is the kind's
 fit() {
 	[ -e "$TRUTH" ] || { echo "fit: TRUTH names the truth list or corpus directory the thresholds are searched on; '$TRUTH' is neither" >&2; exit 2; }
 	fitroot
 	mkdir -p "$FIT/sets"
 	listed "$TRUTH" > "$FIT/lists/fit.tsv"
-	local kind name from line="tune $POOL $GENERATIONS truth LIST${GUARD:+ guard $GUARD} frames $FRAMES${HOLD:+ hold $HOLD}${WEIGH:+ weigh $WEIGH}${GENES:+ genes $GENES}"
+	local kind name
 	while IFS= read -r kind; do
 		name=${kind//[^A-Za-z0-9]/-}
 		name=${name:-all}
 		awk -F'\t' -v k="$kind" '$3 == k' "$FIT/lists/fit.tsv" > "$FIT/lists/fit-$name.tsv"
-		rm -rf "$FIT/search"
-		cp -r "$FIT/root" "$FIT/search"
-		[ -z "$START" ] || cp "$START" "$FIT/search/rip.toml"
-		from=$(cat "$FIT/search"/* "$FIT/lists/fit-$name.tsv" | sha256sum)$line
-		if [ -e "$FIT/sets/$name.toml" ] && [ "$from" = "$(cat "$FIT/sets/$name.from" 2> /dev/null)" ]; then
-			continue
-		fi
-		echo "== fit: the thresholds for ${kind:-every recording}, on $(wc -l < "$FIT/lists/fit-$name.tsv") recording(s)${START:+, from $START}"
-		slab "fit-$name" "$FIT/search" "${line/LIST/$FIT/lists/fit-$name.tsv}"
-		[ -f "$FIT/search/rip.toml" ] || : > "$FIT/search/rip.toml"
-		mv "$FIT/search/rip.toml" "$FIT/sets/$name.toml"
-		echo "$from" > "$FIT/sets/$name.from"
+		search "$FIT/sets/$name.toml" "$FIT/lists/fit-$name.tsv" "fit: the thresholds for ${kind:-every recording}"
 	done < <(cut -f3 "$FIT/lists/fit.tsv" | sort -u)
-	rm -rf "$FIT/search"
+}
+
+# mix searches the set a mix is ripped under, $FIT/sets/mix.toml, on MIXES as fit
+# searches, a part a condition (g, k, v, gk, gv, gkv), without the lines read against
+# one part's label, which count the others' notes as false. First on each half of
+# the list's draws, dealt in turn, each half then read under the other's set as rip
+# rips, so no figure is of a draw its set was searched on: $FIT/mix holds both
+mix() {
+	[ -e "$MIXES" ] || { echo "mix: MIXES names a mixes list (mixes.py lists); '$MIXES' is none" >&2; exit 2; }
+	fitroot
+	mkdir -p "$FIT/sets" "$FIT/mix"
+	local half other parts='{ split($3, c, "|") } c[1] !~ /:/ { $3 = c[1]; print }'
+	cut -f3 "$MIXES" | cut -d'|' -f2 | sort -u > "$FIT/mix/draws.txt"
+	awk 'NR % 2' "$FIT/mix/draws.txt" > "$FIT/mix/draws-a.txt"
+	awk '!(NR % 2)' "$FIT/mix/draws.txt" > "$FIT/mix/draws-b.txt"
+	for half in a b; do
+		awk -F'\t' 'NR == FNR { d[$1]; next } { split($3, c, "|") } c[2] in d' "$FIT/mix/draws-$half.txt" "$MIXES" > "$FIT/lists/mix-$half.tsv"
+		awk -F'\t' -v OFS='\t' "$parts" "$FIT/lists/mix-$half.tsv" > "$FIT/mix/parts-$half.tsv"
+		search "$FIT/mix/mix-$half.toml" "$FIT/mix/parts-$half.tsv" "mix: the mix's set on half $half, $(wc -l < "$FIT/mix/draws-$half.txt") draws"
+	done
+	for half in a b; do
+		other=$([ "$half" = a ] && echo b || echo a)
+		(KINDS="$KINDS mix=$FIT/mix/mix-$other.toml" && reading kinds "$START" "mix-$half")
+		{
+			echo "half $half, draws $(tr '\n' ' ' < "$FIT/mix/draws-$half.txt")read under the set searched on half $other ($FIT/mix/mix-$other.toml)"
+			"$PYTHON" "$here/table.py" --list "$FIT/lists/mix-$half.tsv" ${BASE:+--base "$BASE"} "half $other's set=$FIT/logs/mix-$half-kinds.log"
+		} > "$FIT/mix/table-$half.txt"
+		cat "$FIT/mix/table-$half.txt"
+	done
+	awk -F'\t' -v OFS='\t' "$parts" "$MIXES" > "$FIT/mix/parts.tsv"
+	search "$FIT/sets/mix.toml" "$FIT/mix/parts.tsv" "mix: the mix's set on every draw"
 }
 
 # reading reads set $2 on list $3 (readback or mixes) as $1, under the judge unless
@@ -455,9 +492,9 @@ keep() {
 [ $# -gt 0 ] || set -- all
 for stage in "$@"; do
 	case "$stage" in
-	corpus | train | notes | shard | merge | bench | install | rows | judge | hold | fit | readback | table | keep) "$stage" ;;
+	corpus | train | notes | shard | merge | bench | install | rows | judge | hold | fit | mix | readback | table | keep) "$stage" ;;
 	line) corpus_slab ;;
 	all) corpus; train; bench; install ;;
-	*) echo "usage: $0 corpus|line|train|notes|shard|merge|bench|install|rows|judge|hold|fit|readback|table|keep|all ..." >&2; exit 2 ;;
+	*) echo "usage: $0 corpus|line|train|notes|shard|merge|bench|install|rows|judge|hold|fit|mix|readback|table|keep|all ..." >&2; exit 2 ;;
 	esac
 done

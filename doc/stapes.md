@@ -43,12 +43,14 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
 - `stapes.toml`, the settings: `[audio] buffer_ms`, the mixer period, the
   engine's 50 ms when unset; a key it has no field for is refused by name;
 - `rip.toml`, the rip's parameters: what `rip` listens with when it is there,
-  and where `tune` writes;
-- `rip.<kind>.toml`, a set for a kind of sound, `drums`, `voice` or `guitar`:
-  what `rip` listens with on a recording it reads as that kind; a guitar's
-  names the highest key a note is written at (`highest_key`, A6, a high A
-  string's twenty-fourth fret, the top of the range the generator gives a
-  guitar), past which a note is out of its range;
+  before it reads what kind of sound a recording is, and where `tune` writes;
+- `rip.<kind>.toml`, a set for a kind of sound, `mix`, `voice` or `guitar`:
+  what `rip` listens with on a recording it reads as that kind, a mix unless
+  one instrument plainly plays alone, and a mix under the built-in thresholds
+  where the root holds no `rip.mix.toml`; a guitar's names the highest key a
+  note is written at (`highest_key`, A6, a high A string's twenty-fourth fret,
+  the top of the range the generator gives a guitar), past which a note is out
+  of its range;
 - `ripframe.bin`, the frame model, the rip's learned front end: what `rip`
   hears with, a rip refused without it
   ([rip-train](../tool/rip-train/README.md)); under its old name,
@@ -253,15 +255,17 @@ Over the library's rip (library
   against it: `MatchNotes` counted every note once, `MatchBars` with the
   offline rip's bar lines and beats as the truth, and the process's CPU over
   each (`getrusage`, so the mixer's and a screen's are in it).
-- `rip` listens with the root's `rip.toml` when one is there; where the root
-  holds a set for a kind of sound (`rip.<kind>.toml`, `loadKinds`), a recording
-  is ripped once, its kind read from that rip and its frames (`kindOf`: `voice`
+- `rip` listens with the root's `rip.toml` when one is there, and reads what
+  kind of sound a recording is from that rip and its frames (`kindOf`): `voice`
   or `guitar` where the frame model's family head gives that family half or more
-  of the frames something sounds in, `familyShares`; `drums` where the rip holds
-  hits, but under such a family only at 49.1 hits a minute or more, `kindDrums`),
-  and ripped again under its kind's set, with no drums where the family
-  overruled the hits (`readKind`, `dropDrums`, as `rip ... nodrums`), the model
-  hearing it once (`Session.hear`). It hears with
+  of the frames something sounds in (`familyShares`) and the rip's hits stay
+  under 49.1 a minute (`kindDrums`), those hits a strum's or a breath's and
+  dropped (`readKind`, `dropDrums`, as `rip ... nodrums`); else a `mix`, its hits
+  kept. It rips it again under its kind's set (`rip.<kind>.toml`, `loadKinds`,
+  `kindSet`), the model hearing it once (`Session.hear`): a mix, where the root
+  holds no `rip.mix.toml`, under the built-in thresholds, which it says, since no
+  set fitted on one instrument alone is a mix's; a session with no root rips
+  under its own. It hears with
   the root's `ripframe.bin`, and the notes from its `ripnotes.bin` when that is
   there, which `tool/rip-train` trains on loops stapes exports (`corpus`); `render` writes what the slots hold to a WAV through
   `RenderMusic`, so an estimate is heard without a device. The root's
@@ -347,7 +351,9 @@ Over the library's rip (library
   condition's stages follow its readings (`truthCount.stages`); a take of a
   kind the root holds a set for is ripped under that set, as `rip` rips it
   (`truthTake.kinds`), so a root with such a file reads as the app does and a
-  search leaves that kind's takes where the file puts them;
+  search leaves that kind's takes where the file puts them, while a root that
+  holds none reads no kind and a search rips every take under its candidates,
+  a mix where `rip` would take the built-in thresholds;
   and the search's best has each gene whose move the score does not see,
   put back alone, back at the start's (`settled`), since a pool moves genes by
   chance and a model without the heads or loops under six bars sees only some

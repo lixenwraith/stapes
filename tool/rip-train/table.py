@@ -53,7 +53,6 @@ BLOCKS = (
     ("sung notes", "notes", ("found",), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("a kit's hits", "hits", ("hits found", "hits false a minute"),
      (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
-    ("hits where no kit plays", "minutes", ("hits a minute", "rips with hits"), (("a guitar", "g", "g"), ("a guitar and a singer", "gv", "gv"))),
     ("bars, a kit laid in time", "bar lines", ("downbeats on a line", "beats on a beat"),
      (("the guitar alone", "g", "g"), ("guitar and kit", "gk", "gk"), ("guitar, kit and singer", "gkv", "gkv"))),
 )
@@ -65,8 +64,6 @@ FIGURES = {
     "ends right": (lambda p, w: (p["matched"] - p["wrong"], p["matched"]), True, 3),
     "hits found": (lambda p, w: (p["hits given"] - p["hits lost"], p["hits given"]), True, 3),
     "hits false a minute": (lambda p, w: (w["hits added"], w["minutes"]), False, 1),
-    "hits a minute": (lambda p, w: (w["hits added"], w["minutes"]), False, 1),
-    "rips with hits": (lambda p, w: (float(w["hits added"] > 0), 1.0), False, 3),
     "downbeats on a line": (lambda p, w: (p["on line"], p["lines"]), True, 3),
     "beats on a beat": (lambda p, w: (p["on beat"], p["beats"]), True, 3),
 }

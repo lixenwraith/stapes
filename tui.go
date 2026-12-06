@@ -235,7 +235,7 @@ func (a *tuiApp) exec(line string) error {
 // run on a goroutine of their own behind a working box, so the screen stays
 // alive and a key other than quit waits for them.
 var longVerbs = map[string]bool{"rip": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
-	"bench": true, "corpus": true, "render": true, "song": true, "run": true}
+	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true}
 
 // execQ runs without echoing the command — the keys would otherwise flood
 // the log with one line per note. Errors still surface. A long verb starts

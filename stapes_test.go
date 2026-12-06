@@ -4753,13 +4753,12 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 	}
 }
 
-// TestRipFitsVoicesAndCompressesToASong is the second stage's rule: a rip of the
-// engine's own render fits a voice to each register it heard, compress matches
-// its bars to a dictionary of one-bar patterns and a song that plays them,
-// scored by ripping the song back, the song renders, saved with the patterns and
-// sounds it renders alike in a fresh session with no apply typed, and play
-// conducts it through the live sequencer to its end.
-func TestRipFitsVoicesAndCompressesToASong(t *testing.T) {
+// TestAFittedRipCompressesToASong is the second stage's rule: a rip of the
+// engine's own render, its voices fitted by fit, compress matches its bars to a
+// dictionary of one-bar patterns and a song that plays them, scored by ripping
+// the song back, the song renders, saved with the patterns and sounds it renders
+// alike in a fresh session with no apply typed, and play conducts it to its end.
+func TestAFittedRipCompressesToASong(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	var slots [audio.MusicSlots]audio.PatternID
@@ -4780,8 +4779,14 @@ func TestRipFitsVoicesAndCompressesToASong(t *testing.T) {
 	dir := t.TempDir()
 	wav, song, file, sounds := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "song.wav"), filepath.Join(dir, "patterns.toml"), filepath.Join(dir, "sounds.toml")
 	writeWAV(t, wav, buf)
+	// a rip fits no voice: each line keeps the one its front end heard, and the
+	// analysis hears none
+	runOrFatal(t, s, &out, fmt.Sprintf("rip %s loop\n", wav))
+	if names, _ := s.voices.names("loop_*"); len(names) > 0 || strings.Contains(out.String(), "fitting the ") {
+		t.Fatalf("the rip fitted %v:\n%s", names, out.String())
+	}
 	runOrFatal(t, s, &out, fmt.Sprintf(`
-rip %s loop
+fit loop
 ! compress nothing                   # nothing ripped under that name
 compress loop 20
 ls song
@@ -4790,7 +4795,7 @@ song loop
 song loop %s
 save pattern %s
 save sound %s
-`, wav, song, file, sounds))
+`, song, file, sounds))
 	rendered, err := os.ReadFile(song)
 	if err != nil {
 		t.Fatal(err)
@@ -4819,6 +4824,34 @@ save sound %s
 	}
 	if dict == 0 || dict > 12 {
 		t.Errorf("%d dictionary pattern(s) for 2 bars of 3 parts:\n%s", dict, out.String())
+	}
+	// a rip whose front end heard each line's voice registers those voices as
+	// they were heard, kept for a fit to hold to
+	heard := *s.rips["loop"]
+	hr, held := *heard.rip, audio.RegisteredVoices()[:3]
+	hr.MelodyVoice, hr.UnderVoice, hr.BassVoice, heard.rip = held[0].Clone(), held[1].Clone(), held[2].Clone(), &hr
+	out.Reset()
+	if err := s.takeRip(wav, "heard", &heard, 4, false); err != nil {
+		t.Fatal(err)
+	}
+	for reg, name := range ripVoices("heard") {
+		if v, ok := s.voices.get(name); !ok || v.Wave != held[reg].Wave || !slices.Equal(v.Genes(), held[reg].Genes()) || !slices.Equal(heard.heard[reg].Genes(), held[reg].Genes()) || strings.Contains(out.String(), "fitting the ") {
+			t.Errorf("%s registered as %+v, kept as %+v, from the voice heard %+v:\n%s", name, v, heard.heard[reg], held[reg], out.String())
+		}
+	}
+	// its transcript on recorded notes, the same bytes at every render
+	nsynth, onceWAV, twiceWAV := filepath.Join(dir, "nsynth"), filepath.Join(dir, "once.wav"), filepath.Join(dir, "twice.wav")
+	os.Mkdir(nsynth, 0o755)
+	for _, name := range sampledLines {
+		if err := writeNSynth(nsynth, name, 0.5, 24, 108, 6); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runOrFatal(t, s, &out, fmt.Sprintf("notes loop %[1]s sampled %[2]s\nnotes loop %[3]s sampled %[2]s\n! notes loop %[1]s\n", onceWAV, nsynth, twiceWAV))
+	once, oerr := os.ReadFile(onceWAV)
+	twice, terr := os.ReadFile(twiceWAV)
+	if oerr != nil || terr != nil || !bytes.Equal(once, twice) || len(once) < len(buf)*audio.AudioBytesPerFrame || !slices.ContainsFunc(once[44:], func(v byte) bool { return v != 0 }) {
+		t.Errorf("the transcript on recorded notes rendered %d byte(s), then %d, for a recording of %d frame(s):\n%s", len(once), len(twice), len(buf), out.String())
 	}
 	if fi, err := os.Stat(song); err != nil || fi.Size() < 1000 {
 		t.Errorf("the song did not render: %v", err)
@@ -5026,7 +5059,7 @@ save sound %s
 	if after := fmt.Sprintf("%p %p %p", rp.rip.MelodyVoice, rp.rip.UnderVoice, rp.rip.BassVoice); after != before || !strings.Contains(out.String(), "voice stays") {
 		t.Errorf("a voice left its floor:\n%s", out.String())
 	}
-	// the same recording read as a guitar: the rip's fit holds every line to the
+	// the same recording read as a guitar: a fit holds every line to the
 	// string, and a round its melody, the one line it searches here
 	r := *rp.rip
 	guitar := &ripped{rip: &r, x: rp.x, rate: rp.rate, file: rp.file, kind: soundGuitar, heard: rp.heard}
@@ -6297,7 +6330,7 @@ func TestLoadTellsAFileByWhatItIs(t *testing.T) {
 }
 
 // TestDocumentsMadeHereSaveAsMarshalled: the drums compress matched and the
-// voices rip fitted, then the patterns and the song they leave, a step holding
+// voices fit fitted, then the patterns and the song they leave, a step holding
 // a bend, save byte for byte as audio.MarshalSoundsFile and MarshalPatternFile
 // write them, to a new file and bare over it once loaded and changed, and load
 // back as they were saved.
@@ -6318,7 +6351,7 @@ func TestDocumentsMadeHereSaveAsMarshalled(t *testing.T) {
 			t.Fatalf("%s, %s is not the session as marshalled (%v, %v):\n%s", when, filepath.Base(file), err, rerr, got)
 		}
 	}
-	runOrFatal(t, s, &out, fmt.Sprintf("rip %s loop\ncompress loop\nsave sound %s\n", wav, sounds))
+	runOrFatal(t, s, &out, fmt.Sprintf("rip %s loop\nfit loop\ncompress loop\nsave sound %s\n", wav, sounds))
 	if len(s.sounds.order) == 0 || len(s.voices.order) == 0 {
 		t.Fatalf("%d matched drum(s) and %d fitted voice(s) to save, want some of each:\n%s", len(s.sounds.order), len(s.voices.order), out.String())
 	}

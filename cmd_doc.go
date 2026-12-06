@@ -234,7 +234,7 @@ func cmdExport(s *Session, a []string) error {
 
 // cmdRip reads a recording into the pattern document as a beat, a melody and a
 // bass pattern a window of bars, dirty, and sets the transport's tempo and key to
-// what it heard, fitting each line's voice from the one the front end heard. A
+// what it heard, each line on the voice the front end heard, which fit fits. A
 // MIDI file is a rip already, its lines on the shipped voices its programs play
 // on. The rip is kept under its name for fit, compress and song.
 func cmdRip(s *Session, a []string) error {
@@ -309,9 +309,9 @@ func ripVoices(name string) []string {
 }
 
 // takeRip puts a rip of file into the pattern document as patterns of up to
-// bars bars under name, dirty, registers its voices, fitted where a recording
-// is behind it, sets the transport to its tempo, meter and key, and keeps it
-// under name for fit, compress and song
+// bars bars under name, dirty, registers the voices the front end heard, kept
+// for a fit to hold to where a recording is behind it, sets the transport to its
+// tempo, meter and key, and keeps it under name for fit, compress and song
 func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool) error {
 	r := rp.rip
 	if nodrums {
@@ -320,7 +320,7 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if len(r.Patterns(name, bars)) == 0 {
 		return fmt.Errorf("%s: nothing heard to write", file)
 	}
-	// The names first, so a taken one costs no fit
+	// The names first, so a taken one changes nothing
 	for _, d := range r.Patterns(name, bars) {
 		if s.has(d.Name) {
 			return fmt.Errorf("%q: already exists", d.Name)
@@ -337,7 +337,6 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 				rp.heard[reg] = (*at).Clone()
 			}
 		}
-		s.fitVoices(rp, s.fit)
 	}
 	defs, voices := r.Patterns(name, bars), r.Voices(name)
 	// The voices register at once, so the patterns naming them play; the patterns
@@ -395,7 +394,7 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 		fmt.Fprintf(s.out, "compress %s matches its bars to a dictionary and makes the song %s\n", name, name)
 		return nil
 	}
-	fmt.Fprintf(s.out, "compress %s matches its bars to a dictionary and makes the song %s; fit %s refines the voices\n", name, name, name)
+	fmt.Fprintf(s.out, "compress %s matches its bars to a dictionary and makes the song %s; fit %s fits the voices to the recording\n", name, name, name)
 	return nil
 }
 
@@ -473,7 +472,11 @@ func cmdLive(s *Session, a []string) error {
 			return fmt.Errorf("usage: %s", commands["live"].usage)
 		}
 	}
-	for _, vn := range ripVoices(name) { // a taken name costs no stream
+	taken := ripVoices(name) // a taken name costs no stream: a rip's voices and first patterns
+	for _, part := range audio.RipPartNames {
+		taken = append(taken, fmt.Sprintf("%s_%s_1", name, part))
+	}
+	for _, vn := range taken {
 		if s.has(vn) {
 			return fmt.Errorf("%q: already exists", vn)
 		}

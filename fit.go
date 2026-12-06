@@ -137,16 +137,44 @@ func cmdFit(s *Session, a []string) error {
 // it by eye: each note's bar and step, its pitch as the key's degree with any
 // accidental, length, loudness and support, a melody-register note's brightness
 // where measured (the header counts the rest), and the wave and sure family of a
-// note told its voice; or writes the transcript to a MIDI file at the rip's tempo.
+// note told its voice; or writes the transcript to a MIDI file at the rip's tempo,
+// or to a WAV played on recorded notes (sampledRip).
 func cmdNotes(s *Session, a []string) error {
 	rp, ok := s.rips[a[0]]
 	if !ok {
 		return fmt.Errorf("%q: nothing ripped under that name this session (rip first)", a[0])
 	}
 	r := rp.rip
+	if wav := len(a) > 1 && strings.EqualFold(filepath.Ext(a[1]), ".wav"); wav != (len(a) == 4 && a[2] == "sampled") || len(a) == 3 {
+		return fmt.Errorf("usage: %s", commands["notes"].usage)
+	}
+	if len(a) == 4 {
+		set, err := loadSampleSet(s.path(a[3]))
+		if err != nil {
+			return err
+		}
+		x, err := set.sampledRip(r, float64(len(rp.x))/float64(max(rp.rate, 1)))
+		if err != nil {
+			return err
+		}
+		f, err := os.Create(s.path(a[1]))
+		if err != nil {
+			return err
+		}
+		werr := audio.WriteWAV(f, x)
+		if cerr := f.Close(); werr == nil {
+			werr = cerr
+		}
+		if werr != nil {
+			return werr
+		}
+		fmt.Fprintf(s.out, "%s: %d note(s) and %d hit(s) written to %s (%.1fs), the melody on %s, the line under it on %s, the bass on %s, the hits on the kit\n",
+			a[0], len(r.Notes), len(r.Hits()), a[1], float64(len(x))/audio.AudioSampleRate, sampledLines[0], sampledLines[1], sampledLines[2])
+		return nil
+	}
 	if len(a) > 1 {
 		if !isMIDI(a[1]) {
-			return fmt.Errorf("%s: want a .mid file", a[1])
+			return fmt.Errorf("%s: want a .mid file, or a .wav and sampled <dir>", a[1])
 		}
 		var b bytes.Buffer
 		hits := r.Hits()

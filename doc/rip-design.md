@@ -165,9 +165,9 @@ flowchart TD
      is over every score carried, the guard on each, and a parameter no score
      saw move is written as it stood. A set that beats the current one goes
      to `rip.toml`.
-4. **Voices.** `rip` fits each line's voice to the recording, and `fit` again
-   at the generations asked: its thirty-two genes and wave, seeded with the
-   voice the front end heard and every registered one. A candidate is scored
+4. **Voices.** `rip` leaves each line on the voice the front end heard, and
+   `fit` fits it to the recording at the generations asked: its thirty-two
+   genes and wave, seeded with that voice and every registered one. A candidate is scored
    around the line's longest and loudest notes, each a window from its start
    to its end and a quarter second (`fitTarget`): the recording there against
    what the rip says plays there, the line's own notes in it on the candidate
@@ -460,7 +460,7 @@ and the checkpoint earn their keep.
    `tune ... truth`; and `RipStream`, bars frozen two behind the sound from the
    sixth bar on, `Final` the whole rip afterwards.
 3. Landed: `--validate` picks a notes model's step by its strikes' F1 at the
-   decoder's bars; `rip` fits every line's voice, the voice a model heard its
+   decoder's bars; `fit` fits every line's voice, the voice a model heard its
    first seed; and `corpus` takes every word its usage names. `gen` arranges
    every loop over the 88 keys with a real arrangement's textures, in seven
    meters with `meters`, beside single notes in none with `overlaps`.

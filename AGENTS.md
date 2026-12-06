@@ -120,9 +120,12 @@ it there in the same PR.
   they change. A weight file held only in a round's own folder is one disk from
   lost.
 - A change to what a rip decodes, to a model's heads or to a fit is read with
-  trained models on recordings before it merges: by kind of sound (a guitar,
-  singing, recorded drums, generated mixes), each kind before and after and
-  what fell among them, the figures alone in the PR body. A thread with no
+  trained models before it merges: first on mixes of held-out recorded takes
+  (`tool/rip-train/mixes.py`, the table's mixes rows), each figure with its
+  interval and its list's size, a fall or a gain said only over twice the
+  interval; then by kind of sound (a guitar, singing, recorded drums,
+  generated loops), said as recordings of one kind, each kind before and after
+  and what fell among them; the figures alone in the PR body. A thread with no
   trained model opens its PR as a draft and names the reading it waits for.
 - A count with the labels in the models' place, or on built heads, is the
   decoders' ceiling: it is given as that, never as a benefit, and nothing is

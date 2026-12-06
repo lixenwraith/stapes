@@ -41,7 +41,11 @@ own files.
 5. NSynth: `datasets/nsynth_families.py <nsynth-train>/audio <notes dir> 1
    bass=all ... vocal=all`, every family, the folder a generated corpus's
    `sampled` names ([the round's corpora](../rip-train/README.md#the-rounds-corpora)).
-6. A corpus, from a list or from the generator, is counted before it trains
+6. MusicNet and vocadito, which only measure: `labels/measured.py <out dir>`
+   writes their truth lists and labels (`MUSICNET`, `VOCADITO`), read by
+   `tune ... truth` and by `mixes.py lists` as a voice; no fit or training
+   names them.
+7. A corpus, from a list or from the generator, is counted before it trains
    (`audit/corpuscount.py`), a rendered one read against its sound
    (`audit/corpusheard.py`), and heard on `audit/loop_sheet.py`'s page, or
    `audit/from_sheet.py`'s where it is made from recordings.

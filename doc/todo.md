@@ -514,6 +514,17 @@ patterns and voices, is judged in a browser and carried to the bank by hand, unt
 TUI plays a loop and its label so with those controls, and a GUI beside it does the
 same, as vif has both.
 
+### Keep a rip's notes on recorded ones only if the ear judges by them
+
+- Priority: P1
+- Affected files: `sampler.go` (`sampledRip`, `sampledLines`), `fit.go` (`cmdNotes`)
+
+`notes <name> <file.wav> sampled <dir>` plays a transcript on plain recorded
+instruments, so an ear page asks about notes and not about the engine's voices.
+Lixen's ear on the first page that plays it beside the song decides it: where it
+does not let him judge a rip's notes better than the song does, the word and the
+two functions go, by 2026-12-19.
+
 ### Hear what is struck
 
 - Priority: P1
@@ -757,7 +768,7 @@ What remains here:
 - Priority: P1
 - Affected files: `lixenwraith/audio` (`rip.go`, `song.go`), the root package
 
-[Rip design](rip-design.md) §2 stage 7. The voice fit (`rip`, `fit`), the
+[Rip design](rip-design.md) §2 stage 7. The voice fit (`fit`), the
 dictionary and the song (`compress`, `song`) and the song's score against the
 rip are in place; what remains:
 
@@ -794,7 +805,7 @@ rip are in place; what remains:
    few dozen such pairs would set the weights of `Fidelity`'s three terms and
    the lead rule's default by what ears prefer rather than by hand.
 
-7. A rip's voice from what was heard: `rip` fits every line, and the heard
+7. A rip's voice from what was heard: `fit` fits every line, and the heard
    voice is its first seed. A real lead the user hears as a plucked string (a
    harp or a santur) or a flute is fitted modal; read through trained models
    ([agent notes](agent-notes.md#the-rip-and-its-truths)), a string alone reads

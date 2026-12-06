@@ -269,7 +269,7 @@ proves wrong or that a document now states, and link the document instead.
   stream.** `RipStream.Final` rips the samples the stream kept as float32,
   which a 16-bit WAV's are exactly (a 32-bit integer or 64-bit float one's
   are rounded), so the rip `live` registers is `rip`'s to the last field,
-  fitted voices included (`TestLiveKeepsTheRipRipMakes`). The stream's own
+  voices included (`TestLiveKeepsTheRipRipMakes`). The stream's own
   rip differs by design:
   through the test's random model it reads another tempo than the offline
   rip, so nothing in a test should pin the measure's numbers.
@@ -363,8 +363,12 @@ proves wrong or that a document now states, and link the document instead.
   matcher's costs it. Say `timed`, to `truth` or as a list line's fourth field;
   its hits too: a groove matches as well a whole number of beats off, and a
   search put a drum take's hits two beats off.
-- The voice a model hears for a line is the fit's first seed, no more, so `rip`
-  fits every line. A change to the fit's measure is read apart from the rip
+- The voice a model hears for a line is the fit's first seed, no more, and the
+  voice `rip` leaves the line on. A front end with no voice head, the tests'
+  analysis, leaves every line on the shipped lead and bass, so the rip's own
+  patterns name those and a `fit` after registers voices they do not name: a test
+  that wants a song on fitted voices runs `fit` before `compress`, which names
+  the voices in hand. A change to the fit's measure is read apart from the rip
   first, `fits ... given` on loops whose lines are each rendered alone and on
   their whole loops, then on ripped notes.
 - **`fits` holds a line to its label's voice by the genes, at the rip's notes.**

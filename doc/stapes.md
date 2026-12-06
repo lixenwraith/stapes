@@ -153,10 +153,11 @@ Over the library's rip (library
   is eighth 146, `Meter.FeltTempo`); `rip ... bpm <n>`
   pins the tempo alone, `rip ... meter <n/d>` the meter (`Ripper.Meter`),
   `rip ... lead` names the rule that picks the melody (`Ripper.Lead`), and
-  `rip <file.mid> <name>` reads a MIDI file as a rip (`MIDIScore.Rip`). For
-  each line `rip` searches the voice's genes and wave for the nearest, seeded
-  with the voice the front end heard and every registered one: around each
-  note it listens to, the recording against the line's notes there on the
+  `rip <file.mid> <name>` reads a MIDI file as a rip (`MIDIScore.Rip`). A
+  recording's rip leaves each line on the voice the front end heard
+  (`takeRip`), and `fit` searches each line's genes and wave for the nearest,
+  seeded with that voice and every registered one: around each note it
+  listens to, the recording against the line's notes there on the
   candidate beside the other lines' on their voices and the drums' hits on
   the kit, each part at a gain of its own (`fitDistance`, `mixDistance`,
   [Rip design §2](rip-design.md#2-stages)), then holds what it found to the
@@ -164,19 +165,18 @@ Over the library's rip (library
   scored there lies within the wave's bar of its best, then each gene put back
   to the heard one where that costs the measure less than the gene's bar,
   in rounds until none goes back (`holdHeard`), the bars the root's
-  `ripbars.toml`'s or the built-in (`holdBars`), which `rip`, `fit` and
-  `refine` name, every bar fitted on generated loops by their labels' genes
+  `ripbars.toml`'s or the built-in (`holdBars`), which `fit` and `refine`
+  name, every bar fitted on generated loops by their labels' genes
   (`bars`, [agent notes](agent-notes.md#the-rip-and-its-truths)),
   a recording read as voice fitted free and every line of one read as a guitar
   held to the string, as `fit ... wave string` holds it (`ripKinds`,
-  `heldWave`);
-  `fit` runs it again at the sizes its words name (`fitWords`: `notes`,
-  `pool`, `generations`, `seed`), on the wave `wave` names its genes alone, and
+  `heldWave`), at the sizes its words name (`fitWords`: `notes`, `pool`,
+  `generations`, `seed`), on the wave `wave` names its genes alone; and
   `genes` says a voice's wave and genes as a label states them
   (`VoiceDef.Genes`).
 - `fits` reads that search against voices that are known: each loop of a
-  corpus directory that kept its audio is ripped and fitted as `rip` does it
-  (`Session.ripper`, `fitVoice`), or with `given` each voice the label states
+  corpus directory that kept its audio is ripped and fitted as `rip` and `fit`
+  do it (`Session.ripper`, `fitVoice`), or with `given` each voice the label states
   is a line fitted on its own notes at the label's tuning, nothing ripped, so
   the measure is read apart from the rip. A row a line (`fitRow`) says whose
   line it is, the label's voice that plays most of the line's notes that
@@ -236,8 +236,13 @@ Over the library's rip (library
   which the session's rips keep, `stageLines`): the notes lost by stage, why the
   strikes refused those they lost, the notes added, the ends wrong and the hits
   lost and added. `notes`
-  lists a transcript, each note's brightness with the unmeasured counted, and
-  `notes <name> <file.mid>` writes one (`WriteMIDI`) to correct in a sequencer.
+  lists a transcript, each note's brightness with the unmeasured counted,
+  `notes <name> <file.mid>` writes one (`WriteMIDI`) to correct in a sequencer,
+  and `notes <name> <file.wav> sampled <dir>` plays one on NSynth's notes in
+  `dir` (`sampledRip`), so an ear judges its notes and not a voice: each line on
+  one plain instrument at every render (`sampledLines`), each note shifted from
+  the nearest recorded pitch and cut into its release as `corpus ... sampled`
+  plays a part, the hits on the kit's own sounds, no room or effect after.
   `corpus <dir> from` labels a file's other drum strikes (`MIDIScore.Struck`)
   as onsets alone.
 - `live` drives the library's stream over a file (`RipStream`): `Write` a

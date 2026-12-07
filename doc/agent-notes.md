@@ -51,13 +51,16 @@ proves wrong or that a document now states, and link the document instead.
   the tag's while a squash merge leaves that tree as it is; compute them
   again when the audio branch changes.
 - A test that needs a property of a loop writes the loop or walks a bounded draw
-  for one, failing as no fixture: the bank's music and mix move every render, and
-  a bank loop that held one held it by chance (`truthFixture`'s `holds`, the
-  crescendo of `TestTuneTruthScoresDrumsAndBarsWhereATruthGivesThem`). To tell
-  the bank from the engine when a test moves with an audio version, lay the last
-  version's `bank/*.toml` over a copy of the new tree (`git archive`, `git show
-  <tag>:bank/<file>`), a file or a field at a time, and run it through a
-  workspace on that copy.
+  for one, failing as no fixture: the bank's voices and mix move every render,
+  and a loop that held one held it by chance (`truthFixture`'s `holds`, the
+  crescendo of `TestTuneTruthScoresDrumsAndBarsWhereATruthGivesThem`). A fixture
+  loop is an arranged, steady one named by its seed: when a change to the
+  generator or an audio version fails such a test, read the seed from the
+  environment in a scratch copy of the test, walk a dozen for those every test
+  of the fixture passes, and write one in. To tell the bank from the engine
+  when a test moves with an audio version, lay the last version's `bank/*.toml`
+  over a copy of the new tree (`git archive`, `git show <tag>:bank/<file>`), a
+  file or a field at a time, and run it through a workspace on that copy.
 - A cloud container holds no PyTorch: `make venv` installs the CPU build in
   two minutes, and `tool/rip-train/.venv/bin/python3` runs the trainer and
   `judge.py` from then on. Where the container cannot resolve
@@ -130,9 +133,11 @@ proves wrong or that a document now states, and link the document instead.
   read from its own directory (`Session.base`, `RunScriptFile`), nested runs
   from theirs, and the scratch recipes name their files from where they lie.
 - `-config-dir` names the root alone: the search path still holds vif's audio
-  folder under `os.UserConfigDir()`, so a run that must play the bank alone, a
-  corpus or a bench to compare, points `XDG_CONFIG_HOME` at an empty directory
-  too, as `pipeline.sh corpus` does. Build stapes first: `go run` under that
+  folder under `os.UserConfigDir()`, and the bank vif installed under it, so a
+  run that must play the instruments alone, a corpus or a bench to compare,
+  points `XDG_CONFIG_HOME` at an empty directory too, as `pipeline.sh corpus`
+  does; its `bench` does not, so a `sounds.toml` there retunes the loops it
+  grades on. Build stapes first: `go run` under that
   folder reads its `go env` from it (`GOENV`) and writes its telemetry there.
 - **A word is a path by its dot, never by its digits.** `badName` refuses
   dots, so a dotted word is always a path; a bare number is a valid entry name
@@ -151,13 +156,15 @@ proves wrong or that a document now states, and link the document instead.
   library's save gives `Marshal`'s bytes, so a document stapes made is written
   out in full through any load and save, as before. The sound save passes the
   root's `include` too: left out, the author's line is deleted.
-- **Patterns seeded from the built-ins carry `doc.bank`**, provenance with no
-  file: `seedBuiltinPatterns` sets it after `replaceAll`, which clears it for
-  anything else, and an edit records and restores it beside `src`, so undoing
-  a load brings it back. `src` cannot say it: the TUI reads `src` as a path or
+- **Patterns seeded from the built-ins carry `doc.bank`**, the bank's music the
+  session found, provenance that is no `src`: `seedBuiltinPatterns` sets it
+  after `replaceAll`, which clears it for anything else, and an edit records
+  and restores it beside `src`, so undoing a load brings it back. `src` cannot
+  say it: the TUI reads `src` as a path or
   none (`saveModified`, `openFiles`, `promptSaveHere`), and a seeded
-  document's first `^S` must still ask where. While `src` is empty the save
-  writes over `bank.MusicTOML()`; once a save names a file, the file wins. The
+  document's first `^S` must still ask where, and no save may land in vif's
+  bank. While `src` is empty the save writes over that file's text, read again
+  (`authored`), never to it; once a save names a file, the file wins. The
   seed parses the bank's document for its order, 9.6 ms once: the registry
   holds the code-owned `melody_gen` first, by its fixed ID, where the bank
   writes it 31st, and only in the bank's order is a seeded document saved
@@ -322,7 +329,7 @@ proves wrong or that a document now states, and link the document instead.
   gene the key or the chords, and F1's counts held while `strike_low` and
   `voicing` moved onsets within the window. Rerun it before calling a gene seen
   or blind.
-- A bank loop and every loop `bench` draws start on a bar line, which rewards a
+- Every loop `bench` draws starts on a bar line, which rewards a
   decoder that leans on a recording's start; only `corpus ... meters` starts
   loops part-way. Read bars on loops cut a quarter to three quarters of a bar
   in, the truth's lines moved by the cut, beside whole ones: a search fitted on
@@ -631,13 +638,10 @@ proves wrong or that a document now states, and link the document instead.
 - An augmented corpus draws its room, mix and voices from a stream seeded apart
   from the loop's patterns and key, so `corpus` with and without `aug` renders
   the same music; a test comparing the two relies on it. Arranged parts register
-  under `corpus_*` names replaced in place each loop, and `corpus` leaves those
-  names out of the bank's pools, or the next draw would include the last loop's
-  arranged patterns and no two runs would draw alike.
+  under `corpus_*` names replaced in place each loop.
 - `corpus ... meters` draws a loop's meter and its start from a stream of its
   own, and a loop it leaves in 4/4 from a bar line is drawn as without the word,
-  which a test compares; without `gen` a loop it moves is arranged, the bank
-  having only 4/4 from a bar line. The rip tells a meter by how it repeats only
+  which a test compares. The rip tells a meter by how it repeats only
   over more than six bars of beats, so
   `bench 24 16 meters`: a rip can find a loop's bar and miss its label (a 6/8
   tracked in quarters reads 3/4, a 3/4 in dotted quarters 6/8), which is why the

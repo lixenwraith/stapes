@@ -148,7 +148,7 @@ class RegisterLengthAndRings(unittest.TestCase):
             run = count()
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             for said in ('at C6 or over: 1 notes (16.7%); by part: chords 33.3% of 3',
-                         'lengths: arranged and bank loops by bars: 4 1, 8 1; seconds a loop from 4.6 to 9.3, median 7.0, mean 7.0; 0.00 hours in all',
+                         'lengths: arranged loops by bars: 4 1, 8 1; seconds a loop from 4.6 to 9.3, median 7.0, mean 7.0; 0.00 hours in all',
                          'tempos: 60 to 200 bpm over 2 tempos; by tempo: 60 1, 200 1',
                          'notes let ring past their end: 2 of 6 (33.3%), past it by 0.23 to 0.46 s, median 0.35, nine in ten under 0.44; by family: piano 1, guitar 1; '
                          'their key struck again while they ring: 1', 'nothing that may not be'):

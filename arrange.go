@@ -14,7 +14,7 @@ import (
 // the key and each bar's chord, each slot's tracks as parts, and the samples of
 // the render that are the loop
 type music struct {
-	kind     string // bank, arranged or overlap
+	kind     string // arranged or overlap
 	bars     int    // the bars it holds, a pickup bar's part among them; 0 for an overlap
 	timeline [][audio.MusicSlots]audio.PatternID
 	heads    []audio.BarHead

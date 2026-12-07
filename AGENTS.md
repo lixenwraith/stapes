@@ -45,8 +45,16 @@ it there in the same PR.
 
 ## Data
 
-- No embedded files of its own: the shipped banks are the audio module's `bank`
-  (`lixenwraith/audio/bank`).
+- No embedded files of its own: the instruments, the drum kit and the tonal
+  voices a session and a corpus loop play, are the audio module's `bank`
+  (`lixenwraith/audio/bank`), so a corpus rendered with no override is its
+  commit's, by the audio version `go.mod` names.
+- vif's bank, its sound effects and its music, is vif's, shaped by hand. Its two
+  documents are read from disk, each in the first `bank/` holding it, the root's
+  then the search path's, where a vif install lays them. It is never embedded,
+  imported or written: no save lands in a bank folder, and nothing trained or
+  fitted reaches it. A session that finds none says so and starts on the
+  instruments alone.
 - Files resolve through the root and the search path (`ResolveFiles`), or a path
   a verb or a flag names. Never add a working-directory probe.
 - A script's relative paths are read from the script's own folder, a nested
@@ -99,9 +107,10 @@ it there in the same PR.
 - Collapse tests: when a broader test covers a narrower one, delete the narrower
   one or do not add it. No test for simple behaviour that is unlikely to fail or
   is already exercised elsewhere.
-- A test session opens with no files (`Options.Files` zero), so it reads no
-  root and no search path; a test of resolution points `XDG_CONFIG_HOME` at a
-  temporary directory.
+- A test session opens on the test data's bank alone (`testBank`,
+  `testdata/bank`: the six patterns the tests name or play, cut whole from
+  vif's), so it reads no root and no search path; a test of resolution points
+  `XDG_CONFIG_HOME` at a temporary directory.
 
 ## Training
 

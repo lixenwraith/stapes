@@ -84,7 +84,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `LOOPS`, `BARS` | 20000, 4 | loops rendered, bars a loop; 200 loops is a smoke test |
 | `PARTS` | 1 | exports at once, each rendering every `PARTS`-th loop on a core of its own; a last export renders any loop they left and writes `corpus.json` |
 | `AUG` | `aug` | a room, a mix, voices redrawn near the registered ones in sound and no pedal, a soft clip in a third, a compressor and a noise floor in half, each loop rendered off A440 by up to a quarter tone; empty for clean renders |
-| `GEN` | `gen` | every loop but an overlap arranged over the whole keyboard in place of the bank's patterns: a key and its chords, a line alone to six parts (drums, bass, a keyboard's two hands, a guitar's strokes, a pad, an arpeggio, a melody from its motif, its double, a counter-line), parts entering and dropping out, swing, triplets, rests and breaks, played with accents, swells, a feel off the grid and a drifting tempo ([Rip training §3](../../doc/rip-training.md#arranged-loops)); empty for the bank alone |
+| `GEN` | `gen` | the word `gen`, which `corpus` reads and which says nothing: every loop but an overlap is arranged over the whole keyboard with or without it, a key and its chords, a line alone to six parts (drums, bass, a keyboard's two hands, a guitar's strokes, a pad, an arpeggio, a melody from its motif, its double, a counter-line), parts entering and dropping out, swing, triplets, rests and breaks, played with accents, swells, a feel off the grid and a drifting tempo ([Rip training §3](../../doc/rip-training.md#arranged-loops)); empty leaves the word out and changes nothing |
 | `METERS` | `meters` | the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4 by share, three in ten starting part-way into a bar; empty for 4/4 from a bar line |
 | `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labelled with no beat; `overlaps <share>` for another share, empty for none |
 | `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labelled with its cents at every frame, which is what teaches the notes model's cents head a glide |
@@ -121,8 +121,8 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 `corpus` keeps its script in `$CORPUS/corpus.slab`, its line the words the knobs
 set a blank apart, and each part's beside it, the line ending `part k/n`; `line`
 prints the script. The exports run on an empty root and config folder, so no
-model loads and no override of the bank's documents is read: a corpus is its
-line's and its build's alone.
+model loads and no bank or override is read: the loops are arranged on the
+audio module's instruments, and a corpus is its line's and its build's alone.
 
 A smoke test of the whole path, under ten minutes on a laptop, with a root of
 its own so that the weights stapes hears with stay as they are:
@@ -501,10 +501,10 @@ whole into another, each of its files the corpus's.
 
 ## Turning a run toward your music
 
-The corpus is whatever stapes' session holds when `corpus` runs, so a focus
-is a script that loads and applies voices and patterns first, named by `FOCUS`
-and run by the pipeline before the export (and before `bench`, so the grade
-draws from the same bank). Two are in `focus/`:
+The corpus is arranged on whatever voices stapes' session holds when `corpus`
+runs, so a focus is a script that loads and applies voices first, named by
+`FOCUS` and run by the pipeline before the export (and before `bench`, so the
+grade draws from the same voices). Two are in `focus/`:
 
 - **`focus/vocal.slab`: music with vocals.** A vocal is a line to the rip, pitch
   and onsets per frame, never words; nothing here transcribes lyrics, and the
@@ -531,12 +531,8 @@ To write your own:
   document to start from. Every registered tonal voice plays the arranged
   parts: by its family where `voiceFamilies` in `tune.go` names one, else as
   any part's.
-- **Music.** `gen` arranges every loop itself; with `GEN` empty the loops play
-  the shipped pattern bank, `audio/bank`'s, or yours: `load pattern file.toml`
-  or `merge pattern` brings it in, in the pattern document's form
-  (`[[pattern]]` with tracks of steps). A bank that is all one genre makes a
-  corpus of that genre, and its rhythm patterns set the drums the frame model
-  learns.
+- **Music.** The generator writes every loop: no pattern a session holds, a
+  bank's or yours, plays in a corpus.
 - **Tempos and keys.** `TEMPOS` sets the spread; the keys cycle the roots and
   scales the engine knows. A piece whose tempo the sequencer's range does not
   hold reads at a multiple.
@@ -610,7 +606,7 @@ dir=$HOME/.local/state/stapes/byhand   # outside the checkout: the corpus, the w
 mkdir -p "$dir/root" "$dir/bare"
 printf 'corpus corpus 20000 4 aug gen meters overlaps nowav\n' > "$dir/corpus.slab"   # read from the script's folder
 go build -o "$dir/stapes" ./cmd/stapes
-XDG_CONFIG_HOME="$dir/bare" "$dir/stapes" -headless -config-dir "$dir/bare" -s "$dir/corpus.slab"   # no model, the bank alone
+XDG_CONFIG_HOME="$dir/bare" "$dir/stapes" -headless -config-dir "$dir/bare" -s "$dir/corpus.slab"   # no model, no bank or override: the instruments alone
 python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin" --steps 20000 --batch 8 --every 1000 --holdout 200 --checkpoint "$dir/ripframe.pt"
 printf 'bench 12 4\n' > "$dir/bench.slab"
 cp "$dir/ripframe.bin" "$dir/root/ripframe.bin"

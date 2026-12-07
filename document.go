@@ -23,9 +23,9 @@ type doc[T any] struct {
 	dirty   map[string]bool
 	src     string   // provenance for bare `save`
 	include []string // sound documents only; patterns have no include form
-	// bank is provenance with no file, pattern documents only: seeded from the
-	// bank, whose own text a save writes over until src names a file
-	bank bool
+	// bank is provenance that is no src, pattern documents only: the bank's music a
+	// document was seeded from, whose text a save writes over until src names a file
+	bank string
 
 	word     string // the kind, as undo counts it
 	nameOf   func(T) string
@@ -208,7 +208,7 @@ func (d *doc[T]) replaceAll(vs []T, src string, dirty bool) {
 	d.order = d.order[:0]
 	clear(d.byName)
 	clear(d.dirty)
-	d.src, d.bank = src, false // seedBuiltinPatterns marks its own after
+	d.src, d.bank = src, "" // seedBuiltinPatterns marks its own after
 	for _, v := range vs {
 		d.put(v, dirty) // per-entry put latches modified when dirty…
 	}
@@ -237,7 +237,7 @@ type docEdit[T any] struct {
 	order   []string
 	src     string
 	include []string
-	bank    bool
+	bank    string
 	srcSet  bool   // the edit replaced the document, provenance and all
 	applied uint64 // d.applied when the edit ended
 	names   []string

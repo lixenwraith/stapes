@@ -32,7 +32,7 @@ sizes = collections.Counter(); struck = []; by_size = collections.defaultdict(li
 for i, l in labs.items():
     ev = l['events']; notes = [e for e in ev if e['drum'] < 0 and e.get('midi', 0) > 0]
     lengths.append(l['frames'] * HOP); tempos[l['bpm']] += l['bpm'] > 0
-    if l.get('kind') in ('arranged', 'bank'): by_bars[l['bars']] += 1
+    if l.get('kind') == 'arranged': by_bars[l['bars']] += 1
     if any('rings' in e for e in ev if e not in notes): bad['a ring on an event that is no note'].append(f'loop {i}')
     for e in notes:  # a note let ring past its end: past it, on a plucked or struck voice or a recorded piano, guitar or bass
         if 'rings' not in e: continue
@@ -118,7 +118,7 @@ print(f"notes of the guitar's family: {gnotes}, outside C#1 to A6: {gout}")
 arr = max(kinds.get('arranged', 0), 1)
 print('arranged, by meter: ' + ', '.join(f'{m} {n} ({100 * n / arr:.0f}%)' for m, n in meters.most_common()) + f'; starting part-way into a bar: {pickup} ({100 * pickup / arr:.1f}%)')
 sec = np.array(lengths) if lengths else np.zeros(1)
-print('lengths: arranged and bank loops by bars: ' + ', '.join(f'{b} {n}' for b, n in sorted(by_bars.items())) + f'; seconds a loop from {sec.min():.1f} to {sec.max():.1f}, median {np.median(sec):.1f}, mean {sec.mean():.1f}; {sec.sum() / 3600:.2f} hours in all')
+print('lengths: arranged loops by bars: ' + ', '.join(f'{b} {n}' for b, n in sorted(by_bars.items())) + f'; seconds a loop from {sec.min():.1f} to {sec.max():.1f}, median {np.median(sec):.1f}, mean {sec.mean():.1f}; {sec.sum() / 3600:.2f} hours in all')
 print(f'tempos: ' + (f'{min(t for t in tempos if t)} to {max(tempos)} bpm over {sum(1 for t in tempos if t)} tempos; by tempo: ' + ', '.join(f'{t} {n}' for t, n in sorted(tempos.items()) if t) if any(tempos) else 'none'))
 r = np.array(rung) if rung else np.zeros(1)
 print(f'notes let ring past their end: {len(rung)} of {total} ({100 * len(rung) / max(total, 1):.1f}%)' + (f', past it by {r.min():.2f} to {r.max():.2f} s, median {np.median(r):.2f}, nine in ten under {np.percentile(r, 90):.2f}; by family: ' + ', '.join(f'{f} {n}' for f, n in rung_fam.most_common()) + f'; their key struck again while they ring: {again_rung}' if rung else ''))

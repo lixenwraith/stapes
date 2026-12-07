@@ -28,7 +28,7 @@ The search over the parameters is in place (`tune`), as are the corpus the
 engine exports (`corpus`), the frame model and the notes model, their trainer
 (`tool/rip-train`) and the front-end seam. What remains, in the design's order:
 
-1. A corpus beyond the shipped bank: `corpus ... aug gen meters overlaps`
+1. A corpus beyond a bank's patterns: `corpus ... aug meters overlaps`
    arranges every loop over the 88 keys in seven meters or lays single notes
    in none ([Rip training §3](rip-training.md#arranged-loops)), and puts a
    room, a mix, saturation, a codec and a tuning off A440 behind it; what it
@@ -205,7 +205,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    - A count from rows reads apart from `truth`'s decode (the trainer's README
      says why); audio's own open items are in
      [its todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#close-what-a-judge-leaves-open).
-8. A performance's character, generated: `corpus ... gen` draws one by hand,
+8. A performance's character, generated: `corpus` draws one by hand,
    accents, swells and fades, a feel and a jitter a part and a tempo's drift
    ([Rip training §3](rip-training.md#arranged-loops)). Left: how loudness
    and timing move in the performances of a set that trains (GuitarSet's
@@ -551,7 +551,7 @@ sound, its word and `sampledSong` go, by 2026-12-21; `playLines` and
 - Affected files: `kit.go`, `tune.go`, `tool/rip-train`, `tool/rip-lab/audit`,
   `lixenwraith/audio` (`ripmodels`, the decoder, the engine)
 
-A hit is to be described by what it sounds like, not named. Landed: `corpus ... gen
+A hit is to be described by what it sounds like, not named. Landed: `corpus ...
 kits` plays an arranged loop's drums on a kit of two to ten struck sounds drawn over
 audio's struck genome, each strike labelled with its piece and the loop with each
 piece's genes and band ([Rip training §3](rip-training.md#a-loops-kit)); a loop
@@ -691,6 +691,18 @@ code and its paragraph go.
 - **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
+
+### Delete the word `gen`
+
+- Priority: P3
+- Affected files: `tune.go` (`cmdCorpus`), `tool/rip-train/pipeline.sh` (`GEN`),
+  `tool/rip-train/README.md`, `README.md`, `command.go`
+
+Every loop is arranged, so `corpus` reads `gen` and it says nothing;
+`pipeline.sh` still writes it from its `GEN` knob, whose comment speaks of a
+bank's loops as `FOCUS`'s does of patterns, and the lab's kept lines carry it.
+What closes it: the knob and its row in the trainer's README deleted, then the
+word refused, a kept line that carries it still run by the build that wrote it.
 
 ### Bring the rest of the lab in
 
@@ -916,11 +928,13 @@ word that is neither a version nor `(devel)`.
 - Priority: P3
 - Affected files: `session.go`, a new `bank/`, `AGENTS.md` (Data)
 
-Stapes registers `audio/bank`'s sounds, voices and patterns, the set vif ships.
-A generic set of its own, rarely updated and filled mostly by rips, would share
-only the high-quality tonals from `audio/bank`, so what stapes plays and
-exports stops moving with what vif ships; the rule that stapes embeds no files
-then names that folder.
+Stapes registers `audio/bank`'s instruments and, where its files are found,
+vif's bank, its sound effects and music; with none a session has the
+instruments alone and no pattern but `melody_gen`
+([Stapes §2](stapes.md#2-its-files)). A generic set of its own, rarely updated
+and filled mostly by rips, would give such a session sounds and patterns to
+open on and share only the high-quality tonals with `audio/bank`; the rule that
+stapes embeds no files then names that folder.
 
 ### Keep what a save still loses
 
@@ -928,7 +942,8 @@ then names that folder.
 - Affected files: `session.go`, the library's `bank` and `sound_load.go`
 
 `save` writes a document over the file it came from, and patterns seeded by
-`builtin` over the bank's own document, so the macros and comments there stay
+`builtin` over the bank's music as the session found it, so the macros and
+comments there stay
 ([Stapes §2](stapes.md#2-its-files)). What it does not keep:
 
 - A sound document seeded by `builtin`, as the TUI seeds an empty one at its

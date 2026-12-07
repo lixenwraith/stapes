@@ -30,17 +30,18 @@ const (
 	sampledSpeak  = 6     // dB under its loudest window a note has spoken by
 )
 
-// sampledLines are the recorded instruments notes ... sampled plays a rip's lines
-// on, in ripLines' order: an acoustic keyboard, guitar and bass of NSynth's
-// training split with no reverb, distortion or multiphonics, each reaching every
-// key its line is written at, every note sounding and none off its octave
+// sampledLines are the recorded instruments notes ... sampled and song ...
+// sampled play the lines on, in ripLines' order: an acoustic keyboard, guitar and
+// bass of NSynth's training split with no reverb, distortion or multiphonics,
+// each reaching every key its line is written at, every note sounding and none
+// off its octave
 var sampledLines = [len(ripLines)]string{"keyboard_acoustic_003", "guitar_acoustic_001", "bass_acoustic_000"}
 
 // sampledRip is a rip's transcript on recorded notes: each line on its instrument
 // of sampledLines, each note at its own time, pitch, length and velocity at the
-// rip's tuning, no bend, the level a corpus lays a recorded part at; each hit its
-// drum's sound in the registry at its velocity; no room. It runs to the later of
-// seconds and a second past its last note's end and its last hit.
+// rip's tuning (playLines); each hit its drum's sound in the registry at its
+// velocity; no room. It runs to the later of seconds and a second past its last
+// note's end and its last hit.
 func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, error) {
 	const sr = audio.AudioSampleRate
 	at := func(sec float64) int { return max(int(math.Round(sec*sr)), 0) }
@@ -51,26 +52,15 @@ func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, erro
 	for _, h := range hits {
 		end = max(end, h.Start+1)
 	}
-	out, all := make([]float64, at(end)), slices.Concat(set.other, set.bass)
-	for reg, name := range sampledLines {
-		i := slices.IndexFunc(all, func(in *sampleInstr) bool { return in.name == name })
-		if i < 0 {
-			return nil, fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, name, ripLines[reg].word)
-		}
-		var line []audio.RipEvent
+	out := make([]float64, at(end))
+	var lines [len(ripLines)][]audio.RipEvent
+	for reg := range lines {
 		for _, n := range lineNotes(r, reg) {
-			line = append(line, audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
+			lines[reg] = append(lines[reg], audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
 		}
-		if len(line) == 0 {
-			continue
-		}
-		_, x, err := set.play(all[i], line, len(out), r.Tuning, map[sampleKey][]float64{}, true)
-		if err != nil {
-			return nil, err
-		}
-		for j, v := range x {
-			out[j] += sampledLevel * v
-		}
+	}
+	if err := set.playLines(out, lines, r.Tuning); err != nil {
+		return nil, err
 	}
 	takes := map[audio.InstrumentType]int{}
 	for _, h := range hits {
@@ -87,14 +77,44 @@ func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, erro
 			out[k+j] += take[j]
 		}
 	}
-	var peak float64 // brought under full scale, where WriteWAV would clip
-	for _, v := range out {
+	underFullScale(out)
+	return out, nil
+}
+
+// playLines lays each line's notes into out on its instrument of sampledLines,
+// shifted and cut as play does, at the level a corpus lays a recorded part at,
+// cents from A440 and with no bend; a set without one of them is an error, so
+// no line goes silently missing
+func (set *sampleSet) playLines(out []float64, lines [len(ripLines)][]audio.RipEvent, cents float64) error {
+	all := slices.Concat(set.other, set.bass)
+	for reg, name := range sampledLines {
+		i := slices.IndexFunc(all, func(in *sampleInstr) bool { return in.name == name })
+		if i < 0 {
+			return fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, name, ripLines[reg].word)
+		}
+		if len(lines[reg]) == 0 {
+			continue
+		}
+		_, x, err := set.play(all[i], lines[reg], len(out), cents, map[sampleKey][]float64{}, true)
+		if err != nil {
+			return err
+		}
+		for j, v := range x {
+			out[j] += sampledLevel * v
+		}
+	}
+	return nil
+}
+
+// underFullScale brings x under full scale where WriteWAV would clip it
+func underFullScale(x []float64) {
+	var peak float64
+	for _, v := range x {
 		peak = max(peak, math.Abs(v))
 	}
-	for j := range out {
-		out[j] /= max(peak, 1)
+	for j := range x {
+		x[j] /= max(peak, 1)
 	}
-	return out, nil
 }
 
 // sampleNote is one recorded note on disk, its velocity layer

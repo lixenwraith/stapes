@@ -50,15 +50,26 @@ func drawKit(t *testing.T, s *Session, rng *rand.Rand) {
 	}
 }
 
-// drawDrums is recording i of a draw at seed: four bars of the arranger's drums,
-// played and drifting as its loops are, on a kit drawn for it, as samples and
-// its hits where they sound; lay, where given, lays the parts' notes again
-// before they sound
+// lagShares are the shares of corpusMeters' meters a draw's recordings are in:
+// those lag.go's constants were fitted on, the corpus's own until it drew 4/4 in
+// three loops of four
+var lagShares = []float64{0.40, 0.15, 0.12, 0.10, 0.08, 0.08, 0.07}
+
+// drawDrums is recording i of a draw at seed: four bars of the arranger's drums
+// in a meter by lagShares, played and drifting as its loops are, on a kit drawn
+// for it, as samples and its hits where they sound; lay, where given, lays the
+// parts' notes again before they sound
 func drawDrums(t *testing.T, s *Session, seed uint64, i int, lay func(a *arranger)) ([]float64, []audio.RipHit) {
 	t.Helper()
 	stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(seed^salt, uint64(i)+1)) }
 	drawKit(t, s, stream(0x6b6974))
+	kept := corpusMeters
+	corpusMeters = slices.Clone(kept)
+	for k := range corpusMeters {
+		corpusMeters[k].share = lagShares[k]
+	}
 	a := newArranger(stream(0x5a5a5a5a), stream(0x3e7e3e7e), 4, tuneTempos[i%len(tuneTempos)], true, false)
+	corpusMeters = kept
 	for _, d := range []audio.InstrumentType{audio.InstrKick, audio.InstrSnare, audio.InstrHihat} {
 		a.parts = append(a.parts, &part{kind: &partKinds[0], instr: d})
 	}

@@ -15,6 +15,7 @@ import (
 // the render that are the loop
 type music struct {
 	kind     string // bank, arranged or overlap
+	bars     int    // the bars it holds, a pickup bar's part among them; 0 for an overlap
 	timeline [][audio.MusicSlots]audio.PatternID
 	heads    []audio.BarHead
 	root     int
@@ -148,20 +149,21 @@ type feel struct {
 }
 
 // corpusMeters are the meters a corpus of meters draws its loops in, by share,
-// each felt one of its ways a loop: 5/4 as 3+2 or 2+3 beats, 7/8 as 2+2+3,
-// 3+2+2 or 2+3+2 eighths. Without meters every loop is in the first.
+// 4/4 three loops in four as in the music heard most, each felt one of its ways
+// a loop: 5/4 as 3+2 or 2+3 beats, 7/8 as 2+2+3, 3+2+2 or 2+3+2 eighths.
+// Without meters every loop is in the first.
 var corpusMeters = []struct {
 	m     audio.Meter
 	share float64
 	feels []feel
 }{
-	{audio.Meter{}, 0.40, []feel{{[]int{4, 4, 4, 4}, []int{0, 2}, []int{1, 3}}}},
-	{audio.Meter{Num: 3, Den: 4}, 0.15, []feel{{[]int{4, 4, 4}, []int{0}, []int{1, 2}}}},
-	{audio.Meter{Num: 6, Den: 8}, 0.12, []feel{{[]int{6, 6}, []int{0}, []int{1}}}},
-	{audio.Meter{Num: 12, Den: 8}, 0.10, []feel{{[]int{6, 6, 6, 6}, []int{0, 2}, []int{1, 3}}}},
-	{audio.Meter{Num: 2, Den: 4}, 0.08, []feel{{[]int{4, 4}, []int{0}, []int{1}}}},
-	{audio.Meter{Num: 7, Den: 8}, 0.08, []feel{{[]int{4, 4, 6}, []int{0, 2}, []int{1}}, {[]int{6, 4, 4}, []int{0, 2}, []int{1}}, {[]int{4, 6, 4}, []int{0, 2}, []int{1}}}},
-	{audio.Meter{Num: 5, Den: 4}, 0.07, []feel{{[]int{4, 4, 4, 4, 4}, []int{0, 3}, []int{2, 4}}, {[]int{4, 4, 4, 4, 4}, []int{0, 2}, []int{1, 4}}}},
+	{audio.Meter{}, 0.75, []feel{{[]int{4, 4, 4, 4}, []int{0, 2}, []int{1, 3}}}},
+	{audio.Meter{Num: 3, Den: 4}, 0.06, []feel{{[]int{4, 4, 4}, []int{0}, []int{1, 2}}}},
+	{audio.Meter{Num: 6, Den: 8}, 0.05, []feel{{[]int{6, 6}, []int{0}, []int{1}}}},
+	{audio.Meter{Num: 12, Den: 8}, 0.04, []feel{{[]int{6, 6, 6, 6}, []int{0, 2}, []int{1, 3}}}},
+	{audio.Meter{Num: 2, Den: 4}, 0.035, []feel{{[]int{4, 4}, []int{0}, []int{1}}}},
+	{audio.Meter{Num: 7, Den: 8}, 0.035, []feel{{[]int{4, 4, 6}, []int{0, 2}, []int{1}}, {[]int{6, 4, 4}, []int{0, 2}, []int{1}}, {[]int{4, 6, 4}, []int{0, 2}, []int{1}}}},
+	{audio.Meter{Num: 5, Den: 4}, 0.03, []feel{{[]int{4, 4, 4, 4, 4}, []int{0, 3}, []int{2, 4}}, {[]int{4, 4, 4, 4, 4}, []int{0, 2}, []int{1, 4}}}},
 }
 
 // corpusKeys are the scales an arranged loop is in, by weight, each with the
@@ -218,6 +220,31 @@ type arranger struct {
 	doubling bool       // its second guitar doubles its chords
 	kit      *loopKit   // the kit its drums play, none where nil
 	krng     *rand.Rand // the kit's stream
+	sections sections   // the two it runs as, none where its first is 0
+}
+
+// sectionShare is the share of a corpus's arranged loops that run as two
+// sections, as music turns from a verse to a chorus: each its corpus's bars to
+// twice them, one 6 to 20 dB under the other, a part entering or leaving as the
+// second comes in
+const sectionShare = 0.25
+
+// sections is how a loop runs as two: its first's bars, 0 for one section, the
+// dB one plays under the other, and whether the softer is the first
+type sections struct {
+	first  int
+	under  float64
+	softer bool
+}
+
+// drawSections is the bars of a corpus's arranged loop of bars bars and the
+// sections it runs as, in sectionShare of them two
+func drawSections(rng *rand.Rand, bars int) (int, sections) {
+	if rng.Float64() >= sectionShare {
+		return bars, sections{}
+	}
+	s := sections{first: bars + rng.IntN(bars+1), under: 6 + 14*rng.Float64(), softer: rng.Float64() < 0.5}
+	return s.first + bars + rng.IntN(bars+1), s
 }
 
 // newArranger draws an arranged loop's meter and feel and, with starts, where
@@ -634,13 +661,13 @@ func writeLeft(a *arranger, ps []*part) {
 }
 
 // writeChords is a chord of three to five notes struck at once, with a seventh
-// now and then, its bottom between B♭2 and B♭4 and each led to the nearest
+// now and then, its bottom between G2 and B♭3 and each led to the nearest
 // inversion: held, on the pulses, on their offbeats, a charleston, syncopated,
 // or rolled up half a sixteenth a note, held to the next or short
 func writeChords(a *arranger, ps []*part) {
 	p, rng := ps[0], a.rng
 	size := []int{3, 4, 5}[pick(rng, 40, 40, 20)]
-	bottom := min(46+rng.IntN(25), p.hi-12)
+	bottom := min(43+rng.IntN(16), p.hi-12)
 	if a.partOf("left") != nil {
 		bottom = min(max(bottom, p.lo+24), p.hi-12) // two octaves under it for the left hand
 	}
@@ -753,10 +780,10 @@ func writeComp(a *arranger, ps []*part) {
 }
 
 // writePad is a chord of three or four notes held while it sounds, its bottom
-// between E3 and F♯4
+// between C3 and C4
 func writePad(a *arranger, ps []*part) {
 	p, rng := ps[0], a.rng
-	size, bottom := 3+rng.IntN(2), min(52+rng.IntN(15), p.hi-12)
+	size, bottom := 3+rng.IntN(2), min(48+rng.IntN(13), p.hi-12)
 	var last []int
 	for b := a.first; b < a.bars; {
 		e := b + 1
@@ -772,12 +799,12 @@ func writePad(a *arranger, ps []*part) {
 	}
 }
 
-// writeArpeggio is a chord's tones over two octaves from between C3 and E5, up,
+// writeArpeggio is a chord's tones over two octaves from between F2 and G♯3, up,
 // down, up and down, an Alberti bass or in no order, in eighths, sixteenths or
 // triplets, each note let ring now and then
 func writeArpeggio(a *arranger, ps []*part) {
 	p, rng := ps[0], a.rng
-	bottom := min(48+rng.IntN(29), p.hi-24)
+	bottom := min(41+rng.IntN(16), p.hi-24)
 	order := rng.IntN(5)
 	rate := []float64{2, 1, 4.0 / 3}[pick(rng, 45, 30, 25)]
 	if a.compound() {
@@ -935,10 +962,10 @@ func (a *arranger) tones() []int {
 	return []int{0, 2, 4}
 }
 
-// writeMelody is a motif over the melody's phrase, its centre between D4 and
-// D6 in three loops of four and between C6 and D♭7 in the rest: each span the
-// motif again, moved with its chord, varied or answered, a form drawn; a pickup
-// bar's last pulse leads into it
+// writeMelody is a motif over the melody's phrase, its centre between B♭3 and
+// E5 in 19 loops of 20 and between F5 and E6 in the rest, as music's lines lie
+// under C6: each span the motif again, moved with its chord, varied or
+// answered, a form drawn; a pickup bar's last pulse leads into it
 func writeMelody(a *arranger, ps []*part) { writeLine(a, ps, false) }
 
 // writeSung is a melody a singer sings: of held tones (sungMotif), legato,
@@ -948,12 +975,12 @@ func writeSung(a *arranger, ps []*part) { writeLine(a, ps, true) }
 func writeLine(a *arranger, ps []*part, sung bool) {
 	p, rng := ps[0], a.rng
 	motif := a.motif
-	centre := 62 + rng.IntN(25)
+	centre := 58 + rng.IntN(19)
 	switch {
 	case sung:
 		motif, centre = a.sungMotif, (p.lo+p.hi)/2-2+rng.IntN(5)
-	case rng.Float64() < 0.25:
-		centre = 84 + rng.IntN(16)
+	case rng.Float64() < 0.05:
+		centre = 77 + rng.IntN(12)
 	}
 	centre = min(max(centre, p.lo+7), p.hi-7)
 	span := a.steps
@@ -1034,8 +1061,9 @@ func writeLine(a *arranger, ps []*part, sung bool) {
 
 // writeDouble plays its line's notes (doubled) for a span of the loop's bars
 // on another instrument, at the unison in half the loops, an octave up in three
-// of ten and down in the rest, softer; a band's second guitar its chords an
-// octave up, down where up is out of its reach, over the whole loop
+// of ten (at the unison where up would pass E6) and down in the rest, softer; a
+// band's second guitar its chords an octave up, down where up is out of its
+// reach, over the whole loop
 func writeDouble(a *arranger, ps []*part) {
 	p, rng, line := ps[0], a.rng, a.doubled()
 	if line == nil {
@@ -1046,6 +1074,9 @@ func writeDouble(a *arranger, ps []*part) {
 		shift = []int{0, 12, -12}[pick(rng, 50, 30, 20)]
 		from = a.first + rng.IntN(max(a.bars-a.first-1, 1))
 		to = from + 1 + rng.IntN(a.bars-from)
+		if shift == 12 && slices.ContainsFunc(line.notes, func(n note) bool { return n.midi+shift > 88 }) {
+			shift = 0
+		}
 	}
 	gain := 0.6 + 0.3*rng.Float64()
 	for _, n := range line.notes {
@@ -1102,9 +1133,10 @@ func writeCounter(a *arranger, ps []*part) {
 func abs(x int) int { return max(x, -x) }
 
 // enter brings one part in part-way through a third of the loops and lets
-// another drop out in a quarter, a double with its line, and stops every part
-// but the melody or the sung line in half of them for a pulse or two at a
-// bar's end in a loop in seven: a break
+// another drop out in a quarter, a double with its line, or in a loop of two
+// sections one in or out as the second comes in; and stops every part but the
+// melody or the sung line in half of them for a pulse or two at a bar's end in
+// a loop in seven: a break
 func (a *arranger) enter() {
 	rng := a.rng
 	var kinds []string
@@ -1125,12 +1157,20 @@ func (a *arranger) enter() {
 		}
 	}
 	entering := -1
-	if len(kinds) > 1 && rng.Float64() < 0.35 {
+	switch {
+	case a.sections.first > 0:
+		at, k := a.barAt(a.first+a.sections.first), rng.IntN(len(kinds))
+		if rng.Float64() < 0.5 {
+			cut(kinds[k], func(n note) bool { return n.at >= at })
+		} else {
+			cut(kinds[k], func(n note) bool { return n.at < at })
+		}
+	case len(kinds) > 1 && rng.Float64() < 0.35:
 		at := a.barAt(a.first + 1 + rng.IntN(a.bars-a.first-1))
 		entering = rng.IntN(len(kinds))
 		cut(kinds[entering], func(n note) bool { return n.at >= at })
 	}
-	if len(kinds) > 1 && rng.Float64() < 0.25 {
+	if a.sections.first == 0 && len(kinds) > 1 && rng.Float64() < 0.25 {
 		at := a.barAt(a.first + 1 + rng.IntN(a.bars-a.first-1))
 		k := rng.IntN(len(kinds))
 		if k == entering { // a part that comes in does not drop out
@@ -1215,8 +1255,8 @@ func (a *arranger) swung(x float64) float64 {
 // perform plays each part as a player would: swung where the loop swings, its
 // onsets off the grid by a feel of its own and a jitter of its kind's, its
 // velocities shaped over the loop, swelling, fading or both, the strong pulses
-// accented, each note a little apart; a kit's own strikes from the kit's
-// stream after the rest, so the rest play as they would without it
+// accented, the softer of two sections under; a kit's own strikes from the
+// kit's stream after the rest, so the rest play as they would without it
 func (a *arranger) perform() {
 	starts := a.pulseStarts()
 	for _, p := range a.parts {
@@ -1256,6 +1296,9 @@ func (a *arranger) play(p *part, rng *rand.Rand, starts []int) {
 			}
 		}
 		db += rng.NormFloat64() * 1.2
+		if s := a.sections; s.first > 0 && (n.at < a.barAt(a.first+s.first)) == s.softer {
+			db -= s.under
+		}
 		n.vel = min(max(n.vel*gain*math.Pow(10, db/20), softest), 1)
 		n.at, n.dur = on+a.ms(feel+rng.NormFloat64()*k.jitter), off-on
 	}
@@ -1424,7 +1467,9 @@ func (a *arranger) lineup() []string {
 	}
 	weights := make([]float64, len(textures))
 	for i, t := range textures {
-		weights[i] = t.weight
+		if a.sections.first == 0 || len(t.parts) > 1 { // a part enters or leaves between two sections
+			weights[i] = t.weight
+		}
 	}
 	return textures[pick(a.rng, weights...)].parts
 }
@@ -1562,7 +1607,7 @@ func (a *arranger) heads(steady bool) []audio.BarHead {
 // of a step after it; past the ring a step's late onsets wait in, one sounds on
 // the step
 func (a *arranger) music(steady bool) (*music, error) {
-	m := &music{kind: "arranged", root: a.root, scale: a.scale, prog: a.degrees, chords: a.chords, kit: a.kit}
+	m := &music{kind: "arranged", bars: int(math.Round((a.to - a.from) / float64(a.steps))), root: a.root, scale: a.scale, prog: a.degrees, chords: a.chords, kit: a.kit}
 	m.heads = a.heads(steady)
 	for _, p := range a.parts {
 		m.parts[p.kind.slot] = append(m.parts[p.kind.slot], p)
@@ -1626,14 +1671,210 @@ func (a *arranger) music(steady bool) (*music, error) {
 	return m, nil
 }
 
+// ringShare is the share of a corpus's arranged loops whose plucked and struck
+// notes ring past their ends (rings): a piano's pedal down, a guitar's and a
+// bass's strings let ring
+const ringShare = 0.4
+
+// ringStrings are the open strings a guitar's and a bass's notes ring on, each on
+// the string whose open pitch is nearest under it, the notes struck together
+// from the top down on strings of their own; any other instrument's key is its
+// own string
+var ringStrings = map[string][]int{"guitar": {40, 45, 50, 55, 59, 64}, "bass": {28, 33, 38, 43}}
+
+// ringTogether is the ms within which notes are struck together, a strum's spread
+const ringTogether = 80
+
+// stepOf is where a timeline's event is written: its bar, slot and track, and
+// its place among the track's events that sound
+type stepOf struct{ bar, slot, track, n int }
+
+// expected is a timeline's events as ExpectedEvents gives them, in onset order,
+// and the step each is written at
+func (m *music) expected() ([]audio.RipEvent, []stepOf) {
+	events := audio.ExpectedEvents(m.timeline, m.heads, m.root, m.scale, m.prog)
+	steps, nth := make([]stepOf, len(events)), map[stepOf]int{}
+	for k, e := range events {
+		at := stepOf{bar: e.Bar, slot: e.Slot, track: e.Track}
+		steps[k], steps[k].n = at, nth[at]
+		nth[at]++
+	}
+	order := make([]int, len(events))
+	for k := range order {
+		order[k] = k
+	}
+	slices.SortStableFunc(order, func(x, y int) int { return cmp.Compare(events[x].At, events[y].At) })
+	es, ss := make([]audio.RipEvent, len(events)), make([]stepOf, len(events))
+	for i, k := range order {
+		es[i], ss[i] = events[k], steps[k]
+	}
+	return es, ss
+}
+
+// ringFor is the seconds a plucked or struck voice's note at key rings with no
+// damper, until its slowest string falls 60 dB under the note's start: a
+// string's fundamental's T60, a modal bank's fundamental's or its coupled pair's
+// slower second string's, as audio's voices play them from their values at
+// middle C; 0 for a voice that holds a sustain
+func ringFor(v *audio.VoiceDef, key int) float64 {
+	f, c := audio.NoteFreq(key), audio.NoteFreq(60)
+	switch v.Wave {
+	case "string":
+		return max(v.Ring, 0.05) * math.Pow(c/f, v.DecayTrack)
+	case "modal":
+		sigma := 1 / (max(v.DecayTime, 0.05) * math.Pow(c/f, v.DecayTrack))
+		if v.DampHz > 0 {
+			sigma *= 1 + (f/v.DampHz)*(f/v.DampHz)
+		}
+		t := math.Log(1000) / sigma
+		if slow := v.PairSlow; v.PairLevel > 0 {
+			if slow <= 0 {
+				slow = 0.35
+			}
+			t = max(t, math.Log(1000*v.PairLevel/(1+v.PairLevel))/(sigma*slow))
+		}
+		return t
+	}
+	return 0
+}
+
+// rings is the gate in samples, by event, of each plucked or struck note let
+// ring past its end, a bending one not: on a string or modal voice, or a recorded
+// piano, guitar or bass, until it rings out (ringFor, a recording's hold), its
+// string is struck again or, off a guitar's or bass's strings, the pedal lifts at
+// a chord change; on the engine in whole steps, the oldest cut where all are held
+func (m *music) rings(events []audio.RipEvent, own map[*part][]int, voices map[string]*audio.VoiceDef) map[int]int {
+	starts := audio.BeatStarts(m.heads)
+	end, per := starts[len(starts)-1], m.heads[0].Meter.Beats()
+	var pedal []int // the bar lines the chord changes at
+	for b := 1; b < len(m.chords) && b*per < len(starts); b++ {
+		if !slices.Equal(m.chords[b], m.chords[b-1]) {
+			pedal = append(pedal, starts[b*per])
+		}
+	}
+	gates, engine := map[int]int{}, map[int]bool{}
+	for _, ps := range m.parts {
+		for _, p := range ps {
+			if p.instr.IsDrum() || p.piece != nil || len(own[p]) == 0 {
+				continue
+			}
+			var v *audio.VoiceDef
+			family := ""
+			if p.sample != nil {
+				family = audio.RipFamilies[max(p.sample.family, 0)]
+			} else if v = voices[audio.InstrumentName(p.instr)]; v != nil {
+				family = familyOf(p.instr)
+				for _, k := range own[p] {
+					engine[k] = true
+				}
+			}
+			if v == nil && !slices.Contains([]string{"piano", "guitar", "bass"}, family) || v != nil && ringFor(v, 60) == 0 {
+				continue
+			}
+			open := ringStrings[family]
+			on, next := map[int]int{}, map[int]int{} // the note ringing on each string, and the strike after each note on its string
+			ks := own[p]
+			for i := 0; i < len(ks); {
+				j := i + 1
+				for j < len(ks) && events[ks[j]].At-events[ks[i]].At <= ringTogether*audio.AudioSampleRate/1000 {
+					j++
+				}
+				group := slices.Clone(ks[i:j])
+				slices.SortStableFunc(group, func(x, y int) int { return events[y].MIDI - events[x].MIDI })
+				used := map[int]bool{}
+				for _, k := range group {
+					s := events[k].MIDI
+					if open != nil { // the highest string at or under it, a free one first
+						free := -1
+						s = 0
+						for t, o := range open {
+							if o <= events[k].MIDI {
+								if s = t; !used[t] {
+									free = t
+								}
+							}
+						}
+						if free >= 0 {
+							s = free
+						}
+						used[s] = true
+					}
+					if was, ok := on[s]; ok {
+						next[was] = events[k].At
+					}
+					on[s] = k
+				}
+				i = j
+			}
+			for _, k := range ks {
+				e := events[k]
+				if e.Bend != 0 {
+					continue
+				}
+				ring := end
+				if at, ok := next[k]; ok {
+					ring = min(ring, at)
+				}
+				if open == nil {
+					if i := slices.IndexFunc(pedal, func(x int) bool { return x > e.At+e.For }); i >= 0 {
+						ring = min(ring, pedal[i])
+					}
+				}
+				gate := ring - e.At
+				if v != nil {
+					sps := e.For / e.Dur
+					gate = min(int(ringFor(v, e.MIDI)*audio.AudioSampleRate), gate)
+					gate = min(gate/sps, audio.MaxPatternLen) * sps // whole steps that end by what ends it
+				}
+				if gate > e.For {
+					gates[k] = gate
+				}
+			}
+		}
+	}
+	for slot := range m.parts { // a slot's voices: the oldest ringing note let go where all would be held
+		var ks []int
+		for k, e := range events {
+			if e.Slot == slot && engine[k] {
+				ks = append(ks, k)
+			}
+		}
+		for i, k := range ks {
+			t := events[k].At
+			for {
+				held, oldest := 0, -1
+				for _, j := range ks[:i] {
+					if e := events[j]; e.At+cmp.Or(gates[j], e.For) > t {
+						held++
+						if _, ok := gates[j]; ok && oldest < 0 && e.At+e.For <= t {
+							oldest = j
+						}
+					}
+				}
+				if held < audio.MaxPolyphony || oldest < 0 {
+					break
+				}
+				e := events[oldest]
+				sps := e.For / e.Dur
+				if g := (t - e.At) / sps * sps; g > e.For {
+					gates[oldest] = g
+				} else {
+					delete(gates, oldest)
+				}
+			}
+		}
+	}
+	return gates
+}
+
 // overlapShare is the share of a corpus's loops overlaps gives single notes
 // when it names none
 const overlapShare = 0.25
 
 // overlap is a loop of no arrangement: single notes of one to eight of the
 // tonal instruments, the engine's voices and the recorded ones alike, each
-// pitch even over its instrument's own, 4 to 9 s of onsets off any grid, as
-// doc/rip-training.md's overlaps say
+// pitch where its instrument is played (overlapPitch), 4 to 9 s of onsets off
+// any grid, as doc/rip-training.md's overlaps say
 func (s *Session) overlap(rng *rand.Rand, set *sampleSet) (*music, error) {
 	type inst struct {
 		instr  audio.InstrumentType
@@ -1690,7 +1931,7 @@ func (s *Session) overlap(rng *rand.Rand, set *sampleSet) (*music, error) {
 		}
 		steps := max(int(math.Round(math.Exp(math.Log(0.12)+rng.Float64()*math.Log(2.5/0.12))*audio.AudioSampleRate/float64(sps))), 1)
 		end := at + steps*sps // as long as the step it is held for sounds
-		midi := p.lo + rng.IntN(p.hi-p.lo+1)
+		midi := overlapPitch(rng, p.lo, p.hi)
 		own := slices.IndexFunc(ring, func(s sounding) bool { return s.p == p })
 		switch u := rng.Float64(); {
 		case u < 0.2 && own >= 0:
@@ -1743,6 +1984,31 @@ func (s *Session) overlap(rng *rand.Rand, set *sampleSet) (*music, error) {
 	}
 	m.root = audio.DefaultRootNote
 	return m, nil
+}
+
+// overlapPitch is a single note's pitch on an instrument of keys lo to hi: about
+// the middle of its keys, no higher than C5 or its lowest, as a normal of a
+// sixth of its keys to an octave less a tone, where music plays an instrument
+// most; one in five evenly over its keys past two of those, so every key sounds
+func overlapPitch(rng *rand.Rand, lo, hi int) int {
+	mid, sd := min(float64(lo+hi)/2, float64(max(72, lo))), min(float64(hi-lo)/6, 10)
+	if rng.Float64() < 0.2 {
+		var past []int
+		for k := lo; k <= hi; k++ {
+			if math.Abs(float64(k)-mid) > 2*sd {
+				past = append(past, k)
+			}
+		}
+		if len(past) == 0 {
+			return lo
+		}
+		return past[rng.IntN(len(past))]
+	}
+	for {
+		if m := int(math.Round(mid + sd*rng.NormFloat64())); m >= lo && m <= hi {
+			return m
+		}
+	}
 }
 
 // overlapKind is the kind of an overlap's parts: a note on its own

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """corpuscount.py <corpus dir> [nowav]: a corpus counted from its labels, its WAV files and its frames' headers
-alone, with no code of stapes or of the trainer: its loops by kind and meter, the line-ups its arranged loops play
-as bands do, the notes each key starts, the overlaps' instruments, intervals and velocities, a kit's strikes by piece,
-its genes' cover and its places, a recording's hits, lag and the hits its label leaves out, and each WAV's level
-against the level a loop is laid at. Exits 1 on what may not be; the README says what it counts and what may not be."""
+alone, with no code of stapes or of the trainer: its loops by kind, meter, length and tempo, the line-ups its arranged
+loops play as bands do, the notes each key starts and those let ring past their end, the overlaps' instruments,
+intervals and velocities, a kit's strikes by piece, its genes' cover and its places, a recording's hits, lag and the
+hits its label leaves out, and each WAV's level against the level a loop is laid at. Exits 1 on what may not be; the README says what it counts and what may not be."""
 import collections, glob, json, math, os, struct, sys, wave
 import numpy as np
 D = sys.argv[1].rstrip('/'); WAVS = 'nowav' not in sys.argv[2:]
@@ -25,9 +25,22 @@ GUITAR = (25, 93)  # C#1 to A6, a guitar's range as stapes' familyRanges states 
 LINEUPS = [('guitar', False, False, .05), ('guitar', False, True, .05), ('guitar', True, False, .05), ('guitar', True, True, .05), ('piano', False, False, .03), ('piano', False, True, .03)]
 PLAYS = {'bass': 'bass', 'melody': 'guitar', 'arpeggio': 'guitar', 'double': 'guitar', 'sung': 'voice'}
 lineups = collections.Counter(); astray = 0
+RINGS = ('string', 'modal'); RUNG = ('piano', 'guitar', 'bass')  # the plucked or struck waves, and the families a recorded note rings on
+waves = (man or {}).get('waves') or []; c6 = collections.Counter(); by_part = collections.Counter(); rung = []; rung_fam = collections.Counter(); again_rung = 0
+lengths = []; by_bars = collections.Counter(); tempos = collections.Counter()
 sizes = collections.Counter(); struck = []; by_size = collections.defaultdict(list); genes = []; bands = []; crowded = pairs = 0; shared = collections.Counter()
 for i, l in labs.items():
     ev = l['events']; notes = [e for e in ev if e['drum'] < 0 and e.get('midi', 0) > 0]
+    lengths.append(l['frames'] * HOP); tempos[l['bpm']] += l['bpm'] > 0
+    if l.get('kind') in ('arranged', 'bank'): by_bars[l['bars']] += 1
+    if any('rings' in e for e in ev if e not in notes): bad['a ring on an event that is no note'].append(f'loop {i}')
+    for e in notes:  # a note let ring past its end: past it, on a plucked or struck voice or a recorded piano, guitar or bass
+        if 'rings' not in e: continue
+        f = fams[e['family']] if 0 <= e.get('family', -1) < len(fams) else f'family {e.get("family", -1)}'
+        rung.append((e['rings'] - e['end']) * HOP); rung_fam[f] += 1
+        if e['rings'] <= e['end']: bad['a ring that ends at or before its note\'s end'].append(f'loop {i} midi {e["midi"]}')
+        if waves and (waves[e['wave']] not in RINGS if e.get('wave', -1) >= 0 else f not in RUNG): bad['a note let ring on a voice neither plucked nor struck'].append(f'loop {i} midi {e["midi"]}')
+        again_rung += any(o is not e and o.get('part') == e.get('part') and o.get('instr') == e.get('instr') and o['midi'] == e['midi'] and e['end'] <= o['frame'] < e['rings'] for o in notes)
     for e in ev:
         if e['frame'] < 0 or e['frame'] >= l['frames'] or e['end'] < e['frame']: bad['an event out of its loop or ending before it starts'].append(f'loop {i}')
         unasked += e['vel'] == -1
@@ -49,6 +62,7 @@ for i, l in labs.items():
             gnotes += 1
             if not GUITAR[0] <= k <= GUITAR[1]: gout += 1; bad["a note of the guitar's family outside C#1 to A6"].append(f'loop {i} midi {k} on {e.get("instr", "?")}')
         regs['A0 to G#1' if k < 33 else 'A1 to B3' if k < 60 else 'C4 to C6' if k < 85 else 'C#6 to C8'] += 1
+        by_part[e.get('part', '?')] += 1; c6[e.get('part', '?')] += k >= 84
         low += e.get('part') == 'bass' and k < 33; high += e.get('part') in ('melody', 'arpeggio') and k > 96
         if not 0 < e['vel'] <= 1 and e['vel'] != -1: bad['a velocity outside (0, 1] that is not -1, which asks nothing'].append(f'loop {i}')
     kit, strikes = l.get('kit') or [], [e for e in ev if 'piece' in e]
@@ -98,10 +112,16 @@ for i, l in labs.items():
 print(f'{len(labs)} loops: ' + ', '.join(f'{n} {k}' for k, n in sorted(kinds.items())) + f'; {total} notes, {recorded} on recorded instruments and {engine} on the engine\'s voices')
 fewest = min(range(21, 109), key=lambda k: keys[k])
 print(f'keys: the fewest notes a key of the 88 starts is {keys[fewest]} (midi {fewest}); outside the 88: {sum(n for k, n in keys.items() if not 21 <= k <= 108)}; ' + ', '.join(f'{r} {100 * regs[r] / max(total, 1):.1f}%' for r in ('A0 to G#1', 'A1 to B3', 'C4 to C6', 'C#6 to C8')))
+print(f'at C6 or over: {sum(c6.values())} notes ({100 * sum(c6.values()) / max(total, 1):.1f}%); by part: ' + ', '.join(f'{p} {100 * c6[p] / by_part[p]:.1f}% of {by_part[p]}' for p, _ in c6.most_common() if c6[p]))
 print(f'bass notes under A1: {low}; melody and arpeggio notes over C7: {high}; velocities from {min(vels, default=0):.3f} to {max(vels, default=0):.3f} over {len(vels)} notes; notes of family unknown or none: {fam[8] + fam[-1]} of {total}')
 print(f"notes of the guitar's family: {gnotes}, outside C#1 to A6: {gout}")
 arr = max(kinds.get('arranged', 0), 1)
 print('arranged, by meter: ' + ', '.join(f'{m} {n} ({100 * n / arr:.0f}%)' for m, n in meters.most_common()) + f'; starting part-way into a bar: {pickup} ({100 * pickup / arr:.1f}%)')
+sec = np.array(lengths) if lengths else np.zeros(1)
+print('lengths: arranged and bank loops by bars: ' + ', '.join(f'{b} {n}' for b, n in sorted(by_bars.items())) + f'; seconds a loop from {sec.min():.1f} to {sec.max():.1f}, median {np.median(sec):.1f}, mean {sec.mean():.1f}; {sec.sum() / 3600:.2f} hours in all')
+print(f'tempos: ' + (f'{min(t for t in tempos if t)} to {max(tempos)} bpm over {sum(1 for t in tempos if t)} tempos; by tempo: ' + ', '.join(f'{t} {n}' for t, n in sorted(tempos.items()) if t) if any(tempos) else 'none'))
+r = np.array(rung) if rung else np.zeros(1)
+print(f'notes let ring past their end: {len(rung)} of {total} ({100 * len(rung) / max(total, 1):.1f}%)' + (f', past it by {r.min():.2f} to {r.max():.2f} s, median {np.median(r):.2f}, nine in ten under {np.percentile(r, 90):.2f}; by family: ' + ', '.join(f'{f} {n}' for f, n in rung_fam.most_common()) + f'; their key struck again while they ring: {again_rung}' if rung else ''))
 print('arranged, by parts: ' + ', '.join(f'{k} parts {n}' for k, n in sorted(parts.items())))
 if lineups or astray:  # each line-up's share against the table's, refused past four of its binomial deviations
     name = lambda comp, second, sung: ('two guitars' if second else 'a guitar' if comp == 'guitar' else 'keys') + ' + bass + kit' + (' + a sung line' if sung else '')

@@ -5733,10 +5733,11 @@ func TestARedrawnNoteIsAsLoudAsItsVelocitySays(t *testing.T) {
 	t.Logf("%d redrawn notes, the nearest an edge %.2f dB within (%s)", notes, margin, why)
 }
 
-// TestANoteRingsNoLongerThanItsVoiceLetsIt: no pedal holds a note on. Every
-// engine note of a corpus of 2,000 loops is released as a redraw releases a
-// registered voice of its wave, at most its row's reach longer, and a recorded
-// note cut at its label's end sounds past it only by its recording's release.
+// TestANoteRingsNoLongerThanItsVoiceLetsIt: a note sounds past where it is let
+// go only by its release. Every engine note of a corpus of 2,000 loops is
+// released as a redraw releases a registered voice of its wave, at most its
+// row's reach longer, and a recorded note cut at its label's end sounds past it
+// only by its recording's release.
 func TestANoteRingsNoLongerThanItsVoiceLetsIt(t *testing.T) {
 	c := labelCorpus(t)
 	var out bytes.Buffer
@@ -5788,6 +5789,143 @@ func TestANoteRingsNoLongerThanItsVoiceLetsIt(t *testing.T) {
 		t.Errorf("a note cut at %d ends at %d, %.1f dB under its held level from its release's end on", cut, ends[0], 20*math.Log10(held/past))
 	}
 	t.Logf("%d engine notes", notes)
+}
+
+// TestAPluckedOrStruckNoteRingsPastItsEnd: in a share of the arranged loops
+// under ringShare a string or modal voice's notes, or a recorded piano's,
+// guitar's or bass's, ring past the end the label keeps to the frame it states
+// (rings): by where the voice rings out (ringFor, 55 dB down and not 45 by half
+// of it), its key struck again or, on keys, the chord changing; and they sound
+func TestAPluckedOrStruckNoteRingsPastItsEnd(t *testing.T) {
+	c := labelCorpus(t)
+	fps := 1 / audio.RipFrameSec
+	arranged, ringing, notes, strung, again := 0, 0, 0, 0, 0
+	var past []float64
+	for i, l := range c.loops {
+		var changes []int // the frames the chord changes at, where a pedal lifts
+		for k := 1; k < len(l.Chords); k++ {
+			changes = append(changes, l.Chords[k].Frame)
+		}
+		rings := false
+		for _, e := range l.Events {
+			if e.Rings == 0 {
+				continue
+			}
+			rings, notes = true, notes+1
+			past = append(past, float64(e.Rings-e.End)/fps)
+			if l.Kind != "arranged" || e.Drum >= 0 || e.Piece != nil || e.Rings <= e.End {
+				t.Fatalf("loop %d (%s): an event of drum %d from frame %d to %d rings to %d", i, l.Kind, e.Drum, e.Frame, e.End, e.Rings)
+			}
+			written, most := audio.RipFamilies[max(e.Family, 0)], e.Frame+int(nsynthHold*math.Exp2(float64(sampledReach+1)/12)*fps)+1
+			if e.Voice != nil {
+				w := audio.VoiceWaves[e.Wave]
+				if w != "string" && w != "modal" {
+					t.Errorf("loop %d: midi %d on %s, a %s voice, rings", i, e.MIDI, e.Instr, w)
+					continue
+				}
+				written, most = cmp.Or(voiceFamilies[e.Instr], "unknown"), e.Frame+int(ringFor(audio.VoiceFromGenes(w, e.Voice), e.MIDI)*fps)+1
+			} else if !slices.Contains([]string{"piano", "guitar", "bass"}, written) {
+				t.Errorf("loop %d: midi %d on a recorded %s rings", i, e.MIDI, written)
+				continue
+			}
+			if e.Rings > most {
+				t.Errorf("loop %d: midi %d on %s rings from frame %d to %d, past %d where it rings out", i, e.MIDI, e.Instr, e.Frame, e.Rings, most)
+			}
+			struck := slices.ContainsFunc(l.Events, func(o corpusEvent) bool {
+				return o.Frame > e.Frame && o.Frame < e.Rings && o.Part == e.Part && o.Instr == e.Instr && o.MIDI == e.MIDI
+			})
+			if written == "guitar" || written == "bass" { // a string of its own may strike the key
+				strung, again = strung+1, again+b2i(struck)
+				continue
+			}
+			if k := slices.IndexFunc(changes, func(f int) bool { return f > e.End }); struck || k >= 0 && e.Rings > changes[k]+1 {
+				t.Errorf("loop %d: midi %d on %s rings to frame %d past its key struck again or the chord's change", i, e.MIDI, e.Instr, e.Rings)
+			}
+		}
+		if l.Kind == "arranged" {
+			arranged, ringing = arranged+1, ringing+b2i(rings)
+		}
+	}
+	slices.Sort(past)
+	t.Logf("%d of %d arranged loops ring, %d notes past their ends by a median %.2f s, nine in ten under %.2f; %d on strings, %d of them their key struck again on another", ringing, arranged, notes, past[len(past)/2], past[len(past)*9/10], strung, again)
+	if share := float64(ringing) / float64(arranged); share < ringShare/2 || share > ringShare+0.03 || again > strung/20 {
+		t.Errorf("%.3f of the arranged loops ring, want %.2f at most and half of it at least; %d of %d notes on strings rang on past their key struck again", share, ringShare, again, strung)
+	}
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	sr := float64(audio.AudioSampleRate)
+	level := func(x []float64, from float64, f float64) float64 { // at f Hz over 0.2 s, a Hann window's
+		lo, w := int(from*sr), int(0.2*sr)
+		if lo < 0 || lo+w > len(x) {
+			return -1
+		}
+		c := 2 * math.Cos(2*math.Pi*f/sr)
+		var a, b float64
+		for k, v := range x[lo : lo+w] {
+			a, b = v*(0.5-0.5*math.Cos(2*math.Pi*float64(k)/float64(w)))+c*a-b, a
+		}
+		return math.Sqrt(max(a*a+b*b-c*a*b, 1e-30))
+	}
+	rms := func(x []float64, from float64) float64 { // over 50 ms
+		var e float64
+		for _, v := range x[int(from*sr):int((from+0.05)*sr)] {
+			e += v * v
+		}
+		return math.Sqrt(e / (0.05 * sr))
+	}
+	for _, v := range audio.RegisteredVoices() {
+		if ringFor(v, 60) == 0 {
+			continue
+		}
+		for _, key := range []int{40, 52, 64, 76, 88} {
+			d, peak := ringFor(v, key), 0.0
+			x := audio.RenderNote(v, key, 0.8, d+0.5, 0.5)
+			for at := 0.0; at < 0.3; at += 0.01 {
+				peak = max(peak, rms(x, at))
+			}
+			if by, half := 20*math.Log10(peak/rms(x, d)), 20*math.Log10(peak/rms(x, d/2)); by < 55 || half > 45 {
+				t.Errorf("%s's key %d falls %.1f dB by %.2f s, where it rings out, and %.1f by half of it", v.Name, key, by, d, half)
+			}
+		}
+	}
+	loops, err := s.corpus(tuneOptions{loops: 48, bars: 2, seed: 4, gen: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rung, stopped []float64 // a note's level 0.05 s past its end over its own at its start, in dB
+	for _, l := range loops {
+		for j, e := range l.label.Events {
+			if e.Voice == nil || e.MIDI < 60 || audio.VoiceWaves[e.Wave] != "string" && audio.VoiceWaves[e.Wave] != "modal" {
+				continue
+			}
+			f, end := audio.NoteFreq(e.MIDI)*math.Exp2(l.label.Tuning/1200), float64(e.End)/fps
+			from, to := e.End+int(0.05*fps), e.End+int(0.3*fps)
+			alone := true // nothing else sounds at its pitch: a key, or a partial, of another note
+			for k, o := range l.label.Events {
+				d := e.MIDI - o.MIDI
+				alone = alone && (k == j || o.Drum >= 0 || !slices.Contains([]int{-1, 0, 1, 11, 12, 13, 19, 24}, d) || o.Frame >= to || max(o.End, o.Rings)+int(0.15*fps) <= from)
+			}
+			at, then := level(l.audio, float64(e.Frame)/fps+0.02, f), level(l.audio, end+0.05, f)
+			if !alone || at < 0 || then < 0 || e.Rings > 0 && float64(e.Rings)/fps < end+0.3 {
+				continue
+			}
+			if db := 20 * math.Log10(then/at); e.Rings > 0 {
+				rung = append(rung, db)
+			} else {
+				stopped = append(stopped, db)
+			}
+		}
+	}
+	if len(rung) < 12 || len(stopped) < 12 {
+		t.Fatalf("%d notes ringing and %d stopped to hear", len(rung), len(stopped))
+	}
+	slices.Sort(rung)
+	slices.Sort(stopped)
+	t.Logf("past their ends %d notes let ring sound a median %.1f dB under their starts, %d stopped %.1f dB", len(rung), rung[len(rung)/2], len(stopped), stopped[len(stopped)/2])
+	if rung[len(rung)/2] < stopped[len(stopped)/2]+12 {
+		t.Error("a note let ring sounds past its end no more than one stopped there")
+	}
 }
 
 // TestAGlidingCorpusLabelsWhereEachMovingNoteSits: under glide a share of the
@@ -6272,15 +6410,15 @@ func TestBenchGradesEachMeterAndListsEveryLoop(t *testing.T) {
 	if s.frontEnd, err = ripmodels.New(m); err != nil {
 		t.Fatal(err)
 	}
-	const loops = 2
-	runOrFatal(t, s, &out, fmt.Sprintf("bench %d 3 meters verbose\n", loops)) // the seed's second loop is 12/8
+	const loops = 4
+	runOrFatal(t, s, &out, fmt.Sprintf("bench %d 4 meters verbose\n", loops)) // the seed's fourth loop is 6/8, four bars of it 5 s
 	said := out.String()
-	for _, row := range []string{"model on 2 clean loop(s): ", "model on 2 augmented loop(s): ", "  in 12/8, 1 loop(s): ", "  in 4/4, 1 loop(s): ", ", its bar in "} {
+	for _, row := range []string{"model on 4 clean loop(s): ", "model on 4 augmented loop(s): ", "  in 6/8, 1 loop(s): ", "  in 4/4, 3 loop(s): ", ", its bar in "} {
 		if !strings.Contains(said, row) {
 			t.Errorf("no %q in what bench graded:\n%s", row, said)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^loop +1 +112 bpm 12/8 `).MatchString(said) {
+	if !regexp.MustCompile(`(?m)^loop +3 +140 bpm 6/8 `).MatchString(said) {
 		t.Errorf("no loop listed with its meter:\n%s", said)
 	}
 	var listed, worst int
@@ -6772,21 +6910,22 @@ func onLine(l corpusLoop, f int) bool {
 	return slices.ContainsFunc(l.Downbeats, func(d int) bool { return abs(d-f) <= 2 })
 }
 
-// TestACorpusSoundsEveryKeyWhereMusicLies: over 2,000 loops every key A0 to C8
-// starts at least 50 notes and no other pitch one, bass lines reach the lowest
-// octave and melodies and arpeggios the highest, C4 to C6 holds the most, and a
-// recorded instrument plays only within a shift of a note it has
-func TestACorpusSoundsEveryKeyWhereMusicLies(t *testing.T) {
+// TestAFewNotesInAHundredLieAtC6OrOver: over 2,000 loops four notes in a
+// hundred at most start at C6 or over, and at C♯6 to C8 fewer still; every key
+// A0 to C8 starts a note and no other pitch one, bass lines reach the lowest
+// octave, C4 to C6 holds the most, and each instrument plays inside its keys, a
+// recorded one only within a shift of a note it has
+func TestAFewNotesInAHundredLieAtC6OrOver(t *testing.T) {
 	c := labelCorpus(t)
 	recorded := map[string][]int{}
 	for _, in := range append(slices.Clip(c.set.bass), c.set.other...) {
 		recorded[in.name] = in.pitches
 	}
 	var keys [128]int
-	low, high, total := 0, 0, 0
+	low, c6, total := 0, 0, 0
 	for _, l := range c.loops {
 		for _, e := range l.Events {
-			if e.Drum >= 0 {
+			if e.Drum >= 0 || e.Piece != nil {
 				continue
 			}
 			if e.MIDI < 21 || e.MIDI > 108 {
@@ -6794,14 +6933,14 @@ func TestACorpusSoundsEveryKeyWhereMusicLies(t *testing.T) {
 			}
 			keys[e.MIDI]++
 			total++
-			if e.Part == "bass" && e.MIDI < 33 {
-				low++
-			}
-			if (e.Part == "melody" || e.Part == "arpeggio") && e.MIDI > 96 {
-				high++
-			}
-			if ps, ok := recorded[e.Instr]; ok && !slices.ContainsFunc(ps, func(p int) bool { return abs(p-e.MIDI) <= sampledReach }) {
-				t.Errorf("%s played midi %d, past a shift of the notes it has", e.Instr, e.MIDI)
+			low += b2i(e.Part == "bass" && e.MIDI < 33)
+			c6 += b2i(e.MIDI >= 84)
+			if ps, ok := recorded[e.Instr]; ok {
+				if !slices.ContainsFunc(ps, func(p int) bool { return abs(p-e.MIDI) <= sampledReach }) {
+					t.Errorf("%s played midi %d, past a shift of the notes it has", e.Instr, e.MIDI)
+				}
+			} else if r := familyKeys(e.Instr); e.MIDI < r[0] || e.MIDI > r[1] {
+				t.Errorf("%s played midi %d, outside its keys %d to %d", e.Instr, e.MIDI, r[0], r[1])
 			}
 		}
 	}
@@ -6813,9 +6952,9 @@ func TestACorpusSoundsEveryKeyWhereMusicLies(t *testing.T) {
 		return float64(n) / float64(total)
 	}
 	fewest := slices.Min(keys[21:109])
-	t.Logf("%d notes, the fewest on a key %d; A0-G#1 %.3f, A1-B3 %.3f, C4-C6 %.3f, C#6-C8 %.3f", total, fewest, share(21, 32), share(33, 59), share(60, 84), share(85, 108))
-	if fewest < 50 || low < 500 || high < 500 {
-		t.Errorf("the fewest notes on a key %d, bass notes under A1 %d, melody and arpeggio notes over C7 %d", fewest, low, high)
+	t.Logf("%d notes, %.3f at C6 or over, the fewest on a key %d at midi %d; A0-G#1 %.3f, A1-B3 %.3f, C4-C6 %.3f, C#6-C8 %.3f", total, float64(c6)/float64(total), fewest, 21+slices.Index(keys[21:109], fewest), share(21, 32), share(33, 59), share(60, 84), share(85, 108))
+	if float64(c6) > 0.04*float64(total) || share(85, 108) > 0.03 || fewest == 0 || low < 500 {
+		t.Errorf("%d notes of %d at C6 or over, %.3f at C#6 to C8, the fewest on a key %d, bass notes under A1 %d", c6, total, share(85, 108), fewest, low)
 	}
 	if mid := share(60, 84); mid < share(21, 59) || mid < share(85, 108) {
 		t.Errorf("C4 to C6 holds %.3f of the notes, under the keys below or above it", mid)
@@ -7548,11 +7687,12 @@ func TestAPerformanceShapesItsLoudnessAndTime(t *testing.T) {
 	}
 }
 
-// TestMetersAndPickupsAreDrawnInTheirShares: the arranged loops are in each of
-// corpusMeters by its share, within three points, and start part-way into a bar
-// in three of ten; a label names its meter and lists a bar line every bar's
-// beats, a part-way start less than a bar's before its first
-func TestMetersAndPickupsAreDrawnInTheirShares(t *testing.T) {
+// TestFourFourIsThreeLoopsInFour: three arranged loops in four are in 4/4 and
+// the other meters share the rest in the order they had, 3/4, 6/8, 12/8, 2/4,
+// 7/8 and 5/4, each loop's within three points of corpusMeters' share; three in
+// ten start part-way into a bar; a label names its meter and lists a bar line
+// every bar's beats, a part-way start less than a bar's before its first
+func TestFourFourIsThreeLoopsInFour(t *testing.T) {
 	c := labelCorpus(t)
 	counts := map[string]int{}
 	arranged, partway := 0, 0
@@ -7578,10 +7718,14 @@ func TestMetersAndPickupsAreDrawnInTheirShares(t *testing.T) {
 			}
 		}
 	}
-	for _, r := range corpusMeters {
+	order := []string{"", "3/4", "6/8", "12/8", "2/4", "7/8", "5/4"}
+	for k, r := range corpusMeters {
 		name := ""
 		if r.m != (audio.Meter{}) {
 			name = fmt.Sprintf("%d/%d", r.m.Num, r.m.Den)
+		}
+		if name != order[k] || k == 0 && r.share != 0.75 || k > 1 && r.share > corpusMeters[k-1].share {
+			t.Errorf("corpusMeters' row %d is %s at %.3f, out of 4/4's three in four or the others' order", k, cmp.Or(name, "4/4"), r.share)
 		}
 		if got := float64(counts[name]) / float64(arranged); math.Abs(got-r.share) > 0.03 {
 			t.Errorf("%s: %.3f of the arranged loops, want %.2f", cmp.Or(name, "4/4"), got, r.share)
@@ -7593,11 +7737,91 @@ func TestMetersAndPickupsAreDrawnInTheirShares(t *testing.T) {
 	}
 }
 
+// TestLoopsRunAsTwoSectionsAndAt60To200Bpm: a quarter of the arranged loops run
+// as two sections of a corpus's bars to twice them each, one 6 to 20 dB under
+// the other, every note of it, and a part entering or leaving between them; and
+// the loops cycle through twelve tempos from 60 to 200 bpm
+func TestLoopsRunAsTwoSectionsAndAt60To200Bpm(t *testing.T) {
+	c := labelCorpus(t)
+	arranged, two, tempos := 0, 0, map[int]int{}
+	for i, l := range c.loops {
+		if l.Kind != "arranged" {
+			continue
+		}
+		arranged, tempos[l.BPM] = arranged+1, tempos[l.BPM]+1
+		if l.Bars != 4 {
+			two++
+			if l.Bars < 8 || l.Bars > 16 {
+				t.Errorf("loop %d runs %d bars", i, l.Bars)
+			}
+		}
+	}
+	t.Logf("%d of %d arranged loops in two sections; by tempo %v", two, arranged, tempos)
+	if got := float64(two) / float64(arranged); math.Abs(got-sectionShare) > 0.03 {
+		t.Errorf("%.3f of the arranged loops run as two sections, want %.2f", got, sectionShare)
+	}
+	if got := slices.Sorted(maps.Keys(tempos)); !slices.Equal(got, corpusTempos) || got[0] != 60 || got[len(got)-1] != 200 {
+		t.Errorf("the loops run at %v", got)
+	}
+	rng, drawn, unders := rand.New(rand.NewPCG(1, 1)), 0, []float64{}
+	for range 4000 {
+		bars, sec := drawSections(rng, 4)
+		if sec.first == 0 {
+			continue
+		}
+		if drawn, unders = drawn+1, append(unders, sec.under); sec.first < 4 || sec.first > 8 || bars-sec.first < 4 || bars-sec.first > 8 || sec.under < 6 || sec.under > 20 {
+			t.Fatalf("two sections of %d and %d bars, one %.1f dB under", sec.first, bars-sec.first, sec.under)
+		}
+	}
+	if math.Abs(float64(drawn)/4000-sectionShare) > 0.02 || slices.Min(unders) > 7 || slices.Max(unders) < 19 {
+		t.Errorf("%d of 4000 drawn in two sections, from %.1f to %.1f dB under", drawn, slices.Min(unders), slices.Max(unders))
+	}
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	drop := math.Pow(10, -14.0/20)
+	for seed := range uint64(40) { // a loop played with its sections level and 14 dB apart, else the same
+		var parts [2][]*part
+		var at float64
+		for k, under := range []float64{0, 14} {
+			a := newArranger(rand.New(rand.NewPCG(seed, 1)), rand.New(rand.NewPCG(seed, 2)), 12, 120, false, true)
+			a.sections = sections{first: 6, under: under, softer: seed%2 == 0}
+			if _, err := s.arrange(a, nil, nil, nil, nil, false); err != nil {
+				t.Fatal(err)
+			}
+			parts[k], at = a.parts, a.barAt(a.first+6)
+		}
+		sides, enters := [2]int{}, false
+		for j, p := range parts[0] {
+			var on [2]int // its notes before the second section and in it
+			for n, x := range p.notes {
+				y := parts[1][j].notes[n]
+				softer, second := y.vel != x.vel, x.at >= at
+				if math.Abs(x.at-at) > 1 { // a step either side of the bar line, as it is performed
+					on[b2i(second)]++
+				}
+				if x.vel <= softest { // as soft as a note is played: no softer
+					continue
+				}
+				if x.at != y.at || softer && (y.vel/x.vel < drop*(1-1e-9) || y.vel >= x.vel) || math.Abs(x.at-at) > 1 && softer != (second != (seed%2 == 0)) {
+					t.Fatalf("seed %d: a %s note at step %.2f of %.2f, the second section's from %.0f, played at %.3f under %.3f", seed, p.kind.name, x.at, y.at, at, y.vel, x.vel)
+				}
+				sides[b2i(softer)]++
+			}
+			enters = enters || len(p.notes) > 1 && (on[0] == 0) != (on[1] == 0)
+		}
+		if sides[0] == 0 || sides[1] == 0 || !enters {
+			t.Errorf("seed %d: %d notes level, %d under, and no part entering or leaving between the sections", seed, sides[0], sides[1])
+		}
+	}
+}
+
 // TestOverlapsStrikeSingleNotesInNoMeter: a quarter of the loops are single
 // notes of one to eight instruments, the engine's and the recorded, sounding up
-// to eight at once, their pitches even over each instrument's range, their levels
-// over 30 dB, struck again while they ring, at unisons, octaves, fifths and
-// thirds far more than other intervals, and labelled with no beat
+// to eight at once, their pitches about the middle of each instrument's keys and
+// a fifth past two deviations of it (overlapPitch), their levels over 30 dB,
+// struck again while they ring, at unisons, octaves, fifths and thirds far more
+// than other intervals, and labelled with no beat
 func TestOverlapsStrikeSingleNotesInNoMeter(t *testing.T) {
 	c := labelCorpus(t)
 	byCount, polyphony, related := map[int]int{}, map[int]int{}, map[int]int{}
@@ -7663,17 +7887,17 @@ func TestOverlapsStrikeSingleNotesInNoMeter(t *testing.T) {
 	if polyphony[9] > 0 || recorded == 0 || engine == 0 || quiet < notes/3 || quiet > notes*2/3 || restruck == 0 || unisons == 0 || near < 3*far {
 		t.Error("overlapping notes miss an instrument, a level, a restrike or their intervals")
 	}
-	for name, ps := range ranges {
+	for name, ps := range ranges { // its keys as far as its notes reach
 		lo, hi := slices.Min(ps), slices.Max(ps)
 		if len(ps) < 300 || hi-lo < 24 {
 			continue
 		}
-		var thirds [3]int
+		mid, sd, past := min(float64(lo+hi)/2, float64(max(72, lo))), min(float64(hi-lo)/6, 10), 0
 		for _, p := range ps {
-			thirds[min((p-lo)*3/(hi-lo+1), 2)]++
+			past += b2i(math.Abs(float64(p)-mid) > 2*sd)
 		}
-		if slices.Min(thirds[:]) < slices.Max(thirds[:])*2/3 {
-			t.Errorf("%s's pitches over %d to %d by third %v", name, lo, hi, thirds)
+		if got := float64(past) / float64(len(ps)); got < 0.15 || got > 0.3 {
+			t.Errorf("%s: %.3f of its pitches over %d to %d past two deviations of %.0f", name, got, lo, hi, mid)
 		}
 	}
 }
@@ -7722,7 +7946,7 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 	played := func(l corpusLoop) []corpusEvent {
 		evs := slices.Clone(l.Events)
 		for i := range evs {
-			evs[i].Voice, evs[i].Wave, evs[i].Family, evs[i].Cents = nil, 0, 0, nil
+			evs[i].Voice, evs[i].Wave, evs[i].Family, evs[i].Cents, evs[i].Rings = nil, 0, 0, nil, 0
 		}
 		return evs
 	}
@@ -7743,9 +7967,12 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 				if d := p.Events[min(i, len(p.Events)-1)].MIDI - e.MIDI; e.Cents != nil && d >= 0 && d <= 2 {
 					evs[i].MIDI += d
 				}
-				evs[i].Cents = nil
+				evs[i].Cents, evs[i].Rings = nil, 0 // a bending note rings no further than its end
 			}
-			l.Events = evs
+			l.Events, p.Events = evs, slices.Clone(p.Events)
+			for i := range p.Events {
+				p.Events[i].Rings = 0
+			}
 			return reflect.DeepEqual(l, p)
 		}},
 		{"aug", func(o *tuneOptions) { o.aug = true }, func(l, p corpusLoop) bool {

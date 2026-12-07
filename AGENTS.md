@@ -108,10 +108,10 @@ it there in the same PR.
 - A round runs from its own copy of the tree: `tool/rip-train/pipeline.sh` builds
   `./cmd/stapes` from the checkout at every stage, so an edit to the checkout under
   a round changes its corpus or its bench.
-- A change to the corpus or the bench reports the `bench` lines before and after,
-  on the same weights, and says whether the corpus bytes change (`corpus <dir> 24
-  4 aug gen nowav` before and after, `diff -r`), and so whether a new round is
-  needed.
+- A change to the corpus or the bench keeps the `bench` lines before and after,
+  on the same weights, in the round's record, and says whether the corpus bytes
+  change (`corpus <dir> 24 4 aug gen nowav` before and after, `diff -r`), and so
+  whether a new round is needed: the PR body says only whether the bytes change.
 - Weights live in the main checkout's `weights/`, which git ignores and Lixen
   backs up: when a round ends, `pipeline.sh keep` copies there each model's
   `.bin` and its checkpoint's `.pt` (the step a later round starts from), the
@@ -125,8 +125,10 @@ it there in the same PR.
   interval and its list's size, a fall or a gain said only over twice the
   interval; then by kind of sound (a guitar, singing, recorded drums,
   generated loops), said as recordings of one kind, each kind before and after
-  and what fell among them; the figures alone in the PR body. A thread with no
-  trained model opens its PR as a draft and names the reading it waits for.
+  and what fell among them. The reading's tables are kept in the round's own
+  record, outside the repository, and the PR body says in one line what the
+  reading decided. A thread with no trained model opens its PR as a draft and
+  names the reading it waits for.
 - A count with the labels in the models' place, or on built heads, is the
   decoders' ceiling: it is given as that, never as a benefit, and nothing is
   changed or merged on it alone.
@@ -169,8 +171,11 @@ it there in the same PR.
   the docs hold the detail: the body repeats neither and is shorter than the
   change. A large or unclear scope opens with a few lines of summary.
 - Verification is the two words `gates passed`: never the commands, their output or
-  the tests run. A figure a rule here asks for (a measurement, a count) is given as
-  the figure alone, before and after.
+  the tests run. A figure a rule here asks for (a measurement, a count) is one
+  figure, before and after, on one line at most. A table, a count of many rows or
+  a log is never in a body: it lives in `doc/` where it documents the code, or in
+  the round's record outside the repository, which can be edited and survives the
+  repository.
 - A body says nothing a reader can infer, no reasoning and no caveat: `doc only`,
   never `doc only, so no new tag`.
 - A commit message and a PR's title, body and comments carry no URL and nothing of
@@ -202,10 +207,11 @@ it there in the same PR.
   PR another session must measure before it merges opens as a draft and says so
   in its first line. Before calling a PR ready, check that its head is the
   commit pushed (`gh api repos/<owner>/<repo>/pulls/<n> -q .head.sha`).
-- A change made for performance reports its measurement, before and after, in the
-  PR body: the benchmark or the reading, the shape it was taken in, and the
-  benefit in the unit the user feels (CPU, bytes, allocations, latency). A
-  projection is not a result; a change whose measured benefit is nil says so.
+- A change made for performance keeps its measurement, before and after, in
+  `doc/` beside what it measures: the benchmark or the reading, and the shape it
+  was taken in. The PR body gives the one figure of its benefit in the unit the
+  user feels (CPU, bytes, allocations, latency). A projection is not a result; a
+  change whose measured benefit is nil says so.
 - A change that needs another of these modules' new version names it in `go.mod` in
   the same PR, before the tag exists, as if it were merged and tagged; a bump is
   never a PR of its own. Until the tag exists the gates run locally against the

@@ -428,6 +428,54 @@ func (s *Session) renderBars(d *audio.SongDef, tl [][audio.MusicSlots]audio.Patt
 	return s.eng.RenderBars(tl, heads, d.Root, d.ScaleID(), d.Chords, 1, only)
 }
 
+// sampledSong is a song on recorded notes, so an ear judges its notes apart from
+// its voices: each step where its bar puts it and held its length, at its
+// velocity and the song's tuning, on the instrument of sampledLines its line
+// plays on (playLines); the beat on the song's kit as its render plays it; only
+// the instruments listed when only is not nil; its length; no room or effect.
+func (s *Session) sampledSong(set *sampleSet, d *audio.SongDef, only []audio.InstrumentType) ([]float64, error) {
+	tl, err := s.songTimeline(d)
+	if err != nil {
+		return nil, err
+	}
+	heads := d.Heads()
+	starts := audio.BeatStarts(heads)
+	out := make([]float64, starts[len(starts)-1])
+	var drums []audio.InstrumentType
+	for i := range audio.DrumCount {
+		if only == nil || slices.Contains(only, i) {
+			drums = append(drums, i)
+		}
+	}
+	if len(drums) > 0 {
+		if out, err = s.renderBars(d, tl, drums); err != nil {
+			return nil, err
+		}
+	}
+	var lines [len(ripLines)][]audio.RipEvent
+	voices := ripVoices(d.Name)
+	for _, e := range audio.ExpectedEvents(tl, heads, d.Root, d.ScaleID(), d.Chords) {
+		if e.Instr.IsDrum() || only != nil && !slices.Contains(only, e.Instr) {
+			continue
+		}
+		// the line whose voice its track names, as compress names them, else
+		// the bass in the bass's slot and the melody in any other
+		reg := slices.Index(voices, audio.InstrumentName(e.Instr))
+		if reg < 0 {
+			reg = 0
+			if e.Slot == audio.RipPartSlots[audio.RipBass] {
+				reg = len(ripLines) - 1
+			}
+		}
+		lines[reg] = append(lines[reg], e)
+	}
+	if err := set.playLines(out, lines, d.Tuning); err != nil {
+		return nil, err
+	}
+	underFullScale(out)
+	return out, nil
+}
+
 // songTimeline resolves a song's bars, applying quietly what it plays that is
 // dirty, so it is registered as the document has it: the sounds its kit binds,
 // the patterns it names and the voices their tracks name
@@ -507,17 +555,36 @@ func cmdSong(s *Session, a []string) error {
 		_, err := s.reportSong(a[0], d, rp, "")
 		return err
 	}
-	// the instruments named after the file are the only ones that sound: a
-	// line of the song on its own, to hear it against the recording
+	// the instruments named after the file, and after sampled <dir>, are the
+	// only ones that sound: a line of the song on its own, to hear it against
+	// the recording
+	words, on := a[2:], ""
+	var set *sampleSet
+	var err error
+	if len(words) > 0 && words[0] == "sampled" {
+		if len(words) == 1 {
+			return fmt.Errorf("usage: %s", commands["song"].usage)
+		}
+		if set, err = loadSampleSet(s.path(words[1])); err != nil {
+			return err
+		}
+		words = words[2:]
+		on = fmt.Sprintf(", the melody on %s, the line under it on %s, the bass on %s, the beat on its kit", sampledLines[0], sampledLines[1], sampledLines[2])
+	}
 	var only []audio.InstrumentType
-	for _, name := range a[2:] {
+	for _, name := range words {
 		i, ok := audio.InstrumentByName(name)
 		if !ok {
 			return fmt.Errorf("%q: no such instrument (a drum or a registered voice; ls voice names them)", name)
 		}
 		only = append(only, i)
 	}
-	buf, err := s.renderSong(d, only)
+	var buf []float64
+	if set != nil {
+		buf, err = s.sampledSong(set, d, only)
+	} else {
+		buf, err = s.renderSong(d, only)
+	}
 	if err != nil {
 		return err
 	}
@@ -532,7 +599,7 @@ func cmdSong(s *Session, a []string) error {
 	if werr != nil {
 		return werr
 	}
-	fmt.Fprintf(s.out, "wrote %s: %s, %d bar(s) of %s at %d bpm (%.1fs)\n", a[1], d.Name, len(d.Bars), d.Signature(), d.BPM, float64(len(buf))/audio.AudioSampleRate)
+	fmt.Fprintf(s.out, "wrote %s: %s, %d bar(s) of %s at %d bpm (%.1fs)%s\n", a[1], d.Name, len(d.Bars), d.Signature(), d.BPM, float64(len(buf))/audio.AudioSampleRate, on)
 	return nil
 }
 

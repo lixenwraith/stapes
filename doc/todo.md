@@ -529,16 +529,21 @@ patterns and voices, is judged in a browser and carried to the bank by hand, unt
 TUI plays a loop and its label so with those controls, and a GUI beside it does the
 same, as vif has both.
 
-### Keep a rip's notes on recorded ones only if the ear judges by them
+### Keep a rip's and a song's notes on recorded ones only if the ear judges by them
 
 - Priority: P1
-- Affected files: `sampler.go` (`sampledRip`, `sampledLines`), `fit.go` (`cmdNotes`)
+- Affected files: `sampler.go` (`sampledRip`, `sampledLines`, `playLines`),
+  `fit.go` (`cmdNotes`), `dictionary.go` (`sampledSong`, `cmdSong`)
 
 `notes <name> <file.wav> sampled <dir>` plays a transcript on plain recorded
-instruments, so an ear page asks about notes and not about the engine's voices.
-Lixen's ear on the first page that plays it beside the song decides it: where it
-does not let him judge a rip's notes better than the song does, the word and the
-two functions go, by 2026-12-19.
+instruments, so an ear page asks about notes and not about the engine's voices,
+and `song <name> <file.wav> sampled <dir>` plays the song on the same, so the
+page parts the song's notes from its voices. Lixen's ear on the page that plays
+them beside the song decides each: where the transcript's does not let him judge
+a rip's notes better than the song does, its word and `sampledRip` go, by
+2026-12-19; where the song's does not help him tell wrong notes from a wrong
+sound, its word and `sampledSong` go, by 2026-12-21; `playLines` and
+`sampledLines` go with the last.
 
 ### Hear what is struck
 

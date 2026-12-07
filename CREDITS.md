@@ -44,7 +44,8 @@ player 04; E-GMD and GuitarSet's train split are labelled and in no round yet.
 - **vocadito** v3, by Rachel Bittner, Katherine Pasalo, Juan José Bosch,
   Gabriel Meseguer Brocal and David Rubinstein,
   <https://doi.org/10.5281/zenodo.5578807>, CC BY 4.0. Its clips and their
-  notes only measure.
+  first annotator's notes only measure (`tool/rip-lab/labels/measured.py`), alone
+  and laid over held-out takes; they never train or fit.
 - **The NSynth Dataset**, by Jesse Engel, Cinjon Resnick, Adam Roberts, Sander
   Dieleman, Douglas Eck, Karen Simonyan and Mohammad Norouzi, made available
   by Google Inc., <https://magenta.withgoogle.com/datasets/nsynth>, CC BY 4.0,
@@ -66,8 +67,9 @@ player 04; E-GMD and GuitarSet's train split are labelled and in no round yet.
   <https://doi.org/10.5281/zenodo.5120004>, CC BY 4.0, whose recordings are
   Creative Commons and public-domain performances from the Isabella Stewart
   Gardner Museum, the European Archive Foundation and Musopen, each one's
-  source in its metadata. They are labelled with their aligned scores and only
-  measure. The Gardner Museum released its own concerts under CC BY-NC-ND 2.0,
+  source in its metadata. Its test recordings are labelled with their aligned
+  scores (`tool/rip-lab/labels/measured.py`) and only measure, a row an
+  ensemble; they never train or fit. The Gardner Museum released its own concerts under CC BY-NC-ND 2.0,
   which the set's record does not repeat.
 
 ## The engine's sounds

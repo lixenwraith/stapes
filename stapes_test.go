@@ -3207,8 +3207,10 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 	}
 	var was, now, before, after, rate float64
 	_, said, _ := strings.Cut(out.String(), "bare: drums ")
-	n, _ := fmt.Sscanf(said, "%f before, %f after: %f and %f hit(s) a minute heard where none plays, against %f given elsewhere", &was, &now, &before, &after, &rate)
-	if n != 5 || !strings.Contains(out.String(), "drums: drums F1 1.000 before, ") || before == 0 || after >= before || now <= was {
+	var dropWas, dropNow float64
+	n, _ := fmt.Sscanf(said, "%f before, %f after: %f and %f hit(s) a minute heard where none plays, %f and %f more its kind dropped, against %f given elsewhere",
+		&was, &now, &before, &after, &dropWas, &dropNow, &rate)
+	if n != 7 || !strings.Contains(out.String(), "drums: drums F1 1.000 before, ") || before == 0 || after >= before || now <= was || dropWas != 0 {
 		t.Errorf("want the drums' own F1 one at the start, and of the drumless loop a score that rose as the hits a minute heard there fell from over none:\n%s", out.String())
 	}
 	var notesWas, notesNow float64
@@ -3225,6 +3227,20 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 	}
 	if p, err := audio.LoadRipParams(data); err != nil || p.OnsetMin <= start.OnsetMin {
 		t.Errorf("wrote %+v (%v): want onset_min over the start's %g", p, err, start.OnsetMin)
+	}
+	// read as a guitar, the hits its kind drops are counted where none plays, and the kind said
+	takes, _, err := readTruthList(list, analysisEar{}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare, guitar := takes[1], soundGuitar
+	bare.kinds, bare.kind, bare.nodrums = map[string]audio.RipParams{soundGuitar: start}, &guitar, true
+	snd, err := bare.sound()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := bare.count(snd, start, s.lead); err != nil || c.droppedBy == [audio.DrumCount]int{} || c.drums.heard != 0 || c.kinds[soundGuitar] != 1 {
+		t.Errorf("the drumless loop read as a guitar counts %v dropped, %d heard, kinds %v (%v): want its hits dropped and counted, none heard, its kind said", c.droppedBy, c.drums.heard, c.kinds, err)
 	}
 }
 
@@ -4207,6 +4223,50 @@ func TestATruthCountsNoNoteOutsideTheRipsPitches(t *testing.T) {
 	}
 }
 
+// TestAFalseNoteIsReadByWhatItSoundsBeside: a note heard that no note given
+// answers is read against the notes given sounding as it starts: a harmonic over
+// one, one's pitch rung again, a semitone or two beside, at C6 or over, else the rest.
+func TestAFalseNoteIsReadByWhatItSoundsBeside(t *testing.T) {
+	note := func(sec, end float64, midi int) audio.RipNote { return audio.RipNote{Start: sec, End: end, MIDI: midi} }
+	given := []audio.RipNote{note(0, 2, 48), note(4, 4.5, 60)}
+	heard := []audio.RipNote{note(0, 0.5, 48), note(1, 1.2, 67), note(1.2, 1.5, 48), note(1.4, 1.6, 50), note(3, 3.2, 86), note(3.5, 3.7, 55), note(4, 4.5, 60)}
+	ag := audio.MatchNotes(heard, given, true)
+	if got, want := unsaid(ag, given), [len(unsaidKinds)]int{1, 1, 1, 1, 1}; got != want {
+		t.Errorf("a twelfth over a held C3, the C3 again, a D3 beside it, a D6 and a G3 alone read %v, want %v", got, want)
+	}
+}
+
+// TestNotesFoundAreCountedByHowLoudTheyWereGiven: the notes a truth gives a
+// velocity are counted by how far each lies under its loudest, in bands of 6 dB,
+// found against given; a note given none is in no band.
+func TestNotesFoundAreCountedByHowLoudTheyWereGiven(t *testing.T) {
+	note := func(sec float64, vel float64) audio.RipNote {
+		return audio.RipNote{Start: sec, End: sec + 0.2, MIDI: 60, Vel: vel}
+	}
+	given := []audio.RipNote{note(0, 1), note(1, 0.9), note(2, 0.4), note(3, 0.2), note(4, 0.05), note(5, -1)}
+	ag := audio.MatchNotes([]audio.RipNote{note(0, 1), note(2, 1), note(5, 1)}, given, true)
+	if got, want := byLoudness(ag, given), [len(loudBands)]noteCount{{1, 2, 0}, {1, 1, 0}, {0, 1, 0}, {0, 1, 0}}; got != want {
+		t.Errorf("notes found by loudness %v, want %v", got, want)
+	}
+}
+
+// TestASungNoteIsFoundWhereItsCentsPutIt: a label's note whose cents' median lies
+// over half a semitone from its cell is read at the semitone they put its sound
+// on; a label none of whose notes moves gives no such notes.
+func TestASungNoteIsFoundWhereItsCentsPutIt(t *testing.T) {
+	sung := func(midi int, cents ...float64) corpusEvent {
+		return corpusEvent{Frame: 10, End: 20, Drum: -1, MIDI: midi, Vel: -1, Wave: -1, Family: -1, Cents: cents}
+	}
+	lab := corpusLoop{Events: []corpusEvent{sung(60, 70, math.NaN(), 80, 60), sung(64, 20, 30), sung(67, -90, -80, -120), {Frame: 5, Drum: 0, Wave: -1}}}
+	notes, moved := lab.sounding()
+	if pitches := []int{notes[0].MIDI, notes[1].MIDI, notes[2].MIDI}; moved != 2 || len(notes) != 3 || !slices.Equal(pitches, []int{61, 64, 66}) {
+		t.Errorf("sounding %v, %d moved, want 61, 64 and 66 with two moved", pitches, moved)
+	}
+	if notes, moved := (corpusLoop{Events: []corpusEvent{sung(64, 20, 30)}}).sounding(); notes != nil || moved != 0 {
+		t.Errorf("a label whose notes all sound on their cells gives %v, %d moved, want none", notes, moved)
+	}
+}
+
 // TestRenderAndCorpusWriteWhatTheEngineHears: render writes the slots' music to a
 // WAV the rip reads back at the transport's tempo, and corpus writes loops with
 // their frames and labelled events in the layout the trainer reads.
@@ -5018,7 +5078,7 @@ save sound %s
 	}
 	out.Reset()
 	runOrFatal(t, s, &out, fmt.Sprintf("truth loop %s timed\n", filepath.Join(dir, "staged.json")))
-	for _, want := range []string{"lost     1 of the notes given, by stage: path 1\n", "added    1, by stage: path 1\n"} {
+	for _, want := range []string{"lost     1 of the notes given, by stage: path 1\n", "added    1, by stage: path 1; beside the notes given, "} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q from a label less the rip's first note and with one at no pitch it heard:\n%s", want, out.String())
 		}

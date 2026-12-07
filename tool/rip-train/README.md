@@ -268,8 +268,14 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit 
   and puts its rows first: a guitar's notes found, false notes a minute and
   ends right, alone, under a kit and under a kit and a singer, the same notes
   each time; sung notes found, alone and over both; a kit's hits found and
-  false a minute, alone, under a guitar and under both; bars where the kit is
-  laid in time.
+  false a minute, alone, under a guitar and under both, and by drum; a
+  guitar's false notes a minute by what each sounds beside (a harmonic over a
+  note given, its pitch rung again, a semitone or two beside, at C6 or over,
+  the rest); sung notes found where their cents put the sound, and by how far
+  under the take's loudest each was given; hits a minute where no kit plays,
+  written and heard (with those a kind no drum plays in dropped), by drum, and
+  the share read as drums; bars where the kit is laid in time. Its first line
+  names the sets and the judge the reading stood under.
   A figure is a sum over a sum across its row's recordings, given with half
   the 95% range of it over the recordings drawn again 1000 times and what it is
   over; a row against its block's first, and with `BASE` each figure against

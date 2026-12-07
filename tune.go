@@ -1197,6 +1197,26 @@ func (l corpusLoop) notes() []audio.RipNote {
 	return out
 }
 
+// sounding is a label's notes as notes gives them, each at the semitone its
+// cents put its sound on where their median lies over half a semitone from its
+// cell, and how many that moves; nil where it moves none
+func (l corpusLoop) sounding() ([]audio.RipNote, int) {
+	notes, moved, k := l.notes(), 0, 0
+	for _, e := range l.Events {
+		if e.Drum >= 0 || e.MIDI <= 0 {
+			continue
+		}
+		if c := median(slices.DeleteFunc(slices.Clone(e.Cents), math.IsNaN)); math.Abs(c) > 50 {
+			notes[k].MIDI, moved = notes[k].MIDI+int(math.Round(c/100)), moved+1
+		}
+		k++
+	}
+	if moved == 0 {
+		return nil, 0
+	}
+	return notes, moved
+}
+
 // said is what a label says past its notes' pitches and starts, its hits' times
 // and its bars: its key, where it names one (a root over MIDI 0, as no
 // recording's and no overlap's is), its chords in its recording's seconds, each
@@ -3018,6 +3038,13 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	for c, name := range conds {
 		if sums[c].notes.given > 0 {
 			fmt.Fprintf(s.out, "%s: F1 %.3f before, %.3f after\n", name, sums[c].notes.f1(), after[c].notes.f1())
+			if was, now := sums[c].sounding, after[c].sounding; was.given > 0 {
+				fmt.Fprintf(s.out, "%s: by the pitch that sounds F1 %.3f before, %.3f after, %d and %d found of %d given, %d moved a semitone or more\n",
+					name, was.f1(), now.f1(), was.hits, now.hits, was.given, sums[c].moved)
+			}
+			if was := loudWords(sums[c].byLoud); was != "" {
+				fmt.Fprintf(s.out, "%s: found by how far under its recording's loudest note given, %s before; %s after\n", name, was, loudWords(after[c].byLoud))
+			}
 		} else if sums[c].noteless > 0 {
 			fmt.Fprintf(s.out, "%s: notes %.1f a minute before, %.1f after, heard where none plays\n", name, float64(sums[c].notes.heard)/sums[c].noteless, float64(after[c].notes.heard)/sums[c].noteless)
 		}
@@ -3025,13 +3052,23 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 			now, _ := after[c].drumScore(sums[c], rate)
 			if sums[c].drums.given > 0 {
 				fmt.Fprintf(s.out, "%s: drums F1 %.3f before, %.3f after\n", name, was, now)
-				if b := sums[c].byDrum; b[audio.InstrTom].given+b[audio.InstrCymbal].given > 0 {
-					fmt.Fprintf(s.out, "%s: by drum before %s; after %s\n", name, drumFigures(b), drumFigures(after[c].byDrum))
-				}
 			} else {
-				fmt.Fprintf(s.out, "%s: drums %.3f before, %.3f after: %.1f and %.1f hit(s) a minute heard where none plays, against %.0f given elsewhere\n",
-					name, was, now, float64(sums[c].drums.heard)/sums[c].drumless, float64(after[c].drums.heard)/sums[c].drumless, rate)
+				wasDropped, _ := sums[c].dropped()
+				nowDropped, _ := after[c].dropped()
+				fmt.Fprintf(s.out, "%s: drums %.3f before, %.3f after: %.1f and %.1f hit(s) a minute heard where none plays, %.1f and %.1f more its kind dropped, against %.0f given elsewhere\n",
+					name, was, now, float64(sums[c].drums.heard)/sums[c].drumless, float64(after[c].drums.heard)/sums[c].drumless,
+					float64(wasDropped)/sums[c].drumless, float64(nowDropped)/sums[c].drumless, rate)
 			}
+			fmt.Fprintf(s.out, "%s: by drum before %s; after %s\n", name, drumFigures(sums[c].byDrum), drumFigures(after[c].byDrum))
+		}
+		if k := sums[c].kinds; len(k) > 0 {
+			var read []string
+			for _, kind := range slices.Sorted(maps.Keys(k)) {
+				read = append(read, fmt.Sprintf("%s %d", kind, k[kind]))
+			}
+			was, by := sums[c].dropped()
+			now, _ := after[c].dropped()
+			fmt.Fprintf(s.out, "%s: read as %s, %d and %d hit(s) dropped by a kind no drum plays in (%s before)\n", name, strings.Join(read, ", "), was, now, by)
 		}
 		if was, now := sums[c].struck, after[c].struck; was.by.given > 0 {
 			fmt.Fprintf(s.out, "%s: struck F1 %.3f before, %.3f after, the lines' hits %.3f, %.3f, by time alone over %d instant(s) given; each of their %d strike(s) its own hit, %.3f, %.3f, the lines' %.3f, %.3f, and one hit an instant %.3f at most\n",
@@ -3070,7 +3107,7 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 		if len(lacks) > 0 {
 			fmt.Fprintf(s.out, "%s: no %s given\n", name, strings.Join(lacks, ", "))
 		}
-		was, now := stageLines(sums[c].stages), stageLines(after[c].stages)
+		was, now := stageLines(sums[c].stages, sums[c].unsaid), stageLines(after[c].stages, after[c].unsaid)
 		for i, l := range was {
 			if i < len(now) && l == now[i] {
 				fmt.Fprintf(s.out, "%s: %s %s, before and after\n", name, l[0], l[1])
@@ -3214,6 +3251,8 @@ type truthTake struct {
 	pieces         bool            // its hits are read by a kit's five drums where its keys name a piece (byPiece)
 	judge          *audio.RipJudge // what rules its rip's strikes, nil for the installed scores
 	said           *labelSaid      // a label's key and chords, nil for a truth that is no label
+	sounding       []audio.RipNote // a label's notes at the pitch their cents sound at, nil where none moves (corpusLoop.sounding)
+	moved          int             // the notes it moves
 	// kinds are the sets a root holds for a kind of sound, and kind what its
 	// first rip read it as (kindOf): one of a kind with a set is ripped under it,
 	// and with no drums where its hits are of a kind no drum plays in (nodrums)
@@ -3353,6 +3392,7 @@ func (l truthLine) take(sum [sha256.Size]byte, fe audio.RipFrontEnd, frames, wei
 		beats, downbeats := lab.grid()
 		notes := lab.notes()
 		t.truth, t.hits, t.strikes, t.beats, t.lines, t.said = func(*audio.Rip) ([]audio.RipNote, error) { return notes, nil }, lab.hits(), lab.strikes(), beats, downbeats, lab.said()
+		t.sounding, t.moved = lab.sounding()
 		t.drums = true // a label holds every event of its loop, so no hit there is none played
 	case isMIDI(l.truth):
 		score, err := audio.ReadMIDI(bytes.NewReader(given))
@@ -3443,16 +3483,36 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	if err != nil {
 		return missed, fmt.Errorf("%s: %w", t.wav, err)
 	}
+	heard := func() []audio.RipHit { // the hits a drum count reads: by a kit's five drums, or its three lines
+		if t.pieces {
+			return r.Hits()
+		}
+		return onLines(r.Hits())
+	}
+	var dropped [audio.DrumCount]int
 	if t.nodrums {
+		for _, h := range heard() {
+			if h.Drum >= 0 && h.Drum < audio.DrumCount {
+				dropped[h.Drum]++
+			}
+		}
 		dropDrums(r)
 	}
 	given, err := t.truth(r)
 	if err != nil {
 		return missed, fmt.Errorf("%s: %w", t.truthFile, err)
 	}
-	ag, _ := matchHeard(r, given, t.timed)
+	ag, counted := matchHeard(r, given, t.timed)
 	ag = ag.Until(float64(len(snd.x)) / audio.RipRate) // nothing heard ends past the recording
-	c := truthCount{notes: everyNote(ag), lines: len(t.lines), drummed: missed.drummed, drumless: missed.drumless}
+	c := truthCount{notes: everyNote(ag), lines: len(t.lines), drummed: missed.drummed, drumless: missed.drumless, droppedBy: dropped,
+		unsaid: unsaid(ag, counted), byLoud: byLoudness(ag, counted)}
+	if t.sounding != nil {
+		as, _ := matchHeard(r, t.sounding, t.timed)
+		c.sounding, c.moved = everyNote(as), t.moved
+	}
+	if t.kind != nil {
+		c.kinds = map[string]int{cmp.Or(*t.kind, "no kind"): 1}
+	}
 	if c.notes.given == 0 { // a truth is its recording's notes: one that gives none says none plays
 		c.noteless = float64(len(snd.x)) / audio.RipRate / 60
 	}
@@ -3462,11 +3522,7 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	var hg *audio.HitsAgreement
 	tol := 30 / float64(r.BPM) / audio.StepsPerBeat
 	if t.drums {
-		heard := r.Hits()
-		if !t.pieces {
-			heard = onLines(heard)
-		}
-		hg = new(audio.MatchHits(heard, t.hits, tol, t.timed))
+		hg = new(audio.MatchHits(heard(), t.hits, tol, t.timed))
 		for d, l := range hg.Drums {
 			c.drums, c.byDrum[d] = c.drums.plus(noteCount{l.Matched, l.B, l.A}), noteCount{l.Matched, l.B, l.A}
 		}
@@ -3509,6 +3565,12 @@ type truthCount struct {
 	stages                      audio.StageReading       // what each stage of the decoders lost and added
 	paths                       [audio.PathJoint + 1]int // the rips whose grid each path decoded
 	byDrum                      [audio.DrumCount]noteCount
+	unsaid                      [len(unsaidKinds)]int     // the notes heard and not given, by what each sounds beside (unsaid)
+	byLoud                      [len(loudBands)]noteCount // the notes given a velocity, by how far under the loudest given (byLoudness)
+	sounding                    noteCount                 // the notes by the pitch that sounds, where cents move one (corpusLoop.sounding)
+	moved                       int                       // of those, the notes moved
+	droppedBy                   [audio.DrumCount]int      // the hits a kind no drum plays in dropped, by drum
+	kinds                       map[string]int            // the recordings read as each kind of sound (kindOf)
 }
 
 // keyCount is of the recordings whose truth names a key those whose rip names
@@ -3540,7 +3602,56 @@ func (c truthCount) plus(o truthCount) truthCount {
 		c.keys.plus(o.keys),
 		audio.ChordReading{Given: c.chords.Given + o.chords.Given, Right: c.chords.Right + o.chords.Right},
 		statedCount{c.stated.ends + o.stated.ends, c.stated.loud + o.stated.loud, c.stated.hitLoud + o.stated.hitLoud, c.stated.parts + o.stated.parts, c.stated.keys + o.stated.keys, c.stated.chords + o.stated.chords},
-		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum)}
+		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum),
+		addUnsaid(c.unsaid, o.unsaid), addCounts(c.byLoud, o.byLoud), c.sounding.plus(o.sounding), c.moved + o.moved, addDropped(c.droppedBy, o.droppedBy), addKinds(c.kinds, o.kinds)}
+}
+
+func addUnsaid(a, b [len(unsaidKinds)]int) [len(unsaidKinds)]int {
+	for i := range a {
+		a[i] += b[i]
+	}
+	return a
+}
+
+func addDropped(a, b [audio.DrumCount]int) [audio.DrumCount]int {
+	for i := range a {
+		a[i] += b[i]
+	}
+	return a
+}
+
+// dropped is the hits a kind no drum plays in dropped, and those by drum as words
+func (c truthCount) dropped() (int, string) {
+	var n int
+	var by []string
+	for d, k := range c.droppedBy {
+		if n += k; k > 0 {
+			by = append(by, fmt.Sprintf("%s %d", audio.InstrumentType(d), k))
+		}
+	}
+	return n, strings.Join(by, ", ")
+}
+
+func addCounts(a, b [len(loudBands)]noteCount) [len(loudBands)]noteCount {
+	for i := range a {
+		a[i] = a[i].plus(b[i])
+	}
+	return a
+}
+
+// addKinds is two counts of kinds as one, nil where neither holds any
+func addKinds(a, b map[string]int) map[string]int {
+	if a == nil && b == nil {
+		return nil
+	}
+	out := maps.Clone(a)
+	if out == nil {
+		out = map[string]int{}
+	}
+	for k, n := range b {
+		out[k] += n
+	}
+	return out
 }
 
 func addPaths(a, b [audio.PathJoint + 1]int) [audio.PathJoint + 1]int {
@@ -3776,12 +3887,13 @@ func addDrums(a, b [audio.DrumCount]noteCount) [audio.DrumCount]noteCount {
 	return a
 }
 
-// drumFigures is each drum's F1 and the hits given of it, a drum neither side has left out
+// drumFigures is each drum's F1 of the hits given of it, those found and those
+// heard that none given answers, a drum neither side has left out
 func drumFigures(b [audio.DrumCount]noteCount) string {
 	var out []string
 	for d, c := range b {
 		if c.given+c.heard > 0 {
-			out = append(out, fmt.Sprintf("%s %.3f of %d", audio.InstrumentType(d), c.f1(), c.given))
+			out = append(out, fmt.Sprintf("%s %.3f of %d (%d found, %d false)", audio.InstrumentType(d), c.f1(), c.given, c.hits, c.heard-c.hits))
 		}
 	}
 	return strings.Join(out, ", ")

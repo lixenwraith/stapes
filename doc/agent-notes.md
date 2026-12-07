@@ -208,6 +208,11 @@ proves wrong or that a document now states, and link the document instead.
 
 ## The rip and its truths
 
+- **A note added is "rung again" while a note given of its pitch sounds by its
+  end, not by its ring.** `unsaid` reads a label's `end`, and a loop that lets a
+  note ring past it (`rings`) gives none of the ring: a note struck where the
+  ring still sounds counts with the rest. To count it, read a copy of the labels
+  with each note's end moved to its ring's.
 - **A stage's loss is read off the rip's own record**: `truth` ends with its
   stages and `tune ... truth` says them a condition (audio's `ReadStages` over
   `Rip.Stages`, which the session's rips and every take keep). A reading is

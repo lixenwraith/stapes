@@ -139,7 +139,11 @@ flowchart TD
      over a half that started none coming back where its odds reach a half,
      as a note that runs to its release as the decoder's own do, or not at all
      where its pitch does not sound. With no judge the rip is the installed
-     scores', byte for byte.
+     scores', byte for byte. A drum's hit or a burst of no pitch covers the
+     notes sounding under it: a strike of a pitch still sounding there is
+     read past the cover, on the lines its ring held before it, and is no
+     note where it holds the ring's sound or less, whoever rules; a note held
+     into a cover and not found past it ends where the cover began.
    - **The voices.** Each note is told its voice (`tell`) from what the notes
      model says plays its pitch over the frames it sounds, a wave, genes and a
      family where its share passes the measure the weight file carries, and a

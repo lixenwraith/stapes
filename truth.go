@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/lixenwraith/audio"
@@ -137,7 +138,7 @@ func cmdTruth(s *Session, a []string) error {
 		c.read(rp.rip, ag, hg, lab.said())
 		reportReadings(s.out, c)
 	}
-	for _, l := range stageLines(audio.ReadStages(rp.rip, ag, hg, 30/float64(rp.rip.BPM)/audio.StepsPerBeat)) {
+	for _, l := range stageLines(audio.ReadStages(rp.rip, ag, hg, 30/float64(rp.rip.BPM)/audio.StepsPerBeat), unsaid(ag, truth)) {
 		fmt.Fprintf(s.out, "%-8s %s\n", l[0], l[1])
 	}
 	return nil
@@ -145,9 +146,10 @@ func cmdTruth(s *Session, a []string) error {
 
 // stageLines is a stage reading as truth says it, a line a kind: the notes
 // given the rip lacks, with why the strikes refused those lost there, the notes
-// it adds, the ends it puts wrong, and the hits lost and added, each by stage,
-// the largest first; none for a rip that kept no stages
-func stageLines(r audio.StageReading) [][2]string {
+// it adds and what they sound beside (unsaid), the ends it puts wrong, and the
+// hits lost and added, each by stage, the largest first; none for a rip that
+// kept no stages
+func stageLines(r audio.StageReading, notes [len(unsaidKinds)]int) [][2]string {
 	if r.Lost == nil {
 		return nil
 	}
@@ -156,7 +158,7 @@ func stageLines(r audio.StageReading) [][2]string {
 		lost += "; at the strikes, " + countWords(r.Refused)
 	}
 	return [][2]string{{"lost", lost},
-		{"added", fmt.Sprintf("%d, by stage: %s", total(r.Added), countWords(r.Added))},
+		{"added", fmt.Sprintf("%d, by stage: %s; beside the notes given, %s", total(r.Added), countWords(r.Added), unsaidWords(notes))},
 		{"ends", fmt.Sprintf("%d wrong, by stage: %s", total(r.Ends), countWords(r.Ends))},
 		{"hits", fmt.Sprintf("%d lost, by stage: %s; %d added, by stage: %s", total(r.HitsLost), countWords(r.HitsLost), total(r.HitsAdded), countWords(r.HitsAdded))}}
 }
@@ -326,6 +328,101 @@ func reportReadings(w io.Writer, c truthCount) {
 	if len(lacks) > 0 {
 		fmt.Fprintf(w, "the label gives no %s\n", strings.Join(lacks, ", "))
 	}
+}
+
+// unsaidKinds are what a note heard and not given may sound beside, the notes
+// given sounding as it starts, in the order a note is read by: over one by a
+// harmonic (harmonics), at one's pitch while it rings, a semitone or two from
+// one, else at C6 or over, else none of those
+var unsaidKinds = [...]string{"a harmonic", "rung again", "beside", "at C6 or over", "the rest"}
+
+// harmonics are the semitones the second to the eighth harmonic lie over a note
+var harmonics = []int{12, 19, 24, 28, 31, 34, 36}
+
+// ringSlack is the seconds either side of a note given within which a note heard
+// starts while it sounds: the matcher's window
+const ringSlack = 0.1
+
+// unsaid is the notes ag heard and does not match by what each sounds beside
+// among the notes given (unsaidKinds)
+func unsaid(ag audio.Agreement, given []audio.RipNote) (out [len(unsaidKinds)]int) {
+	for _, n := range ag.All.OnlyA {
+		var near []int // a note given sounding as it starts: how far over that note it lies
+		for _, g := range given {
+			if g.MIDI >= 0 && ag.At(g.Start)-ringSlack <= n.Start && n.Start <= ag.At(g.End)+ringSlack {
+				near = append(near, n.MIDI-g.MIDI-ag.Shift)
+			}
+		}
+		has := func(by ...int) bool {
+			return slices.ContainsFunc(near, func(d int) bool { return slices.Contains(by, d) })
+		}
+		switch {
+		case has(harmonics...):
+			out[0]++
+		case has(0):
+			out[1]++
+		case has(-2, -1, 1, 2):
+			out[2]++
+		case n.MIDI >= 84:
+			out[3]++
+		default:
+			out[4]++
+		}
+	}
+	return out
+}
+
+// unsaidWords says the notes heard and not given by what they sound beside
+func unsaidWords(c [len(unsaidKinds)]int) string {
+	words := make([]string, len(c))
+	for i, n := range c {
+		words[i] = fmt.Sprintf("%s %d", unsaidKinds[i], n)
+	}
+	return strings.Join(words, ", ")
+}
+
+// loudBands are the dB under the loudest note given a velocity that a note's
+// velocity is read from, each band to the next
+var loudBands = [...]float64{0, 6, 12, 18}
+
+// byLoudness is the notes given a velocity, and of them those ag matches, by
+// the band of how far each lies under the loudest (loudBands)
+func byLoudness(ag audio.Agreement, given []audio.RipNote) (out [len(loudBands)]noteCount) {
+	top := 0.0
+	for _, g := range given {
+		top = max(top, g.Vel)
+	}
+	band := func(v float64) int {
+		under := 20 * math.Log10(top/v)
+		return max(sort.SearchFloat64s(loudBands[:], under+1e-9)-1, 0)
+	}
+	for _, g := range given {
+		if g.Vel > 0 {
+			out[band(g.Vel)].given++
+			out[band(g.Vel)].hits++
+		}
+	}
+	for _, g := range ag.All.OnlyB {
+		if g.Vel > 0 {
+			out[band(g.Vel)].hits--
+		}
+	}
+	return out
+}
+
+// loudWords says the notes found by how loud each was given, nil for no velocity given
+func loudWords(c [len(loudBands)]noteCount) string {
+	var words []string
+	for i, b := range c {
+		if b.given > 0 {
+			to := "or more"
+			if i+1 < len(loudBands) {
+				to = fmt.Sprintf("to %g", loudBands[i+1])
+			}
+			words = append(words, fmt.Sprintf("%g %s dB %d of %d", loudBands[i], to, b.hits, b.given))
+		}
+	}
+	return strings.Join(words, ", ")
 }
 
 // matchHeard matches a rip's notes to a truth's as MatchNotes does, the notes

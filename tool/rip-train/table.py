@@ -35,7 +35,11 @@ QUIET = r"struck ([0-9.]+) strike\(s\) a minute before, [0-9.]+ after, the lines
 NOTELESS = r"notes ([0-9.]+) a minute before, [0-9.]+ after, heard where none plays"
 LOST, ADDED = r"lost (\d+) of the notes given", r"added (\d+), by stage"
 HITS = r"hits (\d+) lost, by stage: .*?; (\d+) added, by stage"
-BY_DRUM = r"by drum before (.*?); after"  # each drum's F1 and the hits given of it, where a truth gives a tom or a cymbal
+BY_DRUM = r"by drum before (.*?); after"  # each drum's F1, the hits given of it, those found and those false
+UNSAID = r"; beside the notes given, (.*)$"  # on the added line: the notes added by what each sounds beside
+SOUNDING = r"by the pitch that sounds F1 [0-9.]+ before, [0-9.]+ after, (\d+) and \d+ found of (\d+) given"
+LOUD = r"found by how far under its recording's loudest note given, (.*?) before;"
+KINDS = r"read as (.*), (\d+) and \d+ hit\(s\) dropped by a kind no drum plays in \((.*) before\)"
 ON_BARS = r"bars [0-9.]+ before, [0-9.]+ after: downbeats on a line ([0-9.]+), [0-9.]+, beats on a beat ([0-9.]+),"
 # the table's columns and their widths: the readings, the ends right in notes after the ends' share, the grids the joint path
 # decoded of the rips after the bars
@@ -44,15 +48,26 @@ FIRST = ("models", "judge", "start")  # the rows no search made, in the order th
 FELL = 0.005  # a fall under this is not said
 ROSE = 0.5  # nor a rise of the notes a minute heard where none plays under this
 DRAWS, SEED = 1000, 0  # a mix's figure's interval: its recordings drawn again this many times, by this seed
+UNSAID_KINDS = ("a harmonic", "rung again", "beside", "at C6 or over", "the rest")  # stapes' unsaidKinds
+LOUD_BANDS = ("0 to 6 dB", "6 to 12 dB", "12 to 18 dB", "18 or more dB")  # stapes' loudBands
+DRUMS = ("kick", "snare", "hihat", "tom", "cymbal")
 # a mixes list's blocks: a title, what its counts are over, its figures, and a row each: its name, the condition its part
 # is read on (the part's own label) and the one its whole mix is (the label of every part), as mixes.py names them; a row
 # after the first is set beside the first
 BLOCKS = (
     ("a guitar's notes", "notes", ("found", "false a minute", "ends right"),
      (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv:g", "gkv"))),
-    ("sung notes", "notes", ("found",), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
+    ("a guitar's false notes a minute, by what each sounds beside", "minutes", UNSAID_KINDS,
+     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv", "gkv"))),
+    ("sung notes", "notes", ("found", "found where it sounds"), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
+    ("sung notes found, by how far under the take's loudest", "notes", LOUD_BANDS, (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("a kit's hits", "hits", ("hits found", "hits false a minute"),
      (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
+    ("a kit's hits found, by drum", "hits", DRUMS, (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
+    ("false hits a minute, by drum", "minutes", tuple(f"{d} a minute" for d in DRUMS),
+     (("a kit alone", "k", "k"), ("a kit under a guitar", "gk", "gk"), ("a kit under a guitar and a singer", "gkv", "gkv"),
+      ("a guitar, no kit", "g", "g"), ("a guitar and a singer, no kit", "gv", "gv"))),
+    ("hits where no kit plays", "minutes", ("hits a minute", "heard a minute", "read as drums"), (("a guitar", "g", "g"), ("a guitar and a singer", "gv", "gv"))),
     ("bars, a kit laid in time", "bar lines", ("downbeats on a line", "beats on a beat"),
      (("the guitar alone", "g", "g"), ("guitar and kit", "gk", "gk"), ("guitar, kit and singer", "gkv", "gkv"))),
 )
@@ -67,6 +82,17 @@ FIGURES = {
     "downbeats on a line": (lambda p, w: (p["on line"], p["lines"]), True, 3),
     "beats on a beat": (lambda p, w: (p["on beat"], p["beats"]), True, 3),
 }
+FIGURES |= {
+    "found where it sounds": (lambda p, w: (p["sounding found"], p["sounding given"]), True, 3),
+    "hits a minute": (lambda p, w: (w["hits added"], w["minutes"]), False, 1),
+    "heard a minute": (lambda p, w: (w["hits added"] + w["dropped"], w["minutes"]), False, 1),
+    "read as drums": (lambda p, w: (w["kinds"].get("drums", 0), sum(w["kinds"].values())), False, 3),
+}
+FIGURES |= {k: ((lambda k: lambda p, w: (w["unsaid"].get(k, 0), w["minutes"]))(k), False, 1) for k in UNSAID_KINDS}
+FIGURES |= {b: ((lambda b: lambda p, w: p["loud"].get(b, (0, 0)))(b), True, 3) for b in LOUD_BANDS}
+FIGURES |= {d: ((lambda d: lambda p, w: p["by drum"].get(d, (0, 0, 0, 0))[2:0:-1])(d), True, 3) for d in DRUMS}
+FIGURES |= {f"{d} a minute": ((lambda d: lambda p, w: (w["by drum"].get(d, (0, 0, 0, 0))[3] + w["dropped by"].get(d, 0), w["minutes"]))(d), False, 1)
+            for d in DRUMS}  # false, the hits a kind dropped counted: what the models heard
 OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"]}
 MIX = re.compile(r"^(g|k|v|gk|gv|gkv|gkv:g|gkv:v)\|([^|]+)\|(time|free)$")  # a mixes list's condition: what, its draw, how laid
 
@@ -92,10 +118,20 @@ def read(path: str) -> dict[str, dict[str, float]]:
                 row["lost"] = int(m.group(1))
             elif m := re.match(ADDED, rest):
                 row["added"] = int(m.group(1))
+                if u := re.search(UNSAID, rest):
+                    row["unsaid"] = {k: int(n) for k, n in re.findall(r"([^,]+?) (\d+)(?:, |$)", u.group(1))}
             elif m := re.match(HITS, rest):
                 row["hits lost"], row["hits added"] = int(m.group(1)), int(m.group(2))
             elif m := re.match(BY_DRUM, rest):
-                row["by drum"] = {d: (float(f1), int(n)) for d, f1, n in re.findall(r"(\w+) ([0-9.]+) of (\d+)", m.group(1))}
+                row["by drum"] = {d: (float(f1), int(n), int(found), int(false)) for d, f1, n, found, false in
+                                  re.findall(r"(\w+) ([0-9.]+) of (\d+) \((\d+) found, (\d+) false\)", m.group(1))}
+            elif m := re.match(SOUNDING, rest):
+                row["sounding found"], row["sounding given"] = int(m.group(1)), int(m.group(2))
+            elif m := re.match(LOUD, rest):
+                row["loud"] = {f"{a} dB": (int(found), int(given)) for a, found, given in re.findall(r"(\d+ (?:to \d+|or more)) dB (\d+) of (\d+)", m.group(1))}
+            elif m := re.match(KINDS, rest):
+                row["kinds"], row["dropped"] = {k: int(n) for k, n in re.findall(r"([a-z ]+) (\d+)", m.group(1))}, int(m.group(2))
+                row["dropped by"] = {d: int(n) for d, n in re.findall(r"(\w+) (\d+)", m.group(3))}
             else:
                 if m := re.match(ON_BARS, rest):
                     row["on line share"], row["on beat share"] = float(m.group(1)), float(m.group(2))
@@ -160,16 +196,31 @@ def recordings(listfile: str, log: str) -> dict[str, dict]:
             r["minutes"] = w.getnframes() / w.getframerate() / 60
         ev = lab["events"]
         r["given"] = sum(1 for e in ev if e["drum"] < 0 and e.get("midi", 0) > 0)
-        r["hits given"] = sum(n for _, n in r["by drum"].values()) if "by drum" in r else sum(1 for e in ev if e["drum"] >= 0)
+        r["hits given"] = sum(v[1] for v in r["by drum"].values()) if "by drum" in r else 0
         r["lines"], r["beats"] = len(lab.get("downbeats", [])), len(lab.get("beats", [])) if lab.get("downbeats") else 0
         r["on line"], r["on beat"] = round(r.get("on line share", 0) * r["lines"]), round(r.get("on beat share", 0) * r["beats"])
-        for k in ("matched", "wrong", "lost", "added", "hits lost", "hits added"):  # a rip that failed says none
+        for k in ("matched", "wrong", "lost", "added", "hits lost", "hits added", "dropped"):  # a rip that failed says none
             r.setdefault(k, 0)
+        r.setdefault("sounding found", r["given"] - r["lost"]), r.setdefault("sounding given", r["given"])  # no note moved
+        for k in ("unsaid", "loud", "by drum", "kinds", "dropped by"):
+            r.setdefault(k, {})
         for f1, given, lost, added in (("notes", "given", "lost", "added"), ("drums", "hits given", "hits lost", "hits added")):
             if r[given] and f1 in r and abs(2 * (r[given] - r[lost]) / (2 * r[given] - r[lost] + r[added]) - r[f1]) > 6e-4:
                 raise SystemExit(f"{log}: {cond}'s {f1} F1 {r[f1]:.3f} is not its counts' ({r[given]} given, {r[lost]} lost, {r[added]} added)")
         out[cond] = r
     return out
+
+
+def stood(log: str) -> str:
+    """the sets a log's rips stood under, by their files' names, and whether a judge ruled them"""
+    sets, judge = [], "no judge"
+    with open(log) as f:
+        for line in f:
+            if line.startswith("rip params "):
+                sets.append(os.path.basename(line.split()[2].rstrip(",")))
+            elif line.startswith("rip hears with "):
+                judge = "its judge" if ", the judge " in line else judge
+    return f"{', '.join(sets) or 'the built-in thresholds'}, {judge}"
 
 
 def figure(rows: list[tuple[dict, dict]], fn, rng: np.random.Generator) -> tuple[float, float]:
@@ -229,7 +280,7 @@ def mixes(listfile: str, logs: dict[str, str], base: str | None = None) -> str:
             out.append(f"{word} under {n}, against {base}, over twice the interval ({how}): {'; '.join(said)}" if said else f"nothing {word} under {n}, against {base}, over twice the interval")
     for n in names:
         draws = len({MIX.match(c).group(2) for c in counts[n]})
-        out.append(f"mixes under {n}: {draws} draws, each figure ± half the 95% range of its recordings drawn again {DRAWS} times, "
+        out.append(f"mixes under {n} ({stood(logs[n])}): {draws} draws, each figure ± half the 95% range of its recordings drawn again {DRAWS} times, "
                    f"a row against its block's first said over twice the interval")
         for title, over, figs, rs in BLOCKS:
             got = [(r, rows[n][(title, r)]) for r, _, _ in rs if (title, r) in rows[n]]

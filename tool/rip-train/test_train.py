@@ -1978,6 +1978,7 @@ def reading(given: int, lost: int, added: int, hits: int = 0, hits_lost: int = 0
              f"lost {lost} of the notes given, by stage: strikes {lost}", f"added {added}, by stage: strikes {added}", "ends 0 wrong, by stage: none"]
     if hits:
         lines.append(f"drums F1 {f1(hits, hits_lost, hits_added):.3f} before, 0 after")
+        lines.append(f"by drum before kick {f1(hits, hits_lost, hits_added):.3f} of {hits} ({hits - hits_lost} found, {hits_added} false); after kick")
     return lines + [f"hits {hits_lost} lost, by stage: none; {hits_added} added, by stage: none"]
 
 
@@ -2021,10 +2022,22 @@ class TheMixesTable(unittest.TestCase):
         """A figure is a sum over a sum across a row's recordings, beside the recordings and the notes it is over, its
         interval nothing where every recording reads alike and something where they differ."""
         lines = self.tabled({"same": self.read({}), "apart": self.read({("g", "a"): 0, ("g", "b"): 10, ("g", "c"): 20})})
-        alone = {n: lines[lines.index(next(x for x in lines if f"under {n}:" in x)) + 2].split() for n in ("same", "apart")}  # a guitar's first row
+        alone = {n: lines[lines.index(next(x for x in lines if f"under {n} (" in x)) + 2].split() for n in ("same", "apart")}  # a guitar's first row
         self.assertEqual(alone["same"][:6], ["alone", "3", "60", "1.000", "±", "0.000"])
         self.assertEqual(alone["apart"][:5], ["alone", "3", "60", "0.500", "±"])
         self.assertGreater(float(alone["apart"][5]), 0.1)
+
+    def test_hits_where_no_kit_plays_count_what_its_kind_dropped(self):
+        """Where no kit plays, the hits a kind no drum plays in dropped are counted beside those written, by drum, and
+        the recordings read as drums told apart."""
+        logs = self.read({})
+        for draw in "abc":
+            logs[f"g|{draw}|free"] += ["read as guitar 1, 6 and 6 hit(s) dropped by a kind no drum plays in (snare 6 before)"]
+        lines = self.tabled({"dropped": logs})
+        row = next(x for x in lines[lines.index(next(x for x in lines if x.strip().startswith("hits where no kit plays"))):] if x.strip().startswith("a guitar "))
+        self.assertEqual(row.split()[2:9], ["3", "0", "0.0", "±", "0.0", "360.0", "±"])
+        drums = next(x for x in lines if x.strip().startswith("a guitar, no kit"))
+        self.assertEqual(drums.split()[9:12], ["360.0", "±", "0.0"])  # the snare's column
 
     def test_a_fall_against_the_base_is_said_only_over_twice_its_interval(self):
         """Against a base, a share found that falls far from recordings that read alike is said first, as fallen; one

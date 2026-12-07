@@ -334,9 +334,9 @@ head beside the cues. What is left is the reading on trained weights:
     own beats are known where their list names them. Not taken: asking the
     drums' grid there, since the loop under them keeps another and which a
     listener counts is not the label's to say.
-  - A corpus cycles six tempos, which its held-out loops share: a round wants
-    `tempos` over a list before its held-out F1 says anything of a tempo it
-    never met.
+  - A corpus cycles twelve tempos from 60 to 200 bpm, which its held-out loops
+    share: a round wants `tempos` over a list before its held-out F1 says
+    anything of a tempo it never met.
   - The F1 counts a peak right within four frames, the strikes' reach, 46 ms;
     beat trackers are scored at 70 ms. Not taken: a reach of its own, a
     number set by hand for a line audio does not read.
@@ -500,6 +500,21 @@ open), until the read-back holds real mixes, which only measure, and counts each
 Another family's stand-in, the engine's instrument that plays a recorded part where the
 recording cannot, plays the recording's keys and not its family's (`familyKeys`), until
 each is held to its family's keys as the guitar's is (`guitarsInRange`).
+
+### The rings a label states
+
+- Priority: P2
+- Affected files: `tune.go` (`corpusEvent.Rings`), `tool/rip-train/train.py`,
+  `tool/rip-lab/audit/corpuscount.py`, `doc/rip-training.md` (§3, §5)
+
+A note let ring past its written end keeps that end in its label and states the
+frame its sound stops at (`rings`); no trainer reads it, so a ringing note's
+heads learn its written end while its sound rings on. Read by the round the
+corpus of v0.90.0 waits for: the notes model one pass on that corpus and one on
+the last, read on held-out take mixes by false notes a minute at C6 and over and
+by notes of a ringing pitch written again. Where the reading asks for a ring's
+frames (sounding past the end, its release at `rings`), the trainer reads the
+field; unread by 2027-02-28, it goes, its count in `corpuscount.py` with it.
 
 ### Hear a loop beside its label in the app
 

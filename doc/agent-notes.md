@@ -889,10 +889,20 @@ proves wrong or that a document now states, and link the document instead.
 - An overlap's notes last whole steps of its 120 bpm: a label's `end` is the
   step's, so a ring of notes the generator counts must use the step's length, or
   the label shows more sounding at once than the generator allowed.
-- A corpus cycles six tempos (`tuneTempos`) and its last loops are the ones
-  held out, so a held-out loop's tempo was always trained on: a beat head's
-  held-out F1 says nothing of a tempo it never met. `tempos a,b,c` takes a
-  list of any length.
+- A corpus cycles twelve tempos from 60 to 200 (`corpusTempos`), a bench six
+  (`tuneTempos`), and a corpus's last loops are the ones held out, so a held-out
+  loop's tempo was always trained on: a beat head's held-out F1 says nothing of
+  a tempo it never met. `tempos a,b,c` takes a list of any length.
+- `corpusMeters`' shares reach past the corpus: the bench's `meters` draws, a
+  test naming a seed's loop by its meter, and the lag tests' takes
+  (`drawDrums`), which keep the shares lag.go's constants were fitted on
+  (`lagShares`): on the new ones a 2/4 take of eight beats reads its halves
+  9 ms apart and the fit holds at no share. Move the shares, run all three.
+- A ring's gate in whole steps rounds down: rounded up, a note cut by its key
+  struck again sounds up to a step past the strike, and 3,848 of 6,184 ringing
+  notes in 400 loops did. A voice's ring is read by its RMS over 50 ms: at its
+  fundamental through 0.2 s, a modal voice's string pair beats to a null 100 dB
+  down.
 - A change that must not move the corpus or the bench is read before and after
   with an empty `XDG_CONFIG_HOME` and one root holding the models: the hash of
   `corpus <dir> 24 4 aug gen meters overlaps nowav`'s files, `bench 12 4` and

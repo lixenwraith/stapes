@@ -126,5 +126,42 @@ class BandsLineUps(unittest.TestCase):
             self.assertIn("MAY NOT BE, a line-up's share off the table's by more than four binomial deviations: 1; first: a guitar + bass + kit: 25 of 100", run.stdout)
 
 
+class RegisterLengthAndRings(unittest.TestCase):
+    def test_e_notes_at_c6_lengths_tempos_and_rings_are_counted(self):
+        """Two arranged loops, of 4 bars at 60 bpm and of 8 at 200: a note at C6 is counted by its part; the loops'
+        bars, seconds and tempos; a piano's note and a guitar's let ring past their ends by their rings, the guitar's
+        key struck again while it rings. A ring on a voice of a sine, one that ends where its note does and one on a
+        drum's hit may not be."""
+        fams = ['piano', 'guitar', 'voice', 'bass', 'strings', 'winds', 'synth', 'drums', 'unknown']
+        note = lambda f, end, midi, wave, family, part, **ring: dict({'frame': f, 'end': end, 'drum': -1, 'midi': midi, 'vel': 0.5, 'wave': wave,
+                                                                      'family': fams.index(family), 'part': part, 'instr': family}, **ring)
+        loop = lambda bpm, bars, frames, *events: {'bpm': bpm, 'root': 0, 'scale': 0, 'bars': bars, 'tuning': 0, 'frames': frames, 'kind': 'arranged',
+                                                   'beats': [0, 100], 'downbeats': [0], 'events': list(events)}
+        labels = [loop(60, 4, 400, note(0, 10, 60, 4, 'piano', 'chords', rings=30), note(10, 20, 84, 4, 'piano', 'chords'), note(40, 50, 60, 4, 'piano', 'chords')),
+                  loop(200, 8, 800, note(0, 10, 64, 3, 'guitar', 'comp', rings=50), note(20, 30, 64, 3, 'guitar', 'comp'), note(0, 30, 72, 0, 'synth', 'melody'))]
+        with tempfile.TemporaryDirectory() as d:
+            def count():
+                with open(f'{d}/corpus.json', 'w') as f: json.dump({'loops': 2, 'families': fams, 'waves': ['sine', 'saw', 'square', 'string', 'modal']}, f)
+                for i, l in enumerate(labels):
+                    with open(f'{d}/loop_{i:03d}.json', 'w') as f: json.dump(l, f)
+                return subprocess.run([sys.executable, SCRIPT, d, 'nowav'], capture_output=True, text=True)
+            run = count()
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            for said in ('at C6 or over: 1 notes (16.7%); by part: chords 33.3% of 3',
+                         'lengths: arranged and bank loops by bars: 4 1, 8 1; seconds a loop from 4.6 to 9.3, median 7.0, mean 7.0; 0.00 hours in all',
+                         'tempos: 60 to 200 bpm over 2 tempos; by tempo: 60 1, 200 1',
+                         'notes let ring past their end: 2 of 6 (33.3%), past it by 0.23 to 0.46 s, median 0.35, nine in ten under 0.44; by family: piano 1, guitar 1; '
+                         'their key struck again while they ring: 1', 'nothing that may not be'):
+                self.assertIn(said, run.stdout)
+            labels[1]['events'][2]['rings'] = 40
+            labels[0]['events'][1]['rings'] = 20
+            labels[0]['events'].append({'frame': 5, 'end': 5, 'drum': 0, 'midi': 0, 'vel': 0.5, 'wave': -1, 'family': 7, 'part': 'drums', 'rings': 9})
+            run = count()
+            self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+            for said in ('MAY NOT BE, a ring on an event that is no note: 1', "MAY NOT BE, a ring that ends at or before its note's end: 1",
+                         'MAY NOT BE, a note let ring on a voice neither plucked nor struck: 1'):
+                self.assertIn(said, run.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

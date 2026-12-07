@@ -235,14 +235,14 @@ Over the library's rip (library
   the rip's stages read against it (audio's `ReadStages` over `Rip.Stages`,
   which the session's rips keep, `stageLines`): the notes lost by stage, why the
   strikes refused those they lost, the notes added, the ends wrong and the hits
-  lost and added. `notes`
-  lists a transcript, each note's brightness with the unmeasured counted,
-  `notes <name> <file.mid>` writes one (`WriteMIDI`) to correct in a sequencer,
-  and `notes <name> <file.wav> sampled <dir>` plays one on NSynth's notes in
-  `dir` (`sampledRip`), so an ear judges its notes and not a voice: each line on
-  one plain instrument at every render (`sampledLines`), each note shifted from
-  the nearest recorded pitch and cut into its release as `corpus ... sampled`
-  plays a part, the hits on the kit's own sounds, no room or effect after.
+  lost and added. `notes` lists a transcript, each note's brightness with the
+  unmeasured counted, `notes <name> <file.mid>` writes one (`WriteMIDI`) to
+  correct in a sequencer, and `notes <name> <file.wav> sampled <dir>` plays one
+  on NSynth's notes in `dir` (`sampledRip`), so an ear judges its notes and not
+  a voice: each line on one plain instrument at every render (`sampledLines`,
+  `playLines`), each note shifted from the nearest recorded pitch and cut into
+  its release as `corpus ... sampled` plays a part, the hits on the kit's own
+  sounds, no room or effect after.
   `corpus <dir> from` labels a file's other drum strikes (`MIDIScore.Struck`)
   as onsets alone.
 - `live` drives the library's stream over a file (`RipStream`): `Write` a
@@ -383,7 +383,12 @@ Over the library's rip (library
   (`Ripper.Grid`) and scores it against the rip; `song` shows, renders or
   conducts a song through the live sequencer on its kit (`SetKit`), the
   transport keeping a played song's, or renders one line of it alone, the
-  instruments named after the file.
+  instruments named after the file; with `sampled <dir>` it renders the song's
+  notes on the transcript's recorded instruments (`sampledSong`), so an ear
+  parts the song's notes from its voices: the steps its render plays
+  (`ExpectedEvents`), each on the line whose voice its track names
+  (`ripVoices`), else the bass's slot's or the melody's, and the beat by the
+  render itself on the song's kit, no room or effect after.
 - `refine` closes the loop: the voices fitted again at four times the fit's
   size from those the models heard, kept where the song's total rises, then in
   rounds searched by the song, with `Fidelity` as the fitness and no note

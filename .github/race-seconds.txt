@@ -44,6 +44,7 @@
 22 TestACorpusFromPutsARecordedKitsHitsOnItsSound
 20 TestAStringIsGivenNoKeyUnderItsLowest
 17 TestAKitsLabelSaysWhatWasStruck
+15 TestASongOnRecordedNotesPlaysItsOwnBars
 13 TestACorpusGoesOnWhereItStopped
 11 TestACorpusFromLeavesOutAKitsHitsThatDrawNoSound
 11 TestAPiecesBandIsWhereItsStrikeRisesMost

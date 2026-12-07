@@ -199,6 +199,14 @@ proves wrong or that a document now states, and link the document instead.
   and the log's tail only, so nothing reads the session the goroutine owns, and
   `LogBuffer` takes a lock because both sides write and read it. A test of such
   a verb ticks (`KeyNone`) until `busy` clears.
+- **A song's track tells its line by the voice it names, not by its place.**
+  `compress` lays a bar's melody pattern as its melody track and then its under
+  track, each only where the bar has notes of it, so a bar of under notes alone
+  holds its under line first. A track names `<name>_melody_voice`,
+  `_under_voice` or `_bass_voice` wherever the models heard a voice, the melody
+  and the under line apart even where no note's voice was told, and the shipped
+  `lead` and `bass` where none was (the tests' analysis before a `fit`), the
+  melody and the under line then on one voice; `sampledSong` reads a line so.
 - A song's `kit` names sounds `SetKit` finds in the registry, and its
   patterns' tracks voices `DefinePattern` does: `load sound` leaves what it
   brings unregistered until `apply`, so `songTimeline` applies the dirty ones a

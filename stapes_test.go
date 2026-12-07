@@ -2236,6 +2236,74 @@ bars = [["oom", "", "", ""], ["oom", "", "", ""]]
 	}
 }
 
+// TestASongOnRecordedNotesPlaysItsOwnBars: song ... sampled plays a song's notes
+// on recorded ones where its bars put them, a bar's meter and tempo holding from
+// its bar line, for the song's length, and an instrument named sounds alone
+func TestASongOnRecordedNotesPlaysItsOwnBars(t *testing.T) {
+	dir := t.TempDir()
+	doc, nsynth := filepath.Join(dir, "turn.toml"), filepath.Join(dir, "nsynth")
+	os.Mkdir(nsynth, 0o755)
+	for _, name := range sampledLines {
+		if err := writeNSynth(nsynth, name, 0.5, 24, 108, 6); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, doc, `[[pattern]]
+name = "four"
+steps = 16
+role = "rhythm"
+[[pattern.track]]
+instr = "kick"
+event = [{pos = 2, vel = 1}]
+[[pattern]]
+name = "tune"
+steps = 16
+role = "melody"
+[[pattern.track]]
+instr = "lead"
+event = [{pos = 4, vel = 0.8, deg = 2, oct = 1, dur = 4}]
+[[pattern]]
+name = "low"
+steps = 12
+meter = "3/4"
+role = "bass"
+[[pattern.track]]
+instr = "bass"
+event = [{pos = 4, vel = 1, oct = -1, dur = 4}]
+[[song]]
+name = "turn"
+bpm = 105
+root = 43
+scale = "minor"
+bars = [["four", "tune", "", ""], ["3/4", "60bpm", "", "", "", "low"]]
+`)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	runOrFatal(t, s, &out, "load "+doc+"\n")
+	// a beat at 105 bpm is 25,200 samples and at 60 44,100: the kick on the
+	// first bar's third step, the melody on its second beat and the bass on
+	// the second beat of the bar in 3/4 at 60
+	const length = 4*25200 + 3*44100
+	for _, c := range []struct {
+		word string
+		at   int
+	}{{"", 12600}, {"kick", 12600}, {"lead", 25200}, {"bass", 4*25200 + 44100}} {
+		wav := filepath.Join(dir, "turn"+c.word+".wav")
+		runOrFatal(t, s, &out, fmt.Sprintf("song turn %s sampled %s %s\n", wav, nsynth, c.word))
+		f, err := os.Open(wav)
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, _, err := audio.ReadWAV(f)
+		f.Close()
+		first := slices.IndexFunc(x, func(v float64) bool { return v != 0 })
+		if err != nil || len(x) != length || first < c.at || first > c.at+44 {
+			t.Errorf("song turn sampled %q: %d samples (%v), sounding from %d, want %d from %d:\n%s", c.word, len(x), err, first, length, c.at, out.String())
+		}
+	}
+}
+
 // TestWriteAndLoadSpeakMIDI: write puts a pattern or a song in a .mid, as song
 // does a song; load reads one back as patterns and a song under a name, the
 // transport on its tempo, meter and key, and merge into the document, in place
@@ -4912,6 +4980,14 @@ save sound %s
 	twice, terr := os.ReadFile(twiceWAV)
 	if oerr != nil || terr != nil || !bytes.Equal(once, twice) || len(once) < len(buf)*audio.AudioBytesPerFrame || !slices.ContainsFunc(once[44:], func(v byte) bool { return v != 0 }) {
 		t.Errorf("the transcript on recorded notes rendered %d byte(s), then %d, for a recording of %d frame(s):\n%s", len(once), len(twice), len(buf), out.String())
+	}
+	// and the song on them, as long as its render on its voices, the same
+	// bytes at every render
+	runOrFatal(t, s, &out, fmt.Sprintf("song loop %[1]s sampled %[2]s\nsong loop %[3]s sampled %[2]s\n", onceWAV, nsynth, twiceWAV))
+	once, oerr = os.ReadFile(onceWAV)
+	twice, terr = os.ReadFile(twiceWAV)
+	if oerr != nil || terr != nil || !bytes.Equal(once, twice) || len(once) != len(rendered) || !slices.ContainsFunc(once[44:], func(v byte) bool { return v != 0 }) {
+		t.Errorf("the song on recorded notes rendered %d byte(s), then %d, where on its voices %d:\n%s", len(once), len(twice), len(rendered), out.String())
 	}
 	if fi, err := os.Stat(song); err != nil || fi.Size() < 1000 {
 		t.Errorf("the song did not render: %v", err)

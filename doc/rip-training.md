@@ -20,7 +20,7 @@ Where each part stands:
   `--family-holdout`, `--validate`, `tune ... truth`, a moving note's `cents`, `corpus ... glide`,
   the notes model's cents head, `corpus ... labels` and a `from` list's `pitch` column,
   `rows`, `judge.py` and the root's `ripjudge.bin`, the frame model's beat and downbeat
-  heads, a `from` list's `beats` and `velocity` columns, `corpus ... gen`'s arranged
+  heads, a `from` list's `beats` and `velocity` columns, `corpus`'s arranged
   loops, `corpus ... meters`, `corpus ... overlaps`, a loop's level and air, and a label's
   `kind`, `chords`, an event's `part` and `instr`, a rendered loop's `beats` and
   `downbeats`, and the frame model's struck heads.
@@ -88,9 +88,8 @@ A label is UTF-8 JSON with no whitespace. The loop's fields:
   overlap's are 0 and absent.
 - `root`, `scale`: how it was drawn, an overlap's 0. The trainer doesn't read them;
   `truth` reads them as the loop's key where `root` is over 0.
-- `kind`: a rendered loop's, `bank` for the bank's patterns, `arranged` for one the
-  arranger wrote (below) and `overlap` for single notes in no meter (below); absent
-  from a recording's.
+- `kind`: a rendered loop's, `arranged` for one the arranger wrote (below) and
+  `overlap` for single notes in no meter (below); absent from a recording's.
 - `frames`: the length of its `.bands`.
 - `tuning`: cents off A440 it was rendered at, within 50 either way. Events keep the
   written pitch, so at nearly +50 cents a note labelled 55 sounds nearly as much like
@@ -160,8 +159,8 @@ An event's fields:
 - `voice`: the 32 genes of the voice that played it, absent when unknown.
 - `part`: a rendered loop's, the line it plays in: an arranged loop's `drums`, `bass`,
   `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, or a
-  band's chords `comp` and its sung line `sung` (arranged loops, rule 6), a bank
-  loop's slot (`rhythm`, `melody`, `fill`, `bass`), an overlap's `single`. `truth` reads
+  band's chords `comp` and its sung line `sung` (arranged loops, rule 6), an
+  overlap's `single`. `truth` reads
   a note's part as its track, `part` and `instr` together, since a slot's tracks and
   an overlap's instruments share their part's name.
 - `instr`: a rendered loop's, what it sounds on: the engine's instrument (`piano`,
@@ -175,8 +174,8 @@ An event's fields:
   frame at least, in cents from `midi`'s cell centre to a tenth, the tuning in it: its
   step's bend and its voice's vibrato as the engine played them (audio's
   `VoiceDef.NoteCents`). A note that holds its pitch carries none, so a corpus of
-  the bank's voices and patterns, which neither bend nor sway, is byte for byte what it
-  was before the field. A recorded note lists them where its list names the
+  the bank's voices without `glide`, which neither bend nor sway, is byte for byte
+  what it was before the field. A recorded note lists them where its list names the
   recording's pitch track, `null` at a frame the track does not place (a recording's
   pitch track, below); where any other recorded note sits is not known.
 
@@ -259,8 +258,8 @@ of its label and listed in `left.tsv` (a hit that draws no sound, below).
 
 ### Arranged loops
 
-`gen` arranges every loop that is not an overlap; without it a loop plays the bank's
-rhythm, melody and bass patterns, in 4/4 from a bar line. The arranger (`arrange.go`)
+Every loop that is not an overlap is arranged; the word `gen` is read and says
+nothing. The arranger (`arrange.go`)
 writes a loop's parts in steps, plays them as a player would, and lays them out as
 patterns the engine renders (audio's `Step.Late` holds an onset off its step). It
 draws from a stream of its own, its meter and its start from another (`meters`), and
@@ -448,7 +447,7 @@ and each other one 564, 3.2 times as often.
 An overlap is labelled as a recording with no beats file: `bpm`, `bars`, `root` and
 `scale` 0, no `meter`, `beats`, `downbeats` or `chords`, its events' `part` `single`,
 so the trainer asks it no beat (§5). No loop plays a beat without a beat track: every
-arranged and bank loop lists its beats.
+arranged loop lists its beats.
 
 Two instruments on one pitch at once, an overlap's unison (10 in the test) or a
 double's, are two events in the label, each with its own `part`, `instr`, `vel`,
@@ -516,17 +515,17 @@ floor, from a stream of its own. Its test reads three such loops at -61.9, -65.3
 
 ### The words
 
-- `gen` is one word for rules 1 to 8, 10's sections and 11: they are one
-  arrangement, its parts, chords, motif, texture, bands, rhythm, performance,
-  sections and ringing drawn together, each from a stream of its own, and none alone
-  is music with a real arrangement's textures.
+- Rules 1 to 8, 10's sections and 11 have no word, and `gen` is read and says
+  nothing: they are one arrangement, its parts, chords, motif, texture, bands,
+  rhythm, performance, sections and ringing drawn together, each from a stream of
+  its own, and none alone is music with a real arrangement's textures.
 - `meters` is a word of its own: it moves every beat and bar line, so a run can keep
   4/4 and `bench ... meters` grade each meter alone. It changes only the loops it puts
   in another meter or starts part-way.
 - `overlaps` is a word of its own: notes in no meter teach the beat heads silence and
   the pitch heads chords no harmony wrote, a share a run sets. It changes only the
   loops it takes.
-- `kits` is a word of its own and wants `gen`: a kit is what the drums sound on, and
+- `kits` is a word of its own: a kit is what the drums sound on, and
   it changes only that, the strikes it adds and their labels.
 - `glide`, `aug` and `sampled` keep their words: each changes only what it names, as
   its test checks, a moving note's cents, the voices, the instruments, and with a

@@ -20,7 +20,6 @@ const (
 	nsynthRate    = 16000
 	nsynthHold    = 3.0   // seconds a recorded note is held before its release
 	sampledReach  = 3     // semitones a recorded pitch is shifted at most
-	sampledDraws  = 8     // instruments drawn for a bank part before its engine voice plays it
 	sampledFade   = 0.060 // seconds a cut note crossfades into its sample's release, near a damper's fall
 	sampledFloor  = -50   // dBFS a note's loudest held window must pass, or its noise would play as the note
 	sampledTop    = 7500  // Hz, the shift's low-pass, under the recordings' 8 kHz

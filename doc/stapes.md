@@ -2,7 +2,8 @@
 
 Stapes is the authoring environment over
 [`lixenwraith/audio`](https://github.com/lixenwraith/audio), the engine and
-banks vif plays. The engine's own design, from its stream contract to the rip,
+instruments vif plays. The engine's own design, from its stream contract to the
+rip,
 is the [audio library's document](https://github.com/lixenwraith/audio/blob/main/doc/audio.md)
 (cited below as "library §n"); the [README](../README.md) is the command and key
 reference, and [Rip design](rip-design.md) is where the rip is going.
@@ -25,10 +26,13 @@ runs the package in-process, handing `NewSession` the speakers. It offers:
   TOML save, WAV export, and MIDI both ways: a pattern or a song written as a
   Standard MIDI File, and a MIDI file loaded as patterns and a song.
 
-It registers the sound and pattern banks vif ships, from the audio module's
-`bank`, and the overrides its search path holds (§2), as vif registers them, so
-its registry and that of a game run on the same user root hold identical specs. It does not apply vif's sfx
-levels and sound shapes, so its auditions and exports play a spec as authored.
+It registers the instruments vif plays, from the audio module's `bank`, vif's
+own bank, read from the files a vif install lays on disk, and the overrides its
+search path holds (§2), so its registry and that of a game run on the same user
+root hold identical specs while the installed bank is that game's own: vif lays
+a root's bank over the one it embeds, by name, and stapes has the files alone.
+It does not apply vif's sfx levels and sound shapes, so its auditions and
+exports play a spec as authored.
 
 The working document and live registry are separate: edits do not affect audio
 until `apply`; `revert` restores the document from the canonical registry. Its
@@ -85,6 +89,23 @@ search path's first folder, where vif reads it next run. `-config-music` and
 directory; `-config-dir` names the root alone, so the search path holds vif's
 folder whatever it names.
 
+The bank is what vif ships to play: its sound effects and its music,
+`sfx.toml` and `music.toml`, in a folder `bank`. A session reads each from the
+first folder holding it, the root's `bank/` then the search path's, vif's
+`audio/bank`, where vif's `make install-config` lays it, and starts its engine
+on them and on the instruments, the audio module's drum kit and tonal voices
+(its `bank` package), which register after the sound effects: a bank document's
+entry of an instrument's name is not read, and `sounds.toml` alone retunes one.
+The bank is vif's and shaped by hand: stapes embeds none of it, imports nothing
+of vif, and only reads it, no save landing in a bank folder. A session's first
+line names the folder and the documents found, or says that none was: it then
+has the instruments alone, and no pattern but the sequencer's own `melody_gen`.
+
+A corpus loop is arranged on the instruments ([Rip training
+§3](rip-training.md#arranged-loops)), which no bank folder reaches, so a corpus
+rendered with no override, as `pipeline.sh corpus` renders it, is its commit's,
+by the audio version `go.mod` names.
+
 A save writes the document over the text of the file it came from, read when
 the save runs (`SavePatternFile`, `SaveSoundsFile`, the library's
 [Documents](https://github.com/lixenwraith/audio#documents)): the file's
@@ -93,8 +114,9 @@ is written anew, an invocation of those macros where one expands to it, and a
 save to another file carries them there. A comment inside an entry is lost.
 Patterns seeded by `builtin`, as the TUI seeds an empty document at its start,
 stand in the bank's own order, have no file behind them and are saved over the
-bank's own document (`bank.MusicTOML`) until a save gives them a file: the
-first save is the bank's document byte for byte but for the session's edits.
+bank's own `music.toml`, read when the save runs, until a save gives them a
+file: the first save is the bank's document byte for byte but for the
+session's edits.
 Any other document with no file behind it, made in the session, read from a
 MIDI file or sounds seeded by `builtin`, is written out in full, as `write`'s
 one entry is ([todo](todo.md#keep-what-a-save-still-loses)).
@@ -227,7 +249,7 @@ Over the library's rip (library
   `HitsAgreement.Levels`) and against its key and chords (`MatchKey`,
   `MatchChords`), a key's miss by its kind on a line beside (`keyMissed`): its
   notes filed under their track, `part` and `instr` joined,
-  as a bank slot's tracks share their part's name and an overlap's instruments
+  as a slot's tracks share their part's name and an overlap's instruments
   theirs (`corpusLoop.notes`), its key where its root is over MIDI 0, as no
   recording's or overlap's is, and its chords each to the next one's frame, the
   last to the loop's end (`corpusLoop.said`); a velocity of -1 and a note in no
@@ -397,7 +419,7 @@ Over the library's rip (library
   voice into one that fills the mix, and to the voice heard and its kind's wave
   as the fit holds it.
 - `bench` grades the loaded models, refused with none, on fresh loops arranged as
-  `corpus ... gen` arranges them, each at a steady tempo from a bar line, clean
+  `corpus` arranges them, each at a steady tempo from a bar line, clean
   and augmented (`corpus ... aug`), and with `meters` each meter apart, the loops
   in the corpus's seven meters by its shares, so the bars of a loop match its
   meter (`ExpectedRip`'s). With `sampled <dir>`, both play half of a loop's

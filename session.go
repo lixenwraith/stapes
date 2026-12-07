@@ -109,13 +109,21 @@ const (
 	// vifAudio is the search path's default under os.UserConfigDir: vif's audio
 	// folder, which vif reads its overrides from
 	vifAudio = "vif/audio"
+	// bankDir is vif's bank under the root or a search path's folder, as a vif
+	// install lays it under its audio folder: bankSfx its sound effects, and its
+	// patterns a musicFile
+	bankDir = "bank"
+	bankSfx = "sfx.toml"
 )
 
 // Files is what a session reads and where an untitled save lands: the root's
-// settings, rip parameters and model, and the documents the search path holds,
-// resolved by ResolveFiles
+// settings, rip parameters and model, the documents the search path holds and
+// the bank's, which no save lands in, resolved by ResolveFiles
 type Files struct {
-	music, sounds             string   // "" = the bank
+	music, sounds             string   // "" = no override
+	bankSounds                string   // "" = no sound effect of the bank's
+	bankMusic                 string   // "" = no pattern of the bank's
+	bankDirs                  []string // the folders a bank is looked for in, the root's first
 	rip                       string   // "" = the built-in parameters
 	frame                     string   // "" = no frame model: a rip refuses
 	oldFrame                  string   // "" = no frame model under its old name, which is named and never loaded
@@ -137,16 +145,22 @@ type settings struct {
 }
 
 // ResolveFiles finds the root, -config-dir or else os.UserConfigDir plus stapes,
-// and the documents along the search path, whose first folder an untitled save
-// lands in; -config-music and -config-sounds name a document outright. It reads
-// the root's stapes.toml, refusing a key it does not know, and never probes the
-// working directory.
+// the documents along the search path, whose first folder an untitled save lands
+// in, and the bank's, each in the first bank folder holding it, the root's then
+// the search path's; -config-music and -config-sounds name a document outright. It
+// reads the root's stapes.toml, refusing an unknown key; no working-directory probe.
 func ResolveFiles(dir, music, sounds string) (Files, error) {
 	var f Files
 	root, search := dir, []string(nil)
 	if base, err := os.UserConfigDir(); err == nil {
 		root, search = cmp.Or(dir, filepath.Join(base, rootName)), []string{filepath.Join(base, vifAudio)}
 	}
+	for _, d := range append([]string{root}, search...) {
+		if d != "" {
+			f.bankDirs = append(f.bankDirs, filepath.Join(d, bankDir))
+		}
+	}
+	f.bankSounds, f.bankMusic = f.bankFile(bankSfx), f.bankFile(musicFile)
 	if dir != "" {
 		if info, err := os.Stat(dir); err != nil {
 			return f, fmt.Errorf("-config-dir: %w", err)
@@ -181,6 +195,78 @@ func ResolveFiles(dir, music, sounds string) (Files, error) {
 	}
 	f.buffer = time.Duration(set.Audio.BufferMs) * time.Millisecond
 	return f, nil
+}
+
+// bankFile is the bank's document of a name in the first of its folders holding it
+func (f Files) bankFile(name string) string {
+	for _, dir := range f.bankDirs {
+		if file := regular(filepath.Join(dir, name)); file != "" {
+			return file
+		}
+	}
+	return ""
+}
+
+// bankLine says where a session's bank came from, each folder and its documents,
+// or that none was found and what the session then has
+func (f Files) bankLine() string {
+	var found []string
+	last := ""
+	for _, p := range []string{f.bankSounds, f.bankMusic} {
+		switch dir := filepath.Dir(p); {
+		case p == "":
+		case dir == last:
+			found[len(found)-1] += ", " + filepath.Base(p)
+		default:
+			found, last = append(found, dir+": "+filepath.Base(p)), dir
+		}
+	}
+	if len(found) > 0 {
+		return "bank " + strings.Join(found, "; ")
+	}
+	where := ""
+	if len(f.bankDirs) > 0 {
+		where = " in " + strings.Join(f.bankDirs, " or ")
+	}
+	return "no bank found" + where + ": the session has the instruments alone"
+}
+
+// base is what a session's engine starts on, as the game's does: the bank's sound
+// effects where found, then the audio module's instruments, an entry of an
+// instrument's name left out, and the bank's patterns. What a document holds
+// that does not load is said, and the rest stands.
+func (f Files) base(out io.Writer) (*audio.SoundSpecFile, []*audio.Pattern, error) {
+	played, err := bank.Sounds()
+	if err != nil {
+		return nil, nil, err
+	}
+	base := &audio.SoundSpecFile{}
+	if p := f.bankSounds; p != "" {
+		b, err := audio.LoadSoundsFS(os.DirFS(filepath.Dir(p)), filepath.Base(p))
+		if err != nil {
+			fmt.Fprintf(out, "bank %s: %v\n", p, err)
+		}
+		if b != nil {
+			base.Sound = slices.DeleteFunc(b.Sound, func(d *audio.SoundDef) bool {
+				return slices.ContainsFunc(played.Sound, func(i *audio.SoundDef) bool { return i.Name == d.Name })
+			})
+			base.Voice = slices.DeleteFunc(b.Voice, func(v *audio.VoiceDef) bool {
+				return slices.ContainsFunc(played.Voice, func(i *audio.VoiceDef) bool { return i.Name == v.Name })
+			})
+		}
+	}
+	base.Sound, base.Voice = append(base.Sound, played.Sound...), append(base.Voice, played.Voice...)
+	var patterns []*audio.Pattern
+	if p := f.bankMusic; p != "" {
+		data, err := os.ReadFile(p)
+		if err == nil {
+			patterns, err = audio.LoadPatternsTOML(data)
+		}
+		if err != nil {
+			fmt.Fprintf(out, "bank %s: %v\n", p, err)
+		}
+	}
+	return base, patterns, nil
 }
 
 // decodeSettings reads a stapes.toml, whose keys are stapes' own, so one it has
@@ -239,8 +325,9 @@ type Options struct {
 	Files     Files
 }
 
-// NewSession starts the engine on the banks and overrides the game would load, and
-// seeds each document from its override so a save writes back what the game reads.
+// NewSession starts the engine on the bank and the overrides the game would load,
+// where a bank is found, and seeds each document from its override so a save writes
+// back what the game reads. With no bank it says so and starts on the instruments.
 func NewSession(o Options) (*Session, error) {
 	files, out := o.Files, o.Out
 	cfg := audio.DefaultAudioConfig()
@@ -249,15 +336,12 @@ func NewSession(o Options) (*Session, error) {
 	cfg.ForceBackend = o.Backend
 	cfg.Sink = o.Sink
 	cfg.Buffer = files.buffer
-	// The same banks the game registers, from the same embedded assets.
-	shipped, err := bank.Sounds()
+	fmt.Fprintln(out, files.bankLine())
+	base, patterns, err := files.base(out)
 	if err != nil {
 		return nil, err
 	}
-	cfg.BaseSounds, cfg.BaseVoices = shipped.Sound, shipped.Voice
-	if cfg.BasePatterns, err = bank.Patterns(); err != nil {
-		return nil, err
-	}
+	cfg.BaseSounds, cfg.BaseVoices, cfg.BasePatterns = base.Sound, base.Voice, patterns
 	if files.music != "" {
 		if cfg.PatternTOML, err = os.ReadFile(files.music); err != nil {
 			return nil, err
@@ -589,9 +673,9 @@ func (s *Session) loadPatternFile(file string, replace bool) error {
 }
 
 // seedBuiltinSounds seeds the sound document, voices included, from a fresh
-// parse of the shipped bank, so nothing aliases the registry.
+// parse of what the session started on, so nothing aliases the registry.
 func (s *Session) seedBuiltinSounds() error {
-	shipped, err := bank.Sounds()
+	shipped, _, err := s.files.base(s.out)
 	if err != nil {
 		return err
 	}
@@ -603,7 +687,7 @@ func (s *Session) seedBuiltinSounds() error {
 }
 
 func (s *Session) seedBuiltinVoices() error {
-	shipped, err := bank.Sounds()
+	shipped, _, err := s.files.base(s.out)
 	if err != nil {
 		return err
 	}
@@ -618,11 +702,11 @@ func (s *Session) soundsModified() bool { return s.sounds.modified || s.voices.m
 // patsModified reports the pattern document, songs included, diverging from disk
 func (s *Session) patsModified() bool { return s.pats.modified || s.songs.modified }
 
-// seedBuiltinPatterns snapshots the registry, which Start filled from the shipped
-// bank plus the code-owned melody_gen. Def() allocates, so live mixer pointers are
-// untouched. No file is behind the snapshot, so it is marked the bank's, whose
-// own document its save then writes over: byte for byte until an edit, which
-// is why it stands in the bank's order and not the registry's.
+// seedBuiltinPatterns snapshots the registry, which Start filled from the bank
+// found plus the code-owned melody_gen. Def() allocates, so live mixer pointers
+// are untouched. The snapshot is no file's, so it is marked with the bank's music,
+// which its save then writes over: byte for byte until an edit, which is why it
+// stands in the bank's order and not the registry's.
 func (s *Session) seedBuiltinPatterns() error {
 	var defs []*audio.PatternDef
 	for _, p := range audio.RegisteredPatterns() {
@@ -634,7 +718,7 @@ func (s *Session) seedBuiltinPatterns() error {
 	// The registry holds melody_gen first, by its fixed ID, where the bank writes
 	// it among its melodies; a pattern the bank does not name keeps its place
 	// after the bank's
-	if text, err := bank.MusicTOML(); err == nil {
+	if text, err := os.ReadFile(s.files.bankMusic); err == nil {
 		if f, err := audio.LoadPatternFile(text); err == nil {
 			at := make(map[string]int, len(f.Pattern))
 			for i, p := range f.Pattern {
@@ -644,7 +728,7 @@ func (s *Session) seedBuiltinPatterns() error {
 		}
 	}
 	s.pats.replaceAll(defs, "", false)
-	s.pats.bank = true
+	s.pats.bank = s.files.bankMusic
 	fmt.Fprintf(s.out, "%d registered pattern(s) seeded\n", len(defs))
 	return nil
 }
@@ -665,11 +749,7 @@ func saveFile(named, src, target string) (string, error) {
 // its file as it stands on disk, or the bank's own document for one seeded from
 // the bank that no file holds yet; nil, which saves as marshalled, with none
 func authored[T any](d *doc[T]) []byte {
-	if d.src == "" && d.bank {
-		data, _ := bank.MusicTOML()
-		return data
-	}
-	data, err := os.ReadFile(d.src)
+	data, err := os.ReadFile(cmp.Or(d.src, d.bank))
 	if err != nil {
 		return nil
 	}

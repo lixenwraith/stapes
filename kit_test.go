@@ -162,7 +162,7 @@ func TestAKitOfFourOrFewerSoundsTheSameInOnePassAsInSeveral(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	o := tuneOptions{loops: 3, bars: 1, seed: 14, gen: true, aug: true, kits: true} // a kit of four and one of five
+	o := tuneOptions{loops: 3, bars: 1, seed: 14, aug: true, kits: true} // a kit of four and one of five
 	render := func(pass int) []tuneLoop {
 		o.pass = pass
 		loops, err := s.corpus(o)
@@ -202,7 +202,7 @@ func TestAKitsLabelSaysWhatWasStruck(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 8, bars: 1, seed: 7, gen: true, kits: true, labels: true})
+	loops, err := s.corpus(tuneOptions{loops: 8, bars: 1, seed: 7, kits: true, labels: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestAKitsLabelSaysWhatWasStruck(t *testing.T) {
 	}
 	for _, kits := range []bool{true, false} {
 		dir := t.TempDir() // seed 14's first loop plays no drums: its manifest alone is read
-		if err := s.exportCorpus(dir, tuneOptions{loops: 1, bars: 1, seed: 14, gen: true, kits: kits, nowav: true}); err != nil {
+		if err := s.exportCorpus(dir, tuneOptions{loops: 1, bars: 1, seed: 14, kits: kits, nowav: true}); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(filepath.Join(dir, "corpus.json"))

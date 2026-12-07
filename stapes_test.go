@@ -38,12 +38,18 @@ import (
 	"github.com/lixenwraith/transformer"
 )
 
+// testBank is the bank a test session plays: the test data's music, six patterns
+// cut whole from vif's, read with no root and no search path, so its sounds and
+// voices are the instruments alone
+var testBank = Files{bankMusic: "testdata/bank/music.toml"}
+
 func newTestSession(t *testing.T, out *bytes.Buffer) *Session {
 	t.Helper()
-	s, err := NewSession(Options{Backend: "null", SfxVolume: 0.5, Out: out})
+	s, err := NewSession(Options{Backend: "null", SfxVolume: 0.5, Out: out, Files: testBank})
 	if err != nil {
 		t.Fatal(err)
 	}
+	out.Reset() // the line that names its bank
 	if s.startErr != nil {
 		t.Fatalf("null backend must start: %v", s.startErr)
 	}
@@ -1021,7 +1027,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1229,6 +1235,93 @@ func TestDocumentsFollowTheSearchPath(t *testing.T) {
 	}
 	if _, err := os.Stat(f.soundsTarget); err != nil {
 		t.Errorf("the untitled sound document did not land in vif's audio folder: %v", err)
+	}
+}
+
+// TestTheBankIsEachDocumentsFirstFolder: a session with no bank says so and
+// starts on the instruments; a bank's document is the first of the root's bank
+// folder and the search path's, whole, an entry of an instrument's name left
+// out; one that does not load is said, and no save lands in a bank
+func TestTheBankIsEachDocumentsFirstFolder(t *testing.T) {
+	base, root := t.TempDir(), t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", base)
+	mine, installed := filepath.Join(root, bankDir), filepath.Join(base, vifAudio, bankDir)
+	open := func() (*Session, *bytes.Buffer) {
+		t.Helper()
+		files, err := ResolveFiles(root, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		s, err := NewSession(Options{Backend: "null", SfxVolume: 0.5, Out: &out, Files: files})
+		if err != nil || s.startErr != nil {
+			t.Fatalf("no session: %v, %v\n%s", err, s.startErr, out.String())
+		}
+		return s, &out
+	}
+	played, err := bank.Sounds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := func() (sounds, voices, patterns int) {
+		return len(audio.RegisteredSounds()), len(audio.RegisteredVoices()), len(audio.RegisteredPatterns())
+	}
+	tone := func(name, duration string) string {
+		return fmt.Sprintf("[[sound]]\nname = %q\nduration = %s\nlayer = [{ source = { kind = \"osc\", wave = \"sine\", freq = 440.0 } }]\n", name, duration)
+	}
+
+	s, out := open()
+	if want := "no bank found in " + mine + " or " + installed + ": the session has the instruments alone\n"; out.String() != want {
+		t.Errorf("a session with no bank said %q, want %q", out.String(), want)
+	}
+	if sounds, voices, patterns := held(); sounds != len(played.Sound) || voices != len(played.Voice) || patterns != 1 {
+		t.Errorf("with no bank: %d sound(s), %d voice(s), %d pattern(s); want the instruments and melody_gen alone", sounds, voices, patterns)
+	}
+	teardown(t, s)
+
+	music, err := os.ReadFile(testBank.bankMusic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(installed, musicFile), string(music))
+	writeFile(t, filepath.Join(installed, bankSfx), tone("chime", "0.05")+tone("kick", "0.05")+tone("broken", "-1.0"))
+	s, out = open()
+	if !strings.HasPrefix(out.String(), "bank "+installed+": "+bankSfx+", "+musicFile+"\nbank "+filepath.Join(installed, bankSfx)+": ") {
+		t.Errorf("a session on the installed bank said:\n%s", out.String())
+	}
+	if sounds, _, patterns := held(); sounds != len(played.Sound)+1 || patterns != 6 || audio.SoundDefByName("chime") == nil || audio.SoundDefByName("broken") != nil {
+		t.Errorf("on the installed bank: %d sound(s), %d pattern(s); want its chime beside the instruments, its broken entry out, and its six patterns", sounds, patterns)
+	}
+	if d := audio.SoundDefByName("kick"); d == nil || d.Duration == 0.05 {
+		t.Errorf("kick is %+v under a bank entry of its name, want the instrument's", d)
+	}
+	teardown(t, s)
+
+	writeFile(t, filepath.Join(mine, bankSfx), tone("mine", "0.05"))
+	s, out = open()
+	defer teardown(t, s)
+	if !strings.HasPrefix(out.String(), "bank "+mine+": "+bankSfx+"; "+installed+": "+musicFile+"\n") {
+		t.Errorf("a session with the root's sound effects said:\n%s", out.String())
+	}
+	if audio.SoundDefByName("mine") == nil || audio.SoundDefByName("chime") != nil {
+		t.Errorf("with the root's %s: want that document whole, the installed one unread", bankSfx)
+	}
+	runOrFatal(t, s, out, "builtin pattern\nbuiltin sound\nsave pattern\nsave sound\n")
+	for _, saved := range []string{musicFile, soundsFile} {
+		if _, err := os.Stat(filepath.Join(base, vifAudio, saved)); err != nil {
+			t.Errorf("the seeded %s did not land in the search path's folder: %v", saved, err)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(base, vifAudio, musicFile)); !bytes.Equal(got, music) {
+		t.Errorf("the seeded patterns saved as %d bytes, not the bank's %d as written", len(got), len(music))
+	}
+	for dir, names := range map[string]int{installed: 2, mine: 1} {
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != names {
+			t.Errorf("%s holds %d file(s) after the saves, %v; want its %d", dir, len(entries), err, names)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(installed, musicFile)); !bytes.Equal(got, music) {
+		t.Errorf("a save wrote over the bank's music")
 	}
 }
 
@@ -1864,7 +1957,7 @@ func TestLiveKeepsTheRipRipMakes(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 8, seed: 11, tempos: []int{160}}) // a loop whose bars the stream freezes in time, as most do not
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 8, seed: 1, tempos: []int{160}, steady: true}) // a loop whose bars the stream freezes in time, as not every seed's does
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2454,7 +2547,7 @@ func TestARipWithNoModelsIsRefused(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	s.harness = nil
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 7, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2556,9 +2649,9 @@ func TestTuneTruthSearchesTheModelsThresholds(t *testing.T) {
 	if !strings.Contains(out.String(), "no "+frameFile+" is loaded") || !strings.Contains(out.String(), `weigh "tempo": want readings among ends, loudness, parts, key, chords`) || !strings.Contains(out.String(), `hold "2000": want 0 to 1024`) {
 		t.Errorf("no refusal for want of a model, of a reading weigh does not know, or of a hold past its range:\n%s", out.String())
 	}
-	// a loop the registered patterns render, its notes a MIDI truth
+	// an arranged loop, its notes a MIDI truth
 	const bars = 2
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: bars, seed: 1})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: bars, seed: 1, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2651,7 +2744,7 @@ func truthFixture(t *testing.T, s *Session, seed uint64, holds func(x []float64,
 	var x []float64
 	var rate, bpm int
 	found := fmt.Errorf("found")
-	err = s.eachLoop(tuneOptions{loops: 8, bars: 2, seed: 1, tempos: []int{112}, skip: func(i int) bool { return i == 0 }}, func(_ int, l tuneLoop) error {
+	err = s.eachLoop(tuneOptions{loops: 8, bars: 2, seed: 2, tempos: []int{112}, steady: true, skip: func(i int) bool { return i == 0 }}, func(_ int, l tuneLoop) error {
 		var wav bytes.Buffer
 		if werr := audio.WriteWAV(&wav, l.audio); werr != nil {
 			return werr
@@ -3136,7 +3229,7 @@ func TestTuneTruthCountsATimedTruthsHitsWhereTheyStand(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 7}) // a loop whose hits repeat a loop on
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 7, steady: true}) // a loop whose hits repeat a loop on
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3205,14 +3298,10 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
 	// a beat of one velocity alone, which a higher bar drops little of, and a
-	// loop without its drums; each one's truth is what the range's lowest bar
-	// hears of its file, the samples tune truth reads, so only fewer hits heard
-	// where none plays can better the start
+	// melody and a bass of the test bank's with no drums; each one's truth is
+	// what the range's lowest bar hears of its file, the samples tune truth
+	// reads, so only fewer hits heard where none plays can better the start
 	beat := &audio.Pattern{Name: "steady", Steps: 16, Role: audio.RoleRhythm, Tracks: []audio.Track{
 		{Instr: audio.InstrKick, Events: []audio.Step{{Pos: 0, Vel: 1}, {Pos: 8, Vel: 1}}},
 		{Instr: audio.InstrSnare, Events: []audio.Step{{Pos: 4, Vel: 1}, {Pos: 12, Vel: 1}}},
@@ -3225,12 +3314,13 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, dir := loops[0], t.TempDir()
+	const bpm = 96
+	tonal, dir := [audio.MusicSlots]audio.PatternID{1: audio.PatternIDByName("melody_pulse_bells"), 3: audio.PatternIDByName("bass_pump_long")}, t.TempDir()
 	s.rip.OnsetMin = 0.02
 	start := s.rip
 	var noteless float64 // the notes a minute the start hears in the beat alone, whose truth gives none
-	for name, slots := range map[string][audio.MusicSlots]audio.PatternID{"drums": {steady}, "bare": {audio.PatternSilence, l.slots[1], l.slots[2], l.slots[3]}} {
-		x, err := s.eng.RenderMusic(slots, l.bpm, l.meter, 4, l.root, l.scale, nil, 1)
+	for name, slots := range map[string][audio.MusicSlots]audio.PatternID{"drums": {steady}, "bare": tonal} {
+		x, err := s.eng.RenderMusic(slots, bpm, audio.Meter{}, 4, 36, audio.ScaleID(1), nil, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -3257,7 +3347,7 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 		}
 		writeFile(t, filepath.Join(dir, name+".mid"), mid.String())
 	}
-	if err := writeJSON(filepath.Join(dir, "bare.json"), corpusLoop{BPM: l.bpm, Bars: 4}); err != nil {
+	if err := writeJSON(filepath.Join(dir, "bare.json"), corpusLoop{BPM: bpm, Bars: 4}); err != nil {
 		t.Fatal(err)
 	}
 	list, file := filepath.Join(dir, "truths.txt"), filepath.Join(dir, "rip.toml")
@@ -3484,7 +3574,7 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 1, gen: true})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -5427,11 +5517,11 @@ func TestARedrawMovesWhatItsVoicePlays(t *testing.T) {
 	}
 	t.Logf("%d redraws of %d registered voices, %d driven", len(drawn), len(registered), amped)
 	before := audio.VoiceDefByName("lead").Genes()
-	clean, err := s.corpus(tuneOptions{loops: 2, bars: 1, seed: 3})
+	clean, err := s.corpus(tuneOptions{loops: 2, bars: 1, seed: 3, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	aug, err := s.corpus(tuneOptions{loops: 2, bars: 1, seed: 3, aug: true})
+	aug, err := s.corpus(tuneOptions{loops: 2, bars: 1, seed: 3, aug: true, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -5440,8 +5530,10 @@ func TestARedrawMovesWhatItsVoicePlays(t *testing.T) {
 	}
 	changed, differs := 0, 0
 	for i := range aug {
-		if aug[i].slots != clean[i].slots {
-			t.Fatalf("loop %d drew other patterns under aug", i)
+		if !slices.EqualFunc(aug[i].label.Events, clean[i].label.Events, func(a, c corpusEvent) bool {
+			return a.Frame == c.Frame && a.Drum == c.Drum && a.MIDI == c.MIDI && a.Part == c.Part
+		}) {
+			t.Fatalf("loop %d was arranged otherwise under aug", i)
 		}
 		for name, v := range aug[i].voices {
 			if !reflect.DeepEqual(v.Genes(), clean[i].voices[name].Genes()) {
@@ -5507,7 +5599,7 @@ func TestARedrawMovesWhatItsVoicePlays(t *testing.T) {
 	if _, err := parseTempos("30,100"); err == nil {
 		t.Error("a tempo under the sequencer's range was accepted")
 	}
-	slow, err := s.corpus(tuneOptions{loops: 2, bars: 1, seed: 3, tempos: []int{80}})
+	slow, err := s.corpus(tuneOptions{loops: 2, bars: 1, seed: 3, tempos: []int{80}, steady: true})
 	if err != nil || len(slow) != 2 || slow[0].bpm != 80 || slow[1].bpm != 80 {
 		t.Errorf("a corpus at 80 bpm: %v, %d loop(s)", err, len(slow))
 	}
@@ -5965,7 +6057,7 @@ func TestAPluckedOrStruckNoteRingsPastItsEnd(t *testing.T) {
 			}
 		}
 	}
-	loops, err := s.corpus(tuneOptions{loops: 48, bars: 2, seed: 4, gen: true})
+	loops, err := s.corpus(tuneOptions{loops: 48, bars: 2, seed: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -6015,7 +6107,7 @@ func TestAGlidingCorpusLabelsWhereEachMovingNoteSits(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	lead := *audio.VoiceDefByName("lead")
-	if err := s.exportCorpus(t.TempDir(), tuneOptions{loops: 4, bars: 1, seed: 5, gen: true, aug: true, glide: true, nowav: true}); err != nil {
+	if err := s.exportCorpus(t.TempDir(), tuneOptions{loops: 4, bars: 1, seed: 5, aug: true, glide: true, nowav: true}); err != nil {
 		t.Fatal(err)
 	}
 	if *audio.VoiceDefByName("lead") != lead {
@@ -6351,7 +6443,7 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 	}
 	set.share = 1
 	corpus := filepath.Join(dir, "corpus")
-	o := tuneOptions{loops: 3, bars: 2, seed: 2, gen: true, aug: true, samples: set}
+	o := tuneOptions{loops: 3, bars: 2, seed: 2, aug: true, samples: set}
 	if err := s.exportCorpus(corpus, o); err != nil {
 		t.Fatal(err)
 	}
@@ -6392,7 +6484,7 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 		t.Fatal(err)
 	}
 	set.other, set.share = silent.other, 1
-	loops, err := s.corpus(tuneOptions{loops: 3, bars: 2, seed: 2, gen: true, samples: set})
+	loops, err := s.corpus(tuneOptions{loops: 3, bars: 2, seed: 2, samples: set})
 	if err != nil {
 		t.Fatalf("a silent note ended the corpus: %v", err)
 	}
@@ -6444,7 +6536,7 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 	}
 	// a corpus plays on it only the parts whose notes it speaks within
 	strings.share = 1
-	loops, err = s.corpus(tuneOptions{loops: 8, bars: 2, seed: 2, gen: true, samples: strings, labels: true})
+	loops, err = s.corpus(tuneOptions{loops: 8, bars: 2, seed: 2, samples: strings, labels: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -6772,7 +6864,7 @@ func linesMoved(a, b []byte) map[string]int {
 // to what the session holds. Once saved, that file is what a later save writes
 // over.
 func TestASeededPatternDocumentSavesAsTheBanksOwn(t *testing.T) {
-	own, err := bank.MusicTOML()
+	own, err := os.ReadFile(testBank.bankMusic)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -6820,7 +6912,7 @@ func TestASeededPatternDocumentSavesAsTheBanksOwn(t *testing.T) {
 // audio.MarshalPatternFile writes; undo brings the seeded document back, and
 // the bank's text with it to save over.
 func TestTheBanksTextFollowsItsDocumentThroughUndo(t *testing.T) {
-	own, err := bank.MusicTOML()
+	own, err := os.ReadFile(testBank.bankMusic)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -7520,7 +7612,7 @@ func TestASungLineIsHeldUntilItsSingerSpeaks(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 300, bars: 4, seed: 5, gen: true, labels: true, samples: set})
+	loops, err := s.corpus(tuneOptions{loops: 300, bars: 4, seed: 5, labels: true, samples: set})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -7991,8 +8083,8 @@ func recordedInstr(set *sampleSet, name string) (*sampleInstr, bool) {
 // TestEachWordDrawsWhatItNamesAlone: meters changes only the loops it puts in
 // another meter or starts part-way, overlaps only those it gives single notes,
 // glide only a moving note's cents and a scoop's pitch, aug only the voices,
-// sampled only the instruments and kits only the drums; without gen a loop is
-// the bank's, and corpus refuses a word it has not, and kits without gen
+// sampled only the instruments and kits only the drums; gen says nothing, a
+// line's labels the same with the word, and corpus refuses a word it has not
 func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeNSynth(dir, "keyboard_acoustic_000", 0.5, 21, 108, 2); err != nil {
@@ -8006,7 +8098,7 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	draw := func(change func(o *tuneOptions)) []corpusLoop {
-		o := tuneOptions{loops: 80, bars: 4, seed: 9, gen: true, labels: true}
+		o := tuneOptions{loops: 80, bars: 4, seed: 9, labels: true}
 		change(&o)
 		loops, err := s.corpus(o)
 		if err != nil {
@@ -8076,23 +8168,20 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 			t.Errorf("%s changed no loop", w.word)
 		}
 	}
-	runOrFatal(t, s, &out, "builtin pattern\n")
-	bank, err := s.corpus(tuneOptions{loops: 8, bars: 2, seed: 9, labels: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, l := range bank {
-		if l.label.Kind != "bank" {
-			t.Errorf("loop %d without gen is %s", i, l.label.Kind)
-		}
-	}
 	for _, word := range []string{"dense", "midi"} {
 		if err := Execute(s, fmt.Sprintf("corpus %s 4 1 gen %s", dir, word)); err == nil || !strings.Contains(err.Error(), word) {
 			t.Errorf("corpus took %q: %v", word, err)
 		}
 	}
-	if err := Execute(s, fmt.Sprintf("corpus %s 4 1 kits", dir)); err == nil || !strings.Contains(err.Error(), "gen") {
-		t.Errorf("corpus took kits without gen: %v", err)
+	with, without := filepath.Join(dir, "with"), filepath.Join(dir, "without")
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 4 1 gen labels\ncorpus %s 4 1 labels\n", with, without))
+	for i := range 4 {
+		name := fmt.Sprintf("loop_%03d.json", i)
+		a, errA := os.ReadFile(filepath.Join(with, name))
+		b, errB := os.ReadFile(filepath.Join(without, name))
+		if errA != nil || errB != nil || !bytes.Equal(a, b) {
+			t.Errorf("%s under gen is not the label without it: %v, %v", name, errA, errB)
+		}
 	}
 }
 
@@ -8103,7 +8192,7 @@ func TestAVoiceASessionAddsPlaysInArrangedParts(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	runOrFatal(t, s, &out, "new voice glass\nset glass.wave modal\nset glass.partials 16\nset glass.decay_time 1.5\napply all\n")
-	loops, err := s.corpus(tuneOptions{loops: 60, bars: 2, seed: 3, gen: true, labels: true})
+	loops, err := s.corpus(tuneOptions{loops: 60, bars: 2, seed: 3, labels: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -8135,7 +8224,7 @@ func TestALoopsLevelIsDrawnWhateverItsParts(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 24, bars: 2, seed: 4, gen: true, meters: true, overlaps: 0.3, aug: true, samples: set})
+	loops, err := s.corpus(tuneOptions{loops: 24, bars: 2, seed: 4, meters: true, overlaps: 0.3, aug: true, samples: set})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -8181,7 +8270,7 @@ func TestALoopOfRecordedNotesAloneCarriesAir(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 16, bars: 2, seed: 6, gen: true, samples: set})
+	loops, err := s.corpus(tuneOptions{loops: 16, bars: 2, seed: 6, samples: set})
 	if err != nil {
 		t.Fatal(err)
 	}

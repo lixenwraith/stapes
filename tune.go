@@ -32,13 +32,12 @@ import (
 )
 
 // tuneOptions sizes a search: the loops rendered and their bars, the generations
-// run over a pool of candidates, the seed every draw follows, whether the loops
-// are augmented, a room, a mix and random voices behind each, and whether the
-// arranger writes them in place of the bank's patterns
+// run over a pool of candidates, the seed every draw follows, and whether the
+// loops are augmented, a room, a mix and random voices behind each
 type tuneOptions struct {
 	loops, bars, generations, pool int
 	seed                           uint64
-	aug, gen                       bool
+	aug                            bool
 	glide                          bool           // a share of the arranged notes bend into the next or scoop, and of the voices sway
 	meters                         bool           // the loops in 2/4 to 12/8 by corpusMeters' shares, and three in ten starting part-way into a bar
 	overlaps                       float64        // the share of the loops of single notes overlapping and no beat; none at 0
@@ -66,8 +65,7 @@ type tuneLoop struct {
 	audio    []float64
 	want     *audio.Rip
 	label    corpusLoop
-	slots    [audio.MusicSlots]audio.PatternID // a bank loop's patterns
-	texture  string                            // the parts an arranged loop plays, bank or overlap
+	texture  string // the parts an arranged loop plays, or overlap
 	bpm      int
 	meter    audio.Meter
 	root     int
@@ -178,48 +176,22 @@ func (s *Session) corpus(o tuneOptions) ([]tuneLoop, error) {
 }
 
 // eachLoop makes the corpus's loops one at a time to visit, so an export of
-// thousands holds one in memory: of the registered rhythm, melody and bass
-// patterns, drawn by the seed over the tempos and the keys, or arranged, or
-// single notes overlapping. Each word draws from a stream of its own, so a loop
-// it leaves alone is the same with it and without.
+// thousands holds one in memory: each arranged over the tempos, or single notes
+// overlapping. A loop draws from streams of its own, a word's apart, so a loop
+// a word leaves alone is the same with it and without, and so is one after a
+// loop left out.
 func (s *Session) eachLoop(o tuneOptions, visit func(int, tuneLoop) error) error {
-	var byRole [audio.MusicSlots][]audio.PatternID
-	for _, p := range audio.RegisteredPatterns() {
-		if strings.HasPrefix(p.Name, "corpus_") {
-			continue // a part of an earlier loop, not the bank's
-		}
-		if p.ID == audio.PatternMelodyGen {
-			continue // the sequencer writes its lead bar by bar as it plays: no label reads it
-		}
-		switch p.Role {
-		case audio.RoleRhythm, audio.RoleMelody, audio.RoleBass:
-			byRole[p.Role-1] = append(byRole[p.Role-1], p.ID)
-		}
-	}
-	bank := len(byRole[0]) > 0 && len(byRole[1]) > 0 && len(byRole[3]) > 0
-	if !o.gen && !bank {
-		return errors.New("a corpus without gen needs registered rhythm, melody and bass patterns (builtin pattern, apply)")
-	}
-	rng := rand.New(rand.NewPCG(o.seed, 0x5bd1e995))
 	if o.kits && !o.labels {
 		defer s.eng.SetKit(s.kit) // the transport's, which every kit's passes bound over
 	}
 	for i := range o.loops {
-		var slots [audio.MusicSlots]audio.PatternID
-		for slot, pool := range byRole {
-			if len(pool) > 0 && bank {
-				slots[slot] = pool[rng.IntN(len(pool))]
-			}
-		}
 		tempos := tuneTempos
 		if len(o.tempos) > 0 {
 			tempos = o.tempos
 		}
 		bpm := tempos[i%len(tempos)]
-		root := audio.DefaultRootNote + rng.IntN(12) - 6
-		scale := audio.ScaleID(rng.IntN(int(audio.ScaleCount)))
 		if o.skip != nil && o.skip(i) {
-			continue // drawn all the same, so the loops after it are an unbroken run's
+			continue
 		}
 		stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(o.seed^salt, uint64(i)+1)) }
 		var srng *rand.Rand
@@ -232,15 +204,14 @@ func (s *Session) eachLoop(o tuneOptions, visit func(int, tuneLoop) error) error
 		)
 		orng := stream(0x6f766572)
 		bars, sec := o.bars, sections{}
-		if o.gen && !o.steady {
+		if !o.steady {
 			bars, sec = drawSections(stream(0x73656374), o.bars)
 		}
 		a := newArranger(stream(0x5a5a5a5a), stream(0x3e7e3e7e), bars, bpm, o.meters, !o.steady)
 		a.sections = sec
-		switch {
-		case o.overlaps > 0 && orng.Float64() < o.overlaps:
+		if o.overlaps > 0 && orng.Float64() < o.overlaps {
 			m, err = s.overlap(orng, o.samples)
-		case o.gen || a.m != (audio.Meter{}) || a.bars != o.bars: // the bank is 4/4 from its bar line
+		} else {
 			var glrng, krng *rand.Rand
 			if o.glide {
 				glrng = stream(0x676c6964)
@@ -249,8 +220,6 @@ func (s *Session) eachLoop(o tuneOptions, visit func(int, tuneLoop) error) error
 				krng = stream(kitSalt)
 			}
 			m, err = s.arrange(a, o.samples, srng, glrng, krng, o.steady)
-		default:
-			m = bankMusic(slots, bpm, o.bars, root, scale)
 		}
 		if err != nil {
 			return err
@@ -259,34 +228,12 @@ func (s *Session) eachLoop(o tuneOptions, visit func(int, tuneLoop) error) error
 		if err != nil {
 			return err
 		}
-		l.slots = slots
 		if err := visit(i, l); err != nil {
 			return err
 		}
 	}
 	return nil
 }
-
-// bankMusic is a bank loop: the slots' patterns for bars bars at bpm, a part a track
-func bankMusic(slots [audio.MusicSlots]audio.PatternID, bpm, bars, root int, scale audio.ScaleID) *music {
-	m := &music{kind: "bank", bars: bars, root: root, scale: scale}
-	for range bars {
-		m.timeline, m.heads = append(m.timeline, slots), append(m.heads, audio.BarHead{BPM: bpm})
-	}
-	for slot, id := range slots {
-		if p := audio.GetPattern(id); p != nil {
-			for _, tr := range p.Tracks {
-				m.parts[slot] = append(m.parts[slot], &part{kind: &bankKinds[slot], instr: tr.Instr})
-			}
-		}
-	}
-	starts := audio.BeatStarts(m.heads)
-	m.to = starts[len(starts)-1]
-	return m
-}
-
-// bankKinds are a bank loop's parts' kinds, by slot, named by the slot's role
-var bankKinds = [audio.MusicSlots]partKind{{name: slotRoles[0]}, {name: slotRoles[1], slot: 1}, {name: slotRoles[2], slot: 2}, {name: slotRoles[3], slot: 3}}
 
 // play is a loop of m as the label tells it and, unless o writes labels
 // alone, as it sounds: its tonal parts on the engine's voices, under aug
@@ -313,7 +260,7 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 	var instrs []audio.InstrumentType
 	spans := map[audio.InstrumentType]span{}
 	var textures []string
-	for slot, ps := range m.parts {
+	for _, ps := range m.parts {
 		for _, p := range ps {
 			if !slices.Contains(textures, p.kind.name) {
 				textures = append(textures, p.kind.name)
@@ -322,22 +269,8 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 				continue
 			}
 			l.tonal++
-			if set := o.samples; set != nil && m.kind == "bank" && slot > 0 && srng.Float64() < set.share {
-				pool := set.other
-				if slot == audio.MusicSlots-1 {
-					pool = set.bass
-				}
-				for range sampledDraws * min(len(pool), 1) {
-					in := pool[srng.IntN(len(pool))]
-					if ok, err := set.fits(in, notes(p)); err != nil {
-						return l, err
-					} else if ok {
-						p.sample = in
-						break
-					}
-				}
-			} else if p.sample != nil {
-				if ok, err := set.fits(p.sample, notes(p)); err != nil {
+			if p.sample != nil {
+				if ok, err := o.samples.fits(p.sample, notes(p)); err != nil {
 					return l, err
 				} else if !ok {
 					p.sample = nil // the engine's instrument drawn beside it plays it
@@ -1192,7 +1125,7 @@ type corpusLoop struct {
 	Tuning float64       `json:"tuning"` // cents off A440 the loop sounds at
 	Events []corpusEvent `json:"events"`
 	Source string        `json:"source,omitempty"` // the recording a loop was heard from
-	Kind   string        `json:"kind,omitempty"`   // a rendered loop's: bank, arranged or overlap
+	Kind   string        `json:"kind,omitempty"`   // a rendered loop's: arranged or overlap
 	Placed bool          `json:"placed,omitempty"` // its notes' starts are placed on the recording, not heard struck (startsWords)
 	Lag    *float64      `json:"lag,omitempty"`    // the seconds a recording of hits alone sounds after its file's, its hits and beats moved by them (placeHits)
 	Skip   string        `json:"skip,omitempty"`   // or why they are not, a word of lagWhy: the loop is in skip.txt
@@ -1378,8 +1311,7 @@ func cmdCorpus(s *Session, a []string) error {
 		switch {
 		case a[n-1] == "aug":
 			o.aug = true
-		case a[n-1] == "gen":
-			o.gen = true
+		case a[n-1] == "gen": // every loop is arranged: the word is read and says nothing
 		case a[n-1] == "glide":
 			o.glide = true
 		case a[n-1] == "meters":
@@ -1436,9 +1368,6 @@ func cmdCorpus(s *Session, a []string) error {
 	}
 	if len(a) > 3 {
 		return fmt.Errorf("%q: not a word of corpus", a[len(a)-1])
-	}
-	if o.kits && !o.gen {
-		return errors.New("kits gives the arranger's drums a kit: it wants gen")
 	}
 	for i, p := range []*int{&o.loops, &o.bars} {
 		limit := 65536
@@ -2327,10 +2256,9 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 		if len(l.label.Kit) > 0 {
 			kits++
 		}
-		switch {
-		case l.texture == "overlap":
+		if l.texture == "overlap" {
 			overlaps++
-		case l.texture != "bank":
+		} else {
 			arranged++
 			if l.label.Bars > o.bars {
 				sectioned++
@@ -2538,7 +2466,7 @@ func writeJSON(file string, v any) error {
 }
 
 func cmdBench(s *Session, a []string) error {
-	o := tuneOptions{loops: 8, bars: 4, seed: 7, gen: true, steady: true}
+	o := tuneOptions{loops: 8, bars: 4, seed: 7, steady: true}
 	verbose := false
 words:
 	for n := len(a); n > 0; n = len(a) {

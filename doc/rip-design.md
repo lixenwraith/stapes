@@ -262,9 +262,8 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
 
 ## 3. Learning
 
-- **Corpus.** The engine renders it (`corpus`): loops of the registered rhythm,
-  melody and bass patterns, or arranged (`gen`, below), across tempos and
-  keys, each with its WAV, its band
+- **Corpus.** The engine renders it (`corpus`): arranged loops (below) across
+  tempos and keys, each with its WAV, its band
   frames and its events in frames, with the wave and genes of the voice each note
   was played with. Labels cost nothing and are exact. What it lacks, in order of
   need: a mix, a room and a codec between the render and the frames (impulse
@@ -305,9 +304,9 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   holds the pedal that would say so). It renders the loop off A440 by up to a
   quarter tone either way (`SetTuning`), since recordings are.
   Every loop, augmented or not, is laid at a level drawn between -32 and -14
-  dBFS. `gen` arranges every loop in place of the bank's patterns, since the
-  bank alone repeats its few melodies and a model trained on it learns them,
-  not pitch: a key and a chord progression over the whole keyboard, a line
+  dBFS. Every loop is arranged, since a bank's patterns repeat their few
+  melodies and a model trained on them learns them, not pitch: a key and a
+  chord progression over the whole keyboard, a line
   alone or up to six parts (drums, a bass, a keyboard's two hands, a guitar's
   strokes, a pad, an arpeggio, a melody grown from its motif, its double, a
   counter-line), parts entering and dropping out, swung, syncopated, resting
@@ -461,7 +460,7 @@ and the checkpoint earn their keep.
    sixth bar on, `Final` the whole rip afterwards.
 3. Landed: `--validate` picks a notes model's step by its strikes' F1 at the
    decoder's bars; `fit` fits every line's voice, the voice a model heard its
-   first seed; and `corpus` takes every word its usage names. `gen` arranges
+   first seed; and `corpus` takes every word its usage names. It arranges
    every loop over the 88 keys with a real arrangement's textures, in seven
    meters with `meters`, beside single notes in none with `overlaps`.
 4. Next. Five rules hold for all of it:

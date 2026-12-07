@@ -541,9 +541,11 @@ and the checkpoint earn their keep.
    - **Lines by voice.** Notes gather into lines by their voices and their
      continuity, a line opening when a voice enters and closing when it
      stops: first inside the three lines a rip holds today, then the rip, the
-     song and the game with as many as were heard. A song's interleaved
-     lines, a solo cello filed on two and a guitar's notes on a bass line wait
-     on it.
+     song and the game with as many as were heard. Landed: each note on its
+     player's line, a player the family its say names highest, as many lines
+     as were heard, a bass's the bass line and a singer's the melody (audio's
+     `players`), through the rip, its MIDI file and its song. Not yet: two
+     players of one family, which share a line.
    - **The judge.** A small trained stage whose reach is its fit's breadth:
      fitted through both models in use, from the CC BY collections with truths
      that train, renders and the engine's mixes; refitted after each round,

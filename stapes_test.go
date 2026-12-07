@@ -2076,7 +2076,7 @@ func TestRipReadsAMIDIFileAsAScore(t *testing.T) {
 	}
 	notes = append(notes, audio.RipNote{Start: 0, End: step, MIDI: 110, Vel: 0.5}) // over the rip's range
 	var b bytes.Buffer
-	if err := audio.WriteMIDI(&b, notes, hits, bpm, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&b, notes, nil, hits, bpm, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	mid := filepath.Join(t.TempDir(), "score.mid")
@@ -2157,7 +2157,7 @@ func TestCompressMergesScatteredFalseHitsNotNotes(t *testing.T) {
 		}
 	}
 	var buf bytes.Buffer
-	if err := audio.WriteMIDI(&buf, notes, hits, bpm, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&buf, notes, nil, hits, bpm, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	mid := filepath.Join(t.TempDir(), "score.mid")
@@ -2658,7 +2658,7 @@ func TestTuneTruthSearchesTheModelsThresholds(t *testing.T) {
 	l := loops[0]
 	notes := l.label.notes()
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, notes, nil, l.bpm, l.meter); err != nil {
+	if err := audio.WriteMIDI(&mid, notes, nil, nil, l.bpm, l.meter); err != nil {
 		t.Fatal(err)
 	}
 	writeWAV(t, filepath.Join(dir, "loop.wav"), l.audio)
@@ -2773,7 +2773,7 @@ func truthFixture(t *testing.T, s *Session, seed uint64, holds func(x []float64,
 	write = func(name string, notes []audio.RipNote) {
 		t.Helper()
 		var b bytes.Buffer
-		if err := audio.WriteMIDI(&b, notes, nil, bpm, audio.Meter{}); err != nil {
+		if err := audio.WriteMIDI(&b, notes, nil, nil, bpm, audio.Meter{}); err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, filepath.Join(dir, name), b.String())
@@ -3342,7 +3342,7 @@ func TestTuneTruthCountsADrumHeardWhereTheTruthKnowsNonePlays(t *testing.T) {
 			notes, hits, noteless = nil, r.Hits(), float64(len(r.Notes))/(float64(len(x))/float64(rate)/60)
 		}
 		var mid bytes.Buffer
-		if err := audio.WriteMIDI(&mid, notes, hits, r.BPM, r.Meter); err != nil {
+		if err := audio.WriteMIDI(&mid, notes, nil, hits, r.BPM, r.Meter); err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, filepath.Join(dir, name+".mid"), mid.String())
@@ -3585,7 +3585,7 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, r.Notes, r.Hits(), r.BPM, r.Meter); err != nil {
+	if err := audio.WriteMIDI(&mid, r.Notes, nil, r.Hits(), r.BPM, r.Meter); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, filepath.Join(dir, "loop.mid"), mid.String())
@@ -4224,16 +4224,16 @@ func geneKey(key string) int {
 // fit names, else to its kind's: a guitar's on the string, every other on none.
 func TestAKindHoldsItsLinesAsItsRowSays(t *testing.T) {
 	genes := make([]float64, audio.VoiceGeneCount)
-	heard := [3]*audio.VoiceDef{audio.VoiceFromGenes("modal", genes), nil, audio.VoiceFromGenes("saw", genes)}
+	heard := []*audio.VoiceDef{audio.VoiceFromGenes("modal", genes), nil, audio.VoiceFromGenes("saw", genes)}
 	for _, c := range []struct {
 		kind, wave string
 		free       bool
 	}{{soundDrums, "", false}, {soundVoice, "", true}, {soundGuitar, "string", false}, {"", "", false}} {
 		rp, want := &ripped{kind: c.kind, heard: heard}, heard
 		if c.free {
-			want = [3]*audio.VoiceDef{}
+			want = make([]*audio.VoiceDef, len(heard))
 		}
-		if got := rp.heldTo(); got != want {
+		if got := rp.heldTo(); !slices.Equal(got, want) {
 			t.Errorf("read as %q: held to %v, want %v", c.kind, got, want)
 		}
 		if got, named := rp.heldWave(""), rp.heldWave("saw"); got != c.wave || named != "saw" {
@@ -4711,7 +4711,7 @@ func TestACorpusFromListWhoseVelocitiesSayNothingAsksNone(t *testing.T) {
 	notes := []audio.RipNote{{Start: 0.2, End: 0.6, MIDI: 60, Vel: 0.8}, {Start: 0.9, End: 1.3, MIDI: 64, Vel: 0.4}}
 	hits := []audio.RipHit{{Start: 0.5, Drum: audio.InstrKick, Vel: 0.6}}
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, notes, hits, 120, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&mid, notes, nil, hits, 120, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	score, err := audio.ReadMIDI(bytes.NewReader(mid.Bytes()))
@@ -4793,7 +4793,7 @@ func TestACorpusFromListOfMeasuredVelocitiesLabelsThemAsHeard(t *testing.T) {
 			}
 		}
 		var mid bytes.Buffer
-		if err := audio.WriteMIDI(&mid, notes, []audio.RipHit{{Start: 0.1, Drum: audio.InstrKick, Vel: 0.6}}, 120, audio.Meter{}); err != nil {
+		if err := audio.WriteMIDI(&mid, notes, nil, []audio.RipHit{{Start: 0.1, Drum: audio.InstrKick, Vel: 0.6}}, 120, audio.Meter{}); err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, at(strings.TrimSuffix(name, ".wav")+".mid"), mid.String())
@@ -4869,7 +4869,7 @@ func TestACorpusFromListOfPlacedStartsSaysSo(t *testing.T) {
 	dir := t.TempDir()
 	at := func(name string) string { return filepath.Join(dir, name) }
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, []audio.RipNote{{Start: 0.2, End: 0.6, MIDI: 60, Vel: 0.8}}, nil, 120, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&mid, []audio.RipNote{{Start: 0.2, End: 0.6, MIDI: 60, Vel: 0.8}}, nil, nil, 120, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"a", "b"} {
@@ -4919,7 +4919,7 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 		notes = append(notes, audio.RipNote{Start: 0.5 * float64(b), End: 0.5*float64(b) + 0.4, MIDI: 60, Vel: 0.8})
 	}
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, notes, nil, 120, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&mid, notes, nil, nil, 120, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, at("notes.mid"), mid.String())
@@ -5047,12 +5047,14 @@ save sound %s
 	// they were heard, kept for a fit to hold to
 	heard := *s.rips["loop"]
 	hr, held := *heard.rip, audio.RegisteredVoices()[:3]
-	hr.MelodyVoice, hr.UnderVoice, hr.BassVoice, heard.rip = held[0].Clone(), held[1].Clone(), held[2].Clone(), &hr
+	hr.Lines = slices.Clone(hr.Lines)
+	hr.Lines[0].Voice, hr.Lines[1].Voice, hr.BassVoice, heard.rip = held[0].Clone(), held[1].Clone(), held[2].Clone(), &hr
 	out.Reset()
 	if err := s.takeRip(wav, "heard", &heard, 4, false); err != nil {
 		t.Fatal(err)
 	}
-	for reg, name := range ripVoices("heard") {
+	for reg, line := range ripLines(&hr) {
+		name := "heard_" + line.word + "_voice"
 		if v, ok := s.voices.get(name); !ok || v.Wave != held[reg].Wave || !slices.Equal(v.Genes(), held[reg].Genes()) || !slices.Equal(heard.heard[reg].Genes(), held[reg].Genes()) || strings.Contains(out.String(), "fitting the ") {
 			t.Errorf("%s registered as %+v, kept as %+v, from the voice heard %+v:\n%s", name, v, heard.heard[reg], held[reg], out.String())
 		}
@@ -5154,7 +5156,7 @@ save sound %s
 			}
 		}
 		var smf bytes.Buffer
-		if err := audio.WriteMIDI(&smf, part, nil, s.bpm, audio.Meter{}); err != nil {
+		if err := audio.WriteMIDI(&smf, part, nil, nil, s.bpm, audio.Meter{}); err != nil {
 			t.Fatal(err)
 		}
 		os.WriteFile(file, smf.Bytes(), 0o644)
@@ -5272,35 +5274,36 @@ save sound %s
 	}
 	// a tonal floor no candidate can keep to leaves every voice in hand: the
 	// refinement picks among voices that sound like the recording's notes
-	var floors [3]tonalFloor
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, s.fit)
+	floors := make([]tonalFloor, len(sc.lines))
 	for reg := range floors {
 		floors[reg].notes, floors[reg].targets = sc.lines[reg].notes, sc.targets(reg, 2)
 	}
-	before := fmt.Sprintf("%p %p %p", rp.rip.MelodyVoice, rp.rip.UnderVoice, rp.rip.BassVoice)
+	before := fmt.Sprintf("%p %p %p", rp.rip.Lines[0].Voice, rp.rip.Lines[1].Voice, rp.rip.BassVoice)
 	out.Reset()
 	if _, err := s.refineVoices("loop", rp, d, 0, s.refineOpt, floors); err != nil {
 		t.Fatal(err)
 	}
-	if after := fmt.Sprintf("%p %p %p", rp.rip.MelodyVoice, rp.rip.UnderVoice, rp.rip.BassVoice); after != before || !strings.Contains(out.String(), "voice stays") {
+	if after := fmt.Sprintf("%p %p %p", rp.rip.Lines[0].Voice, rp.rip.Lines[1].Voice, rp.rip.BassVoice); after != before || !strings.Contains(out.String(), "voice stays") {
 		t.Errorf("a voice left its floor:\n%s", out.String())
 	}
 	// the same recording read as a guitar: a fit holds every line to the
 	// string, and a round its melody, the one line it searches here
 	r := *rp.rip
+	r.Lines = slices.Clone(r.Lines)
 	guitar := &ripped{rip: &r, x: rp.x, rate: rp.rate, file: rp.file, kind: soundGuitar, heard: rp.heard}
 	s.fitVoices(guitar, s.fit)
-	for reg, at := range lineVoices(&r) {
-		if *at != nil && (*at).Wave != "string" {
-			t.Errorf("a guitar's %s fitted on the %s wave", ripLines[reg].word, (*at).Wave)
+	for _, line := range ripLines(&r) {
+		if *line.voice != nil && (*line.voice).Wave != "string" {
+			t.Errorf("a guitar's %s fitted on the %s wave", line.word, (*line.voice).Wave)
 		}
 	}
-	r.UnderVoice, r.BassVoice = nil, nil
-	if _, err := s.refineVoices("guitar", guitar, d, math.Inf(-1), s.refineOpt, [3]tonalFloor{}); err != nil {
+	r.Lines[1].Voice, r.BassVoice = nil, nil
+	if _, err := s.refineVoices("guitar", guitar, d, math.Inf(-1), s.refineOpt, make([]tonalFloor, len(ripLines(&r)))); err != nil {
 		t.Fatal(err)
 	}
-	if r.MelodyVoice == nil || r.MelodyVoice.Wave != "string" {
-		t.Errorf("a guitar's round left its melody on %v", r.MelodyVoice)
+	if r.Lines[0].Voice == nil || r.Lines[0].Voice.Wave != "string" {
+		t.Errorf("a guitar's round left its melody on %v", r.Lines[0].Voice)
 	}
 	// a short song conducted to its end, the way a ticking front end drives it
 	short := &audio.SongDef{Name: "short", BPM: 200, Root: audio.DefaultRootNote, Scale: "phrygian",
@@ -6258,7 +6261,7 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, recorded, nil, 120, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&mid, recorded, nil, nil, 120, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	rec := func(name string) string { return filepath.Join(dir, "rec", name) }

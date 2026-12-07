@@ -430,7 +430,7 @@ func TestACorpusFromPutsARecordedKitsHitsOnItsSound(t *testing.T) {
 			}
 		}
 		var mid bytes.Buffer
-		if err := audio.WriteMIDI(&mid, nil, moved, tuneTempos[i], audio.Meter{}); err != nil {
+		if err := audio.WriteMIDI(&mid, nil, nil, moved, tuneTempos[i], audio.Meter{}); err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, at(name+".mid"), mid.String())
@@ -567,7 +567,7 @@ func TestACorpusFromLeavesOutAKitsHitsThatDrawNoSound(t *testing.T) {
 	}
 	for name, hs := range map[string][]audio.RipHit{"every": every, "some": some} {
 		var mid bytes.Buffer
-		if err := audio.WriteMIDI(&mid, nil, hs, tuneTempos[5], audio.Meter{}); err != nil {
+		if err := audio.WriteMIDI(&mid, nil, nil, hs, tuneTempos[5], audio.Meter{}); err != nil {
 			t.Fatal(err)
 		}
 		writeFile(t, at(name+".mid"), mid.String())

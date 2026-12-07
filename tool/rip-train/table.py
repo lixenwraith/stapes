@@ -41,6 +41,7 @@ SOUNDING = r"by the pitch that sounds F1 [0-9.]+ before, [0-9.]+ after, (\d+) an
 LOUD = r"found by how far under its recording's loudest note given, (.*?) before;"
 KINDS = r"read as (.*), (\d+) and \d+ hit\(s\) dropped by a kind no drum plays in \((.*) before\)"
 ON_BARS = r"bars [0-9.]+ before, [0-9.]+ after: downbeats on a line ([0-9.]+), [0-9.]+, beats on a beat ([0-9.]+),"
+OWN = r"parts on a line of its own (.*?), the next note on a line another part's (\d+) of (\d+)(?:, before and after| before;)"
 # the table's columns and their widths: the readings, the ends right in notes after the ends' share, the grids the joint path
 # decoded of the rips after the bars
 COLUMNS = (("notes", 10), ("ends", 7), ("ends right", 15), ("loudness", 10), ("drums", 7), ("struck", 9), ("by line", 9), ("bars", 7), ("joint grids", 13), ("parts", 7), ("key", 7), ("chords", 8))
@@ -61,6 +62,10 @@ BLOCKS = (
      (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv", "gkv"))),
     ("sung notes", "notes", ("found", "found where it sounds"), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("sung notes found, by how far under the take's loudest", "notes", LOUD_BANDS, (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
+    ("a guitar's notes on a line of their own", "a guitar's found", ("on its own line",),
+     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("with a singer", "gv", "gv"), ("under a kit and a singer", "gkv", "gkv"))),
+    ("sung notes on a line of their own", "sung found", ("on their own line",), (("alone", "v", "v"), ("over a guitar", "gv", "gv"), ("over a guitar and a kit", "gkv", "gkv"))),
+    ("a line's next note another player's", "pairs", ("changed",), (("a guitar and a singer", "gv", "gv"), ("with a kit too", "gkv", "gkv"))),
     ("a kit's hits", "hits", ("hits found", "hits false a minute"),
      (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
     ("a kit's hits found, by drum", "hits", DRUMS, (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
@@ -87,13 +92,17 @@ FIGURES |= {
     "hits a minute": (lambda p, w: (w["hits added"], w["minutes"]), False, 1),
     "heard a minute": (lambda p, w: (w["hits added"] + w["dropped"], w["minutes"]), False, 1),
     "read as drums": (lambda p, w: (w["kinds"].get("drums", 0), sum(w["kinds"].values())), False, 3),
+    "on its own line": (lambda p, w: p["own"].get("guitar", (0, 0)), True, 3),
+    "on their own line": (lambda p, w: p["own"].get("voice", (0, 0)), True, 3),
+    "changed": (lambda p, w: (p["changed"], p["pairs"]), False, 3),
 }
 FIGURES |= {k: ((lambda k: lambda p, w: (w["unsaid"].get(k, 0), w["minutes"]))(k), False, 1) for k in UNSAID_KINDS}
 FIGURES |= {b: ((lambda b: lambda p, w: p["loud"].get(b, (0, 0)))(b), True, 3) for b in LOUD_BANDS}
 FIGURES |= {d: ((lambda d: lambda p, w: p["by drum"].get(d, (0, 0, 0, 0))[2:0:-1])(d), True, 3) for d in DRUMS}
 FIGURES |= {f"{d} a minute": ((lambda d: lambda p, w: (w["by drum"].get(d, (0, 0, 0, 0))[3] + w["dropped by"].get(d, 0), w["minutes"]))(d), False, 1)
             for d in DRUMS}  # false, the hits a kind dropped counted: what the models heard
-OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"]}
+OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"],
+        "a guitar's found": lambda p: p["own"].get("guitar", (0, 0))[1], "sung found": lambda p: p["own"].get("voice", (0, 0))[1], "pairs": lambda p: p["pairs"]}
 MIX = re.compile(r"^(g|k|v|gk|gv|gkv|gkv:g|gkv:v)\|([^|]+)\|(time|free)$")  # a mixes list's condition: what, its draw, how laid
 
 
@@ -129,6 +138,9 @@ def read(path: str) -> dict[str, dict[str, float]]:
                 row["sounding found"], row["sounding given"] = int(m.group(1)), int(m.group(2))
             elif m := re.match(LOUD, rest):
                 row["loud"] = {f"{a} dB": (int(found), int(given)) for a, found, given in re.findall(r"(\d+ (?:to \d+|or more)) dB (\d+) of (\d+)", m.group(1))}
+            elif m := re.match(OWN, rest):
+                row["own"] = {part: (int(own), int(found)) for part, own, found in re.findall(r"([^,]+?) (\d+) of (\d+)(?:, |$)", m.group(1))}
+                row["changed"], row["pairs"] = int(m.group(2)), int(m.group(3))
             elif m := re.match(KINDS, rest):
                 row["kinds"], row["dropped"] = {k: int(n) for k, n in re.findall(r"([a-z ]+) (\d+)", m.group(1))}, int(m.group(2))
                 row["dropped by"] = {d: int(n) for d, n in re.findall(r"(\w+) (\d+)", m.group(3))}
@@ -199,10 +211,10 @@ def recordings(listfile: str, log: str) -> dict[str, dict]:
         r["hits given"] = sum(v[1] for v in r["by drum"].values()) if "by drum" in r else 0
         r["lines"], r["beats"] = len(lab.get("downbeats", [])), len(lab.get("beats", [])) if lab.get("downbeats") else 0
         r["on line"], r["on beat"] = round(r.get("on line share", 0) * r["lines"]), round(r.get("on beat share", 0) * r["beats"])
-        for k in ("matched", "wrong", "lost", "added", "hits lost", "hits added", "dropped"):  # a rip that failed says none
+        for k in ("matched", "wrong", "lost", "added", "hits lost", "hits added", "dropped", "changed", "pairs"):  # a rip that failed says none
             r.setdefault(k, 0)
         r.setdefault("sounding found", r["given"] - r["lost"]), r.setdefault("sounding given", r["given"])  # no note moved
-        for k in ("unsaid", "loud", "by drum", "kinds", "dropped by"):
+        for k in ("unsaid", "loud", "by drum", "kinds", "dropped by", "own"):
             r.setdefault(k, {})
         for f1, given, lost, added in (("notes", "given", "lost", "added"), ("drums", "hits given", "hits lost", "hits added")):
             if r[given] and f1 in r and abs(2 * (r[given] - r[lost]) / (2 * r[given] - r[lost] + r[added]) - r[f1]) > 6e-4:

@@ -2039,6 +2039,21 @@ class TheMixesTable(unittest.TestCase):
         drums = next(x for x in lines if x.strip().startswith("a guitar, no kit"))
         self.assertEqual(drums.split()[9:12], ["360.0", "±", "0.0"])  # the snare's column
 
+    def test_a_parts_notes_on_their_own_line_are_read_off_the_mix(self):
+        """Each part's notes on a line of its own and a line's changes of player are read off the whole mix's parts line,
+        the guitar's and the singer's apart, whether the line reads the same after or not."""
+        logs = self.read({})
+        for draw in "abc":
+            logs[f"gv|{draw}|free"] += ["parts on a line of its own guitar 18 of 20, voice 5 of 10, the next note on a line another part's 3 of 27, before and after"]
+            logs[f"gkv|{draw}|free"] += ["parts on a line of its own voice 10 of 10, guitar 10 of 20, the next note on a line another part's 0 of 27 before; "
+                                         "on a line of its own voice 1 of 10, guitar 1 of 20, the next note on a line another part's 9 of 27 after"]
+        lines = self.tabled({"parts": logs})
+        row = lambda block, name: next(x for x in lines[lines.index(next(x for x in lines if x.strip().startswith(block))):] if x.strip().startswith(name)).split()
+        self.assertEqual(row("a guitar's notes on a line", "with a singer")[4:6], ["60", "0.900"])
+        self.assertEqual(row("a guitar's notes on a line", "under a kit and a singer")[7:9], ["60", "0.500"])
+        self.assertEqual(row("sung notes on a line", "over a guitar ")[4:6], ["30", "0.500"])
+        self.assertEqual(row("a line's next note", "with a kit too")[5:8], ["81", "0.000", "±"])
+
     def test_a_fall_against_the_base_is_said_only_over_twice_its_interval(self):
         """Against a base, a share found that falls far from recordings that read alike is said first, as fallen; one
         that moves as little as its recordings differ is not said."""

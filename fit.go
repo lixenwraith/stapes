@@ -92,9 +92,9 @@ type ripped struct {
 	x     []float64
 	rate  int
 	file  string
-	kind  string             // the kind of sound it is read as (kindOf), "" where none is read
-	sound *audio.RipSound    // the recording as Fidelity hears it, heard on first use
-	heard [3]*audio.VoiceDef // each line's voice as the models heard it, before the fit
+	kind  string            // the kind of sound it is read as (kindOf), "" where none is read
+	sound *audio.RipSound   // the recording as Fidelity hears it, heard on first use
+	heard []*audio.VoiceDef // each line's voice as the models heard it, before the fit, in ripLines' order
 }
 
 // errScore refuses a verb that hears the recording a score lacks
@@ -178,7 +178,7 @@ func cmdNotes(s *Session, a []string) error {
 		}
 		var b bytes.Buffer
 		hits := r.Hits()
-		if err := audio.WriteMIDI(&b, r.Notes, hits, r.BPM, r.Meter); err != nil {
+		if err := audio.WriteMIDI(&b, r.Notes, r.Lines, hits, r.BPM, r.Meter); err != nil {
 			return err
 		}
 		if err := os.WriteFile(s.path(a[1]), b.Bytes(), 0o644); err != nil {
@@ -232,12 +232,9 @@ func cmdNotes(s *Session, a []string) error {
 	marks := [...]string{"bb", "b", "", "#", "x"}
 	beat, per := r.Meter.Beat(), r.Meter.Beats()
 	for _, n := range r.Notes {
-		line := "melody"
-		switch {
-		case n.Bass:
-			line = "bass"
-		case n.Second:
-			line = "under"
+		line := "bass"
+		if !n.Bass && n.Line < len(r.Lines) {
+			line = r.Lines[n.Line].Name
 		}
 		where, span := "before the first bar", 60/float64(max(r.BPM, 1))/audio.StepsPerBeat
 		if i := sort.SearchFloat64s(r.Beats, n.Start+1e-9) - 1; i >= 0 && i+1 < len(r.Beats) {
@@ -265,28 +262,31 @@ func cmdNotes(s *Session, a []string) error {
 	return nil
 }
 
-// ripLines are a rip's three lines in the order their voices are fitted: the
-// melody, the line under it and the bass, each with the notes that are its
-var ripLines = [3]struct {
-	word string
-	of   func(audio.RipNote) bool
-}{
-	{"melody", func(n audio.RipNote) bool { return !n.Bass && !n.Second }},
-	{"under", func(n audio.RipNote) bool { return !n.Bass && n.Second }},
-	{"bass", func(n audio.RipNote) bool { return n.Bass }},
+// ripLine is one of a rip's lines as its voice is fitted: its word, the notes
+// that are its and where its voice is kept
+type ripLine struct {
+	word  string
+	of    func(audio.RipNote) bool
+	voice **audio.VoiceDef
 }
 
-// lineVoices are the rip's voices in ripLines' order
-func lineVoices(r *audio.Rip) [3]**audio.VoiceDef {
-	return [3]**audio.VoiceDef{&r.MelodyVoice, &r.UnderVoice, &r.BassVoice}
+// ripLines are a rip's lines in the order their voices are fitted: each over the
+// bass in the rip's order, the melody's first, then the bass
+func ripLines(r *audio.Rip) []ripLine {
+	out := make([]ripLine, 0, len(r.Lines)+1)
+	for l := range r.Lines {
+		out = append(out, ripLine{word: r.Lines[l].Name, of: func(n audio.RipNote) bool { return !n.Bass && n.Line == l }, voice: &r.Lines[l].Voice})
+	}
+	return append(out, ripLine{word: "bass", of: func(n audio.RipNote) bool { return n.Bass }, voice: &r.BassVoice})
 }
 
-// heldTo is the voice heard that a fit and a round hold each line to: none on a
-// recording of a free kind (voice), since the bars were fitted where a label
-// states one of the engine's voices, and a singer's is none of them.
-func (rp *ripped) heldTo() [3]*audio.VoiceDef {
+// heldTo is the voice heard that a fit and a round hold each line to, in
+// ripLines' order: none on a recording of a free kind (voice), since the bars
+// were fitted where a label states one of the engine's voices, and a singer's is
+// none of them.
+func (rp *ripped) heldTo() []*audio.VoiceDef {
 	if kindNamed(rp.kind).free {
-		return [3]*audio.VoiceDef{}
+		return make([]*audio.VoiceDef, len(rp.heard))
 	}
 	return rp.heard
 }
@@ -305,21 +305,21 @@ func (s *Session) fitVoices(rp *ripped, o fitOptions) {
 	o.wave = rp.heldWave(o.wave)
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
 	heard := rp.heldTo()
-	if slices.ContainsFunc(heard[:], func(v *audio.VoiceDef) bool { return v != nil }) {
+	if slices.ContainsFunc(heard, func(v *audio.VoiceDef) bool { return v != nil }) {
 		fmt.Fprintf(s.out, "the lines held to the voices the models heard by %s\n", s.bars)
 	}
-	for reg, at := range lineVoices(rp.rip) {
+	for reg, line := range ripLines(rp.rip) {
 		notes := sc.lines[reg].notes
 		if len(notes) == 0 {
 			continue
 		}
-		word := ripLines[reg].word
+		word := line.word
 		fmt.Fprintf(s.out, "fitting the %s voice over %d note(s), %d generation(s) of %d...\n", word, min(len(notes), o.notes), o.generations, o.pool)
-		f := s.fitVoice(sc, reg, *at, heard[reg], o)
+		f := s.fitVoice(sc, reg, *line.voice, heldAt(heard, reg), o)
 		if f == nil {
 			continue
 		}
-		*at, sc.lines[reg].voice = f.voice, f.voice
+		*line.voice, sc.lines[reg].voice = f.voice, f.voice
 		fmt.Fprintf(s.out, "%s voice: %s, distance %.3f from the best seed's %.3f\n", word, cmp.Or(f.voice.Wave, "sine"), f.to, f.from)
 	}
 }
@@ -382,15 +382,23 @@ func genomeKey(g []float64) string {
 	return b.String()
 }
 
-// lineNotes are a rip's notes of one of ripLines' registers
-func lineNotes(r *audio.Rip, reg int) []audio.RipNote {
+// lineNotes are a rip's notes of one of its lines (ripLines)
+func lineNotes(r *audio.Rip, line ripLine) []audio.RipNote {
 	var notes []audio.RipNote
 	for _, n := range r.Notes {
-		if ripLines[reg].of(n) {
+		if line.of(n) {
 			notes = append(notes, n)
 		}
 	}
 	return notes
+}
+
+// heldAt is the voice heard line reg is held to, nil past those heard
+func heldAt(heard []*audio.VoiceDef, reg int) *audio.VoiceDef {
+	if reg < len(heard) {
+		return heard[reg]
+	}
+	return nil
 }
 
 // fitPart is a line as the fit hears it: its notes and the voice it plays
@@ -412,13 +420,12 @@ type fitScene struct {
 	drums map[audio.InstrumentType][]float64 // each drum's take struck at full velocity
 }
 
-// ripScene is a rip's recording, its three lines and its hits, each line's voice
-// the one the front end heard or, where it heard none, the one presentVoices
-// gives it
+// ripScene is a rip's recording, its lines and its hits, each line's voice the
+// one the front end heard or, where it heard none, the one presentVoices gives it
 func (s *Session) ripScene(x []float64, rate int, r *audio.Rip, o fitOptions) *fitScene {
 	sc := s.scene(x, rate, r.Tuning, r.Hits())
-	for reg, at := range lineVoices(r) {
-		sc.lines = append(sc.lines, fitPart{notes: lineNotes(r, reg), voice: *at})
+	for _, line := range ripLines(r) {
+		sc.lines = append(sc.lines, fitPart{notes: lineNotes(r, line), voice: *line.voice})
 	}
 	sc.presentVoices(o.notes)
 	return sc
@@ -1265,8 +1272,8 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 					failed = append(failed, fmt.Sprintf("%s: %v", l.wav, err))
 					continue
 				}
-				for reg, at := range lineVoices(r) {
-					lines = append(lines, fitLine{word: ripLines[reg].word, heard: *at})
+				for _, line := range ripLines(r) {
+					lines = append(lines, fitLine{word: line.word, heard: *line.voice})
 				}
 				sc = s.ripScene(x, rate, r, o)
 			}

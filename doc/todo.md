@@ -363,9 +363,9 @@ remains: real notes labelled by the fit, an instrument of NSynth's at a time;
 the frame model's planes as context to those heads, measured as a pair; and the
 round, judged on NSynth's held-out instruments by each family's recall a note
 and the rip's voice over the fit's distance, with E-GMD's kits unmoved. Then
-lines by voice: notes gathered by their voices and their continuity, first
-inside the three lines a rip holds, then as many as were heard, through the
-song and the game.
+lines by voice, landed: each note on its player's line, a family a player, as
+many lines as were heard, through the song; then a player told by more than its
+family.
 
 Left open by what landed, each with the option not taken:
 

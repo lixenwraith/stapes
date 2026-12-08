@@ -13,6 +13,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -56,8 +57,20 @@ func cmdCompress(s *Session, a []string) error {
 	for part, p := range pct {
 		threshold[part] = p / 100
 	}
-	return s.compress(a[0], rp.rip, threshold, s.compressOpt)
+	if err := s.compress(a[0], rp.rip, threshold, s.compressOpt); err != nil {
+		return err
+	}
+	rp.compress = true
+	if d, ok := s.songs.get(a[0]); ok { // where the song came from, which the rip view finds again after a restart
+		file, _ := filepath.Abs(s.path(rp.file))
+		d.Desc = ripDesc + file
+		s.songs.markDirty(a[0])
+	}
+	return nil
 }
+
+// ripDesc opens a compressed song's desc, the recording's path after it
+const ripDesc = "ripped from "
 
 // compress matches a rip's bars to as few patterns as each part's threshold
 // allows, the greedy grouping refined by a search with a term for the patterns
@@ -545,7 +558,7 @@ func cmdSong(s *Session, a []string) error {
 		return nil
 	}
 	if a[1] == "play" {
-		return s.playSong(d)
+		return s.playSong(d, 0)
 	}
 	if isMIDI(a[1]) && len(a) > 2 {
 		return fmt.Errorf("%s: a MIDI file holds every line, a track each", a[1])
@@ -630,12 +643,12 @@ func feltWord(m audio.Meter, bpm int) string {
 	return fmt.Sprintf(" (%s %d)", note, felt)
 }
 
-// playSong conducts a song through the live sequencer: the transport reset, its
-// tempo, meter and key set, the first bar's patterns placed and each next bar's
-// scheduled to land on its bar line while the one before plays; the last bar
-// stops the transport. A front end that ticks drives it through conduct and
-// play returns at once; without one, play returns when the song ends.
-func (s *Session) playSong(d *audio.SongDef) error {
+// playSong conducts a song from bar from through the live sequencer: the
+// transport reset to the bar's tempo and meter and the song's key, each bar's
+// patterns scheduled to land on its bar line while the one before plays, the
+// last stopping the transport. A front end that ticks drives it through conduct
+// and play returns at once; without one, play returns when the song ends.
+func (s *Session) playSong(d *audio.SongDef, from int) error {
 	switch {
 	case s.startErr != nil:
 		return errors.New("no audio device: song <name> <file.wav> renders it instead")
@@ -646,6 +659,11 @@ func (s *Session) playSong(d *audio.SongDef) error {
 	if err != nil {
 		return err
 	}
+	if from < 0 || from >= len(tl) {
+		return fmt.Errorf("%s: no bar %d, its bars are 1 to %d", d.Name, from+1, len(tl))
+	}
+	heads := d.Heads()[from:]
+	tl = tl[from:]
 	if err := s.eng.SetKit(d.Kit); err != nil {
 		return err
 	}
@@ -654,11 +672,11 @@ func (s *Session) playSong(d *audio.SongDef) error {
 	// meter for the next bar line, and the reset would drop them
 	s.eng.StopMusic()
 	s.eng.ResetMusic()
-	if err := s.setMeter(d.Signature()); err != nil {
+	if err := s.setMeter(heads[0].Meter); err != nil {
 		return err
 	}
-	s.bpm = d.BPM
-	s.eng.SetMusicBPM(d.BPM)
+	s.bpm = heads[0].BPM
+	s.eng.SetMusicBPM(heads[0].BPM)
 	s.root, s.scale = d.Root, d.ScaleID()
 	if len(d.Chords) > 0 {
 		s.prog = slices.Clone(d.Chords)
@@ -669,7 +687,6 @@ func (s *Session) playSong(d *audio.SongDef) error {
 	for slot, id := range tl[0] {
 		s.setSlot(slot, id, 0, false)
 	}
-	heads := d.Heads()
 	var samples int
 	for _, h := range heads {
 		samples += audio.SamplesPerBar(h.BPM, h.Meter)
@@ -677,7 +694,11 @@ func (s *Session) playSong(d *audio.SongDef) error {
 	length := float64(samples) / audio.AudioSampleRate
 	s.song = &songPlay{name: d.Name, bars: tl, heads: heads, next: 1, until: time.Now().Add(time.Duration(length*float64(time.Second)) + 3*time.Second)}
 	s.eng.StartMusic()
-	fmt.Fprintf(s.out, "playing %s: %d bar(s) of %s%s, %.1fs; music stop ends it\n", d.Name, len(tl), d.Signature(), feltWord(d.Signature(), d.BPM), length)
+	at := ""
+	if from > 0 {
+		at = fmt.Sprintf(" from bar %d", from+1)
+	}
+	fmt.Fprintf(s.out, "playing %s%s: %d bar(s) of %s%s, %.1fs; music stop ends it\n", d.Name, at, len(tl), heads[0].Meter, feltWord(heads[0].Meter, heads[0].BPM), length)
 	if s.ticked {
 		return nil
 	}
@@ -807,6 +828,9 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 		}
 	}
 	_, err = s.reportSong(name, d, rp, " after refining")
+	if err == nil {
+		rp.voices = "refined"
+	}
 	return err
 }
 
@@ -884,13 +908,11 @@ type tonalFloor struct {
 	distance float64
 }
 
-// refineVoices searches each register's voice, genes and wave, by the song's
-// score, seeded with the voice in hand and every registered one, on the wave
-// the recording's kind holds its lines to (heldWave); the nearest, held to the
-// voice heard as a fit holds it (heldTo, holdHeard), stays where it betters the
-// song. A candidate further from the recording's notes than the floor by more
-// than refineDrift is not heard, or the mix's score favours a voice that fills
-// it over one like the line.
+// refineVoices searches each register's voice by the song's score, seeded with
+// the voice in hand and every registered one, on its kind's wave (heldWave); the
+// nearest, held to the voice heard (heldTo, holdHeard), stays where it betters
+// the song. A candidate past the floor by more than refineDrift is not heard, or
+// the mix's score favours a voice that fills it over one like the line.
 func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base float64, o refineOptions, floors []tonalFloor) (float64, error) {
 	for reg, line := range ripLines(rp.rip) {
 		at := line.voice

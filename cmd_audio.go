@@ -2,8 +2,10 @@ package stapes
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -562,4 +564,141 @@ func cmdWait(s *Session, a []string) error {
 	}
 	time.Sleep(time.Duration(ms) * time.Millisecond)
 	return nil
+}
+
+// hearSpan is the most of a recording or a transcript hear plays at once, in
+// seconds: a buffer the mixer holds whole, which hear stop or the next hear ends
+const hearSpan = 30.0
+
+// cmdHear plays a rip by turns from a time, never two at once: its recording,
+// the song compress made of it from the bar that holds the time, or its
+// transcript on recorded notes. Everything is checked before anything stops, so
+// a refused hear leaves what sounds sounding.
+func cmdHear(s *Session, a []string) error {
+	if len(a) == 1 && a[0] == "stop" {
+		s.stopHearing()
+		fmt.Fprintln(s.out, "hear: stopped")
+		return nil
+	}
+	usage := fmt.Errorf("usage: %s", commands["hear"].usage)
+	if len(a) < 2 || len(a)%2 != 0 {
+		return usage
+	}
+	name, what := a[0], a[1]
+	if what != "recording" && what != "song" && what != "notes" {
+		return fmt.Errorf("%q: want recording, song or notes", what)
+	}
+	rp, ok := s.rips[name]
+	if !ok {
+		return fmt.Errorf("%q: nothing ripped under that name this session (rip first)", name)
+	}
+	from, dir := 0.0, ""
+	for w := a[2:]; len(w) > 0; w = w[2:] {
+		switch w[0] {
+		case "from":
+			f, err := strconv.ParseFloat(w[1], 64)
+			if err != nil || !(f >= 0) || math.IsInf(f, 1) {
+				return fmt.Errorf("from %q: want seconds, 0 or more", w[1])
+			}
+			from = f
+		case "sampled":
+			if what != "notes" {
+				return fmt.Errorf("sampled names the recorded notes a transcript plays on; hear %s %s plays no notes", name, what)
+			}
+			dir = w[1]
+		default:
+			return usage
+		}
+	}
+	if end := rp.seconds(); from >= end {
+		return fmt.Errorf("from %s: past %s's end at %s", clock(from), name, clock(end))
+	}
+	switch what {
+	case "recording":
+		return s.hearRecording(name, rp, from)
+	case "song":
+		return s.hearSong(name, rp, from)
+	}
+	return s.hearNotes(name, rp, from, dir)
+}
+
+// stopHearing ends whatever sounds: every buffer the mixer plays, a recording,
+// a transcript or an audition, and the transport with the song it conducts
+func (s *Session) stopHearing() {
+	s.eng.StopBuffers()
+	s.eng.StopMusic()
+	s.song = nil
+}
+
+func (s *Session) hearRecording(name string, rp *ripped, from float64) error {
+	if rp.x == nil {
+		return fmt.Errorf("%w; song or notes play it", errScore(rp))
+	}
+	if s.startErr != nil {
+		return fmt.Errorf("no audio device to hear %s on: %v", rp.file, s.startErr)
+	}
+	i := min(int(from*float64(rp.rate)), len(rp.x))
+	j := min(i+int(hearSpan*float64(rp.rate)), len(rp.x))
+	buf := rp.x[i:j:j] // the rip's own samples, which nothing writes
+	if rp.rate != audio.AudioSampleRate {
+		buf = audio.Resample(buf, rp.rate, audio.AudioSampleRate)
+	}
+	s.stopHearing()
+	if !s.eng.PlayBuffer(buf, 1) {
+		return fmt.Errorf("hear %s: dropped (silent mode, muted, paused, or queue full)", name)
+	}
+	if !rp.toldForm && (rp.rate != audio.AudioSampleRate || rp.channels > 1) {
+		rp.toldForm = true
+		fmt.Fprintf(s.out, "%s is %d channel(s) at %d Hz: it plays as one channel at %d Hz, the channels mixed as rip hears them\n", rp.file, max(rp.channels, 1), rp.rate, audio.AudioSampleRate)
+	}
+	fmt.Fprintf(s.out, "hearing %s's recording from %s, %s of it; hear stop ends it\n", name, clock(from), clock(float64(j-i)/float64(rp.rate)))
+	return nil
+}
+
+func (s *Session) hearSong(name string, rp *ripped, from float64) error {
+	d, ok := s.songs.get(name)
+	switch {
+	case !ok || !rp.compress:
+		return fmt.Errorf("%q: no song made of this rip (compress %s makes one)", name, name)
+	case s.startErr != nil:
+		return fmt.Errorf("no audio device: song %s <file.wav> renders it instead", name)
+	case s.eng.IsMusicMuted():
+		return errors.New("music is muted: mute none first")
+	}
+	bar := min(rp.barAt(from), len(d.Bars)-1)
+	s.eng.StopBuffers()
+	return s.playSong(d, bar)
+}
+
+func (s *Session) hearNotes(name string, rp *ripped, from float64, dir string) error {
+	if dir != "" {
+		dir = s.path(dir)
+	} else if t := s.files.ripTarget; t == "" {
+		return fmt.Errorf("no folder of recorded notes: no root holds a sampled folder (hear %s notes sampled <dir> names one)", name)
+	} else if dir = filepath.Join(filepath.Dir(t), "sampled"); !isDir(dir) {
+		return fmt.Errorf("no folder of recorded notes: %s is not there (hear %s notes sampled <dir> names one)", dir, name)
+	}
+	if s.startErr != nil {
+		return fmt.Errorf("no audio device: notes %s <file.wav> sampled %s writes them instead", name, dir)
+	}
+	set, err := loadSampleSet(dir)
+	if err != nil {
+		return err
+	}
+	to := min(from+hearSpan, rp.seconds())
+	buf, err := set.sampledSpan(rp.rip, from, to, to-from)
+	if err != nil {
+		return err
+	}
+	s.stopHearing()
+	if !s.eng.PlayBuffer(buf, 1) {
+		return fmt.Errorf("hear %s: dropped (silent mode, muted, paused, or queue full)", name)
+	}
+	fmt.Fprintf(s.out, "hearing %s's notes from %s to %s on the recorded notes in %s; hear stop ends it\n", name, clock(from), clock(to), dir)
+	return nil
+}
+
+func isDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
 }

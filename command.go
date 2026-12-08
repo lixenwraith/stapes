@@ -40,7 +40,8 @@ func init() {
 		"save":     {"save sound|pattern [file]", "write document; bare = provenance path (the sound document carries the voices); the macros and comments of the file it came from stay, the bank's own for patterns builtin seeded, each entry written anew as an invocation of them where one makes it, a comment inside an entry lost; a document is TOML, write <pattern|song> <file.mid> writes one as MIDI", 1, 2, cmdSave},
 		"write":    {"write <name> <file>", "save one entry as standalone TOML (export: dirty/modified untouched); to a .mid, a pattern or song as a Standard MIDI File: a track a pattern track on its voice's General MIDI program, the drums on channel 10, a pattern once through at the transport's tempo and key, a song at its own", 2, 2, cmdWrite},
 		"export":   {"export <name> <file.wav> [variant]", "render to WAV; no variant = canonical take", 2, 3, cmdExport},
-		"rip":      {"rip <file.wav|file.mid> <name> [bars] [nodrums] [bpm <n>] [meter <n/d>] [lead sung|busy|high|low|loud|soft|long|short]", "hear a recording's beat, melody and bass as patterns of up to bars (4) bars each, <name>_beat_1 ..., each line on the voice the models heard for it, which fit fits to the recording, and take its tempo, meter and key; nodrums leaves the drum part out, as a recording read as a guitar or a voice leaves the hits its family overruled; bpm <n> reads it at that tempo, meter <n/d> in that meter, the bar lines still decoded (a bar of 6 or 8 beats is named at half the tempo, 3/4 or 4/4; one of 3, 5 or 7 beats with no drum part and no note on a sixteenth in eighths at half the tempo, 3/8, 5/8 or 7/8, the tempo a player reads then being the eighth's); the song it compresses into names each bar's tempo where the take's bars move; each line holds one player as far as the models say who plays (a bass on the bass line, the two others over it), else the notes under E3 are the bass and the rest two lines by pitch; lead names which line over the bass is the melody, by default the singer's where one is heard, else the one of the most notes (of the register's two, the busier), or the busier, higher, lower, louder, softer, longer or shorter in its notes; a .mid is read as a score, its notes the transcript, at its first tempo and in its first meter, each line on the shipped voice its program plays on", 2, 10, cmdRip},
+		"rip":      {"rip <file.wav|file.mid> <name> [bars] [nodrums] [bpm <n>] [meter <n/d>] [lead sung|busy|high|low|loud|soft|long|short] [again]", "hear a recording's beat, melody and bass as patterns of up to bars (4) bars each, <name>_beat_1 ..., each line on the voice the models heard for it, which fit fits to the recording, and take its tempo, meter and key; nodrums leaves the drum part out, as a recording read as a guitar or a voice leaves the hits its family overruled; bpm <n> reads it at that tempo, meter <n/d> in that meter, the bar lines still decoded (a bar of 6 or 8 beats is named at half the tempo, 3/4 or 4/4; one of 3, 5 or 7 beats with no drum part and no note on a sixteenth in eighths at half the tempo, 3/8, 5/8 or 7/8, the tempo a player reads then being the eighth's); the song it compresses into names each bar's tempo where the take's bars move; each line holds one player as far as the models say who plays (a bass on the bass line, the two others over it), else the notes under E3 are the bass and the rest two lines by pitch; lead names which line over the bass is the melody, by default the singer's where one is heard, else the one of the most notes (of the register's two, the busier), or the busier, higher, lower, louder, softer, longer or shorter in its notes; a .mid is read as a score, its notes the transcript, at its first tempo and in its first meter, each line on the shipped voice its program plays on; it says each stage as it goes; again rips under a name an earlier rip took, whose patterns and voices go for the new one's once it stands, the earlier kept whole where it fails", 2, 11, cmdRip},
+		"hear":     {"hear <name> recording|song|notes [from <seconds>] [sampled <dir>] | hear stop", "hear a rip by turns from a time (0): its recording, the song compress made of it from the bar that holds the time, or its transcript on the recorded notes in dir (the root's sampled/), as notes ... sampled plays it; a recording or a transcript sounds for at most 30 s; each stops what sounds before it plays, and stop stops it", 1, 6, cmdHear},
 		"live":     {"live <file.wav> <name> [block <ms>] [pace]", "hear a recording as it would play: a stream is fed blocks of ms (50) milliseconds, as fast as it takes them, or with pace each when its last sample would have sounded, and each bar is said as it freezes, with where the sound was and how far that is behind the bar's end; then the offline rip of the recording comes under <name> as rip <file.wav> <name> brings it, and the stream is measured against it: the offline rip's notes the stream has, counted as agree counts them, its downbeats and beats on the stream's, the tempo and meter each read, when the first bars froze and the worst bar after them, and the process's CPU each spent a second of audio", 2, 5, cmdLive},
 		"render":   {"render <file.wav> [bars]", "write what the slots hold, bars (4) bars at the transport's tempo, meter and key, to a WAV through the engine's offline render", 1, 2, cmdRender},
 		"corpus":   {"corpus <dir> [loops] [bars] [aug] [gen] [glide] [meters] [overlaps [share]] [kits] [codec] [nowav] [seed n] [tempos lo-hi|a,b,c] [sampled <dir>] [part k/n] [labels] | corpus <dir> from <list.csv> [split <name>] [hours <h>] [codec] [labels]", "render loops (24) of bars (4) bars, each arranged, into dir, each a WAV, its band frames and the events that sound in it: what tool/rip-train trains the rip's model on; from writes the recordings and MIDI files a CSV lists instead, a new batch numbered after the loops on disk, and where its pitch column names a recording's pitch track, a CSV of seconds and Hz or a JAMS file's pitch_contour annotations, each note lists its cents at every frame as a moving note does, null where the track is unvoiced or a semitone off, and where its beats column names a recording's beats, a JAMS file's beat_position annotation or a MIDI file whose bars are the recording's, the label lists its beats and bar lines in frames, and where its velocity column says none, the recording's MIDI velocities say nothing and each note and hit is labelled at -1, asking the velocity heads nothing; aug puts a room, a mix and voices redrawn near the registered ones behind each; every loop is arranged, a line alone to six parts over the whole keyboard, its chords moving by a progression of the key, its melody grown from a motif, played off the grid under a tempo that drifts, and gen is read and says nothing; glide bends a fifth of the arranged melody, double, counter-line and bass notes into the note that follows, scoops a seventh into their pitch from a semitone or two under and gives three in ten of the oscillator voices a vibrato, each such note labelled with its cents at every frame; meters puts the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4, three in ten starting part-way into a bar, the label naming each meter, a loop in 4/4 from a bar line as without it; overlaps makes a quarter of the loops, or share of them, single notes of one to eight instruments overlapping in no meter, labelled with no beat; kits plays the arranged drums on a kit of two to ten struck sounds drawn from audio's struck genome, each strike labelled with its piece and the loop with each piece's genes and band; codec sends a third through Opus, MP3 or AAC and back; nowav keeps the frames and the labels only, which is all the trainer reads; tempos lo-hi or a,b,c sets the tempos the loops cycle through; a loop already in dir is kept, so a stopped export run again goes on where it stopped; sampled <dir> plays half the tonal parts on the NSynth notes in dir, each on an instrument whose recordings reach its notes and speak before each is let go, labelled as they sound with no voice; seed n draws every loop from seed n (1); part k/n renders every n-th loop from the k-th, for n exports at once, and leaves corpus.json to a last run without it; labels renders nothing and writes each loop's label over the one on disk as the line's export writes it, and corpus.json when every loop's frames are whole on disk; a from line's recordings are labelled again from the list", 1, 21, cmdCorpus},
@@ -138,11 +139,8 @@ func RunScriptFile(s *Session, path string) error {
 // Execute runs one line. '#' starts a comment; a leading '-' tolerates
 // failure, '!' requires it — the test harness needs both directions.
 func Execute(s *Session, raw string) error {
-	line := raw
-	if i := strings.IndexByte(line, '#'); i >= 0 {
-		line = line[:i]
-	}
-	line = strings.TrimSpace(line)
+	_, end := scanArgs(raw)
+	line := strings.TrimSpace(raw[:end])
 	if line == "" {
 		return nil
 	}
@@ -212,30 +210,44 @@ func dispatch(s *Session, line string) error {
 }
 
 // splitArgs splits a line on blanks, an argument that opens with a double quote
-// running to the closing one, so a path with a space can be named; the quotes go
+// running to the closing one, so a path with a space or a '#' can be named; the
+// quotes go, and two inside an argument's are a quote of its own
 func splitArgs(line string) []string {
-	var out []string
+	out, _ := scanArgs(line)
+	return out
+}
+
+// scanArgs is splitArgs' arguments, and where the line's comment starts: the
+// first '#' outside an argument's quotes, the line's length for none
+func scanArgs(line string) (out []string, end int) {
 	var cur strings.Builder
 	in, open := false, false
-	for _, r := range line {
-		switch {
-		case r == '"' && (in || !open):
+	flush := func() {
+		if open {
+			out = append(out, cur.String())
+			cur.Reset()
+			open = false
+		}
+	}
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '"' && in && i+1 < len(line) && line[i+1] == '"':
+			cur.WriteByte('"')
+			i++
+		case c == '"' && (in || !open):
 			in, open = !in, true
-		case !in && (r == ' ' || r == '\t' || r == '\r' || r == '\n'):
-			if open {
-				out = append(out, cur.String())
-				cur.Reset()
-				open = false
-			}
+		case !in && c == '#':
+			flush()
+			return out, i
+		case !in && (c == ' ' || c == '\t' || c == '\r' || c == '\n'):
+			flush()
 		default:
-			cur.WriteRune(r)
+			cur.WriteByte(c) // a rune's later bytes are never a quote, a blank or a '#'
 			open = true
 		}
 	}
-	if open {
-		out = append(out, cur.String())
-	}
-	return out
+	flush()
+	return out, len(line)
 }
 
 // keyHelp is one line of the TUI's key reference: the keys and what they do
@@ -263,6 +275,7 @@ var (
 		{"+ / d d", "mix into another / delete"},
 		{"p", "a new pattern of the tracks yanked in the editor"},
 		{"m", "the music back to its first bar"},
+		{"R", "the rip view of the pattern's rip, or of the last rip shown"},
 	}}
 	helpEditor = helpSection{"editor", []keyHelp{
 		{"tab ⇧tab", "the keys, the grid, then the mixer"},
@@ -314,9 +327,31 @@ var (
 		{"^O", "files: load or merge a document or a MIDI file, rip a recording or a score, save the tab's document into a directory"},
 		{"? / ^S / ^Q", "these keys / save / quit"},
 	}}
+	helpRip = helpSection{"rip", []keyHelp{
+		{"h l ← →", "a cell; [ ] a bar, PgUp PgDn a screen, g G the ends"},
+		{"j k ↑ ↓", "a lane, a line's notes or a drum's hits; the lanes scroll under the cursor"},
+		{"z", "zoom: a cell a step, a beat or a bar"},
+		{"r s n", "hear from the cursor: the recording, the song from the bar that holds it, the notes on the root's recorded notes; each stops what sounds first"},
+		{"space", "stop what sounds"},
+		{"1 2", "rip it again at half, at double the tempo"},
+		{"3 4 5", "rip it again at a tempo, in a meter, under a lead rule asked for"},
+		{"6", "rip it again with the drums off, or on"},
+		{"0", "the rip's form, its words to change; after a restart, to rip the recording again"},
+		{"", "a correction rips in the rip's place, which stands until the new one does; over hand edits the same key again"},
+		{"c p", "compress the rip into a song / play the song"},
+		{"f F", "fit the voices to the recording / refine the song"},
+		{"x", "export the song, or the notes of a rip with none, to a file asked for"},
+		{"esc", "back, the browser on the rip's patterns"},
+	}}
+	helpRipForm = helpSection{"rip form", []keyHelp{
+		{"tab ↓ ⇧tab ↑", "next, previous field"},
+		{"space", "on drums: off or on"},
+		{"enter", "rip; a field it refuses says why and takes the cursor"},
+		{"esc", "close, nothing ripped"},
+	}}
 	helpFiles = helpSection{"files", []keyHelp{
 		{"j k PgUp PgDn", "move; g G the ends"},
-		{"enter l →", "open the directory; load the document (sounds or patterns by its tables); rip the recording or the MIDI file under a name asked for"},
+		{"enter l →", "open the directory; load the document (sounds or patterns by its tables); the rip form on a recording or a MIDI file"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
 		{"s", "save the tab's document, patterns or sounds, into this directory under a name asked for"},
 		{"h ← ⌫", "up a directory"},
@@ -327,8 +362,13 @@ var (
 // helpFor is the key reference of where the keys are: the browser, or the editor
 // and the tab it shows
 func (a *tuiApp) helpFor() []helpSection {
-	if a.files.open {
+	switch {
+	case a.form.open:
+		return []helpSection{helpRipForm}
+	case a.files.open:
 		return []helpSection{helpFiles}
+	case a.view == viewRip:
+		return []helpSection{helpRip}
 	}
 	if a.view != viewEdit || a.ed == nil {
 		return []helpSection{helpBrowse}
@@ -341,7 +381,7 @@ func (a *tuiApp) helpFor() []helpSection {
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpBrowse, helpEditor, helpKeys, helpGrid, helpMixer, helpFiles, helpGlobal} {
+		for _, sec := range []helpSection{helpBrowse, helpEditor, helpKeys, helpGrid, helpMixer, helpFiles, helpRip, helpRipForm, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)

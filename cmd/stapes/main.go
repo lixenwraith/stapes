@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/lixenwraith/stapes"
 	"github.com/lixenwraith/terminal"
@@ -66,28 +67,43 @@ func run() error {
 		return runTUI(s, lb)
 	}
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() { <-sig; s.Close(); os.Exit(130) }()
 	runREPL(s, os.Stdin, os.Stdout)
 	return nil
 }
 
-// runTUI runs the TUI on this process's terminal. A signal becomes a clean loop
-// exit rather than os.Exit, so the terminal is never left raw on the alternate
-// screen, and Close's warning reaches stdout once the screen is gone.
+// runTUI runs the TUI on this process's terminal. A signal, a hung-up terminal's
+// among them, becomes a clean loop exit rather than os.Exit, so the terminal is
+// never left raw on the alternate screen; once the screen is gone a signal's
+// close says what it cut short and left unsaved, and Close's warning reaches
+// stdout.
 func runTUI(s *stapes.Session, lb *stapes.LogBuffer) error {
-	defer s.SetOut(os.Stdout)
 	term := terminal.New()
 	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sig)
 	done := make(chan struct{})
 	defer close(done)
+	signalled := make(chan os.Signal, 1)
 	go func() {
 		select {
-		case <-sig:
-			term.PostEvent(terminal.Event{Type: terminal.EventClosed})
+		case g := <-sig:
+			signalled <- g
 		case <-done:
+			return
+		}
+		// Posted until the loop ends: a post finding the event queue full of
+		// ticks (the loop held by a slow verb) is dropped, not queued.
+		t := time.NewTicker(50 * time.Millisecond)
+		defer t.Stop()
+		for {
+			term.PostEvent(terminal.Event{Type: terminal.EventClosed})
+			select {
+			case <-done:
+				return
+			case <-t.C:
+			}
 		}
 	}()
 	err := stapes.RunTUI(s, lb, term)
@@ -95,6 +111,20 @@ func runTUI(s *stapes.Session, lb *stapes.LogBuffer) error {
 		for _, l := range lb.Lines() { // what the session said before the screen failed to open
 			fmt.Println(l)
 		}
+	}
+	running := s.Running()
+	select {
+	case g := <-signalled:
+		if running != "" {
+			fmt.Fprintf(os.Stderr, "stapes: %v cut %q short\n", g, running)
+		}
+		if lost := s.Unkept(); lost != "" {
+			fmt.Fprintf(os.Stderr, "stapes: %v closed it with %s unwritten\n", g, lost)
+		}
+	default:
+	}
+	if running == "" { // a verb still running writes to the session's log as the process ends
+		s.SetOut(os.Stdout)
 	}
 	return err
 }

@@ -220,6 +220,20 @@ proves wrong or that a document now states, and link the document instead.
   song plays before its render or play. The engine keeps one drum's takes for
   offline renders, so a render on a kit other than the transport's renders both
   kits' takes again.
+- The terminal package's reader sends one `EventError` when its read fails, a
+  hung-up terminal's EOF among them, and stops: a TUI that only logs it ticks
+  on with no input forever, so `RunTUI` closes on it as on `EventClosed`.
+  `PostEvent` drops what finds its 16-slot queue full of ticks, so `cmd/stapes`
+  posts a signal's `EventClosed` until the loop ends.
+- A test of the rip view rips for real only where the rip is the rule: a rip of
+  eight seconds costs some 5 s raced. Others register a `ripped` of their own
+  (`synthRip`, a header-only WAV for the form, `sparseWAV`), and a test of the
+  long-verb machinery registers a verb it releases (`holdVerb`), so what runs
+  at a close or a second key is never a race with a rip's end. A TUI test sets
+  `Session.ticked`, or `s` holds the key until the song ends.
+- A rip's heap at its peak, through the tests' harness, is 1.7 to 1.8 MB a
+  second of a 44.1 kHz stereo recording (64 s ripped in 2.75 s): `roomFor`
+  asks 4 MB a second heard of what the system says is free.
 
 ## The rip and its truths
 

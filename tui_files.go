@@ -151,16 +151,20 @@ func (a *tuiApp) filesEnter(merge bool) {
 	switch strings.ToLower(filepath.Ext(row.name)) {
 	case ".wav":
 		if merge {
-			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter rips it")
+			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter opens the rip form")
 			return
 		}
-		a.promptRip(path)
+		if err := a.s.ripRefusal(); err != nil {
+			fmt.Fprintf(a.log, "error: %v\n", err)
+			return
+		}
+		a.openRipForm(path, "", ripOpts{}, "")
 	case ".mid", ".midi":
 		if merge {
 			a.promptMergeMIDI(path)
 			return
 		}
-		a.promptRip(path)
+		a.openRipForm(path, "", ripOpts{}, "")
 	case ".toml":
 		kind, err := sniffDocument(path)
 		if err != nil {
@@ -187,17 +191,6 @@ func (a *tuiApp) filesEnter(merge bool) {
 	default:
 		fmt.Fprintf(a.log, "%s: not a .toml document, a .wav recording, a .mid score or a .slab script\n", row.name)
 	}
-}
-
-// promptRip asks what to rip a recording or a score as, the file's name made
-// a pattern name, and lands the browser on the melody it heard
-func (a *tuiApp) promptRip(path string) {
-	a.openPrompt("rip "+filepath.Base(path)+" as: ", wordOf(path), func(name string) {
-		if a.exec("rip "+quotePath(path)+" "+name) != nil {
-			return
-		}
-		a.files.open = false // the rip runs behind the screen; its end lands the browser on it
-	})
 }
 
 // promptMergeMIDI asks the name a MIDI file's patterns and song join the
@@ -236,10 +229,12 @@ func (a *tuiApp) promptSaveHere() {
 	})
 }
 
-// quotePath puts a path in quotes when a space would split it
+// quotePath puts a path in quotes where the command line would read it
+// otherwise: a blank would split it, a '#' start a comment and a quote open
+// one; a quote in it is doubled, as splitArgs reads one
 func quotePath(p string) string {
-	if strings.ContainsAny(p, " \t") {
-		return `"` + p + `"`
+	if p == "" || strings.ContainsAny(p, " \t\r\n#\"") {
+		return `"` + strings.ReplaceAll(p, `"`, `""`) + `"`
 	}
 	return p
 }
@@ -256,6 +251,11 @@ func (a *tuiApp) renderFiles(root tui.Region) {
 	c := root.Overlay(opts).Content
 	if c.W < 24 || c.H < 2 {
 		return
+	}
+	// a rip that cannot run is said before a recording is picked
+	if err := a.s.ripRefusal(); err != nil && c.H > 3 {
+		c.Text(0, 0, tui.Truncate("a recording cannot be ripped: "+err.Error(), c.W), th.Warning, th.Bg, terminal.AttrNone)
+		c = c.Sub(0, 1, c.W, c.H-1)
 	}
 	b.pageH = c.H - 1
 	b.cur = min(max(b.cur, 0), max(len(b.rows)-1, 0))

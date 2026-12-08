@@ -350,6 +350,19 @@ func (a *tuiApp) render() {
 	a.term.Flush(a.cells, w, h)
 }
 
+// drawNow lays the frame out as the session stands, before a long verb takes
+// the session over: the frame the working box goes over
+func (a *tuiApp) drawNow() {
+	if a.w <= 0 || a.h <= 0 {
+		return
+	}
+	if len(a.cells) != a.w*a.h {
+		a.cells = make([]terminal.Cell, a.w*a.h)
+	}
+	a.sig = a.engineSig()
+	a.draw(a.w, a.h)
+}
+
 // draw lays the frame out into the cells, noting the panes it shows
 func (a *tuiApp) draw(w, h int) {
 	for i := range a.cells {
@@ -365,9 +378,12 @@ func (a *tuiApp) draw(w, h int) {
 	header, rest := tui.SplitVFixed(root, 1)
 	body, footer := tui.SplitVFixed(rest, rest.H-1)
 	a.renderHeader(header)
-	if a.view == viewEdit {
+	switch a.view {
+	case viewEdit:
 		a.renderEditor(body)
-	} else {
+	case viewRip:
+		a.renderRip(body)
+	default:
 		a.renderBrowse(body)
 	}
 	a.renderFooter(footer)
@@ -376,6 +392,9 @@ func (a *tuiApp) draw(w, h int) {
 	}
 	if a.files.open {
 		a.renderFiles(root)
+	}
+	if a.form.open {
+		a.renderRipForm(root)
 	}
 	if a.help {
 		a.renderHelp(root)
@@ -415,7 +434,10 @@ func (a *tuiApp) renderTooSmall(r tui.Region) {
 func (a *tuiApp) renderHeader(r tui.Region) {
 	r.Fill(a.theme.HeaderBg)
 	title, fg := " stapes", a.theme.HeaderFg
-	if a.ed != nil {
+	switch {
+	case a.view == viewRip:
+		title += " › rip " + tui.Truncate(a.rv.name, max(r.W/3, 8))
+	case a.ed != nil:
 		title += " › edit " + a.ed.name
 		if a.fresh == a.ed.name {
 			title, fg = " stapes › new "+a.ed.name, a.theme.Warning
@@ -862,18 +884,24 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 }
 
 // renderBusy lays the working box over the last frame while a long verb runs on
-// its own goroutine: the line, how long it has run, the last lines it said
+// its own goroutine: the line, how long it has run and a mark turning each
+// tick, the stage it last said and the lines before it
 func (a *tuiApp) renderBusy(root tui.Region) {
 	th := &a.theme
 	opts := tui.DefaultOverlayOpts("working — ^Q quits")
 	opts.Bg, opts.Fg, opts.TitleBg, opts.TitleFg = th.Bg, th.Warning, th.HeaderBg, th.HeaderFg
-	opts.Width, opts.Height = min(root.W-4, 90), 9
+	opts.Width, opts.Height = min(root.W-4, 90), min(9, max(root.H-2, 3))
 	c := root.Overlay(opts).Content
-	if c.W < 10 || c.H < 3 {
+	if c.W < 10 || c.H < 1 {
 		return
 	}
-	c.Text(0, 0, tui.Truncate(fmt.Sprintf("> %s   %ds", a.busy, int(time.Since(a.busySince).Seconds())), c.W), th.HintFg, th.Bg, terminal.AttrBold)
-	for i, l := range a.log.tail(c.H - 2) {
+	ran := time.Since(a.busySince)
+	turn := `-\|/`[int(ran/tickEvery)%4] // drawn by a console's font too
+	took := clock(ran.Seconds())
+	head := string(turn) + " " + took + "  "
+	c.Text(0, 0, head, th.Warning, th.Bg, terminal.AttrBold)
+	c.Text(tui.RuneLen(head), 0, tui.Truncate("> "+a.busy, max(c.W-tui.RuneLen(head), 0)), th.HintFg, th.Bg, terminal.AttrBold)
+	for i, l := range a.log.tail(max(c.H-2, 0)) {
 		c.Text(0, 2+i, tui.Truncate(l, c.W), a.logFg(l), th.Bg, terminal.AttrNone)
 	}
 }
@@ -922,8 +950,12 @@ func (a *tuiApp) renderFooter(r tui.Region) {
 // footHint names the keys that matter where the keyboard is; ? has the rest
 func (a *tuiApp) footHint() string {
 	switch {
+	case a.form.open:
+		return a.formHint()
 	case a.files.open:
 		return "j/k move  enter open/load/rip  m merge  s save here  h up  esc close  ? keys"
+	case a.view == viewRip:
+		return a.ripHint()
 	case a.focus == focusMixer:
 		return "j/k track  space mute  s solo  e edit  n new  PgUp/PgDn page  g/G ends  tab next pane  esc back  ? keys"
 	case a.focus == focusKeys:
@@ -935,7 +967,7 @@ func (a *tuiApp) footHint() string {
 	case a.focus == focusLog:
 		return "j/k scroll  g/G ends  tab next pane  esc back  : cmd  ? keys  ^Q quit"
 	case a.kind == kindPattern:
-		return "j/k move  space play  0-3 slot  n new  e edit  enter inspect  h/l tabs  tab next pane  ? keys  ^Q quit"
+		return "j/k move  space play  0-3 slot  n new  e edit  R rip  enter inspect  h/l tabs  tab next pane  ? keys  ^Q quit"
 	}
 	return "j/k move  space play  n new  e edit  enter inspect  h/l tabs  / find  tab next pane  ? keys  ^Q quit"
 }
@@ -945,6 +977,9 @@ func (a *tuiApp) footHint() string {
 func (a *tuiApp) renderHelp(root tui.Region) {
 	th := &a.theme
 	secs := append(a.helpFor(), helpMixer, helpGlobal)
+	if a.view == viewRip || a.form.open {
+		secs = append(a.helpFor(), helpGlobal)
+	}
 	keyW := 0
 	for _, sec := range secs {
 		for _, l := range sec.lines {

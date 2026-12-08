@@ -65,9 +65,10 @@ it there in the same PR.
   under their licences. A non-commercial licence does not bar a set: weights
   that heard one are given away free, apart from the app, those that heard a
   share-alike one under CC BY-NC-SA 4.0, and their release names every set they
-  heard; a copyleft licence (CC BY-SA, the EFF Open Audio License) trains as a
-  free one does, credited there. The last weights that heard only freely
-  licensed sets are kept. Never a set under research-only terms or a
+  heard. A recording under a copyleft licence (CC BY-SA, the EFF Open Audio
+  License) only measures for now: its terms and a non-commercial release do not
+  go together. The last weights that heard only freely licensed sets are kept.
+  Never a set under research-only terms or a
   no-derivatives licence (FiloBass, IDMT-SMT-Guitar), nor what a sampler or a
   plugin renders when its maker bars training on it (Native Instruments'), nor
   a song's recording, bought or not, or anything taken from one (a take of it

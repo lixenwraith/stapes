@@ -283,7 +283,8 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   them solo piano and 6.7 string quartets, with their aligned scores' notes, labelled
   as its test recordings are now. Each trains under the licence its source gave it,
   read on the source's page or, where that page cannot be read, on mirrors naming the
-  source (read 8 December 2026): 18.8 hours train, 2.2 stay out and 12.7 are unread.
+  source (read 8 December 2026): 15.0 hours train, 3.8 only measure for now, 2.2 stay
+  out and 12.7 are unread.
   - Public domain, training:
     - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio: "Public Domain
       (dedicated)" on IMSLP and Wikimedia Commons, Musopen's own page refused; the
@@ -299,8 +300,9 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
       uploads, imslp.org/wiki/User:Steligo.
     - Shuwen Zhang, 0.12 h, solo piano: CC BY-NC 4.0 on his own upload,
       imslp.org/wiki/User:Shuwen_Zhang.
-  - Copyleft, training and credited: the EFF Open Audio License 1.0 that the Pandora
-    Records archive's page names (ibiblio.org/pandora/HOMEPAGE.html), and one CC BY-SA:
+  - Copyleft, measuring only for now and kept on disk: the EFF Open Audio License 1.0
+    that the Pandora Records archive's page names (ibiblio.org/pandora/HOMEPAGE.html),
+    and one CC BY-SA:
     - Soni Ventorum Wind Quintet, 0.90 h, wind quintets.
     - Edward Auer, 0.71 h, violin sonatas.
     - Roxana Pavel Goldstein, 0.68 h, a piano quartet.

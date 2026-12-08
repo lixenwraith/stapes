@@ -100,13 +100,13 @@ training](doc/rip-training.md) says how the corpora take them:
   under no-derivatives terms, the Gardner Museum's and Washington Musica Viva's
   concerts among them, and those whose licence is unread stay out. Credit for
   the recordings that train under a licence asking it: Stefano Ligoratti (CC
-  BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial; the Pandora
+  BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial. Paul Pitman's,
+  Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
+  domain. Those under a copyleft licence only measure for now: the Pandora
   Records archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF
   Open Audio License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum,
   Edward Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott
-  Goff; and John Michel (CC BY-SA 3.0, through Musopen). Paul Pitman's,
-  Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
-  domain.
+  Goff, and John Michel (CC BY-SA 3.0, through Musopen).
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR

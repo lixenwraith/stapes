@@ -59,27 +59,35 @@ it there in the same PR.
   a verb or a flag names. Never add a working-directory probe.
 - A script's relative paths are read from the script's own folder, a nested
   `run`'s from its own.
-- What trains or fits the rip: the engine's generated parts and mixes,
-  public-domain scores it renders, and the CC BY sets. Never a set whose licence
-  is non-commercial or research-only (MAESTRO, MAPS), nor a song's recording,
-  bought or not, or anything taken from one (a take of it through a room or a
-  phone, a noise bank shaped by its quiet), nor other parties' transcriptions
-  of songs gathered into a collection, as Lakh's MIDI files and Slakh's renders
-  of them are: the collection's licence is not their makers', so they only
-  measure the rip. Every corpus
-  made from Lakh and every weight trained before it went were deleted on
-  2026-11-14, and the models train again from nothing without it. A round's
-  notes name the collections it took, for the [credits](CREDITS.md).
+- What trains or fits the rip: the engine's generated parts and mixes, its
+  patterns generated and never taken from other parties' files, public-domain
+  scores it renders, and recorded sets taken as their licensors publish them,
+  under their licences. A non-commercial licence does not bar a set: weights
+  that heard one are given away free, apart from the app, those that heard a
+  share-alike one under CC BY-NC-SA 4.0, and their release names every set they
+  heard. The last weights that heard only freely licensed sets are kept. Never a
+  set under research-only terms or a no-derivatives licence (FiloBass,
+  IDMT-SMT-Guitar), nor what a sampler or a plugin renders when its maker bars
+  training on it (Native Instruments'), nor a song's recording, bought or not,
+  or anything taken from one (a take of it through a room or a phone, a noise
+  bank shaped by its quiet), nor other parties' transcriptions of songs
+  gathered into a collection, as Lakh's MIDI files and Slakh's renders of them
+  are: the collection's licence is not their makers', so they only measure the
+  rip. Every corpus made from Lakh and every weight trained before it went were
+  deleted on 2026-11-14, and the models train again from nothing without it. A
+  round's notes name the collections it took, for the [credits](CREDITS.md).
 - A licence is not enough: a recorded set trains or fits only where its
-  recordings and its labels were made for the set by those who license it. What
-  is played does not bar it (Lixen, 2026-12-08): the models learn an
-  instrument's sound, not a song, and too little is recorded of some
-  instruments to refuse a set whose players play known songs; its credit says
-  that they do. A collection of other parties' recordings, or of other parties'
-  transcriptions of their music, measures at most, whatever licence the
-  collection states. Read where a set's recordings, scores and
-  labels came from, on its own page and in its metadata, before proposing it,
-  and credit it in [CREDITS.md](CREDITS.md) before it is used.
+  recordings and its labels were made for the set by those who license it, and
+  a recording a collection gathered from elsewhere under the licence its own
+  source gave it, read on that source's page. What is played does not bar it
+  (Lixen, 2026-12-08): the models learn an instrument's sound, not a song, and
+  too little is recorded of some instruments to refuse a set whose players play
+  known songs; its credit says that they do. A gathered recording whose source
+  states no licence, and other parties' transcriptions gathered into a
+  collection, measure at most, whatever licence the collection states. Read
+  where a set's recordings, scores and labels came from, on its own page and in
+  its metadata, before proposing it, and credit it in [CREDITS.md](CREDITS.md)
+  before it is used.
 
 ## Scope
 

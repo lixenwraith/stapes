@@ -593,19 +593,22 @@ proves wrong or that a document now states, and link the document instead.
   transcription of a song is in a corpus or a fit's list, and no song shapes an
   input, as a noise bank shaped by a take's quiet would: no licence covers
   training on them (AGENTS, Data). What trains or fits is the engine's generated
-  parts and mixes, public-domain scores it renders, and the CC BY sets whose
+  parts and mixes, public-domain scores it renders, and the sets whose
   recordings and labels were made for the set by those who license it, whatever
-  its players play: by that rule E-GMD, VocalSet, NSynth and GuitarSet train,
-  and MusicNet and vocadito only measure. At a fresh start, list every input
-  with where it came from.
+  its players play, under their licences, a non-commercial one training only
+  weights given away free: by that rule E-GMD, VocalSet, NSynth, GuitarSet and
+  MusicNet's train split train, and vocadito only measures. At a fresh start,
+  list every input with where it came from.
 - **A collection's licence is read on its own page, and its parts may carry
   their own.** MusicNet's record is CC BY 4.0, yet its recordings are
   Creative Commons and public-domain performances. The Isabella Stewart
   Gardner Museum's are among them, and the museum released its concerts
   under CC BY-NC-ND 2.0; the set's metadata names a recording's performer,
-  not its licence. URMP's pages state no licence, and its Dryad deposit is
-  CC0 by Dryad's terms. A set a round adds joins [CREDITS](../CREDITS.md)
-  with its title, creators, link, licence and what stapes changed in it.
+  not its licence, so each source's is read on its own page ([Rip
+  training](rip-training.md#sets-to-come)). URMP's pages state no licence, and
+  its Dryad deposit is CC0 by Dryad's terms. A set a round adds joins
+  [CREDITS](../CREDITS.md) with its title, creators, link, licence and what
+  stapes changed in it.
 - **`rows` knows a recording by its audio alone**: its files are named by
   the first eight bytes of the WAV's SHA-256, the name `frames <dir>` starts
   with. Two list lines over one WAV write one recording, under the first

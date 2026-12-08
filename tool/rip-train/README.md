@@ -574,11 +574,13 @@ To write your own:
   it, numbered after the loops there, so a batch's recordings can be deleted
   once it is in.
   Weights trained on a corpus carry its licence: a CC BY set asks for credit
-  ([CREDITS](../../CREDITS.md)), and a non-commercial or research-only one
-  would bind them, so it stays out, as MAESTRO (CC BY-NC-SA 4.0) does. A
+  ([CREDITS](../../CREDITS.md)), a non-commercial one has them given away free,
+  apart from the app, and a share-alike one under CC BY-NC-SA 4.0, as MAESTRO
+  (CC BY-NC-SA 4.0) does; a research-only or no-derivatives one stays out. A
   licence is not enough ([the data rule](../../AGENTS.md#data)): a set trains
   only where its recordings and labels were made for it by those who license
-  it, whatever its players play, and a song's recording, anything taken from
+  it, whatever its players play, a recording a collection gathered under the
+  licence its own source gave it, and a song's recording, anything taken from
   one or another party's transcription of a song only measures. A
   recording without its MIDI is held out, judged by ear and by the two-witness
   check (two recordings of one piece, their transcripts compared).
@@ -840,14 +842,15 @@ go run ./cmd/stapes -headless -config-dir "$dir/root" -s "$dir/rows.slab"       
 python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$dir/root/ripjudge.bin"
 ```
 
-- **What a fit may take.** The CC BY collections with truths that train
-  ([CREDITS](../../CREDITS.md): E-GMD, VocalSet, GuitarSet), the engine's
-  renders of public-domain scores, and its own mixes (a corpus written with
-  its audio, `WAV=` empty). Never a set that only measures (MusicNet,
-  vocadito), a song's recording or anything taken from one, nor a commercial
-  song's transcription: no licence covers training on a song, so a song only
-  measures, read under a judge with `rip` and `truth`, or listed under a
-  condition every fit leaves out.
+- **What a fit may take.** The collections with truths that train
+  ([CREDITS](../../CREDITS.md): E-GMD, VocalSet, GuitarSet and those after
+  them), the engine's renders of public-domain scores, and its own mixes (a
+  corpus written with its audio, `WAV=` empty). Never a set that only measures
+  (vocadito, AAM, MDS, MusicNet's test recordings), a song's recording or
+  anything taken from one, nor another party's transcription of a song: no
+  licence covers training on a song, so a song only measures, read under a
+  judge with `rip` and `truth`, or listed under a condition every fit leaves
+  out.
 - **Rows.** `rows <dir> from <list>` rips each recording of a truth list, the
   lines `tune ... truth` reads, and `rows <dir> from <corpus dir>` each loop
   of a corpus that kept its audio, against its label, the corpus one condition

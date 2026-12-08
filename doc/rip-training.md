@@ -304,9 +304,35 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   file, to train once its free score's notes are aligned to it; her Well-Tempered
   Clavier's Book I is among MusicNet's recordings already.
 
-Dagstuhl ChoirSet, read with them, is non-commercial and stays out, as do the guitar,
-bass and piano sets the credits list as not used; no freely licensed bass with its
-notes was found.
+The non-commercial sets train only weights given away free, apart from the app, those
+that heard a share-alike one (MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA
+4.0; the last weights that heard only freely licensed sets are kept to start from:
+
+- **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
+  standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
+  against each take and aligned to it. It is given on request; its takes are to train,
+  some held out to measure, its amplifier renders left out.
+- **MAESTRO:** competition pianists on Yamaha Disklaviers, 198.7 hours at 44.1 to 48
+  kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
+  a time. Its train split, 159.2 hours, is to train, its validation and test splits to
+  measure.
+- **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
+  through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
+  split is to train, its test split to measure.
+- **RWC:** pop, jazz, classical and genre pieces recorded for the database, 23.4 hours
+  of whole mixes, most with guitar, bass, piano, drums and voices, its notes karaoke
+  transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
+  recording's starts, below). Its mixes are to train, some pieces held out to measure.
+- **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI
+  files, heard close and from the room, 9.5 hours, labelled within about 10 ms. Its
+  chords and pieces are to train; its isolated notes and its seven software pianos stay
+  out.
+- **Saarland Music Data:** 50 performances by students on a Yamaha Disklavier, 4.7
+  hours at 44.1 kHz, its MIDI the notes, to train, some held out to measure; its
+  synthesized renders stay out.
+
+Dagstuhl ChoirSet, read with them, is not taken yet, and the guitar, bass and piano sets
+the credits list as not used stay out; no freely licensed bass with its notes was found.
 
 ### Arranged loops
 

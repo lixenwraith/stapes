@@ -39,8 +39,8 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    public-domain scores, with the scores, in the corpus through `corpus <dir>
    from` and held out, so neither a model nor a tuned set learns the
    synthesizer. URMP's aligned MIDI fits the same loader; MAESTRO,
-   non-commercial, and a commercial song's transcription or a render of one
-   stay out (AGENTS, Data).
+   non-commercial, and another party's transcription of a song or a render of
+   one stay out (AGENTS, Data).
 2. The frame model's pitch: next for it, real recorded notes as voices of the
    corpus, from the sets the [data rule](../AGENTS.md#data) lets train; the
    constants tuned by `tune` against the truths rather than swept by hand.

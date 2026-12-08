@@ -577,9 +577,9 @@ To write your own:
   ([CREDITS](../../CREDITS.md)), and a non-commercial or research-only one
   would bind them, so it stays out, as MAESTRO (CC BY-NC-SA 4.0) does. A
   licence is not enough ([the data rule](../../AGENTS.md#data)): a set trains
-  only where its recordings were made for it and what they play is original
-  to it, improvised or in the public domain, and a song's recording, anything
-  taken from one or a commercial song's transcription only measures. A
+  only where its recordings and labels were made for it by those who license
+  it, whatever its players play, and a song's recording, anything taken from
+  one or another party's transcription of a song only measures. A
   recording without its MIDI is held out, judged by ear and by the two-witness
   check (two recordings of one piece, their transcripts compared).
 - **Phones.** A phone that hears a laptop's speaker cuts the lows and the highs

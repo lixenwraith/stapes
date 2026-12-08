@@ -589,13 +589,13 @@ proves wrong or that a document now states, and link the document instead.
   training, validation and fit list, few share a GuitarSet song's tempo, so few
   mixes lay a kit in time with a guitar.
 - **A song only measures.** No song's recording, bought or not, nor anything
-  taken from one (a take of it through a room or a phone), nor a commercial
-  song's transcription is in a corpus or a fit's list, and no song shapes an
+  taken from one (a take of it through a room or a phone), nor another party's
+  transcription of a song is in a corpus or a fit's list, and no song shapes an
   input, as a noise bank shaped by a take's quiet would: no licence covers
   training on them (AGENTS, Data). What trains or fits is the engine's generated
   parts and mixes, public-domain scores it renders, and the CC BY sets whose
-  recordings were made for the set, of music original to it, improvised or in
-  the public domain: by that rule E-GMD, VocalSet, NSynth and GuitarSet train,
+  recordings and labels were made for the set by those who license it, whatever
+  its players play: by that rule E-GMD, VocalSet, NSynth and GuitarSet train,
   and MusicNet and vocadito only measure. At a fresh start, list every input
   with where it came from.
 - **A collection's licence is read on its own page, and its parts may carry

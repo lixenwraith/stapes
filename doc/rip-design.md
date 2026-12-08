@@ -478,14 +478,15 @@ and the checkpoint earn their keep.
      into a part it has nothing to do with.
    - Nothing is trained or fitted on a set whose licence is non-commercial or
      research-only (MAESTRO, MAPS), on a song's recording, bought or not, or
-     anything taken from one, or on a commercial song's transcription. Such a
-     song measures the rip on real-world music and no more, since no licence
-     covers training on it; a corpus or a fit takes the engine's generated
-     parts and mixes, public-domain scores it renders and the CC BY sets whose
-     recordings were made for them of music original to them, improvised or in
-     the public domain: E-GMD, VocalSet, NSynth and GuitarSet train, and
-     MusicNet and vocadito only measure ([credits](../CREDITS.md)). A round's
-     notes name every collection it took, for the credits.
+     anything taken from one, or on another party's transcription of a song.
+     Such a song measures the rip on real-world music and no more, since no
+     licence covers training on it; a corpus or a fit takes the engine's
+     generated parts and mixes, public-domain scores it renders and the CC BY
+     sets whose recordings and labels were made for them by those who license
+     them, whatever their players play: E-GMD, VocalSet, NSynth and GuitarSet
+     train, and MusicNet and vocadito only measure
+     ([credits](../CREDITS.md)). A round's notes name every collection it
+     took, for the credits.
    Code alone, a thread each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`

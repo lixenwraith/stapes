@@ -232,7 +232,13 @@ var readings = []reading{
 			n := float64(max(c.parts.Given, 1))
 			return fmt.Sprintf("%d note(s) matched in a part given, the F1 of %.3f of a line's notes of their part and %.3f of a part's on their line",
 				c.parts.Given, c.parts.InPart/n, c.parts.OnLine/n)
-		}, nil},
+		}, func(c truthCount) string {
+			var own []string
+			for _, p := range c.parts.Parts {
+				own = append(own, fmt.Sprintf("%s %d of %d", p.Part, p.Own, p.Found))
+			}
+			return fmt.Sprintf("on a line of its own %s, the next note on a line another part's %d of %d", strings.Join(own, ", "), c.parts.Changed, c.parts.Pairs)
+		}},
 	{"key", "key", func(truthCount) bool { return true }, func(c truthCount) bool { return c.stated.keys > 0 },
 		func(c truthCount) float64 { return share(c.keys.miss[audio.KeyRight], c.keys.given) },
 		func(c truthCount) string {

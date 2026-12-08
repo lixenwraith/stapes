@@ -262,7 +262,7 @@ func cmdRip(s *Session, a []string) error {
 		case n > 3 && a[n-2] == "lead":
 			rule, ok := audio.ParseLeadRule(a[n-1])
 			if !ok {
-				return fmt.Errorf("lead %q: want busy, high, low, loud, soft, long or short", a[n-1])
+				return fmt.Errorf("lead %q: want sung, busy, high, low, loud, soft, long or short", a[n-1])
 			}
 			s.lead, a = rule, a[:n-2]
 			continue
@@ -303,9 +303,32 @@ func cmdRip(s *Session, a []string) error {
 	return s.takeRip(a[0], name, rp, bars, nodrums)
 }
 
-// ripVoices are the voices a rip under name registers
+// ripVoices are the voices a rip under name may register, a line's each: melody
+// and under where the models say nothing of who plays, else the family's that
+// plays it, and the bass
 func ripVoices(name string) []string {
-	return []string{name + "_melody_voice", name + "_under_voice", name + "_bass_voice"}
+	out := []string{name + "_melody_voice", name + "_under_voice"}
+	for _, f := range audio.RipFamilies[:len(audio.RipFamilies)-1] {
+		out = append(out, name+"_"+f+"_voice")
+	}
+	return out
+}
+
+// lineCounts says each line's notes in bars by its name, those over the bass in
+// the rip's order, then the bass
+func lineCounts(r *audio.Rip, bars []audio.RipBar) string {
+	n := make([]int, len(r.Lines)+1)
+	for _, b := range bars {
+		for l, steps := range b.Lines {
+			n[l] += len(steps)
+		}
+		n[len(r.Lines)] += len(b.Bass)
+	}
+	var out []string
+	for l, line := range r.Lines {
+		out = append(out, fmt.Sprintf("%s %d", line.Name, n[l]))
+	}
+	return strings.Join(append(out, fmt.Sprintf("bass %d", n[len(r.Lines)])), ", ")
 }
 
 // takeRip puts a rip of file into the pattern document as patterns of up to
@@ -332,9 +355,11 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 		}
 	}
 	if rp.x != nil {
-		for reg, at := range lineVoices(r) {
-			if *at != nil {
-				rp.heard[reg] = (*at).Clone()
+		lines := ripLines(r)
+		rp.heard = make([]*audio.VoiceDef, len(lines))
+		for reg, line := range lines {
+			if *line.voice != nil {
+				rp.heard[reg] = (*line.voice).Clone()
 			}
 		}
 	}
@@ -361,12 +386,10 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	s.tuning = r.Tuning // the transport plays at the recording's pitch, as the song will
 	s.eng.SetTuning(r.Tuning)
 	var hits [audio.DrumCount]int
-	notes, under, low := 0, 0, 0
 	for _, b := range r.Bars {
 		for d := range b.Drums {
 			hits[d] += len(b.Drums[d])
 		}
-		notes, under, low = notes+len(b.Melody), under+len(b.Under), low+len(b.Bass)
 	}
 	from := fmt.Sprintf("from %.2fs", r.Downbeat)
 	if r.Downbeat < 0 {
@@ -380,8 +403,8 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if hits[audio.InstrTom]+hits[audio.InstrCymbal] > 0 {
 		pieces = fmt.Sprintf(" toms %d cymbals %d", hits[audio.InstrTom], hits[audio.InstrCymbal])
 	}
-	fmt.Fprintf(s.out, "ripped %s: %d bpm %s%s, %s%s, %d bar(s) %s; kicks %d snares %d hats %d%s, melody notes %d and %d under, bass notes %d\n",
-		file, r.BPM, r.Meter, feltWord(r.Meter, r.BPM), s.keyName(), tuned, len(r.Bars), from, hits[audio.InstrKick], hits[audio.InstrSnare], hits[audio.InstrHihat], pieces, notes, under, low)
+	fmt.Fprintf(s.out, "ripped %s: %d bpm %s%s, %s%s, %d bar(s) %s; kicks %d snares %d hats %d%s; notes by line: %s\n",
+		file, r.BPM, r.Meter, feltWord(r.Meter, r.BPM), s.keyName(), tuned, len(r.Bars), from, hits[audio.InstrKick], hits[audio.InstrSnare], hits[audio.InstrHihat], pieces, lineCounts(r, r.Bars))
 	names := make([]string, 0, len(defs))
 	for _, d := range defs {
 		names = append(names, d.Name)
@@ -510,8 +533,8 @@ func cmdLive(s *Session, a []string) error {
 			if told > 0 && behind > worst {
 				worst, worstBar = behind, b+1
 			}
-			fmt.Fprintf(s.out, "bar %d from %.2fs froze at %.2fs, %.2fs behind its end: kicks %d snares %d hats %d, melody notes %d and %d under, bass notes %d\n",
-				b+1, r.Beats[b*per], at, behind, len(bar.Drums[audio.InstrKick]), len(bar.Drums[audio.InstrSnare]), len(bar.Drums[audio.InstrHihat]), len(bar.Melody), len(bar.Under), len(bar.Bass))
+			fmt.Fprintf(s.out, "bar %d from %.2fs froze at %.2fs, %.2fs behind its end: kicks %d snares %d hats %d; notes by line: %s\n",
+				b+1, r.Beats[b*per], at, behind, len(bar.Drums[audio.InstrKick]), len(bar.Drums[audio.InstrSnare]), len(bar.Drums[audio.InstrHihat]), lineCounts(r, r.Bars[b:b+1]))
 		}
 		if told == 0 {
 			first, firstAt = len(r.Bars), at
@@ -608,10 +631,10 @@ func (s *Session) readScore(file string) (*ripped, error) {
 	}
 	r, dropped := m.Rip()
 	var played []string
-	for reg, at := range lineVoices(r) {
-		if v := audio.VoiceDefByName(m.Voices[reg].String()); v != nil && len(lineNotes(r, reg)) > 0 {
-			*at = v.Clone()
-			played = append(played, ripLines[reg].word+" on the "+v.Name)
+	for reg, line := range ripLines(r) {
+		if v := audio.VoiceDefByName(m.Voices[reg].String()); v != nil && len(lineNotes(r, line)) > 0 {
+			*line.voice = v.Clone()
+			played = append(played, line.word+" on the "+v.Name)
 		}
 	}
 	lines := len(slices.DeleteFunc(slices.Clone(m.Notes), func(n audio.RipNote) bool { return n.Further }))

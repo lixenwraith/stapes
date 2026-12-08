@@ -207,13 +207,13 @@ proves wrong or that a document now states, and link the document instead.
   `LogBuffer` takes a lock because both sides write and read it. A test of such
   a verb ticks (`KeyNone`) until `busy` clears.
 - **A song's track tells its line by the voice it names, not by its place.**
-  `compress` lays a bar's melody pattern as its melody track and then its under
-  track, each only where the bar has notes of it, so a bar of under notes alone
-  holds its under line first. A track names `<name>_melody_voice`,
-  `_under_voice` or `_bass_voice` wherever the models heard a voice, the melody
-  and the under line apart even where no note's voice was told, and the shipped
-  `lead` and `bass` where none was (the tests' analysis before a `fit`), the
-  melody and the under line then on one voice; `sampledSong` reads a line so.
+  `compress` lays a bar's melody pattern as a track a line over the bass, each
+  only where the bar has notes of it, so a bar of the second line's notes alone
+  holds that line first. A track names `<name>_<line>_voice` (audio's
+  `Rip.LineVoice`: the line's family, or melody and under) wherever the models
+  heard a voice, and the shipped `lead` and `bass` where none was (the tests'
+  analysis before a `fit`), every line over the bass then on one voice;
+  `sampledSong` reads a line so, the melody's by the rip of the song's name.
 - A song's `kit` names sounds `SetKit` finds in the registry, and its
   patterns' tracks voices `DefinePattern` does: `load sound` leaves what it
   brings unregistered until `apply`, so `songTimeline` applies the dirty ones a
@@ -1358,6 +1358,10 @@ proves wrong or that a document now states, and link the document instead.
   a time, `velocity` none and `starts` placed where a sung take is in it, its
   corpus's `reach` copied; `placeHits` moves only a take of hits alone, so the
   kit's hits go in at its label's frames, already on their sound.
+- **A mix's takes are its parts.** Its label names each note's take by `instr`
+  and no `part`, so `parts` reads a mix by instrument: beside BCubed's F1, each
+  part's notes on a line of its own, the parts dealt a line each (audio's
+  `PartReading.Parts`), which the mixes table reads for a guitar and a singer apart.
 - **A truth list refuses a loop under four seconds**, as `rip` does
   (`audio`'s `Samples`); `rows ... from <corpus dir>` passes such loops by
   itself. `pipeline.sh` leaves them out where it lists a corpus directory

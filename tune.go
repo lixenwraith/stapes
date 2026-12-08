@@ -941,31 +941,54 @@ func voiceFamily(known map[string]*audio.VoiceDef, name string, v *audio.VoiceDe
 // bands, for a third a soft clip, for half a compressor, a booth's reverb or for
 // a third a hall's further back, and for half a noise floor 40 to 65 dB down
 func degrade(x []float64, rng *rand.Rand) []float64 {
-	out, _ := room(x, rng)
+	out, _, _ := room(x, rng)
 	return out
 }
 
-// room is degrade, and what carries a sound x sums from at through it in place
-// as its share: the gains it gave x sample by sample, the clip's split in
-// proportion, the compressor's turn and the reverb, and none of the noise
-func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64)) {
+// corpusRoom is what a recording's room drew (room), as its label holds it: the
+// gain and the swell in dB, the low-pass's corner in Hz (0 none), the two
+// equaliser bands' Hz, dB and Q, the soft clip's drive (1 none), the
+// compressor's ratio and depth in dB (0 none), the reverb's decay in seconds
+// and its share, and the noise floor's dB under the sound (0 none)
+type corpusRoom struct {
+	Gain    float64       `json:"gain"`
+	Swell   float64       `json:"swell"`
+	Low     float64       `json:"low"`
+	Bands   [2][3]float64 `json:"bands"`
+	Clip    float64       `json:"clip"`
+	Squeeze [2]float64    `json:"squeeze"`
+	Reverb  [2]float64    `json:"reverb"`
+	Noise   float64       `json:"noise"`
+}
+
+// room is degrade, what it drew, and what carries a sound x sums from at
+// through it in place as its share: the gains it gave x sample by sample, the
+// clip's split in proportion, the compressor's turn and the reverb, and none
+// of the noise
+func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64), corpusRoom) {
 	sr := float64(audio.AudioSampleRate)
 	out, share := make([]float64, len(x)), make([]float64, len(x))
-	gain := math.Pow(10, (rng.Float64()*9-6)/20)
+	var drew corpusRoom
+	drew.Gain = rng.Float64()*9 - 6
+	gain := math.Pow(10, drew.Gain/20)
 	swell, period, phase := rng.Float64()*6, (0.5+rng.Float64()*1.5)*float64(len(x)), rng.Float64()*2*math.Pi
+	drew.Swell = swell
 	g := func(i int) float64 { return gain * math.Pow(10, swell*math.Sin(2*math.Pi*float64(i)/period+phase)/20) }
 	a := 1.0
 	if rng.Float64() < 0.5 {
-		a = 1 - math.Exp(-2*math.Pi*(4000+rng.Float64()*7000)/sr)
+		drew.Low = 4000 + rng.Float64()*7000
+		a = 1 - math.Exp(-2*math.Pi*drew.Low/sr)
 	}
 	drive := 1.0
 	if rng.Float64() < 1.0/3 {
 		drive = 1.5 + rng.Float64()*2
 	}
+	drew.Clip = drive
 	var bands [2][3]float64
 	for k := range bands {
 		bands[k] = [3]float64{80 * math.Pow(100, rng.Float64()), rng.Float64()*12 - 6, 0.5 + rng.Float64()*1.5}
 	}
+	drew.Bands = bands
 	eq := func() func(float64) float64 {
 		lo, hi := audio.Peaking(bands[0][0], bands[0][1], bands[0][2]), audio.Peaking(bands[1][0], bands[1][1], bands[1][2])
 		return func(v float64) float64 { return hi(lo(v)) }
@@ -982,7 +1005,8 @@ func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64)) {
 		}
 	}
 	if rng.Float64() < 0.5 {
-		compress(out, 2+rng.Float64()*4, 3+rng.Float64()*9, sr, share)
+		drew.Squeeze = [2]float64{2 + rng.Float64()*4, 3 + rng.Float64()*9}
+		compress(out, drew.Squeeze[0], drew.Squeeze[1], sr, share)
 	}
 	// a Schroeder reverb: four combs in parallel into two allpasses, at a decay
 	// and a mix of the draw's
@@ -990,6 +1014,7 @@ func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64)) {
 	if rng.Float64() < 1.0/3 {
 		rt, wet = 0.7+rng.Float64()*1.8, 0.03+rng.Float64()*0.12
 	}
+	drew.Reverb = [2]float64{rt, wet}
 	reverb := func(y []float64) {
 		combs := [4]int{int(0.0297 * sr), int(0.0371 * sr), int(0.0411 * sr), int(0.0437 * sr)}
 		var lines [4][]float64
@@ -1031,7 +1056,8 @@ func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64)) {
 	// a recording's hiss sits bare over a synthesizer's empty treble: half the loops have none
 	noise := 0.0
 	if rng.Float64() < 0.5 {
-		noise = rms * math.Pow(10, (rng.Float64()*25-65)/20)
+		drew.Noise = rng.Float64()*25 - 65
+		noise = rms * math.Pow(10, drew.Noise/20)
 	}
 	var peak float64
 	for i := range out {
@@ -1052,7 +1078,78 @@ func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64)) {
 			st[i] = eq(lp) * share[at+i] * turn
 		}
 		reverb(st)
+	}, drew
+}
+
+// corpusDrive is what a recording's drive drew (drive), as its label holds it:
+// the gain into the clip in dB, the high-pass that tightens what it clips and
+// the speaker's low-pass in Hz, the clip's bias, and the tone's band in Hz and dB
+type corpusDrive struct {
+	Gain    float64    `json:"gain"`
+	Tight   float64    `json:"tight"`
+	Bias    float64    `json:"bias"`
+	Speaker float64    `json:"speaker"`
+	Tone    [2]float64 `json:"tone"`
+}
+
+// driveLevel is the dBFS a take's loudest window meets the drive's clip at
+// before its gain, and driveGains the gain's range in dB: from a light break-up
+// of its peaks to a full distortion of all of it
+const driveLevel = -18.0
+
+var driveGains = [2]float64{0, 40}
+
+// drive is a guitar amplifier's, as a pedal into a speaker: the take at
+// driveLevel, a high-pass that tightens it, a gain into a soft clip biased to
+// break up unevenly, its antiderivative's slope taken so the clip folds no
+// alias back under the band, then a speaker's band and a tone, at its own level
+func drive(x []float64, rng *rand.Rand) ([]float64, corpusDrive) {
+	sr := float64(audio.AudioSampleRate)
+	d := corpusDrive{Gain: driveGains[0] + rng.Float64()*(driveGains[1]-driveGains[0]), Tight: 80 * math.Pow(9, rng.Float64()), Bias: 0.3 * rng.Float64(), Speaker: 2500 + rng.Float64()*3500}
+	d.Tone = [2]float64{400 * math.Pow(6, rng.Float64()), rng.Float64()*12 - 6}
+	out := make([]float64, len(x))
+	was := 0.0
+	if len(x) > 0 {
+		was = loudest(x, loopWindow)
 	}
+	if was == 0 {
+		return slices.Clone(x), d
+	}
+	g := math.Pow(10, (driveLevel+d.Gain)/20) / was
+	pole := func(hz float64) float64 { return math.Exp(-2 * math.Pi * hz / sr) }
+	tight, dc, cone := pole(d.Tight), pole(20), 1-pole(d.Speaker)
+	logCosh := func(u float64) float64 { return math.Abs(u) + math.Log1p(math.Exp(-2*math.Abs(u))) - math.Ln2 }
+	tone := audio.Peaking(d.Tone[0], d.Tone[1], 1)
+	var hx, hy, last, cx, cy float64
+	var cab [3]float64
+	last = d.Bias
+	for i, v := range x {
+		hy = tight * (hy + v - hx) // the pedal's high-pass
+		hx = v
+		u := g*hy + d.Bias
+		y := math.Tanh((u + last) / 2)
+		if du := u - last; math.Abs(du) > 1e-9 {
+			y = (logCosh(u) - logCosh(last)) / du
+		}
+		last = u
+		cy = dc * (cy + y - cx) // the bias's offset out
+		cx = y
+		y = cy
+		for k := range cab {
+			cab[k] += cone * (y - cab[k])
+			y = cab[k]
+		}
+		out[i] = tone(y)
+	}
+	var peak float64
+	for _, v := range out {
+		peak = max(peak, math.Abs(v))
+	}
+	g = min(was/loudest(out, loopWindow), 1/peak) // its own level, turned down rather than clipped past full scale
+	for i := range out {
+		out[i] *= g
+	}
+	return out, d
 }
 
 // compress turns down what rises over the loop's peak less under dB by ratio,
@@ -1131,6 +1228,8 @@ type corpusLoop struct {
 	Skip   string        `json:"skip,omitempty"`   // or why they are not, a word of lagWhy: the loop is in skip.txt
 	Left   []leftHit     `json:"left,omitempty"`   // of hits put on their sound, those its events leave out as drawing none
 	Kit    []corpusPiece `json:"kit,omitempty"`    // the pieces its strikes name, in their numbers' order
+	Drive  *corpusDrive  `json:"drive,omitempty"`  // a recording's drive, what was drawn (drive)
+	Room   *corpusRoom   `json:"room,omitempty"`   // a recording's room, what was drawn (room)
 	// its beats and bar lines in frames, where the render puts them or a
 	// recording's list names them; a loop of neither, as an overlap, lists none
 	Beats     []int         `json:"beats,omitempty"`
@@ -1422,20 +1521,30 @@ var startsWords = map[string]bool{"": false, "placed": true}
 // alone put on their sound or the loop left out in skip.txt, the voices unknown.
 // A loop on disk is kept, known by its source; labels writes it over.
 func (s *Session) corpusFrom(dir, list string, a []string) error {
-	split, hours, codec, labels := "", math.Inf(1), false, false
+	split, hours, codec, labels, nowav, seed := "", math.Inf(1), false, false, false, uint64(1)
+	var aug, driven bool
 	for len(a) > 0 {
-		if a[0] == "codec" || a[0] == "labels" {
-			codec, labels, a = codec || a[0] == "codec", labels || a[0] == "labels", a[1:]
+		if w := map[string]*bool{"codec": &codec, "labels": &labels, "aug": &aug, "drive": &driven, "nowav": &nowav}[a[0]]; w != nil {
+			*w, a = true, a[1:]
 			continue
 		}
-		if len(a) < 2 || a[0] != "split" && a[0] != "hours" {
-			return fmt.Errorf("%q: want split <name>, hours <h>, codec or labels", a[0])
+		if len(a) < 2 || a[0] != "split" && a[0] != "hours" && a[0] != "seed" {
+			return fmt.Errorf("%q: want split <name>, hours <h>, seed <n>, aug, drive, codec, nowav or labels", a[0])
 		}
-		if a[0] == "split" {
+		switch a[0] {
+		case "split":
 			split = a[1]
-		} else if h, err := strconv.ParseFloat(a[1], 64); err != nil || h <= 0 {
-			return fmt.Errorf("hours %q: want a positive number", a[1])
-		} else {
+		case "seed":
+			v, err := strconv.ParseUint(a[1], 10, 64)
+			if err != nil {
+				return fmt.Errorf("seed %q: want a number", a[1])
+			}
+			seed = v
+		default:
+			h, err := strconv.ParseFloat(a[1], 64)
+			if err != nil || h <= 0 {
+				return fmt.Errorf("hours %q: want a positive number", a[1])
+			}
 			hours = h
 		}
 		a = a[2:]
@@ -1728,9 +1837,17 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 		}
 	}
 	if err := each(func(j *job) error {
-		var coder *rand.Rand
+		// a take's drive and room are drawn by the seed and its loop, as a rendered loop's room
+		through := heardThrough{wav: (aug || driven) && !nowav}
+		stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(seed^salt, uint64(j.at)+1)) }
 		if codec {
-			coder = rand.New(rand.NewPCG(0xc0dec, uint64(j.at)+1))
+			through.coder = rand.New(rand.NewPCG(0xc0dec, uint64(j.at)+1))
+		}
+		if aug {
+			through.room = stream(0xa5a5a5a5)
+		}
+		if driven {
+			through.drive = stream(0xd71e)
 		}
 		var grid [2][]float64
 		err := error(nil)
@@ -1740,7 +1857,7 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 		var lab corpusLoop
 		placedNotes := 0
 		if err == nil {
-			lab, placedNotes, err = corpusRecording(loopFile(j.at), at(j.row[wav]), j.row[wav], family(j.row), velocityWords[velocity(j.row)].vel, j.heard, !placed(j.row), j.score, j.tracks, grid, coder, labels)
+			lab, placedNotes, err = corpusRecording(loopFile(j.at), at(j.row[wav]), j.row[wav], family(j.row), velocityWords[velocity(j.row)].vel, j.heard, !placed(j.row), j.score, j.tracks, grid, through, labels)
 		}
 		j.moved, j.skip, j.left = lab.Lag != nil, lab.Skip, lab.Left
 		mu.Lock()
@@ -1796,6 +1913,9 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 		what = fmt.Sprintf("wrote the labels of %d recording(s) in %s again from %s and heard %s", len(jobs), dir, list, heard)
 	} else if codec {
 		what += ", a third through a lossy codec"
+	}
+	if aug || driven {
+		what += fmt.Sprintf(", each through %s drawn by seed %d", map[[2]bool]string{{true, false}: "a room", {false, true}: "a drive", {true, true}: "a drive and a room"}[[2]bool{aug, driven}], seed)
 	}
 	if notes > 0 {
 		what += fmt.Sprintf(", %d of %d note(s) placed by a pitch track", sat, notes)
@@ -1895,30 +2015,60 @@ func skipLoops(file string, loops []string) error {
 	return os.WriteFile(file, []byte(strings.Join(names, "\n")+"\n"), 0o644)
 }
 
-// corpusRecording writes a recording's band frames, through a codec when coder
-// is set, or under labels reads those on disk, and its score as one loop, which
+// heardThrough is what a recording is heard through before its frames, each
+// drawn from a stream of its own where it is set: an amplifier's drive, a room
+// and a codec; and whether the sound heard is written as the loop's WAV
+type heardThrough struct {
+	drive, room, coder *rand.Rand
+	wav                bool
+}
+
+// corpusRecording writes a recording's band frames, heard through what through
+// sets, or under labels reads those on disk, and its score as one loop, which
 // it returns with the notes its pitch tracks place: a note by family or its
 // program's, a hit and a strike of no line by the drums, each at vel of its
 // velocity or a note at its heard one. Hits alone are put on their sound.
-func corpusRecording(base, wav, source string, family int, vel func(float64) float64, heard []float64, struck bool, score *audio.MIDIScore, tracks []pitchTrack, grid [2][]float64, coder *rand.Rand, labels bool) (corpusLoop, int, error) {
+func corpusRecording(base, wav, source string, family int, vel func(float64) float64, heard []float64, struck bool, score *audio.MIDIScore, tracks []pitchTrack, grid [2][]float64, through heardThrough, labels bool) (corpusLoop, int, error) {
 	frames, whole, placed := 0, false, 0
 	rows := bandsRows(base + ".bands")
+	lab := corpusLoop{Source: source, Placed: !struck}
+	var x []float64 // the recording; under labels none, a drive's and a room's draws needing no sound
+	rate := audio.AudioSampleRate
+	if !labels {
+		f, err := os.Open(wav)
+		if err != nil {
+			return corpusLoop{}, 0, err
+		}
+		x, rate, err = audio.ReadWAV(f)
+		f.Close()
+		if err != nil {
+			return corpusLoop{}, 0, fmt.Errorf("%s: %w", wav, err)
+		}
+	}
+	if (through.drive != nil || through.room != nil) && rate != audio.AudioSampleRate {
+		return corpusLoop{}, 0, fmt.Errorf("%s: %d Hz, where a drive and a room are drawn at %d", wav, rate, audio.AudioSampleRate)
+	}
+	if through.drive != nil {
+		lab.Drive = new(corpusDrive)
+		x, *lab.Drive = drive(x, through.drive)
+	}
+	if through.room != nil {
+		lab.Room = new(corpusRoom)
+		x, _, *lab.Room = room(x, through.room)
+	}
 	if labels {
 		if frames, whole = bandsLength(base + ".bands"); !whole {
 			return corpusLoop{}, 0, fmt.Errorf("%s.bands: no band frames of layout %d whole on disk to label", base, audio.RipLayout)
 		}
 	} else {
-		f, err := os.Open(wav)
-		if err != nil {
-			return corpusLoop{}, 0, err
+		var err error
+		if through.coder != nil {
+			if x, err = codecRoundTrip(x, rate, through.coder); err != nil {
+				return corpusLoop{}, 0, err
+			}
 		}
-		x, rate, err := audio.ReadWAV(f)
-		f.Close()
-		if err != nil {
-			return corpusLoop{}, 0, fmt.Errorf("%s: %w", wav, err)
-		}
-		if coder != nil {
-			if x, err = codecRoundTrip(x, rate, coder); err != nil {
+		if through.wav {
+			if err := writeAudio(base+".wav", x); err != nil {
 				return corpusLoop{}, 0, err
 			}
 		}
@@ -1928,7 +2078,7 @@ func corpusRecording(base, wav, source string, family int, vel func(float64) flo
 		}
 		frames, rows = len(bands), slices.Values(bands)
 	}
-	lab := corpusLoop{Frames: frames, Source: source, Placed: !struck}
+	lab.Frames = frames
 	hits := append(slices.Clip(score.Hits), score.Struck...)
 	var lag float64
 	var flux []float64
@@ -1968,6 +2118,11 @@ func corpusRecording(base, wav, source string, family int, vel func(float64) flo
 		lab.Events = append(lab.Events, e)
 	}
 	lab.Events = slices.DeleteFunc(lab.Events, func(e corpusEvent) bool { return e.Frame < 0 || e.Frame >= frames })
+	if lab.Drive != nil { // a driven note is as loud as the drive leaves it, not as it was played
+		for i := range lab.Events {
+			lab.Events[i].Vel = -1
+		}
+	}
 	for i, to := range []*[]int{&lab.Beats, &lab.Downbeats} {
 		for _, sec := range grid[i] {
 			if f := frame(sec); sec+lag >= 0 && f < frames {
@@ -2275,16 +2430,8 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 		base := loopFile(i)
 		if !o.labels {
 			if !o.nowav {
-				f, err := os.Create(base + ".wav")
-				if err != nil {
+				if err := writeAudio(base+".wav", l.audio); err != nil {
 					return err
-				}
-				werr := audio.WriteWAV(f, l.audio)
-				if cerr := f.Close(); werr == nil {
-					werr = cerr
-				}
-				if werr != nil {
-					return werr
 				}
 			}
 			bands := audio.BandFrames(l.audio, audio.AudioSampleRate)
@@ -2454,6 +2601,19 @@ func writeRows(file string, rows [][]float32) error {
 		return err
 	}
 	return f.Close()
+}
+
+// writeAudio writes a loop's sound as a WAV file
+func writeAudio(file string, x []float64) error {
+	f, err := os.Create(file)
+	if err != nil {
+		return err
+	}
+	werr := audio.WriteWAV(f, x)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	return werr
 }
 
 func writeJSON(file string, v any) error {

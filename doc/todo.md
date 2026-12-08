@@ -492,6 +492,22 @@ octave doubles written, and drums written where none play (the lab's
 `rounds/ear-twin/RECORD.md`, 2026-12-04; the first is mended in audio's rip, the others
 open), until the read-back holds real mixes, which only measure, and counts each.
 
+### Keep a guitar's pickup and drive only if a driven guitar gains
+
+- Priority: P1
+- Affected files: `tune.go` (`corpusFrom`, `drive`, `heardThrough`),
+  `tool/rip-train/mixes.py` (`sounded`, `heard`, `SOUNDS`), `table.py`'s `SOUNDS`,
+  `tool/rip-lab/labels/pickup.py`
+
+The notes model has heard GuitarSet's microphone alone; `corpus <dir> from` now hears a
+take through a drive and a room, `pickup.py` gives each take its pickup and `mixes.py
+--sound` lays either where the microphone's is. Read by the notes pass with these takes
+in its windows, on the mixes list of the open pool's guitar takes as microphone, pickup
+and driven pickup, alone and under a kit: a driven guitar's notes found must rise by
+over twice the interval and the microphone's rows not fall. Where they do not by
+2026-12-22, `drive`, `aug` and `seed` on `from`, `--sound`, the table's sound rows and
+`pickup.py` go.
+
 ### Hold each stand-in to its family's keys
 
 - Priority: P2

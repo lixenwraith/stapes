@@ -22,7 +22,10 @@ own files.
    and is looked at before anything is read from it: `datasets/wavscan.py <set>
    datasets/logs/<set>-wavscan.tsv`.
 2. GuitarSet: `labels/guitar.py <out dir>`, then `audit/guitarcount.py <out
-   dir>/guitar-list.csv`.
+   dir>/guitar-list.csv`. Its pickup, for a list of takes and their labels:
+   `labels/pickup.py sum <out dir> <takes list>`, then `corpus <dir> from <out
+   dir>/pickup-list.csv`, with `drive` for its pickup driven, and `labels/pickup.py
+   takes <dir> <out dir>` for a corpus that wrote its WAVs, as mixes' takes.
 3. VocalSet:
    - the known takes, three draws, each read by `audit/linescheck.py`: `go
      build -o <bin> ./tool/rip-lab/labels/lines`, then with `ENGINELINES=<bin>`,
@@ -314,6 +317,26 @@ the first two characters of its name: 00 to 03 train, 04 val, 05 test, and as `s
 `audio/hex/<name>_hex_cln.wav` from the set's audio_hex-pickup_debleeded.zip, where it is unpacked and a pitch track is
 named: stapes ends each note where its string stops sounding it (doc/rip-training.md, "A recording's strings").
 Writes only under <out dir>: the list's paths are relative to it, as `corpus ... from` reads them.
+```
+
+### labels/pickup.py
+
+```
+pickup.py sum <out dir> <takes list> | pickup.py takes <corpus dir> <out dir>: GuitarSet's hexaphonic pickup as a second
+recording of each microphone take (GUITARSET's audio_hex-pickup_debleeded.zip, read as it is, nothing unpacked).
+  sum    for each take of the list (a line `wav<TAB>label[<TAB>...]` as mixes.py reads it, the wav one of the set's
+         <name>_mic.wav): its six strings summed, cut to the microphone's samples (the archive holds them or one fewer,
+         the one missing a zero), written at a peak of 0.9 since six strings at once pass full scale, as
+         <name>_pickup.wav; the take's label as a MIDI file and a JAMS file, as mixes.py writes a mix's, so `corpus <dir>
+         from <out dir>/pickup-list.csv` labels the pickup as the take: its notes' starts, ends, keys and cents over
+         their own frames, its beats, and no velocity, the microphone's level not being the pickup's; takes.tsv, the
+         list's lines with the pickup in the microphone's place and the take's own label, for mixes.py's `--sound
+         pickup=`; pickup.tsv, each take's samples and the gain it was written at.
+  takes  a corpus made from <out dir>/pickup-list.csv through a word that writes its WAVs (drive, aug) as takes, in
+         <out dir>/takes.tsv's order, each its loop's WAV and label beside the take's columns, for `--sound driven=`:
+         <corpus dir>/takes.tsv. A take with no loop or no WAV stops it.
+The microphone hears a take a median 1.6 ms after its pickup, on the same clock (doc/rip-training.md, "A recording's drive
+and room"). Writes only under <out dir>, and takes only <corpus dir>/takes.tsv.
 ```
 
 ### datasets/egmd.py

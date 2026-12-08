@@ -3,9 +3,11 @@
 cut of 20 to 40 s, a kit under a guitar downbeat on downbeat where their labels' tempos and meters agree and free where
 not. `lists` writes a truth list of held-out takes, each part alone and each mix a recording beside its label; `corpus`
 writes mixes of training takes through `corpus <dir> from`, a batch at a time, each WAV gone once its frames are written.
+A guitar take's other recordings (`--sound`, a list line by line with the guitar's) are laid where its own is: in a list
+beside it on the same cut, in a corpus drawn in its place.
 
-    python3 mixes.py lists <out> --name <list> --guitar <list> --kit <list> --voice <list> [--apart <takes.tsv>] [--seed 1]
-    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> --stapes <binary> [--mixes 0] [--seed 1]
+    python3 mixes.py lists <out> --name <list> --guitar <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--seed 1]
+    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--sound <name>=<list>] --stapes <binary> [--mixes 0] [--seed 1]
 """
 from __future__ import annotations
 
@@ -30,14 +32,18 @@ PARTS = {"g": "guitar", "k": "kit", "v": "voice"}
 COMBOS = ("g", "k", "v", "gk", "gv", "gkv")  # a list's recordings a draw: each part alone, then the mixes
 SCORED = (("gkv", "g"), ("gkv", "v"))  # the three's mix against one part's label: that part's notes found under the rest
 PROGRAMS = {"g": (0, 25), "v": (1, 52)}  # a part's MIDI channel and program, its family by stapes' programFamilies
+SPARE = (2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15)  # channels a note goes to where its key still sounds on its part's
 LINE_KEYS = (36, 38, 42)  # a kick's, a snare's and a hihat's key where a label names none
+# a guitar take's other recordings: the word its part's label says, and the letter a list's condition puts in the guitar's
+SOUNDS = {"pickup": "p", "driven": "d"}
+DRAWN = ("drive", "room")  # what a take's label says its sound was heard through, carried into a mix's label
 
 
 class Take:
-    """a recording and its lab label, as a truth list's line names them"""
+    """a recording and its lab label, as a truth list's line names them, and the sound it is where not its own"""
 
     def __init__(self, wav: str, label: str, cond: str = ""):
-        self.wav, self.label = wav, label
+        self.wav, self.label, self.sound, self.sounds = wav, label, None, {}
         with open(label) as f:
             self.lab = json.load(f)
         with wave.open(wav) as w:
@@ -58,6 +64,35 @@ def takes(path: str | None) -> list[Take]:
         return []
     with open(path) as f:
         return [Take(*line.rstrip("\n").split("\t")[:3]) for line in f if line.strip()]
+
+
+def sounded(guitars: list[Take], specs: list[str] | None) -> list[str]:
+    """each guitar take given its other recordings, `<name>=<list>` a sound, its list's lines the guitar's in order, a
+    take refused unless its label holds the guitar take's frames, notes and beats; the sounds' letters"""
+    notes = lambda lab: [(e["frame"], e["end"], e["midi"]) for e in lab["events"] if e["drum"] < 0 and e.get("midi", 0) > 0]
+    same = lambda a, b: (a["frames"], notes(a), a.get("beats"), a.get("downbeats")) == (b["frames"], notes(b), b.get("beats"), b.get("downbeats"))
+    letters = []
+    for spec in specs or []:
+        name, _, path = spec.partition("=")
+        if name not in SOUNDS or not path:
+            raise SystemExit(f"--sound {spec}: want <name>=<list>, a name of {', '.join(SOUNDS)}")
+        other = takes(path)
+        if len(other) != len(guitars):
+            raise SystemExit(f"{path}: {len(other)} takes, want the guitar's {len(guitars)}, line by line")
+        for g, t in zip(guitars, other):
+            if not same(g.lab, t.lab):
+                raise SystemExit(f"{path}: {t.wav} is not {g.wav}: its label's frames, notes or beats are another's")
+            t.sound, g.sounds[SOUNDS[name]] = name, t
+        letters.append(SOUNDS[name])
+    return letters
+
+
+def heard(d: "Draw", s: str) -> "Draw":
+    """the draw with its guitar heard as its sound s, on the same cut at the same level"""
+    out = Draw(d.name, d.frames, d.timed, d.spread)
+    out.parts, out.levels = dict(d.parts), d.levels
+    out.parts["g"] = [(t.sounds[s], *rest) for t, *rest in d.parts["g"]]
+    return out
 
 
 def grid(lab: dict):
@@ -194,9 +229,11 @@ def label(d: Draw, combo: str, scale: float) -> dict:
     b, db = bars(d, combo)
     if b:
         lab["beats"], lab["downbeats"] = b, db
+    named = lambda p: {"sound": d.parts[p][0][0].sound} if d.parts[p][0][0].sound else {}  # a guitar heard as another of its recordings
     lab["mix"] = {"draw": d.name, "laid": "time" if d.timed else "free", "spread": d.spread, "gain": round(20 * math.log10(scale), 2),
-                  "parts": [{"part": PARTS[p], "level": round(d.levels[p], 2),
-                             "takes": [{"wav": t.wav, "label": t.label, "from": s, "at": a, "frames": n} for t, s, a, n in d.parts[p]]} for p in combo]}
+                  "parts": [{"part": PARTS[p], **named(p), "level": round(d.levels[p], 2),
+                             "takes": [{"wav": t.wav, "label": t.label, "from": s, "at": a, "frames": n, **{k: t.lab[k] for k in DRAWN if k in t.lab}}
+                                       for t, s, a, n in d.parts[p]]} for p in combo]}
     return lab
 
 
@@ -216,6 +253,7 @@ def lists(args) -> None:
             apart |= {line.split("\t")[2] for line in fh if line.strip()}
     shortest = round(args.shortest / FRAME)
     pools = [takes(f) for f in (args.guitar, args.kit, args.voice)]
+    letters = sounded(pools[0], args.sound)
     left = sum(1 for pool in pools for t in pool if t.wav in apart)
     guitars, kits, voices = [[t for t in pool if t.wav not in apart and (t.frames >= shortest or pool is pools[2])] for pool in pools]
     rng.shuffle(guitars), rng.shuffle(kits)
@@ -233,43 +271,66 @@ def lists(args) -> None:
         pick = sorted(kits, key=lambda k: used[k.wav])  # the least used first, a list's kits laid again only when all are
         k = next((k for k in pick if laid(g, k, shortest, random.Random(0)) is not None), pick[0])
         used[k.wav] += 1
-        tag, voice = f"{args.name[0]}{i:02d}", next((singers[v] for v in order[i % len(order):] + order if singers[v]), [])
-        if not voice:
+        tag = f"{args.name[0]}{i:02d}"
+        voice = next((singers[v] for v in order[i % len(order):] + order if singers[v]), []) if order else []
+        if voices and not voice:
             raise SystemExit(f"no singer's take left for draw {tag}")
         d = draw(tag, rng, g, k, voice, args.spread, args.shortest, args.longest)
-        for t, *_ in d.parts["v"]:
+        for t, *_ in d.parts.get("v", []):
             voice.remove(t)
-        sounds = sound(d)
-        scale = 0.9 / max(np.abs(sum(sounds[p] for p in c)).max() for c in COMBOS)
+        # the draw heard with its guitar's own recording and with each sound in its place, and each recording: its name,
+        # what it is heard with and its parts
+        drawn = {"g": d} | {s: heard(d, s) for s in letters}
+        combos = [c for c in COMBOS if all(p in d.parts for p in c)]
+        heards = [(c, "g", c) for c in combos] + [(c.replace("g", s), s, c) for s in letters for c in combos if "g" in c]
+        sounds = {s: sound(h) for s, h in drawn.items()}
+        scale = 0.9 / max(np.abs(sum(sounds[s][p] for p in c)).max() for _, s, c in heards)
         how, at = "time" if d.timed else "free", os.path.abspath(f"{args.out}/{args.name}/{tag}")
-        for c in COMBOS:
-            write_wav(f"{at}-{c}.wav", sum(sounds[p] for p in c) * scale)
-            with open(f"{at}-{c}.json", "w") as f:
-                json.dump(label(d, c, scale), f)
-            rows.append(f"{at}-{c}.wav\t{at}-{c}.json\t{c}|{tag}|{how}\ttimed pieces")
-        rows += [f"{at}-{mix}.wav\t{at}-{part}.json\t{mix}:{part}|{tag}|{how}\ttimed pieces" for mix, part in SCORED]
+        for name, s, c in heards:
+            write_wav(f"{at}-{name}.wav", sum(sounds[s][p] for p in c) * scale)
+            with open(f"{at}-{name}.json", "w") as f:
+                json.dump(label(drawn[s], c, scale), f)
+            rows.append(f"{at}-{name}.wav\t{at}-{name}.json\t{name}|{tag}|{how}\ttimed pieces")
+        if "v" in d.parts:
+            rows += [f"{at}-{mix.replace('g', s)}.wav\t{at}-{part.replace('g', s)}.json\t{mix.replace('g', s)}:{part.replace('g', s)}|{tag}|{how}\ttimed pieces"
+                     for s in ["g"] + letters for mix, part in SCORED]
         kept += [f"{tag}\t{PARTS[p]}\t{t.wav}\t{t.label}" for p, segs in d.parts.items() for t, *_ in segs]
+        kept += [f"{tag}\t{PARTS['g']} {t.sounds[s].sound}\t{t.sounds[s].wav}\t{t.sounds[s].label}" for s in letters for t, *_ in d.parts["g"]]
     for file, lines in (("list.tsv", rows), ("takes.tsv", kept)):
         with open(f"{args.out}/{args.name}/{file}", "w") as f:
             f.write("\n".join(lines) + "\n")
-    draws = len(rows) // (len(COMBOS) + len(SCORED))
-    print(f"{args.name}: {draws} draws, {draws * len(COMBOS)} recordings, {sum(1 for r in rows if r.split(chr(9))[2].startswith('gk|') and '|time' in r)} "
+    draws = len({row.split("\t")[2].split("|")[1] for row in rows})
+    print(f"{args.name}: {draws} draws, {len({row.split(chr(9))[0] for row in rows})} recordings, {sum(1 for r in rows if r.split(chr(9))[2].startswith('gk|') and '|time' in r)} "
           f"guitars with a kit laid in time, {len({k for k, n in used.items() if n})} kits, {len(kept)} takes; {left} take(s) of a list apart left out")
 
 
+def struck(notes: list) -> list:
+    """a mix's notes by start, each with the ticks it is struck after its frame: one for each note of its part and key
+    struck on that frame before it, so `corpus from` tells two such notes' pitch tracks apart by their starts"""
+    seen, out = {}, []
+    for p, e in sorted(notes, key=lambda pe: pe[1]["frame"]):
+        k = (p, e["frame"], e["midi"])
+        out.append((p, e, seen.get(k, 0)))
+        seen[k] = seen.get(k, 0) + 1
+    return out
+
+
 def midi(notes: list, hits: list) -> bytes:
-    """a type 0 file at 120 bpm, 960 ticks a second: each note on its part's channel and program, cut where the next of
-    its key there starts, and each hit on the drum channel at its key"""
+    """a type 0 file at 120 bpm, 960 ticks a second: each note on its part's channel and program, or where its key still
+    sounds there on a spare channel of that program, so a note under another of its key keeps both ends, and each hit on
+    the drum channel at its key"""
     tick = lambda frame: round(frame * FRAME * 960)
     msgs = [[0, 0, bytes([0xC0 | ch, prog])] for ch, prog in sorted({PROGRAMS[p] for p, _ in notes})]
+    chans, spare = {p: [PROGRAMS[p][0]] for p, _ in notes}, iter(SPARE)  # a part's channels, its own first
     held = {}  # a channel's key: its last note's off
-    for p, e in sorted(notes, key=lambda pe: pe[1]["frame"]):
-        ch, on = PROGRAMS[p][0], tick(e["frame"])
-        if (ch, e["midi"]) in held and held[(ch, e["midi"])][0] > on:
-            held[(ch, e["midi"])][0] = max(on, held[(ch, e["midi"])][3] + 1)
-        off = [max(tick(e["end"]), on + 1), 0, bytes([0x80 | ch, e["midi"], 0]), on]
-        msgs += [[on, 1, bytes([0x90 | ch, e["midi"], 100])], off]
-        held[(ch, e["midi"])] = off
+    for p, e, lag in struck(notes):
+        on, key = tick(e["frame"]) + lag, e["midi"]
+        ch = next((c for c in chans[p] if held.get((c, key), 0) <= on), None)
+        if ch is None:
+            chans[p].append(ch := next(spare))
+            msgs.append([0, 0, bytes([0xC0 | ch, PROGRAMS[p][1]])])
+        msgs += [[on, 1, bytes([0x90 | ch, key, 100])], [max(tick(e["end"]), on + 1), 0, bytes([0x80 | ch, key, 0])]]
+        held[(ch, key)] = msgs[-1][0]
     for e in hits:
         key = e.get("key") or (LINE_KEYS[e["drum"]] if e["drum"] >= 0 else 0)
         if key:
@@ -287,9 +348,9 @@ def midi(notes: list, hits: list) -> bytes:
 
 
 def jams(beats: tuple[list, list], notes: list) -> dict:
-    """a JAMS file of a mix's beats, and of its notes' pitch where their labels place it: a part's notes dealt to
-    tracks that hold one at a time, each track's note_midi and pitch_contour named alike, as `corpus from` reads a
-    guitar's strings, so each note's cents come back as its label gave them"""
+    """a JAMS file of a mix's beats, and of its notes' pitch where their labels place it over their own frames: a part's
+    notes dealt to tracks that hold one at a time, each track's note_midi and pitch_contour named alike, as `corpus from`
+    reads a guitar's strings, so each note's cents come back as its label gave them"""
     ann = []
     b, d = beats
     if b:
@@ -299,20 +360,21 @@ def jams(beats: tuple[list, list], notes: list) -> dict:
             pos.append(last)
         ann.append({"namespace": "beat_position", "annotation_metadata": {"data_source": "beats"},
                     "data": [{"time": x * FRAME, "duration": 0.0, "value": {"position": p}, "confidence": None} for x, p in zip(b, pos)]})
-    tracks = []  # [part, the frame its last note ends, its notes]
-    for p, e in sorted(notes, key=lambda pe: pe[1]["frame"]):
+    tracks = []  # [part, the frame its last note ends, its notes and their lags]
+    for p, e, lag in struck(notes):
         if any(c is not None for c in e.get("cents") or []):
             tr = next((tr for tr in tracks if tr[0] == p and tr[1] <= e["frame"]), None)
             if tr is None:
                 tracks.append(tr := [p, 0, []])
-            tr[1], tr[2] = max(e["end"], e["frame"] + 1), tr[2] + [e]
+            tr[1], tr[2] = max(e["end"], e["frame"] + 1), tr[2] + [(e, lag / 960)]
     for k, (_, _, ns) in enumerate(tracks):
         meta = {"data_source": f"track{k}"}
         ann.append({"namespace": "note_midi", "annotation_metadata": meta,
-                    "data": [{"time": e["frame"] * FRAME, "duration": (e["end"] - e["frame"]) * FRAME, "value": e["midi"], "confidence": None} for e in ns]})
+                    "data": [{"time": e["frame"] * FRAME + lag, "duration": (e["end"] - e["frame"]) * FRAME - lag, "value": e["midi"], "confidence": None}
+                             for e, lag in ns]})
         ann.append({"namespace": "pitch_contour", "annotation_metadata": meta,
                     "data": [{"time": (e["frame"] + i) * FRAME, "duration": 0.0, "value": {"frequency": 440 * 2 ** ((e["midi"] + c / 100 - 69) / 12), "voiced": True},
-                              "confidence": None} for e in ns for i, c in enumerate(e["cents"]) if c is not None]})
+                              "confidence": None} for e, _ in ns for i, c in enumerate(e["cents"][:max(e["end"] - e["frame"], 1)]) if c is not None]})
     return {"annotations": ann}
 
 
@@ -323,6 +385,7 @@ def corpus(args) -> None:
     """mixes of training takes through `corpus <dir> from`, a batch at a time: a mix's draw is its own, from the seed
     and its number, so a run stopped goes on where it stopped; each mix's MIDI, JAMS and label stay for a later `labels`"""
     pools = {p: takes(getattr(args, PARTS[p])) for p in PARTS}
+    letters = sounded(pools["g"], args.sound)
     long = {p: [t for t in pools[p] if t.frames * FRAME >= args.shortest] for p in "gk"}  # a part the cut lies within
     combos = [c for c in args.combos.split(",") if all(pools[p] for p in c) and (long["g"] if "g" in c else long["k"] if "k" in c else True)]
     work, state = os.path.join(args.dir, "mixes"), os.path.join(args.dir, "mixes.tsv")
@@ -344,6 +407,9 @@ def corpus(args) -> None:
                 print(f"mix {i}: {e}")
                 made.append((i, c, None))
                 continue
+            if letters and "g" in d.parts:  # the guitar heard as its own recording or one of its sounds, by a stream apart
+                s = random.Random(f"{args.seed}/{i}/sound").choice(["g"] + letters)
+                d = d if s == "g" else heard(d, s)
             x = sum(sound(d).values())
             write_wav(f"{work}/{d.name}.wav", x * 0.9 / max(np.abs(x).max(), 1e-9))
             ev, _ = events(d, c)
@@ -391,7 +457,8 @@ def main() -> None:
         p = sub.add_parser(verb)
         p.add_argument(where)
         for s in PARTS.values():
-            p.add_argument(f"--{s}", required=verb == "lists", help=f"{s} takes, a line `wav<TAB>label[...]`")
+            p.add_argument(f"--{s}", required=verb == "lists" and s != "voice", help=f"{s} takes, a line `wav<TAB>label[...]`")
+        p.add_argument("--sound", action="append", help=f"<name>=<list>: the guitar takes' other recordings, line by line, a name of {', '.join(SOUNDS)}")
         p.add_argument("--seed", type=int, default=1)
         p.add_argument("--spread", type=float, default=SPREAD, help="dB a part's level is drawn either side of equal loudness")
         p.add_argument("--shortest", type=float, default=SHORTEST)

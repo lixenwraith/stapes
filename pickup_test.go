@@ -689,7 +689,7 @@ func TestACorpusFromListReadsANoteOnItsString(t *testing.T) {
 	}
 	writeFile(t, at("a.jams"), string(jam))
 	var mid bytes.Buffer
-	if err := audio.WriteMIDI(&mid, notes, nil, 120, audio.Meter{}); err != nil {
+	if err := audio.WriteMIDI(&mid, notes, nil, nil, 120, audio.Meter{}); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, at("a.mid"), mid.String())

@@ -452,19 +452,25 @@ func (s *Session) sampledSong(set *sampleSet, d *audio.SongDef, only []audio.Ins
 			return nil, err
 		}
 	}
-	var lines [len(ripLines)][]audio.RipEvent
-	voices := ripVoices(d.Name)
+	var lines [len(sampledLines)][]audio.RipEvent
+	// the line whose voice its track names, as compress names them, the melody's,
+	// another over the bass or the bass's; else the bass in the bass's slot and the
+	// melody in any other
+	roles := map[string]int{d.Name + "_melody_voice": 0, d.Name + "_under_voice": 1, d.Name + "_bass_voice": 2}
+	if rp, ok := s.rips[d.Name]; ok {
+		for l := range rp.rip.Lines {
+			roles[rp.rip.LineVoice(d.Name, l)] = min(l, 1)
+		}
+	}
 	for _, e := range audio.ExpectedEvents(tl, heads, d.Root, d.ScaleID(), d.Chords) {
 		if e.Instr.IsDrum() || only != nil && !slices.Contains(only, e.Instr) {
 			continue
 		}
-		// the line whose voice its track names, as compress names them, else
-		// the bass in the bass's slot and the melody in any other
-		reg := slices.Index(voices, audio.InstrumentName(e.Instr))
-		if reg < 0 {
+		reg, ok := roles[audio.InstrumentName(e.Instr)]
+		if !ok {
 			reg = 0
 			if e.Slot == audio.RipPartSlots[audio.RipBass] {
-				reg = len(ripLines) - 1
+				reg = 2
 			}
 		}
 		lines[reg] = append(lines[reg], e)
@@ -777,13 +783,14 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 		return err
 	}
 	// each voice's tonal floor, taken once so the rounds do not compound it
-	var floors [3]tonalFloor
+	lines := ripLines(rp.rip)
+	floors := make([]tonalFloor, len(lines))
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, s.fit)
-	for reg, at := range lineVoices(rp.rip) {
-		if *at != nil {
+	for reg, line := range lines {
+		if *line.voice != nil {
 			fl := &floors[reg]
 			fl.notes, fl.targets = sc.lines[reg].notes, sc.targets(reg, s.fit.notes)
-			fl.distance = fitDistance(*at, fl.notes, fl.targets, rp.rip.Tuning)
+			fl.distance = fitDistance(*line.voice, fl.notes, fl.targets, rp.rip.Tuning)
 		}
 	}
 	for round := 1; round <= rounds; round++ {
@@ -817,23 +824,25 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 	if err != nil {
 		return total, err
 	}
+	lines := ripLines(rp.rip)
 	define := func(reg int, v *audio.VoiceDef) error {
 		c := v.Clone()
-		c.Name = name + "_" + ripLines[reg].word + "_voice"
+		c.Name = name + "_" + lines[reg].word + "_voice"
 		_, err := s.eng.DefineVoice(c)
 		return err
 	}
-	held, lines := [3]*audio.VoiceDef{}, lineVoices(rp.rip)
-	for reg, at := range lines {
-		held[reg] = *at
-		if *at != nil {
-			*at = rp.heard[reg]
+	held := make([]*audio.VoiceDef, len(lines))
+	for reg, line := range lines {
+		held[reg] = *line.voice
+		if *line.voice != nil {
+			*line.voice = heldAt(rp.heard, reg)
 		}
 	}
 	o := s.fit
 	o.notes, o.generations, o.own = refitScale*o.notes, refitScale*o.generations, name
 	s.fitVoices(rp, o)
-	for reg, at := range lines {
+	for reg, line := range lines {
+		at := line.voice
 		if *at = cmp.Or(*at, held[reg]); held[reg] == nil {
 			*at = nil
 		} else if err := define(reg, *at); err != nil {
@@ -845,12 +854,13 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 		return total, err
 	}
 	kept := after.Total > before.Total
-	for reg, at := range lines {
+	for reg, line := range lines {
+		at := line.voice
 		switch {
 		case held[reg] == nil:
 		case kept:
 			named := (*at).Clone()
-			named.Name = name + "_" + ripLines[reg].word + "_voice"
+			named.Name = name + "_" + line.word + "_voice"
 			s.voices.put(named, false)
 		default:
 			*at = held[reg]
@@ -881,12 +891,13 @@ type tonalFloor struct {
 // song. A candidate further from the recording's notes than the floor by more
 // than refineDrift is not heard, or the mix's score favours a voice that fills
 // it over one like the line.
-func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base float64, o refineOptions, floors [3]tonalFloor) (float64, error) {
-	for reg, at := range lineVoices(rp.rip) {
+func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base float64, o refineOptions, floors []tonalFloor) (float64, error) {
+	for reg, line := range ripLines(rp.rip) {
+		at := line.voice
 		if *at == nil {
 			continue
 		}
-		word := ripLines[reg].word
+		word := line.word
 		vname := name + "_" + word + "_voice"
 		define := func(v *audio.VoiceDef) error {
 			c := v.Clone()
@@ -950,7 +961,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		if err == nil && len(pool.Members) > 0 {
 			g, score = slices.Clone(pool.Members[0].Data), pool.Members[0].Score
 		}
-		if fl, h := floors[reg], rp.heldTo()[reg]; h != nil && len(fl.targets) > 0 && score > base {
+		if fl, h := floors[reg], heldAt(rp.heldTo(), reg); h != nil && len(fl.targets) > 0 && score > base {
 			dist := genetic.Memoize(genomeKey, func(x []float64) float64 {
 				if v := voiceFromGenome(x); audio.ValidateVoice(v) == nil {
 					return fitDistance(v, fl.notes, fl.targets, rp.rip.Tuning)

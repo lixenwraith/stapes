@@ -272,7 +272,10 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit 
   guitar's false notes a minute by what each sounds beside (a harmonic over a
   note given, its pitch rung again, a semitone or two beside, at C6 or over,
   the rest); sung notes found where their cents put the sound, and by how far
-  under the take's loudest each was given; hits a minute where no kit plays,
+  under the take's loudest each was given; a guitar's notes and sung notes
+  on a line of their own, alone and in each mix (the parts of a recording
+  dealt a line each so most notes sit on their part's), and how often the
+  next note on a line is the other player's; hits a minute where no kit plays,
   written and heard (with those a kind no drum plays in dropped), by drum, and
   the share read as drums; bars where the kit is laid in time. Its first line
   names the sets and the judge the reading stood under.

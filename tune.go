@@ -1168,15 +1168,14 @@ type corpusChord struct {
 
 // notes is a label's notes as a truth on the loop's own clock, each filed under
 // its track: its part's name and what it sounds on, as a slot's tracks share
-// their part's name and an overlap's instruments theirs
+// their part's name, an overlap's instruments theirs and a mix's takes their
+// instrument's
 func (l corpusLoop) notes() []audio.RipNote {
 	var out []audio.RipNote
 	for _, e := range l.Events {
 		if e.Drum < 0 && e.MIDI > 0 {
 			n := audio.RipNote{Start: float64(e.Frame) * audio.RipFrameSec, End: float64(e.End) * audio.RipFrameSec, MIDI: e.MIDI, Vel: e.Vel, Bass: e.MIDI < audio.RipBassTop}
-			if e.Part != "" {
-				n.Part = e.Part + " " + e.Instr
-			}
+			n.Part = strings.TrimSpace(e.Part + " " + e.Instr)
 			out = append(out, n)
 		}
 	}
@@ -1231,7 +1230,7 @@ func (l corpusLoop) said() *labelSaid {
 		case e.MIDI > 0:
 			count(&s.stated.ends, e.End > e.Frame)
 			count(&s.stated.loud, e.Vel > 0)
-			count(&s.stated.parts, e.Part != "")
+			count(&s.stated.parts, e.Part != "" || e.Instr != "")
 		}
 	}
 	return s
@@ -3588,12 +3587,26 @@ func (c truthCount) plus(o truthCount) truthCount {
 		audio.EndReading{Given: c.ends.Given + o.ends.Given, Right: c.ends.Right + o.ends.Right, Past: c.ends.Past + o.ends.Past, PastWrong: c.ends.PastWrong + o.ends.PastWrong,
 			Off: slices.Concat(c.ends.Off, o.ends.Off)},
 		levels(c.loud, o.loud), levels(c.hitLoud, o.hitLoud),
-		audio.PartReading{Given: c.parts.Given + o.parts.Given, InPart: c.parts.InPart + o.parts.InPart, OnLine: c.parts.OnLine + o.parts.OnLine},
+		addParts(c.parts, o.parts),
 		c.keys.plus(o.keys),
 		audio.ChordReading{Given: c.chords.Given + o.chords.Given, Right: c.chords.Right + o.chords.Right},
 		statedCount{c.stated.ends + o.stated.ends, c.stated.loud + o.stated.loud, c.stated.hitLoud + o.stated.hitLoud, c.stated.parts + o.stated.parts, c.stated.keys + o.stated.keys, c.stated.chords + o.stated.chords},
 		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum),
 		addUnsaid(c.unsaid, o.unsaid), addCounts(c.byLoud, o.byLoud), c.sounding.plus(o.sounding), c.moved + o.moved, addDropped(c.droppedBy, o.droppedBy), addKinds(c.kinds, o.kinds)}
+}
+
+// addParts is two readings of the parts as one, each part's notes by its name
+func addParts(a, b audio.PartReading) audio.PartReading {
+	r := audio.PartReading{Given: a.Given + b.Given, InPart: a.InPart + b.InPart, OnLine: a.OnLine + b.OnLine, Parts: slices.Clone(a.Parts),
+		Pairs: a.Pairs + b.Pairs, Changed: a.Changed + b.Changed}
+	for _, p := range b.Parts {
+		if i := slices.IndexFunc(r.Parts, func(q audio.PartLine) bool { return q.Part == p.Part }); i >= 0 {
+			r.Parts[i].Found, r.Parts[i].Own = r.Parts[i].Found+p.Found, r.Parts[i].Own+p.Own
+		} else {
+			r.Parts = append(r.Parts, p)
+		}
+	}
+	return r
 }
 
 func addUnsaid(a, b [len(unsaidKinds)]int) [len(unsaidKinds)]int {

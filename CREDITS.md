@@ -20,12 +20,15 @@ the recording.
 ## The collections
 
 The [data rule](AGENTS.md#data) lets E-GMD, StemGMD, VocalSet, NSynth,
-GuitarSet and CocoChorales train the models, their held-out parts measuring
-them, while MusicNet, vocadito and AAM only measure. A round today trains on the
-engine's own loops, NSynth's notes and VocalSet's train split, and picks the
-step it exports on GuitarSet's player 04; E-GMD and GuitarSet's train split are
-labelled and in no round yet, and StemGMD, CocoChorales and AAM are not yet
-fetched. [Rip training](doc/rip-training.md) says how the corpora take them:
+GuitarSet, MusicNet, CocoChorales, Guitar-TECHS, the Vienna 4x22 Piano Corpus,
+the pedalling set, KRAISLER and Kimiko Ishizaka's Bach train the models, their
+held-out parts measuring them, while vocadito, AAM and MDS only measure. A round
+today trains on the engine's own loops, NSynth's notes and VocalSet's train
+split, and picks the step it exports on GuitarSet's player 04; E-GMD and
+GuitarSet's train split are labelled and in no round yet, MusicNet's test
+recordings measure and its train split is in no round yet, and StemGMD,
+CocoChorales, AAM and the sets after them are not yet fetched. [Rip
+training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
   Curtis Hawthorne and Jesse Engel, made available by Google LLC,
@@ -83,9 +86,11 @@ fetched. [Rip training](doc/rip-training.md) says how the corpora take them:
   Creative Commons and public-domain performances from the Isabella Stewart
   Gardner Museum, the European Archive Foundation and Musopen, each one's
   source in its metadata. Its test recordings are labelled with their aligned
-  scores (`tool/rip-lab/labels/measured.py`) and only measure, a row an
-  ensemble; they never train or fit. The Gardner Museum released its own
-  concerts under CC BY-NC-ND 2.0, which the set's record does not repeat.
+  scores (`tool/rip-lab/labels/measured.py`) and measure, a row an ensemble.
+  Its train split is to train, each recording under the licence its source
+  gave it, read on the source's page before a round takes it: the Gardner
+  Museum released its own concerts under CC BY-NC-ND 2.0, which the set's
+  record does not repeat, so they stay out.
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR
@@ -106,6 +111,58 @@ fetched. [Rip training](doc/rip-training.md) says how the corpora take them:
   (Native Instruments' bar training artificial intelligence on them). Not
   fetched yet; its mixes, with their notes, beats, chords and keys, only
   measure; they never train or fit.
+- **Guitar-TECHS**, by Hegel Emmanuel Pedroza Villalobos, Termeh Taheri,
+  Wallace Abreu, Ryan Corey and Iran R. Roman,
+  <https://zenodo.org/records/14963133>, CC BY 4.0, introduced in
+  "Guitar-TECHS: An Electric Guitar Dataset Covering Techniques, Musical
+  Excerpts, Chords and Scales Using a Diverse Array of Hardware" (Pedroza et
+  al., ICASSP 2025, doi:10.1109/ICASSP49660.2025.10887996), as its record asks
+  to be cited. Three guitarists, each on an electric guitar and amplifier of
+  their own, play techniques, chords, scales and solos of their own, each take
+  as the guitar's direct input and its amplifier's microphone, its notes MIDI
+  from a pickup that reads each string. Not fetched yet: its takes are to
+  train, some held out to measure; the MP3s of its head-worn and room
+  microphones stay out.
+- **The Vienna 4x22 Piano Corpus**, by Werner Goebl,
+  <https://doi.org/10.21939/4X22>, CC BY 4.0, cited as its page gives it.
+  Twenty-two pianists play four excerpts of Chopin, Schubert and Mozart on a
+  Bösendorfer SE290 computer-controlled grand, recorded in 1999, its notes the
+  piano's own MIDI record of its keys, set on the audio by each take's first
+  onset, marked by hand. Not fetched yet: its takes are to train, some
+  pianists held out to measure.
+- **Dataset for Analysing Effects of Piano Pedalling Techniques**, by Beici
+  Liang, <https://doi.org/10.5281/zenodo.3242149>, CC BY 4.0: notes, repeated
+  notes, trills, triads and arpeggios written as MIDI files and played by a
+  Yamaha Disklavier grand, without the sustain pedal and with it at three
+  depths, the MIDI files their notes. Not fetched yet: they are to train; its
+  four pieces, played from Saarland Music Data's non-commercial MIDI, stay out.
+- **KRAISLER** v1.0, by Hyemi Kim, Jiyun Park, Sein Lee, Taegyun Kwon, Sunjae
+  Won and Juhan Nam, <https://doi.org/10.5281/zenodo.21082251>, CC BY 4.0,
+  introduced in "KRAISLER: A Multi-Track Dataset of Piano and Violin Duet
+  Recordings for Music Information Retrieval Research" (Kim et al.,
+  Transactions of the International Society for Music Information Retrieval
+  9(1), 2026, doi:10.5334/tismir.338), as its record asks to be cited. A
+  pianist and a violinist play excerpts of twenty classical pieces, Kreisler's
+  among them, live in two isolated rooms: each instrument's stem alone, the
+  piano's notes a Disklavier's MIDI and the violin's annotated. Not fetched
+  yet: both stems are to train with their notes, some excerpts held out to
+  measure.
+- **The MDS Dataset** v1.0.0, by Lukáš Samuel Marták, Patricia Hu and Gerhard
+  Widmer, <https://doi.org/10.5281/zenodo.17467279>, CC BY 4.0, introduced in
+  "Sound and Music Biases in Deep Music Transcription Models: A Systematic
+  Analysis" (EURASIP Journal on Audio, Speech, and Music Processing, 2025,
+  doi:10.1186/s13636-025-00428-z). Its page says it "is not intended for
+  training models": its Random subset, generated sequences of up to 24 notes
+  at once played by a Yamaha Disklavier, only measures. Its Genre subset,
+  played from the ADL Piano MIDI dataset, which draws on Lakh's files, and its
+  MAEtest subset, MAESTRO's, are not used.
+- **The Open Goldberg Variations** and **The Well-Tempered Clavier, Book I**,
+  by Kimiko Ishizaka, <https://archive.org/details/OpenGoldbergVariations> and
+  <https://archive.org/details/OpenWell-TemperedClavier_Book_I>, CC0 1.0,
+  which asks no credit: Bach on Bösendorfer grands at the Teldex Studio,
+  Berlin, released with free scores. Book I's recordings are among MusicNet's
+  and train with its labels; the Goldberg Variations are to train once a note
+  file is aligned to them.
 
 ## The engine's sounds
 
@@ -130,3 +187,19 @@ stapes renders its corpora on those voices.
 - URMP, by Bochen Li, Xinzhao Liu, Karthik Dinesh, Zhiyao Duan and Gaurav
   Sharma, states no licence on its own pages; its Dryad deposit is CC0 1.0
   under Dryad's terms. Planned, not used.
+- IDMT-SMT-Guitar and IDMT-SMT-Bass-Single-Track (Fraunhofer IDMT, CC
+  BY-NC-ND 4.0), GOAT (J. Loth and P. Sarmento, CC BY-NC 4.0), GAPS (X. Riley
+  et al., CC BY-NC-SA 4.0), SynthTab (Y. Zang et al., CC BY-NC 4.0), the RWC
+  Music Database (M. Goto et al., CC BY-NC 4.0), Saarland Music Data (M.
+  Müller et al., CC BY-NC-SA 3.0), PianoVAM (Y. Kim et al., CC BY-NC 4.0) and
+  FürElise (R. Wang et al., CC BY-NC 4.0) are non-commercial, so they stay out
+  of training.
+- EGDB, by Yu-Hua Chen, Wen-Yi Hsiao, Tsu-Kuang Hsieh, Jyh-Shing Roger Jang
+  and Yi-Hsuan Yang, states no licence for its labels; EGDB-PG
+  (<https://zenodo.org/records/19789500>, CC BY 4.0) holds its direct input
+  and its renders without them.
+- GuitarDuets, by Marios Glytsos, Christos Garoufis, Athanasia Zlatintsi and
+  Petros Maragos, renders its training duets on Native Instruments' Session
+  Guitarist, whose terms bar training, and its recorded duets carry no notes.
+- FiloBass, by Xavier Riley and Simon Dixon, takes its bass lines from
+  commercial play-along records and is shared with researchers only.

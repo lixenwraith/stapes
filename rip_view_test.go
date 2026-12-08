@@ -524,6 +524,43 @@ func TestACorrectionKeepsTheRipUntilTheNewOneStands(t *testing.T) {
 	}
 }
 
+// TestACorrectionOutOfRangeIsRefusedAndTheRipStands: half or double a tempo past
+// rip's range, or a tempo, meter or lead rule asked for that rip would refuse,
+// is refused in rip's words before anything runs, the rip as it was.
+func TestACorrectionOutOfRangeIsRefusedAndTheRipStands(t *testing.T) {
+	a := newApp(t, 100, 30)
+	was := &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: "loop.wav"}
+	a.s.rips["loop"] = was
+	a.openRip("loop")
+	_, bpm := ripBPM("12")
+	_, meter := audio.ParseMeter("5/3")
+	_, lead := ripLead("loudest")
+	for _, c := range []struct {
+		bpm     int
+		key     rune
+		v, said string
+	}{
+		{60, '1', "", fmt.Sprintf("half of 60 bpm is 30, under %d: the rip stands", audio.MinBPM)},
+		{120, '2', "", fmt.Sprintf("double 120 bpm is 240, over %d: the rip stands", audio.MaxBPM)},
+		{120, '3', "12", "error: " + bpm.Error() + "; the rip stands"},
+		{120, '4', "5/3", "error: " + meter.Error() + "; the rip stands"},
+		{120, '5', "loudest", "error: " + lead.Error() + "; the rip stands"},
+	} {
+		was.rip.BPM = c.bpm
+		press(a, terminal.KeyRune, c.key)
+		if c.v != "" {
+			if a.mode != modePrompt {
+				t.Fatalf("%c asked nothing", c.key)
+			}
+			a.editField.SetValue(c.v)
+			press(a, terminal.KeyEnter, 0)
+		}
+		if a.busy != "" || a.s.rips["loop"] != was || !strings.HasSuffix(logOf(a), c.said) {
+			t.Errorf("%c %q: busy %q, said:\n%s", c.key, c.v, a.busy, logOf(a))
+		}
+	}
+}
+
 // TestASecondLongVerbWaitsForTheFirst: while a long verb runs the screen goes on
 // with its clock, a key waits with a word and quits alone, and a second long
 // verb is refused in words, never run beside it; it runs once the first ends.
@@ -743,6 +780,11 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 	}
 	s.songs.put(&audio.SongDef{Name: "wide", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"", "", "", ""}}}, true)
 	s.rips["wide"].compress = true
+	runOrFatal(t, s, &out, "mute music\n")
+	if err := Execute(s, "hear wide song"); err == nil || err.Error() != "music is muted: mute none first" {
+		t.Errorf("hear wide song, the music muted: %v", err)
+	}
+	runOrFatal(t, s, &out, "mute none\n")
 	s.startErr = errors.New("no backend took the stream")
 	defer func() { s.startErr = nil }()
 	for _, c := range []struct{ line, says string }{

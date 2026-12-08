@@ -88,13 +88,46 @@ const fitTail = 0.25
 // was heard in, so fit and compress work on it without the file; a score read
 // from a MIDI file has no samples
 type ripped struct {
-	rip   *audio.Rip
-	x     []float64
-	rate  int
-	file  string
-	kind  string            // the kind of sound it is read as (kindOf), "" where none is read
-	sound *audio.RipSound   // the recording as Fidelity hears it, heard on first use
-	heard []*audio.VoiceDef // each line's voice as the models heard it, before the fit, in ripLines' order
+	rip      *audio.Rip
+	x        []float64
+	rate     int
+	channels int // the file's, which hear plays as one
+	file     string
+	kind     string            // the kind of sound it is read as (kindOf), "" where none is read
+	sound    *audio.RipSound   // the recording as Fidelity hears it, heard on first use
+	heard    []*audio.VoiceDef // each line's voice as the models heard it, before the fit, in ripLines' order
+	opts     ripOpts           // the words it was ripped with, the lead it was ripped under named
+	voices   string            // how its lines' voices stand: "" as heard, fitted or refined
+	compress bool              // the song of its name is its own, compress made it of this rip
+	toldForm bool              // hear said once what of the file it plays otherwise
+	// wrote is each pattern the rip wrote as it wrote it, which a correction
+	// asks before it rips over a hand edit to
+	wrote map[string]*audio.PatternDef
+}
+
+// seconds is how long the rip runs: its recording's length, or a score's last
+// beat or note's end
+func (rp *ripped) seconds() float64 {
+	if rp.x != nil {
+		return float64(len(rp.x)) / float64(max(rp.rate, 1))
+	}
+	end := 0.0
+	if n := len(rp.rip.Beats); n > 0 {
+		end = rp.rip.Beats[n-1]
+	}
+	for _, n := range rp.rip.Notes {
+		end = max(end, n.End)
+	}
+	return end
+}
+
+// barAt is the bar of the rip that holds second t: the last that starts at or
+// before it, the first for a time before its downbeat
+func (rp *ripped) barAt(t float64) int {
+	r := rp.rip
+	per := r.Meter.Beats()
+	b := sort.Search(len(r.Bars), func(b int) bool { return b*per >= len(r.Beats) || r.Beats[b*per] > t })
+	return max(b-1, 0)
 }
 
 // errScore refuses a verb that hears the recording a score lacks
@@ -130,15 +163,15 @@ func cmdFit(s *Session, a []string) error {
 		s.voices.put(v, false)
 		fmt.Fprintf(s.out, "voice %s: %s, registered; the patterns naming it play it\n", v.Name, cmp.Or(v.Wave, "sine"))
 	}
+	rp.voices = "fitted"
 	return nil
 }
 
 // cmdNotes lists a rip's transcript as heard before the grid, so a listener checks
-// it by eye: each note's bar and step, its pitch as the key's degree with any
-// accidental, length, loudness and support, a melody-register note's brightness
-// where measured (the header counts the rest), and the wave and sure family of a
-// note told its voice; or writes the transcript to a MIDI file at the rip's tempo,
-// or to a WAV played on recorded notes (sampledRip).
+// it by eye: each note's bar, step, degree, length, loudness and support, a
+// melody-register note's brightness where measured, and the wave and family of a
+// note told its voice; or writes it to a MIDI file at the rip's tempo, or to a
+// WAV played on recorded notes (sampledRip).
 func cmdNotes(s *Session, a []string) error {
 	rp, ok := s.rips[a[0]]
 	if !ok {

@@ -14,11 +14,13 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lixenwraith/audio"
@@ -91,6 +93,16 @@ type Session struct {
 	base   string            // the running script's directory, its relative paths read from there; empty outside one
 	ticked bool
 	hist   history // what undo steps back over
+	// noModel is what a rip of a recording refuses with where no model loaded:
+	// errNoModels and why, the root's files missing, refused or a bundle's refusal
+	noModel error
+	// left is a long verb a closed screen left running on its own goroutine
+	left struct {
+		mu     sync.Mutex
+		line   string        // its line, "" once it ends
+		unkept string        // what was unwritten as it started
+		done   chan struct{} // closed when it ends
+	}
 }
 
 // The root's files, flat, and the documents a search path's folder holds
@@ -372,9 +384,11 @@ func NewSession(o Options) (*Session, error) {
 		fit:    defaultFit,
 	}
 	s.compressOpt, s.refineOpt = defaultCompress, defaultRefine
+	why := "" // why no model loads, where a file the root holds says
 	if f := files.bundle; f != "" {
 		if b, err := readBundle(filepath.Dir(f)); err != nil {
 			fmt.Fprintf(out, "bundle %s: %v (no model loads, so a rip refuses; the built-in parameters)\n", f, err)
+			why = fmt.Sprintf("bundle %s: %v", f, err)
 			files.rip, files.frame, files.notes, files.judge, files.bars, files.oldFrame, files.ripTarget = "", "", "", "", "", "", ""
 		} else {
 			fmt.Fprintf(out, "bundle %s: its %d file(s) as it names them, read under audio %s\n", f, b.count(), b.Needs)
@@ -397,6 +411,7 @@ func NewSession(o Options) (*Session, error) {
 	if f := files.frame; f != "" {
 		if err := s.loadModels(files.load()); err != nil {
 			fmt.Fprintf(out, "frame model %s: %v (no model loads, so a rip refuses)\n", f, err)
+			why = fmt.Sprintf("frame model %s: %v", f, err)
 		} else {
 			if j := files.judge; j != "" {
 				if err := s.loadJudge(j); err != nil {
@@ -408,8 +423,20 @@ func NewSession(o Options) (*Session, error) {
 		}
 	} else if files.oldFrame != "" {
 		fmt.Fprintf(out, "frame model: %s is now %s, so rename %s (no model loads, so a rip refuses)\n", oldFrameFile, frameFile, files.oldFrame)
+		why = fmt.Sprintf("%s is now %s, so rename %s", oldFrameFile, frameFile, files.oldFrame)
 	} else if files.notes != "" {
 		fmt.Fprintf(out, "notes model %s: no %s beside it (no model loads, so a rip refuses)\n", files.notes, frameFile)
+		why = fmt.Sprintf("notes model %s: no %s beside it", files.notes, frameFile)
+	}
+	if s.frontEnd == nil {
+		switch t := s.files.ripTarget; {
+		case why != "":
+		case t != "":
+			why = "none in " + filepath.Dir(t)
+		default:
+			why = "no root: -config-dir names one"
+		}
+		s.noModel = fmt.Errorf("%w (%s)", errNoModels, why)
 	}
 	// A failed Start latches silent mode but the engine stays valid, and
 	// rendering is engine-independent: edit, validate and export all work
@@ -577,9 +604,18 @@ func (s *Session) ripper() audio.Ripper {
 	case s.harness != nil:
 		r.FrontEnd = s.harness
 	default:
-		r.FrontEnd = noModels{}
+		r.FrontEnd = noModels{s.noModel}
 	}
 	return r
+}
+
+// ripRefusal is what a rip of a recording refuses with before it reads one, nil
+// where it can hear: the models loaded, or the tests' harness hears
+func (s *Session) ripRefusal() error {
+	if n, none := s.ripper().FrontEnd.(noModels); none {
+		return n.refusal()
+	}
+	return nil
 }
 
 // errNoModels is a rip's refusal where no model loaded: the file a root needs,
@@ -587,14 +623,16 @@ func (s *Session) ripper() audio.Ripper {
 var errNoModels = fmt.Errorf("no models loaded: a rip needs %s in the root", frameFile)
 
 // noModels is the front end of a session no model loaded in: it hears nothing,
-// so every rip, offline or live, refuses with errNoModels
-type noModels struct{}
+// so every rip, offline or live, refuses with errNoModels and why (Session.noModel)
+type noModels struct{ err error }
 
-func (noModels) Hear([]float64, int, audio.RipParams) (*audio.RipFrames, error) {
-	return nil, errNoModels
+func (n noModels) refusal() error { return cmp.Or(n.err, errNoModels) }
+
+func (n noModels) Hear([]float64, int, audio.RipParams) (*audio.RipFrames, error) {
+	return nil, n.refusal()
 }
 
-func (noModels) Ear(audio.RipParams, bool) (audio.RipEar, error) { return nil, errNoModels }
+func (n noModels) Ear(audio.RipParams, bool) (audio.RipEar, error) { return nil, n.refusal() }
 
 // StartError is why the engine runs silent, nil when a backend took the stream;
 // editing, validation and export work either way.
@@ -701,6 +739,88 @@ func (s *Session) soundsModified() bool { return s.sounds.modified || s.voices.m
 
 // patsModified reports the pattern document, songs included, diverging from disk
 func (s *Session) patsModified() bool { return s.pats.modified || s.songs.modified }
+
+// Running is the long verb a closed screen left running on its own goroutine,
+// "" for none: a host that goes on with the session waits for it (Wait), and a
+// process that exits cuts it short
+func (s *Session) Running() string {
+	s.left.mu.Lock()
+	defer s.left.mu.Unlock()
+	return s.left.line
+}
+
+// Wait returns once the long verb a closed screen left running has ended, at
+// once where none runs
+func (s *Session) Wait() {
+	s.left.mu.Lock()
+	done := s.left.done
+	s.left.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// leave hands the session back from a closed screen, no longer ticked: at once,
+// or as the long verb the screen closed on (line) ends, which errc says
+func (s *Session) leave(line string, errc <-chan error, unkept string) {
+	if line == "" {
+		s.ticked = false
+		return
+	}
+	done := make(chan struct{})
+	s.left.mu.Lock()
+	s.left.line, s.left.unkept, s.left.done = line, unkept, done
+	s.left.mu.Unlock()
+	go func() {
+		<-errc
+		s.ticked = false
+		s.left.mu.Lock()
+		s.left.line = ""
+		s.left.mu.Unlock()
+		close(done)
+	}()
+}
+
+// unsavedWords names the documents that diverge from disk, and the rips whose
+// patterns are among the changes
+func (s *Session) unsavedWords() string {
+	var docs []string
+	if s.soundsModified() {
+		docs = append(docs, "the sound document")
+	}
+	if s.patsModified() {
+		w := "the pattern document"
+		if len(s.rips) > 0 {
+			w += " (" + strings.Join(slices.Sorted(maps.Keys(s.rips)), ", ") + "'s patterns among them)"
+		}
+		docs = append(docs, w)
+	}
+	return strings.Join(docs, " and ")
+}
+
+// Unkept says what the session ending now leaves unwritten, "" for nothing: the
+// documents that diverge from disk, and the rips, which live in the session
+// alone and a restart rips again. While a verb a closed screen left runs, the
+// session is its, and what was unwritten as it started is said
+func (s *Session) Unkept() string {
+	s.left.mu.Lock()
+	running, unkept := s.left.line != "", s.left.unkept
+	s.left.mu.Unlock()
+	if running {
+		return unkept
+	}
+	var lost []string
+	if s.soundsModified() {
+		lost = append(lost, "the sound document's changes")
+	}
+	if s.patsModified() {
+		lost = append(lost, "the pattern document's changes, songs included")
+	}
+	if len(s.rips) > 0 {
+		lost = append(lost, fmt.Sprintf("what rip heard of %s, which hear, fit and refine need ripped again", strings.Join(slices.Sorted(maps.Keys(s.rips)), ", ")))
+	}
+	return strings.Join(lost, "; ")
+}
 
 // seedBuiltinPatterns snapshots the registry, which Start filled from the bank
 // found plus the code-owned melody_gen. Def() allocates, so live mixer pointers

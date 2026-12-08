@@ -4591,11 +4591,10 @@ func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 }
 
 // TestACorpusFromTakesABatchAfterItsLoops: a batch joining a corpus of
-// recordings numbers its loops after those on disk, which stay, so no recording
-// repeats or is lost; a MIDI file of toms alone is skipped, a tom beside a kick
-// an onset of no drum and no pitch, each under its key; the list's family labels
-// a recording's notes, every strike the drums'. Under labels its loops are
-// labelled again, frames kept.
+// recordings numbers its loops after those on disk, which stay; a MIDI file of
+// toms alone is skipped, a tom beside a kick an onset of no drum and no pitch;
+// the list's family labels a recording's notes, every strike the drums'. Under
+// labels its loops are labelled again, frames kept.
 func TestACorpusFromTakesABatchAfterItsLoops(t *testing.T) {
 	dir := t.TempDir()
 	corpus, list := filepath.Join(dir, "corpus"), filepath.Join(dir, "list.csv")
@@ -5414,16 +5413,20 @@ func TestFilesOverlayLoadsRipsAndSavesHere(t *testing.T) {
 	key(terminal.KeyCtrlO, 0)
 	a.files.cur = slices.Index(names(), "loop.wav")
 	key(terminal.KeyEnter, 0)
-	if a.mode != modePrompt || a.editField.Value() != "loop" {
-		t.Fatalf("enter on a recording: mode %d, name %q", a.mode, a.editField.Value())
+	if !a.form.open || a.form.field[formName].Value() != "loop" || a.form.field[formFile].Value() != filepath.Join(dir, "loop.wav") {
+		t.Fatalf("enter on a recording: form %v, name %q", a.form.open, a.form.field[formName].Value())
 	}
 	key(terminal.KeyEnter, 0)
-	if a.files.open || a.busy == "" {
-		t.Fatalf("the rip did not start behind the screen: open %v, busy %q", a.files.open, a.busy)
+	if a.files.open || a.form.open || a.busy == "" {
+		t.Fatalf("the rip did not start behind the screen: files %v, form %v, busy %q", a.files.open, a.form.open, a.busy)
 	}
 	waitFor(t, func() bool { key(terminal.KeyNone, 0); return a.busy == "" }, "the rip never ended")
-	if !s.pats.has("loop_beat_1") || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {
-		t.Fatalf("the recording was not ripped, or the browser is not on it (%q):\n%s", a.selName(), out.String())
+	if !s.pats.has("loop_beat_1") || a.view != viewRip || a.rv.name != "loop" || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {
+		t.Fatalf("the recording was not ripped, or the rip view and the browser are not on it (view %d, %q):\n%s", a.view, a.selName(), out.String())
+	}
+	key(terminal.KeyEscape, 0)
+	if a.view != viewBrowse {
+		t.Fatalf("esc left the rip view on view %d", a.view)
 	}
 	key(terminal.KeyCtrlO, 0)
 	key(terminal.KeyRune, 's')
@@ -7988,11 +7991,10 @@ func TestLoopsRunAsTwoSectionsAndAt60To200Bpm(t *testing.T) {
 }
 
 // TestOverlapsStrikeSingleNotesInNoMeter: a quarter of the loops are single
-// notes of one to eight instruments, the engine's and the recorded, sounding up
-// to eight at once, their pitches about the middle of each instrument's keys and
-// a fifth past two deviations of it (overlapPitch), their levels over 30 dB,
-// struck again while they ring, at unisons, octaves, fifths and thirds far more
-// than other intervals, and labelled with no beat
+// notes of one to eight instruments sounding up to eight at once, about the
+// middle of each one's keys and a fifth past two deviations (overlapPitch), over
+// 30 dB, struck again while they ring, at unisons, octaves, fifths and thirds far
+// more than other intervals, and labelled with no beat
 func TestOverlapsStrikeSingleNotesInNoMeter(t *testing.T) {
 	c := labelCorpus(t)
 	byCount, polyphony, related := map[int]int{}, map[int]int{}, map[int]int{}

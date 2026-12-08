@@ -44,18 +44,30 @@ var sampledWords = [len(sampledLines)]string{"melody", "under", "bass"}
 // velocity; no room. It runs to the later of seconds and a second past its last
 // note's end and its last hit.
 func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, error) {
+	return set.sampledSpan(r, 0, math.Inf(1), seconds)
+}
+
+// sampledSpan is sampledRip of the notes and hits that start from second from
+// up to to, laid from its start, each note cut at to: what hear plays of the
+// transcript from a time. Its seconds and a second past its last note's end and
+// its last hit count from from.
+func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]float64, error) {
 	const sr = audio.AudioSampleRate
-	at := func(sec float64) int { return max(int(math.Round(sec*sr)), 0) }
-	hits, end := r.Hits(), seconds
-	for _, n := range r.Notes {
-		end = max(end, n.End+1)
+	span := func(sec float64) int { return max(int(math.Round(sec*sr)), 0) }
+	at := func(sec float64) int { return span(sec - from) }
+	in := func(sec float64) bool { return sec < to && (from <= 0 || sec >= from) }
+	hits, end := slices.DeleteFunc(r.Hits(), func(h audio.RipHit) bool { return !in(h.Start) }), seconds
+	notes := slices.DeleteFunc(slices.Clone(r.Notes), func(n audio.RipNote) bool { return !in(n.Start) })
+	for i := range notes {
+		notes[i].End = min(notes[i].End, to)
+		end = max(end, notes[i].End+1-from)
 	}
 	for _, h := range hits {
-		end = max(end, h.Start+1)
+		end = max(end, h.Start+1-from)
 	}
-	out := make([]float64, at(end))
+	out := make([]float64, span(end))
 	var lines [len(sampledLines)][]audio.RipEvent
-	for _, n := range r.Notes {
+	for _, n := range notes {
 		reg := 0
 		switch {
 		case n.Bass:

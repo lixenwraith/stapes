@@ -1,0 +1,971 @@
+package stapes
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"testing/quick"
+	"time"
+
+	"github.com/lixenwraith/audio"
+	"github.com/lixenwraith/terminal"
+)
+
+// newApp is a TUI at w×h on a test session that writes to its log, ticked as
+// RunTUI ticks it, so a song plays from a key without holding the key
+func newApp(t *testing.T, w, h int) *tuiApp {
+	t.Helper()
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	t.Cleanup(func() { teardown(t, s) })
+	lb := NewLogBuffer(400)
+	s.SetOut(lb)
+	s.ticked = true
+	a := newTUIApp(s, lb)
+	a.term, a.w, a.h = frameTerm{}, w, h
+	a.render()
+	return a
+}
+
+// press presses a key and lays the frame out, as RunTUI's loop does
+func press(a *tuiApp, k terminal.Key, r rune) {
+	a.handle(terminal.Event{Type: terminal.EventKey, Key: k, Rune: r})
+	a.render()
+}
+
+func typeIn(a *tuiApp, s string) {
+	for _, r := range s {
+		press(a, terminal.KeyRune, r)
+	}
+}
+
+// settle ticks until the long verb running behind the screen has ended
+func settle(t *testing.T, a *tuiApp) {
+	t.Helper()
+	waitFor(t, func() bool { press(a, terminal.KeyNone, 0); return a.busy == "" }, "the long verb never ended")
+}
+
+func logOf(a *tuiApp) string { return strings.Join(a.log.Lines(), "\n") }
+
+// screenOf is the last frame's text, a row a line
+func screenOf(a *tuiApp) string {
+	var b strings.Builder
+	for y := range a.h {
+		for x := range a.w {
+			b.WriteRune(cmpRune(a.cells[y*a.w+x].Rune))
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func cmpRune(r rune) rune {
+	if r == 0 {
+		return ' '
+	}
+	return r
+}
+
+// ripIn rips a recording through the form under name and waits for the view
+func ripIn(t *testing.T, a *tuiApp, file, name string) {
+	t.Helper()
+	a.openRipForm(file, name, ripOpts{}, "")
+	press(a, terminal.KeyEnter, 0)
+	if a.busy == "" {
+		t.Fatalf("the form ripped nothing: %q\n%s", a.form.why, logOf(a))
+	}
+	settle(t, a)
+	if a.s.rips[name] == nil || a.view != viewRip || a.rv.name != name {
+		t.Fatalf("%s ripped to no view (view %d on %q):\n%s", name, a.view, a.rv.name, logOf(a))
+	}
+}
+
+// testVerb adds a long verb of the test's own to the table while the test runs
+func testVerb(t *testing.T, name string, fn func(*Session, []string) error) {
+	commands[name] = &command{name, "a test's long verb", 0, 0, fn}
+	longVerbs[name] = true
+	t.Cleanup(func() { delete(commands, name); delete(longVerbs, name) })
+}
+
+// holdVerb is a long verb, hold, that runs until the test sends on the channel
+func holdVerb(t *testing.T) chan struct{} {
+	release := make(chan struct{})
+	testVerb(t, "hold", func(*Session, []string) error { <-release; return nil })
+	return release
+}
+
+// wavHeader is a WAV's header of a format, its data chunk dataBytes long
+func wavHeader(format, channels, rate, bits int, dataBytes uint32) []byte {
+	var b bytes.Buffer
+	le := func(v any) { binary.Write(&b, binary.LittleEndian, v) }
+	b.WriteString("RIFF")
+	le(uint32(36) + dataBytes)
+	b.WriteString("WAVEfmt ")
+	le(uint32(16))
+	le(uint16(format))
+	le(uint16(channels))
+	le(uint32(rate))
+	le(uint32(rate * channels * bits / 8))
+	le(uint16(channels * bits / 8))
+	le(uint16(bits))
+	b.WriteString("data")
+	le(dataBytes)
+	return b.Bytes()
+}
+
+// sparseWAV is a header claiming seconds of 16-bit samples, the file sized to
+// them with nothing written: what a header says is all the form reads
+func sparseWAV(t *testing.T, file string, rate, channels int, seconds float64) {
+	t.Helper()
+	data := uint32(seconds * float64(rate*channels*2))
+	writeFile(t, file, string(wavHeader(1, channels, rate, 16, data)))
+	if err := os.Truncate(file, int64(44+data)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// scoreFile writes a score of two bars at 100 bpm: a line, a bass and a kick
+func scoreFile(t *testing.T, file string) {
+	t.Helper()
+	step := 60.0 / 100 / audio.StepsPerBeat
+	var notes []audio.RipNote
+	var hits []audio.RipHit
+	for i := range 2 * audio.StepsPerBar / 4 {
+		at := float64(4*i) * step
+		hits = append(hits, audio.RipHit{Start: at, Drum: audio.InstrKick, Vel: 1})
+		notes = append(notes, audio.RipNote{Start: at, End: at + 2*step, MIDI: 64 + 2*(i%4), Vel: 0.8})
+		notes = append(notes, audio.RipNote{Start: at, End: at + 3*step, MIDI: 40, Vel: 0.9, Bass: true})
+	}
+	var b bytes.Buffer
+	if err := audio.WriteMIDI(&b, notes, nil, hits, 100, audio.Meter{}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, file, b.String())
+}
+
+// synthRip is a rip of bars bars at 120 bpm in 4/4 from half a second in: a
+// lane a name of lines, a note a beat on each, and a kick a beat
+func synthRip(bars int, lines []string) *audio.Rip {
+	r := &audio.Rip{BPM: 120, Meter: audio.Meter{Num: 4, Den: 4}, Root: 45, Downbeat: 0.5, Bars: make([]audio.RipBar, bars)}
+	for b := 0; b <= 4*bars; b++ {
+		r.Beats = append(r.Beats, 0.5+0.5*float64(b))
+	}
+	for b := range r.Bars {
+		for k := range 4 {
+			r.Bars[b].Drums[audio.InstrKick] = append(r.Bars[b].Drums[audio.InstrKick], audio.Step{Pos: 4 * k, Vel: 0.8})
+		}
+	}
+	for i, n := range lines {
+		r.Lines = append(r.Lines, audio.RipLine{Name: n})
+		for b := range 4 * bars {
+			r.Notes = append(r.Notes, audio.RipNote{Start: r.Beats[b], End: r.Beats[b+1], MIDI: 60 + i, Vel: 0.7, Line: i})
+		}
+	}
+	return r
+}
+
+// TestARipThatCannotRunIsSaidBeforeAFileIsPicked: with no model, or a bundle
+// that refuses, the files overlay says a recording cannot be ripped before one
+// is picked, enter on one says why and opens no form, and rip refuses before
+// it reads the file.
+func TestARipThatCannotRunIsSaidBeforeAFileIsPicked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root := t.TempDir()
+	bundle := filepath.Join(root, bundleFile)
+	writeFile(t, bundle, "[[model\n")
+	files, err := ResolveFiles(root, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundled, err := NewSession(Options{Backend: "null", Out: io.Discard, Files: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer teardown(t, bundled)
+	bare := newTestSession(t, &bytes.Buffer{})
+	defer teardown(t, bare)
+	bare.harness = nil
+	dir := t.TempDir()
+	writeWAV(t, filepath.Join(dir, "loop.wav"), thumpLoop())
+	for _, c := range []struct {
+		s   *Session
+		why string
+	}{
+		{bare, "(no root: -config-dir names one)"},
+		{bundled, "(bundle " + bundle + ": "},
+	} {
+		lb := NewLogBuffer(100)
+		c.s.SetOut(lb)
+		a := newTUIApp(c.s, lb)
+		a.term, a.w, a.h = frameTerm{}, 100, 30
+		a.files.dir = dir
+		press(a, terminal.KeyCtrlO, 0)
+		if !strings.Contains(screenOf(a), "a recording cannot be ripped: no models loaded") {
+			t.Errorf("the overlay says nothing of the rip that cannot run:\n%s", screenOf(a))
+		}
+		a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == "loop.wav" })
+		press(a, terminal.KeyEnter, 0)
+		if a.form.open || !strings.Contains(logOf(a), c.why) {
+			t.Errorf("enter on a recording: form %v, said:\n%s\nwant %q", a.form.open, logOf(a), c.why)
+		}
+		if err := Execute(c.s, "rip "+filepath.Join(dir, "nowhere.wav")+" x"); err == nil || !strings.Contains(err.Error(), c.why) {
+			t.Errorf("rip read the file before it refused: %v", err)
+		}
+	}
+}
+
+// TestTheFormSaysWhyAFileCannotBeRipped: the form reads a file's header as it
+// opens and again at enter, and says in the file's field what rip would refuse:
+// not a recording, a WAV the reader refuses, under four seconds, a folder, gone
+// since the form opened; enter then rips nothing and the cursor goes there.
+func TestTheFormSaysWhyAFileCannotBeRipped(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := t.TempDir()
+	at := func(n string) string { return filepath.Join(dir, n) }
+	writeFile(t, at("notes.txt"), "la")
+	writeFile(t, at("text.wav"), "not a recording at all")
+	writeFile(t, at("adpcm.wav"), string(wavHeader(2, 1, 44100, 4, 4))+"\x00\x00\x00\x00")
+	writeWAV(t, at("short.wav"), make([]float64, 2*audio.AudioSampleRate))
+	writeWAV(t, at("gone.wav"), thumpLoop())
+	if err := os.Mkdir(at("folder.wav"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		file, why string
+	}{
+		{"notes.txt", "a rip reads a .wav recording or a .mid score"},
+		{"text.wav", "wav: not a RIFF WAVE stream (a rip reads a WAV of PCM or float samples)"},
+		{"adpcm.wav", "wav: format 2 at 4 bits is not PCM or float (a rip reads a WAV of PCM or float samples)"},
+		{"short.wav", "2.00s long: a rip needs four seconds or more"},
+		{"folder.wav", "a directory, not a file"},
+		{"gone.wav", "gone: nothing is at that path now"},
+	} {
+		a.openRipForm(at(c.file), "", ripOpts{}, "")
+		if c.file == "gone.wav" {
+			if a.form.why[formFile] != "" {
+				t.Fatalf("a recording there refused: %s", a.form.why[formFile])
+			}
+			os.Remove(at(c.file))
+		}
+		press(a, terminal.KeyEnter, 0)
+		if a.busy != "" || !a.form.open || a.form.focus != formFile || a.form.why[formFile] != c.why {
+			t.Errorf("%s: busy %q, open %v, focus %d, why %q; want %q", c.file, a.busy, a.form.open, a.form.focus, a.form.why[formFile], c.why)
+		}
+		if !strings.Contains(screenOf(a), "file: "+c.why[:20]) {
+			t.Errorf("%s: the refusal is not under the fields:\n%s", c.file, screenOf(a))
+		}
+		press(a, terminal.KeyEscape, 0)
+	}
+}
+
+// TestAnyPathRipsQuoted: quotePath's quoting reads back as one argument
+// whatever a path holds, and the form's command line carries a recording's path
+// of blanks, quotes, a '#' and letters past ASCII whole, under a name offered
+// from its own.
+func TestAnyPathRipsQuoted(t *testing.T) {
+	alphabet := []rune(" \t\"#'a/.é東_-")
+	path := func(v []reflect.Value, r *rand.Rand) {
+		p := make([]rune, r.Intn(12))
+		for i := range p {
+			p[i] = alphabet[r.Intn(len(alphabet))]
+		}
+		v[0] = reflect.ValueOf(string(p))
+	}
+	round := func(p string) bool { return slices.Equal(splitArgs("rip "+quotePath(p)+" x"), []string{"rip", p, "x"}) }
+	if err := quick.Check(round, &quick.Config{MaxCount: 5000, Values: path}); err != nil {
+		t.Error(err)
+	}
+	dir := filepath.Join(t.TempDir(), `my "takes" #1`)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wav := filepath.Join(dir, `tëst take "b".wav`)
+	sparseWAV(t, wav, 44100, 1, 5)
+	a := newApp(t, 100, 30)
+	a.openRipForm(wav, "", ripOpts{}, "")
+	if line, ok := a.checkForm(); !ok || !slices.Equal(splitArgs(line), []string{"rip", wav, "t_st_take__b"}) {
+		t.Errorf("the form's line for %s: %q (%q)", wav, line, a.form.why)
+	}
+}
+
+// TestAScoreIsOfferedOnlyWhatAScoreCanDo: a MIDI file's form takes no tempo,
+// meter or lead, which are the score's own, and tab passes them by; its view
+// refuses in words what needs a recording, hearing it, a correction of its
+// words, a fit and a refine, and offers the drums and the form, as its footer says.
+func TestAScoreIsOfferedOnlyWhatAScoreCanDo(t *testing.T) {
+	mid := filepath.Join(t.TempDir(), "score.mid")
+	scoreFile(t, mid)
+	a := newApp(t, 100, 30)
+	a.openRipForm(mid, "", ripOpts{}, "")
+	if !a.form.shut(formBPM) || !a.form.shut(formMeter) || !a.form.shut(formLead) || !strings.HasPrefix(a.form.about, "a score:") {
+		t.Fatalf("a score's form: about %q", a.form.about)
+	}
+	for range formFields {
+		press(a, terminal.KeyTab, 0)
+		if a.form.shut(a.form.focus) {
+			t.Fatalf("tab stopped on %s, which a score fills", formLabels[a.form.focus])
+		}
+	}
+	ripIn(t, a, mid, "score")
+	for _, c := range []struct {
+		r    rune
+		says string
+	}{
+		{'r', "score is a score: no recording to hear; s plays the song, n the notes"},
+		{'2', "score is a score: its tempo, meter and lead are its own; 6 takes its drums off or on, 0 opens its form"},
+		{'f', "score is a score: its voices are its own, with no recording to fit them to"},
+		{'F', "score is a score: its voices are its own, with no recording to refine them to"},
+	} {
+		press(a, terminal.KeyRune, c.r)
+		if a.busy != "" || !strings.HasSuffix(logOf(a), c.says) {
+			t.Errorf("%c on a score: busy %q, said:\n%s", c.r, a.busy, logOf(a))
+		}
+	}
+	if err := Execute(a.s, "hear score recording"); err == nil || !strings.HasSuffix(err.Error(), "is a score, with no recording to hear or fit to; song or notes play it") {
+		t.Errorf("hear a score's recording: %v", err)
+	}
+	if h := a.ripHint(); strings.Contains(h, "r s n") || strings.Contains(h, "1-6") || !strings.Contains(h, "6 drums") {
+		t.Errorf("a score's footer offers what it cannot do: %s", h)
+	}
+	press(a, terminal.KeyRune, '6')
+	if a.busy != "rip "+mid+" score nodrums again" {
+		t.Errorf("6 on a score ran %q", a.busy)
+	}
+	settle(t, a)
+}
+
+// TestARipNameIsRefusedInItsFieldWithTheNextFreeOffered: the form offers the
+// first free name after a recording's own, and refuses in the name's field a
+// name taken, one the command line would split, one too long for its voices'
+// names and none; rip refuses them the same before it reads the file.
+func TestARipNameIsRefusedInItsFieldWithTheNextFreeOffered(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	sparseWAV(t, wav, 44100, 1, 5)
+	a := newApp(t, 100, 30)
+	was := &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: wav}
+	a.s.rips["loop"] = was
+	a.openRipForm(wav, "", ripOpts{}, "")
+	if got := a.form.field[formName].Value(); got != "loop_2" {
+		t.Errorf("the name offered beside loop: %q", got)
+	}
+	long := strings.Repeat("n", maxRipName+1)
+	for _, c := range []struct{ name, why string }{
+		{"loop", "taken: loop_2 is free"},
+		{"two words", "dots, spaces and '#' are the command line's"},
+		{"a.b", "dots, spaces and '#' are the command line's"},
+		{long, fmt.Sprintf("at most %d characters, so its voices' names fit", maxRipName)},
+		{"", "a rip needs a name: its patterns are <name>_beat_1 and on"},
+	} {
+		a.form.field[formName].SetValue(c.name)
+		press(a, terminal.KeyEnter, 0)
+		if a.busy != "" || a.form.focus != formName || a.form.why[formName] != c.why {
+			t.Errorf("%q: busy %q, focus %d, why %q", c.name, a.busy, a.form.focus, a.form.why[formName])
+		}
+	}
+	for _, c := range []struct{ line, says string }{
+		{"rip " + wav + " loop", `"loop": already exists, ripped this session (again rips in its place)`},
+		{"rip " + wav + " " + long, fmt.Sprintf("%q: at most %d characters, so the names of its voices fit", long, maxRipName)},
+	} {
+		if err := Execute(a.s, c.line); err == nil || err.Error() != c.says {
+			t.Errorf("%s: %v", c.line, err)
+		}
+	}
+	if a.s.rips["loop"] != was {
+		t.Error("a refused rip took loop's place")
+	}
+}
+
+// TestNothingIsWrittenOverUnasked: x asks before it writes the song over a file,
+// and esc keeps the file; a correction over a pattern edited since the rip says
+// so and waits for the same key again before it rips over the edit.
+func TestNothingIsWrittenOverUnasked(t *testing.T) {
+	dir := t.TempDir()
+	a := newApp(t, 100, 30)
+	if err := Execute(a.s, "new pattern loop_beat_1"); err != nil {
+		t.Fatal(err)
+	}
+	beat, _ := a.s.pats.get("loop_beat_1")
+	a.s.songs.put(&audio.SongDef{Name: "loop", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"loop_beat_1", "", "", ""}}}, true)
+	wav := filepath.Join(dir, "loop.wav")
+	a.s.rips["loop"] = &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: wav,
+		compress: true, wrote: map[string]*audio.PatternDef{"loop_beat_1": clonePatternDef(beat)}}
+	a.openRip("loop")
+	mid := filepath.Join(dir, "loop.mid")
+	writeFile(t, mid, "mine")
+	press(a, terminal.KeyRune, 'x')
+	if a.mode != modePrompt || a.editField.Value() != mid {
+		t.Fatalf("x asked nothing, or offered %q", a.editField.Value())
+	}
+	press(a, terminal.KeyEnter, 0)
+	if a.mode != modePrompt || a.promptLabel != "loop.mid is there: enter writes over it, esc keeps it: " {
+		t.Fatalf("x over a file asked %q", a.promptLabel)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if data, _ := os.ReadFile(mid); string(data) != "mine" || a.busy != "" {
+		t.Fatalf("esc wrote over the file: %q", data)
+	}
+	press(a, terminal.KeyRune, 'x')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	if data, _ := os.ReadFile(mid); !bytes.HasPrefix(data, []byte("MThd")) {
+		t.Fatalf("enter twice wrote no song over the file:\n%s", logOf(a))
+	}
+	if err := Execute(a.s, "mv loop_beat_1 mine"); err != nil {
+		t.Fatal(err)
+	}
+	press(a, terminal.KeyRune, '6')
+	if a.busy != "" || !strings.HasSuffix(logOf(a), "loop_beat_1 was edited since loop was ripped: 6 again rips over the edits") {
+		t.Fatalf("6 over an edit: busy %q, said:\n%s", a.busy, logOf(a))
+	}
+	press(a, terminal.KeyRune, '6')
+	if a.busy != "rip "+wav+" loop nodrums again" {
+		t.Fatalf("6 again ran %q", a.busy)
+	}
+	settle(t, a)
+}
+
+// TestTheFormRefusesWordsOutOfRangeInTheirField: a number's field takes digits
+// alone, and a word out of its range is refused in its own field with rip's
+// words for it, the cursor taken there and nothing ripped.
+func TestTheFormRefusesWordsOutOfRangeInTheirField(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	a.openRipForm(wav, "", ripOpts{}, "")
+	a.form.focus = formBPM
+	typeIn(a, "1x2")
+	if got := a.form.field[formBPM].Value(); got != "12" {
+		t.Errorf("the tempo's field took %q", got)
+	}
+	words := func(err error) string { return err.Error() }
+	_, bars := ripBars("0", nil)
+	_, bpm := ripBPM("12")
+	_, meter := audio.ParseMeter("5/3")
+	_, lead := ripLead("loudest")
+	for _, c := range []struct {
+		field  int
+		v, why string
+	}{
+		{formBars, "0", words(bars)},
+		{formBPM, "12", words(bpm)},
+		{formMeter, "5/3", words(meter)},
+		{formLead, "loudest", words(lead)},
+	} {
+		a.openRipForm(wav, "", ripOpts{}, "")
+		a.form.field[c.field].SetValue(c.v)
+		press(a, terminal.KeyEnter, 0)
+		if a.busy != "" || a.form.focus != c.field || a.form.why[c.field] != c.why {
+			t.Errorf("%s %q: busy %q, focus %d, why %q; want %q", formLabels[c.field], c.v, a.busy, a.form.focus, a.form.why[c.field], c.why)
+		}
+	}
+}
+
+// TestAnEmptyRipShowsAsEmpty: a recording rip hears nothing in is ripped and
+// shown as heard, nothing, with no pattern written; the view's keys move over
+// it harmlessly, and a correction that hears nothing again keeps the rip.
+func TestAnEmptyRipShowsAsEmpty(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "quiet.wav")
+	writeWAV(t, wav, make([]float64, 5*audio.AudioSampleRate))
+	a := newApp(t, 100, 30)
+	ripIn(t, a, wav, "quiet")
+	if !strings.Contains(logOf(a), "ripped "+wav+": nothing heard, no note and no drum hit in") || len(a.s.ripWrote("quiet")) != 0 {
+		t.Fatalf("an empty rip wrote %v, said:\n%s", a.s.ripWrote("quiet"), logOf(a))
+	}
+	if scr := screenOf(a); !strings.Contains(scr, "nothing heard: no note and no drum hit, as a silent or quiet recording rips") || !strings.Contains(scr, "0 opens the rip's form") {
+		t.Errorf("an empty rip's view:\n%s", scr)
+	}
+	typeIn(a, "lhj][gGzzz")
+	was := a.s.rips["quiet"]
+	press(a, terminal.KeyRune, '6')
+	settle(t, a)
+	if a.s.rips["quiet"] != was || !strings.HasSuffix(logOf(a), "nothing heard under these words; quiet's earlier rip stands") {
+		t.Errorf("a correction that heard nothing:\n%s", logOf(a))
+	}
+}
+
+// TestACorrectionKeepsTheRipUntilTheNewOneStands: 1 rips the recording again at
+// half its tempo in the rip's place, a command line through Execute; one that
+// fails, the recording gone since, leaves the rip and its patterns as they were.
+func TestACorrectionKeepsTheRipUntilTheNewOneStands(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	ripIn(t, a, wav, "loop")
+	was, lead := a.s.rips["loop"], a.s.lead.String() // the session is the verb's once it runs
+	press(a, terminal.KeyRune, '1')
+	if a.busy != "rip "+wav+" loop bpm 60 lead "+lead+" again" {
+		t.Fatalf("1 ran %q", a.busy)
+	}
+	settle(t, a)
+	now := a.s.rips["loop"]
+	if now == was || now.rip.BPM != 60 || a.view != viewRip {
+		t.Fatalf("half the tempo: %d bpm, view %d:\n%s", now.rip.BPM, a.view, logOf(a))
+	}
+	beat, _ := a.s.pats.get("loop_beat_1")
+	os.Remove(wav)
+	press(a, terminal.KeyRune, '2')
+	settle(t, a)
+	if a.s.rips["loop"] != now || !strings.HasSuffix(logOf(a), "no such file or directory; loop's earlier rip stands") {
+		t.Errorf("a correction that failed:\n%s", logOf(a))
+	}
+	if b, _ := a.s.pats.get("loop_beat_1"); b != beat {
+		t.Error("a correction that failed changed the rip's patterns")
+	}
+}
+
+// TestACorrectionOutOfRangeIsRefusedAndTheRipStands: half or double a tempo past
+// rip's range, or a tempo, meter or lead rule asked for that rip would refuse,
+// is refused in rip's words before anything runs, the rip as it was.
+func TestACorrectionOutOfRangeIsRefusedAndTheRipStands(t *testing.T) {
+	a := newApp(t, 100, 30)
+	was := &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: "loop.wav"}
+	a.s.rips["loop"] = was
+	a.openRip("loop")
+	_, bpm := ripBPM("12")
+	_, meter := audio.ParseMeter("5/3")
+	_, lead := ripLead("loudest")
+	for _, c := range []struct {
+		bpm     int
+		key     rune
+		v, said string
+	}{
+		{60, '1', "", fmt.Sprintf("half of 60 bpm is 30, under %d: the rip stands", audio.MinBPM)},
+		{120, '2', "", fmt.Sprintf("double 120 bpm is 240, over %d: the rip stands", audio.MaxBPM)},
+		{120, '3', "12", "error: " + bpm.Error() + "; the rip stands"},
+		{120, '4', "5/3", "error: " + meter.Error() + "; the rip stands"},
+		{120, '5', "loudest", "error: " + lead.Error() + "; the rip stands"},
+	} {
+		was.rip.BPM = c.bpm
+		press(a, terminal.KeyRune, c.key)
+		if c.v != "" {
+			if a.mode != modePrompt {
+				t.Fatalf("%c asked nothing", c.key)
+			}
+			a.editField.SetValue(c.v)
+			press(a, terminal.KeyEnter, 0)
+		}
+		if a.busy != "" || a.s.rips["loop"] != was || !strings.HasSuffix(logOf(a), c.said) {
+			t.Errorf("%c %q: busy %q, said:\n%s", c.key, c.v, a.busy, logOf(a))
+		}
+	}
+}
+
+// TestASecondLongVerbWaitsForTheFirst: while a long verb runs the screen goes on
+// with its clock, a key waits with a word and quits alone, and a second long
+// verb is refused in words, never run beside it; it runs once the first ends.
+func TestASecondLongVerbWaitsForTheFirst(t *testing.T) {
+	release := holdVerb(t)
+	a := newApp(t, 100, 30)
+	a.exec("hold")
+	if a.busy != "hold" {
+		t.Fatalf("hold ran in front: busy %q", a.busy)
+	}
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "working — ^Q quits") || !strings.Contains(scr, "> hold") || !strings.Contains(scr, "0.") {
+		t.Errorf("the working box:\n%s", scr)
+	}
+	press(a, terminal.KeyRune, 'c')
+	if !strings.HasSuffix(logOf(a), "hold is running; keys wait for it (^Q quits)") {
+		t.Errorf("a key while it runs:\n%s", logOf(a))
+	}
+	if err := a.execQ("hold"); err == nil || err.Error() != "hold waits: hold is running, and one runs at a time" {
+		t.Errorf("a second long verb: %v", err)
+	}
+	release <- struct{}{}
+	settle(t, a)
+	a.exec("hold")
+	if a.busy != "hold" {
+		t.Errorf("hold did not run after the first: busy %q", a.busy)
+	}
+	release <- struct{}{}
+	settle(t, a)
+}
+
+// TestQuitAsksOnceOverARunningVerbOrUnsavedWork: ^Q over a long verb running,
+// over a rip's patterns unsaved, or both, says what it would cut short or lose,
+// and a second ^Q quits; a verb that ends between them has ^Q ask again.
+func TestQuitAsksOnceOverARunningVerbOrUnsavedWork(t *testing.T) {
+	release := holdVerb(t)
+	a := newApp(t, 100, 30)
+	a.exec("hold")
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.HasSuffix(logOf(a), "hold is still running: quit again cuts it short, nothing of it kept") {
+		t.Errorf("^Q over a running verb: quit %v\n%s", a.quit, logOf(a))
+	}
+	press(a, terminal.KeyCtrlQ, 0)
+	if !a.quit {
+		t.Error("a second ^Q did not quit")
+	}
+	release <- struct{}{}
+	waitFor(t, func() bool { return len(a.busyDone) == 1 }, "hold never ended")
+
+	b := newApp(t, 100, 30)
+	b.s.rips["loop"] = &ripped{rip: synthRip(2, nil), file: "loop.wav"}
+	if err := Execute(b.s, "new pattern loop_beat_1"); err != nil {
+		t.Fatal(err)
+	}
+	press(b, terminal.KeyCtrlQ, 0)
+	if b.quit || !strings.Contains(logOf(b), "the pattern document (loop's patterns among them) — ^S saves") {
+		t.Errorf("^Q over a rip unsaved: quit %v\n%s", b.quit, logOf(b))
+	}
+	press(b, terminal.KeyCtrlQ, 0)
+	if !b.quit {
+		t.Error("a second ^Q did not quit")
+	}
+
+	c := newApp(t, 100, 30)
+	if err := Execute(c.s, "new pattern mine"); err != nil {
+		t.Fatal(err)
+	}
+	c.exec("hold")
+	press(c, terminal.KeyCtrlQ, 0)
+	if c.quit || !strings.HasSuffix(logOf(c), "hold is still running: quit again cuts it short, nothing of it kept, and leaves unwritten the pattern document's changes, songs included") {
+		t.Errorf("^Q over a running verb and unsaved work: quit %v\n%s", c.quit, logOf(c))
+	}
+	release <- struct{}{}
+	settle(t, c)
+	press(c, terminal.KeyCtrlQ, 0)
+	if c.quit || !strings.Contains(c.log.Lines()[len(c.log.Lines())-1], "unsaved changes in the pattern document") {
+		t.Errorf("^Q after the verb ended: quit %v\n%s", c.quit, logOf(c))
+	}
+	press(c, terminal.KeyCtrlQ, 0)
+	if !c.quit {
+		t.Error("a second ^Q did not quit")
+	}
+}
+
+// hostTerm is the terminal an in-process host hands RunTUI: the host's events
+// in, the frames nowhere
+type hostTerm struct {
+	frameTerm
+	ev chan terminal.Event
+}
+
+func (hostTerm) Init() error                 { return nil }
+func (hostTerm) Fini()                       {}
+func (hostTerm) Size() (int, int)            { return 100, 30 }
+func (h hostTerm) PollEvent() terminal.Event { return <-h.ev }
+func (h hostTerm) PostEvent(e terminal.Event) {
+	select {
+	case h.ev <- e:
+	default:
+	}
+}
+
+// TestAClosedScreenLeavesARunningVerbToTheHost: a host's EventClosed, or input
+// that ends as a hung-up terminal's does, closes the screen at once though a
+// long verb runs; the session names the verb, Wait waits for its end, the log
+// says what the screen left, and what is unwritten is said as the verb started
+// until it ends, what it wrote only then: the session is the verb's meanwhile.
+func TestAClosedScreenLeavesARunningVerbToTheHost(t *testing.T) {
+	release := make(chan struct{})
+	testVerb(t, "hold", func(s *Session, _ []string) error {
+		s.rips["late"] = &ripped{rip: synthRip(1, nil), file: "late.wav"}
+		<-release
+		return nil
+	})
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	for _, c := range []struct {
+		end  terminal.Event
+		says string
+	}{
+		{terminal.Event{Type: terminal.EventClosed}, "hold was running as the screen closed: a process that exits now cuts it short"},
+		{terminal.Event{Type: terminal.EventError, Err: io.EOF}, "input ended (EOF): the screen closes"},
+	} {
+		lb := NewLogBuffer(100)
+		h := hostTerm{ev: make(chan terminal.Event, 64)}
+		ran := make(chan error, 1)
+		go func() { ran <- RunTUI(s, lb, h) }()
+		h.ev <- terminal.Event{Type: terminal.EventKey, Key: terminal.KeyRune, Rune: ':'}
+		for _, r := range "hold" {
+			h.ev <- terminal.Event{Type: terminal.EventKey, Key: terminal.KeyRune, Rune: r}
+		}
+		h.ev <- terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter}
+		h.ev <- c.end
+		select {
+		case err := <-ran:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("RunTUI did not return on %v", c.end.Type)
+		}
+		said := strings.Join(lb.Lines(), "\n")
+		if s.Running() != "hold" || !strings.Contains(said, c.says) || strings.Contains(said+s.Unkept(), "late") {
+			t.Errorf("closed on %v: running %q, unkept %q, said:\n%s", c.end.Type, s.Running(), s.Unkept(), said)
+		}
+		release <- struct{}{}
+		s.Wait()
+		if s.Running() != "" || !strings.Contains(s.Unkept(), "what rip heard of late") {
+			t.Errorf("Wait returned with %q running, %q unkept", s.Running(), s.Unkept())
+		}
+		delete(s.rips, "late")
+	}
+}
+
+// TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace: after a restart, R on
+// a rip's pattern shows what is kept of the rip and the recording its song was
+// ripped from, the keys that need it ripped again say so, and 0 then enter
+// twice rips the recording again in its patterns' place; a recording gone since
+// is said gone.
+func TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace(t *testing.T) {
+	dir := t.TempDir()
+	wav, doc := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "music.toml")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	if err := Execute(a.s, "new pattern loop_beat_1"); err != nil {
+		t.Fatal(err)
+	}
+	a.s.songs.put(&audio.SongDef{Name: "loop", Desc: ripDesc + wav, BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"loop_beat_1", "", "", ""}}}, true)
+	if err := Execute(a.s, "save pattern "+doc); err != nil {
+		t.Fatal(err)
+	}
+	reopen := func() *tuiApp {
+		b := newApp(t, 240, 30)
+		if err := Execute(b.s, "load pattern "+doc); err != nil {
+			t.Fatal(err)
+		}
+		b.kind = kindPattern
+		if !b.cursorTo("loop_beat_1") {
+			t.Fatal("no loop_beat_1 in the saved document")
+		}
+		press(b, terminal.KeyRune, 'R')
+		return b
+	}
+	b := reopen()
+	if scr := screenOf(b); b.view != viewRip || !strings.Contains(scr, "loop · ripped in an earlier session") || !strings.Contains(scr, "it was ripped from "+wav+": 0 rips it again in loop's place") {
+		t.Fatalf("R after a restart: view %d\n%s", b.view, scr)
+	}
+	press(b, terminal.KeyRune, 'r')
+	if !strings.HasSuffix(logOf(b), "loop was ripped in an earlier session: 0 rips it again, and then the keys work") {
+		t.Errorf("r on an earlier session's rip:\n%s", logOf(b))
+	}
+	press(b, terminal.KeyRune, '0')
+	if !b.form.open || b.form.field[formFile].Value() != wav || b.form.field[formName].Value() != "loop" || b.form.againOf != "loop" {
+		t.Fatalf("0 after a restart: open %v, file %q", b.form.open, b.form.field[formFile].Value())
+	}
+	press(b, terminal.KeyEnter, 0)
+	if b.busy != "" || b.form.note != "loop's patterns are of no rip of this session: enter again rips in their place" {
+		t.Fatalf("enter over an earlier session's patterns: busy %q, note %q", b.busy, b.form.note)
+	}
+	press(b, terminal.KeyEnter, 0)
+	if b.busy != "rip "+wav+" loop again" {
+		t.Fatalf("enter again ran %q", b.busy)
+	}
+	settle(t, b)
+	if b.s.rips["loop"] == nil || b.view != viewRip || !b.s.pats.has("loop_beat_1") {
+		t.Fatalf("ripped again in place: view %d\n%s", b.view, logOf(b))
+	}
+	os.Remove(wav)
+	if scr := screenOf(reopen()); !strings.Contains(scr, "it was ripped from "+wav+", which is gone: ^O picks the recording, and enter rips it") {
+		t.Errorf("a recording gone since:\n%s", scr)
+	}
+}
+
+// TestHearingSaysWhyItCannot: hear says once how a recording of another rate or
+// more channels plays, and in words why it cannot hear: from past the end, no
+// song made, the sound muted, no recorded notes in the root, no audio device.
+func TestHearingSaysWhyItCannot(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	s.rips["wide"] = &ripped{rip: synthRip(4, []string{"melody"}), x: make([]float64, 8*22050), rate: 22050, channels: 2, file: "wide.wav"}
+	runOrFatal(t, s, &out, "hear wide recording from 1\nhear wide recording from 2\nhear stop\n")
+	if n := strings.Count(out.String(), "wide.wav is 2 channel(s) at 22050 Hz: it plays as one channel at 44100 Hz, the channels mixed as rip hears them"); n != 1 {
+		t.Errorf("said %d times how it plays:\n%s", n, out.String())
+	}
+	sampled := t.TempDir()
+	cases := []struct{ line, says string }{
+		{"hear wide recording from 8", "from 8.0s: past wide's end at 8.0s"},
+		{"hear wide song", `"wide": no song made of this rip (compress wide makes one)`},
+		{"hear wide notes", "no folder of recorded notes: no root holds a sampled folder (hear wide notes sampled <dir> names one)"},
+		{"mute sfx", ""},
+		{"hear wide recording", "hear wide: dropped (silent mode, muted, paused, or queue full)"},
+		{"mute none", ""},
+	}
+	for _, c := range cases {
+		if err := Execute(s, c.line); c.says == "" && err != nil || c.says != "" && (err == nil || err.Error() != c.says) {
+			t.Errorf("%s: %v, want %q", c.line, err, c.says)
+		}
+	}
+	s.files.ripTarget = filepath.Join(t.TempDir(), ripFile)
+	if err := Execute(s, "hear wide notes"); err == nil || !strings.HasPrefix(err.Error(), "no folder of recorded notes: "+filepath.Join(filepath.Dir(s.files.ripTarget), "sampled")+" is not there") {
+		t.Errorf("a root with no sampled folder: %v", err)
+	}
+	s.songs.put(&audio.SongDef{Name: "wide", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"", "", "", ""}}}, true)
+	s.rips["wide"].compress = true
+	runOrFatal(t, s, &out, "mute music\n")
+	if err := Execute(s, "hear wide song"); err == nil || err.Error() != "music is muted: mute none first" {
+		t.Errorf("hear wide song, the music muted: %v", err)
+	}
+	runOrFatal(t, s, &out, "mute none\n")
+	s.startErr = errors.New("no backend took the stream")
+	defer func() { s.startErr = nil }()
+	for _, c := range []struct{ line, says string }{
+		{"hear wide recording", "no audio device to hear wide.wav on: no backend took the stream"},
+		{"hear wide song", "no audio device: song wide <file.wav> renders it instead"},
+		{"hear wide notes sampled " + sampled, "no audio device: notes wide <file.wav> sampled " + sampled + " writes them instead"},
+	} {
+		if err := Execute(s, c.line); err == nil || err.Error() != c.says {
+			t.Errorf("%s with no device: %v, want %q", c.line, err, c.says)
+		}
+	}
+}
+
+// TestTheRipViewWalksWhatRipHeard: a rip opens on its view, a lane a line and a
+// drum under a bar ruler; the cursor moves by cells, bars and the ends at each
+// zoom, and r s n hear by turns from its time through hear; esc and R go to the
+// patterns and back, and ? gives the view's keys.
+func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	press(a, terminal.KeyRune, 'R')
+	if a.view == viewRip || !strings.HasSuffix(logOf(a), "R shows a rip: none yet, and the pattern is of none; ^O picks a recording to rip") {
+		t.Errorf("R with no rip: view %d\n%s", a.view, logOf(a))
+	}
+	ripIn(t, a, wav, "loop")
+	if scr := screenOf(a); !strings.Contains(scr, "loop.wav · 120 bpm 4/4") || !strings.Contains(scr, "notes ") || !strings.Contains(scr, "▲ 1.1.1 · ") || !strings.Contains(scr, " step ") {
+		t.Errorf("the rip's view:\n%s", scr)
+	}
+	lo, hi := a.rv.lo, a.rv.hi
+	for _, c := range []struct {
+		keys string
+		at   int
+	}{
+		{"l", 1}, {"]", 16}, {"h", 15}, {"[", 0}, {"z", 0}, {"l", 4}, {"z", 0}, {"l", 16}, {"G", (hi - 1) / 16 * 16}, {"g", lo}, {"z", lo},
+	} {
+		typeIn(a, c.keys)
+		if a.rv.at != c.at {
+			t.Errorf("%s at %s: the cursor at %d, want %d", c.keys, ripZooms[a.rv.zoom], a.rv.at, c.at)
+		}
+	}
+	typeIn(a, "]l")
+	from := fmt.Sprintf("from %.1fs", axisOf(a.s.rips["loop"].rip).at(float64(a.rv.at)))
+	press(a, terminal.KeyRune, 'r')
+	if !strings.Contains(logOf(a), "hearing loop's recording "+from) {
+		t.Errorf("r from the cursor %s:\n%s", from, logOf(a))
+	}
+	press(a, terminal.KeyRune, 's')
+	if !strings.HasSuffix(logOf(a), `"loop": no song made of this rip (compress loop makes one)`) {
+		t.Errorf("s with no song:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyRune, 'c')
+	settle(t, a)
+	if d, _ := a.s.songs.get("loop"); d == nil || d.Desc != ripDesc+wav {
+		t.Fatalf("compress made no song saying what it was ripped from:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyRune, 's')
+	if a.s.song == nil || !strings.Contains(logOf(a), "playing loop from bar 2: ") {
+		t.Errorf("s played no song from the cursor's bar:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyRune, ' ')
+	if a.s.song != nil || !strings.HasSuffix(logOf(a), "hear: stopped") {
+		t.Errorf("space left the song running:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyRune, '?')
+	if !strings.Contains(screenOf(a), "rip it again at half, at double the tempo") {
+		t.Errorf("? in the rip view:\n%s", screenOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEscape, 0)
+	if a.view != viewBrowse || !strings.HasPrefix(a.selName(), "loop_") {
+		t.Fatalf("esc: view %d on %q", a.view, a.selName())
+	}
+	press(a, terminal.KeyRune, 'R')
+	if a.view != viewRip || a.rv.name != "loop" {
+		t.Errorf("R on loop's pattern: view %d on %q", a.view, a.rv.name)
+	}
+}
+
+// TestTheRipViewFitsTheScreenItIsGiven: the view lays out on the smallest
+// screen, gives way to the notice below it and comes back on a resize, scrolls
+// more lanes than rows under the cursor, reaches a ten-minute rip's last bar
+// on 80 columns, and cuts a long path's name in its middle inside the frame.
+func TestTheRipViewFitsTheScreenItIsGiven(t *testing.T) {
+	a := newApp(t, minW, minH)
+	lines := []string{"melody", "under", "piano", "guitar", "strings", "brass", "reed", "pipe", "synth", "organ", "voice", "bell"}
+	file := filepath.Join(t.TempDir(), strings.Repeat("a long name of a recording ", 5)+"end.wav")
+	a.s.rips["many"] = &ripped{rip: synthRip(300, lines), x: make([]float64, 60050), rate: 100, channels: 1, file: file}
+	a.openRip("many")
+	a.render()
+	scr := screenOf(a)
+	if !strings.Contains(scr, "▲ 1.1.1 · 0.50s") || !strings.Contains(scr, "↓") || !strings.Contains(scr, "? keys") {
+		t.Errorf("the view at %d×%d:\n%s", minW, minH, scr)
+	}
+	a.handle(terminal.Event{Type: terminal.EventResize, Width: minW - 1, Height: minH})
+	a.render()
+	if !strings.Contains(screenOf(a), fmt.Sprintf("stapes needs a terminal of at least %d×%d", minW, minH)) {
+		t.Errorf("a screen too small:\n%s", screenOf(a))
+	}
+	a.handle(terminal.Event{Type: terminal.EventResize, Width: 80, Height: minH})
+	a.render()
+	for range len(lines) {
+		press(a, terminal.KeyRune, 'j')
+	}
+	if scr := screenOf(a); a.rv.lane != len(lines) || !strings.Contains(scr, "kick") || !strings.Contains(scr, "↑") || !strings.Contains(scr, "kick, vel 0.80") {
+		t.Errorf("the last lane under the cursor (lane %d):\n%s", a.rv.lane, scr)
+	}
+	press(a, terminal.KeyRune, 'G')
+	if scr := screenOf(a); !strings.Contains(scr, "300") || !strings.Contains(scr, "300.4.4 · 10:00.38") {
+		t.Errorf("the last step of 300 bars at 80 columns:\n%s", scr)
+	}
+	for _, row := range strings.Split(screenOf(a), "\n") {
+		if strings.Contains(row, " bpm 4/4 · ") && (!strings.Contains(row, "…") || !strings.HasSuffix(strings.TrimRight(row, " "), "╮")) {
+			t.Errorf("a long path's title overruns its frame:\n%s", row)
+		}
+	}
+}
+
+// TestALongRecordingSaysMinutesAndMemoryInWords: the form says from the header
+// alone that a long recording's rip takes minutes and how much of it a rip
+// hears; rip refuses in words, before it reads the file, a recording whose rip
+// would hold more memory than the system has free; and a verb that fails inside,
+// as an allocation past what can be made does, says so as the session goes on.
+func TestALongRecordingSaysMinutesAndMemoryInWords(t *testing.T) {
+	dir := t.TempDir()
+	ten, long := filepath.Join(dir, "ten.wav"), filepath.Join(dir, "long.wav")
+	sparseWAV(t, ten, 8000, 1, 600)
+	sparseWAV(t, long, 8000, 2, 25*60)
+	a := newApp(t, 100, 30)
+	for _, c := range []struct{ file, about string }{
+		{ten, "8000 Hz · 1 channel(s) · 10:00 · its rip takes minutes"},
+		{long, "8000 Hz · 2 channel(s) · 25:00 · its rip takes minutes · a rip hears its first 20:00"},
+	} {
+		a.openRipForm(c.file, "", ripOpts{}, "")
+		if a.form.about != c.about || a.form.why[formFile] != "" {
+			t.Errorf("%s: %q (%s), want %q", filepath.Base(c.file), a.form.about, a.form.why[formFile], c.about)
+		}
+	}
+	was := freeMemory
+	freeMemory = func() (uint64, bool) { return 64 << 20, true }
+	defer func() { freeMemory = was }()
+	err := Execute(a.s, "rip "+ten+" ten")
+	if err == nil || !strings.HasPrefix(err.Error(), ten+": a rip of its 10:00 holds about ") || !strings.HasSuffix(err.Error(), "and the system has 64M free: free memory, or rip a shorter piece of it") {
+		t.Errorf("a rip past the memory free: %v", err)
+	}
+	testVerb(t, "greedy", func(*Session, []string) error {
+		n := math.MaxInt / 4
+		_ = make([]float64, n)
+		return nil
+	})
+	press(a, terminal.KeyEscape, 0)
+	a.exec("greedy")
+	settle(t, a)
+	if !strings.HasSuffix(logOf(a), "greedy stopped inside: runtime error: makeslice: len out of range; the session goes on, what it was making perhaps half made") {
+		t.Errorf("a verb that failed inside:\n%s", logOf(a))
+	}
+}

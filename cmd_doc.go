@@ -3,11 +3,15 @@ package stapes
 import (
 	"bytes"
 	"cmp"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -238,69 +242,208 @@ func cmdExport(s *Session, a []string) error {
 // MIDI file is a rip already, its lines on the shipped voices its programs play
 // on. The rip is kept under its name for fit, compress and song.
 func cmdRip(s *Session, a []string) error {
-	name := a[1]
+	file, name := a[0], a[1]
+	if !isMIDI(file) { // no model hears: said before the file is read
+		if err := s.ripRefusal(); err != nil {
+			return err
+		}
+	}
 	if err := badName(name); err != nil {
 		return err
 	}
-	nodrums, tempo := false, 0
-	var meter *audio.Meter
+	if len(name) > maxRipName {
+		return fmt.Errorf("%q: at most %d characters, so the names of its voices fit", name, maxRipName)
+	}
+	o, err := readRipWords(file, a[2:])
+	if err != nil {
+		return err
+	}
+	if o.lead != nil {
+		s.lead = *o.lead
+	}
+	if !o.again { // a taken name is refused before the minutes a rip can take
+		if err := s.ripNameFree(name); err != nil {
+			return err
+		}
+	}
+	earlier := o.again && (s.rips[name] != nil || len(s.ripWrote(name)) > 0)
+	var rp *ripped
+	if isMIDI(file) {
+		fmt.Fprintf(s.out, "rip %s: reading the score\n", file)
+		rp, err = s.readScore(file)
+	} else {
+		rp, err = s.hear(file, o.bpm, o.meter)
+	}
+	if err == nil {
+		if !isMIDI(file) {
+			lead := s.lead
+			o.lead = &lead
+		}
+		rp.opts = o
+		err = s.takeRip(file, name, rp, o.patternBars(), o.nodrums)
+	}
+	if err != nil && earlier {
+		return fmt.Errorf("%w; %s's earlier rip stands", err, name)
+	}
+	return err
+}
+
+// ripOpts are a rip's words after its name, as rip reads them and the TUI's rip
+// form and corrections write them
+type ripOpts struct {
+	bars    int // 0 for as many as a pattern holds
+	nodrums bool
+	bpm     int             // 0 for the tempo heard
+	meter   *audio.Meter    // nil for the meter heard
+	lead    *audio.LeadRule // nil for the session's
+	again   bool
+}
+
+// readRipWords reads a rip's words from its last back, then its bars
+func readRipWords(file string, a []string) (ripOpts, error) {
+	var o ripOpts
 	for {
 		n := len(a)
 		switch {
-		case n > 2 && a[n-1] == "nodrums":
-			nodrums, a = true, a[:n-1]
+		case n > 0 && a[n-1] == "again":
+			o.again, a = true, a[:n-1]
 			continue
-		case n > 3 && (a[n-2] == "lead" || a[n-2] == "bpm" || a[n-2] == "meter") && isMIDI(a[0]):
-			return fmt.Errorf("%s: a MIDI file's lines, tempo and meter are its own; %s is for a recording", a[0], a[n-2])
-		case n > 3 && a[n-2] == "meter":
+		case n > 0 && a[n-1] == "nodrums":
+			o.nodrums, a = true, a[:n-1]
+			continue
+		case n > 1 && (a[n-2] == "lead" || a[n-2] == "bpm" || a[n-2] == "meter") && isMIDI(file):
+			return o, fmt.Errorf("%s: a MIDI file's lines, tempo and meter are its own; %s is for a recording", file, a[n-2])
+		case n > 1 && a[n-2] == "meter":
 			m, err := audio.ParseMeter(a[n-1])
 			if err != nil {
-				return err
+				return o, err
 			}
-			meter, a = &m, a[:n-2]
+			o.meter, a = &m, a[:n-2]
 			continue
-		case n > 3 && a[n-2] == "lead":
-			rule, ok := audio.ParseLeadRule(a[n-1])
-			if !ok {
-				return fmt.Errorf("lead %q: want sung, busy, high, low, loud, soft, long or short", a[n-1])
+		case n > 1 && a[n-2] == "lead":
+			rule, err := ripLead(a[n-1])
+			if err != nil {
+				return o, err
 			}
-			s.lead, a = rule, a[:n-2]
+			o.lead, a = &rule, a[:n-2]
 			continue
-		case n > 3 && a[n-2] == "bpm":
-			v, err := strconv.Atoi(a[n-1])
-			if err != nil || v < audio.MinBPM || v > audio.MaxBPM {
-				return fmt.Errorf("bpm %q: want %d to %d", a[n-1], audio.MinBPM, audio.MaxBPM)
+		case n > 1 && a[n-2] == "bpm":
+			v, err := ripBPM(a[n-1])
+			if err != nil {
+				return o, err
 			}
-			tempo, a = v, a[:n-2]
+			o.bpm, a = v, a[:n-2]
 			continue
 		}
 		break
 	}
-	// as many bars as a pattern holds, of the meter pinned or 4/4; a rip in a
-	// longer bar cuts its patterns to fewer
-	most := audio.MaxPatternLen / audio.StepsPerBar
-	if meter != nil {
-		most = audio.MaxPatternLen / meter.Steps()
-	}
-	bars := min(audio.MaxPatternLen/audio.StepsPerBar, most)
-	if len(a) > 2 {
-		n, err := strconv.Atoi(a[2])
-		if err != nil || n < 1 || n > most {
-			return fmt.Errorf("bars %q: want 1 to %d", a[2], most)
+	if len(a) > 0 {
+		n, err := ripBars(a[0], o.meter)
+		if err != nil {
+			return o, err
 		}
-		bars = n
+		o.bars = n
 	}
-	var rp *ripped
-	var err error
-	if isMIDI(a[0]) {
-		rp, err = s.readScore(a[0])
-	} else {
-		rp, err = s.hear(a[0], tempo, meter)
+	return o, nil
+}
+
+// ripBPM, ripLead and ripBars read a rip's words as rip does, the form's
+// fields refused by the same words
+func ripBPM(w string) (int, error) {
+	v, err := strconv.Atoi(w)
+	if err != nil || v < audio.MinBPM || v > audio.MaxBPM {
+		return 0, fmt.Errorf("bpm %q: want %d to %d", w, audio.MinBPM, audio.MaxBPM)
 	}
-	if err != nil {
-		return err
+	return v, nil
+}
+
+func ripLead(w string) (audio.LeadRule, error) {
+	rule, ok := audio.ParseLeadRule(w)
+	if !ok {
+		return 0, fmt.Errorf("lead %q: want sung, busy, high, low, loud, soft, long or short", w)
 	}
-	return s.takeRip(a[0], name, rp, bars, nodrums)
+	return rule, nil
+}
+
+func ripBars(w string, m *audio.Meter) (int, error) {
+	most := ripMostBars(m)
+	n, err := strconv.Atoi(w)
+	if err != nil || n < 1 || n > most {
+		return 0, fmt.Errorf("bars %q: want 1 to %d", w, most)
+	}
+	return n, nil
+}
+
+// ripMostBars is as many bars of meter m as a pattern holds, 4/4's where nil
+func ripMostBars(m *audio.Meter) int {
+	if m != nil {
+		return audio.MaxPatternLen / m.Steps()
+	}
+	return audio.MaxPatternLen / audio.StepsPerBar
+}
+
+// patternBars is the bars a pattern of the rip holds: those asked, else four, a
+// longer bar's pattern cut to fewer
+func (o ripOpts) patternBars() int {
+	if o.bars > 0 {
+		return o.bars
+	}
+	return min(audio.MaxPatternLen/audio.StepsPerBar, ripMostBars(o.meter))
+}
+
+// words writes o back as rip reads it, a word changed by the TUI's corrections
+func (o ripOpts) words() []string {
+	var w []string
+	if o.bars > 0 {
+		w = append(w, strconv.Itoa(o.bars))
+	}
+	if o.nodrums {
+		w = append(w, "nodrums")
+	}
+	if o.bpm > 0 {
+		w = append(w, "bpm", strconv.Itoa(o.bpm))
+	}
+	if o.meter != nil {
+		w = append(w, "meter", o.meter.String())
+	}
+	if o.lead != nil {
+		w = append(w, "lead", o.lead.String())
+	}
+	if o.again {
+		w = append(w, "again")
+	}
+	return w
+}
+
+// ripWrote is what an earlier rip under name left in the documents: its
+// patterns, <name>_<part>_<n>, and the voices it registered
+func (s *Session) ripWrote(name string) []string {
+	var out []string
+	for _, n := range s.pats.order {
+		for _, part := range audio.RipPartNames {
+			if k, ok := strings.CutPrefix(n, name+"_"+part+"_"); ok && k != "" && strings.Trim(k, "0123456789") == "" {
+				out = append(out, n)
+			}
+		}
+	}
+	for _, v := range ripVoices(name) {
+		if s.voices.has(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// ripNameFree refuses a name a rip of this session, or an earlier rip's
+// patterns and voices, hold
+func (s *Session) ripNameFree(name string) error {
+	if _, ok := s.rips[name]; ok {
+		return fmt.Errorf("%q: already exists, ripped this session (again rips in its place)", name)
+	}
+	if took := s.ripWrote(name); len(took) > 0 {
+		return fmt.Errorf("%q: already exists (again rips in its place)", took[0])
+	}
+	return nil
 }
 
 // ripVoices are the voices a rip under name may register, a line's each: melody
@@ -340,19 +483,43 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if nodrums {
 		dropDrums(r)
 	}
-	if len(r.Patterns(name, bars)) == 0 {
-		return fmt.Errorf("%s: nothing heard to write", file)
+	if len(r.Patterns(name, bars)) == 0 && rp.opts.again {
+		return fmt.Errorf("%s: nothing heard under these words", file)
 	}
-	// The names first, so a taken one changes nothing
+	// The names first, so a taken one changes nothing; again's earlier rip gives
+	// up its own, and only once this one stands
+	earlier := map[string]bool{}
+	if rp.opts.again {
+		for _, n := range s.ripWrote(name) {
+			earlier[n] = true
+		}
+	}
 	for _, d := range r.Patterns(name, bars) {
-		if s.has(d.Name) {
+		if s.has(d.Name) && !earlier[d.Name] {
 			return fmt.Errorf("%q: already exists", d.Name)
 		}
 	}
 	for _, vn := range ripVoices(name) {
-		if s.has(vn) {
+		if s.has(vn) && !earlier[vn] {
 			return fmt.Errorf("%q: already exists", vn)
 		}
+	}
+	// the new voices checked before the earlier rip gives anything up, so it
+	// stands whole where they would be refused
+	for _, v := range r.Voices(name) {
+		if err := audio.ValidateVoice(v); err != nil {
+			return err
+		}
+	}
+	if len(earlier) > 0 {
+		for _, n := range slices.Sorted(maps.Keys(earlier)) {
+			if s.pats.has(n) {
+				s.pats.del(n)
+			} else {
+				s.voices.del(n)
+			}
+		}
+		fmt.Fprintf(s.out, "%s's earlier rip goes: %d pattern(s) and voice(s) in its place\n", name, len(earlier))
 	}
 	if rp.x != nil {
 		lines := ripLines(r)
@@ -372,8 +539,10 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 		}
 		s.voices.put(v, false)
 	}
+	rp.wrote = map[string]*audio.PatternDef{}
 	for _, d := range defs {
 		s.pats.put(d, true)
+		rp.wrote[d.Name] = clonePatternDef(d)
 	}
 	if err := s.setMeter(r.Meter); err != nil {
 		return err
@@ -403,6 +572,10 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if hits[audio.InstrTom]+hits[audio.InstrCymbal] > 0 {
 		pieces = fmt.Sprintf(" toms %d cymbals %d", hits[audio.InstrTom], hits[audio.InstrCymbal])
 	}
+	if len(defs) == 0 { // shown as heard: empty, not a fault
+		fmt.Fprintf(s.out, "ripped %s: nothing heard, no note and no drum hit in %d bar(s) at %d bpm %s, as a silent or quiet recording rips; no pattern written\n", file, len(r.Bars), r.BPM, r.Meter)
+		return nil
+	}
 	fmt.Fprintf(s.out, "ripped %s: %d bpm %s%s, %s%s, %d bar(s) %s; kicks %d snares %d hats %d%s; notes by line: %s\n",
 		file, r.BPM, r.Meter, feltWord(r.Meter, r.BPM), s.keyName(), tuned, len(r.Bars), from, hits[audio.InstrKick], hits[audio.InstrSnare], hits[audio.InstrHihat], pieces, lineCounts(r, r.Bars))
 	names := make([]string, 0, len(defs))
@@ -423,10 +596,22 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 
 // hear rips a recording, at tempo and in meter when they are given
 func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, error) {
-	x, rate, err := s.readWAV(file)
-	if err != nil {
+	if err := s.roomFor(file); err != nil {
 		return nil, err
 	}
+	fmt.Fprintf(s.out, "rip %s: reading the recording\n", file)
+	x, rate, channels, err := s.readRecording(file)
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "wav: ") {
+			err = fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples, or a MIDI file)", file, err)
+		}
+		return nil, err
+	}
+	long := ""
+	if len(x) >= longRecording*rate {
+		long = "; a recording this long takes minutes"
+	}
+	fmt.Fprintf(s.out, "rip %s: hearing %s at %d Hz%s\n", file, clock(float64(len(x))/float64(rate)), rate, long)
 	ripper := s.ripper()
 	if tempo > 0 { // the tempo the listener knows; the bar line is still decoded
 		ripper.Grid = &audio.RipGrid{BPM: tempo, Downbeat: -1}
@@ -458,7 +643,75 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 		dropDrums(r)
 		fmt.Fprintf(s.out, "%s: its hits are a %s's, not drums, and go\n", file, k)
 	}
-	return &ripped{rip: r, x: x, rate: rate, file: file, kind: k}, nil
+	return &ripped{rip: r, x: x, rate: rate, channels: channels, file: file, kind: k}, nil
+}
+
+// longRecording is the seconds over which a rip says it takes minutes
+const longRecording = 600
+
+// ripBytesPerSecond is the memory a rip holds as it hears a second of a
+// recording, the file read whole and the analysis of what it hears: twice
+// the heap's peak a rip of a minute measured, the room a collected heap grows to
+const ripBytesPerSecond = 4 << 20
+
+// freeMemory is what the system says a rip may take, systemFree but for a
+// test's
+var freeMemory = systemFree
+
+// systemFree is the memory the system can give without swapping: MemAvailable on
+// Linux and Android, the free, inactive and laundry pages on FreeBSD; false where
+// the system does not say, and the rip then runs unchecked
+func systemFree() (uint64, bool) {
+	if runtime.GOOS == "freebsd" {
+		out, _ := exec.Command("/sbin/sysctl", "-n", "hw.pagesize", "vm.stats.vm.v_free_count",
+			"vm.stats.vm.v_inactive_count", "vm.stats.vm.v_laundry_count").Output()
+		f := strings.Fields(string(out))
+		var n [4]uint64
+		for i := range min(len(f), len(n)) {
+			n[i], _ = strconv.ParseUint(f[i], 10, 64)
+		}
+		return n[0] * (n[1] + n[2] + n[3]), n[0] > 0 && n[1] > 0
+	}
+	data, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, false
+	}
+	for l := range strings.Lines(string(data)) {
+		if rest, ok := strings.CutPrefix(l, "MemAvailable:"); ok {
+			kb, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(rest), " kB"), 10, 64)
+			return kb << 10, err == nil
+		}
+	}
+	return 0, false
+}
+
+// roomFor refuses in words a recording whose rip would hold more memory than the
+// system says is free, before it reads the file, where the system says
+func (s *Session) roomFor(file string) error {
+	free, ok := freeMemory()
+	if !ok {
+		return nil
+	}
+	rate, _, sec, err := wavHead(s.path(file))
+	info, serr := os.Stat(s.path(file))
+	if err != nil || serr != nil {
+		return nil // the reader says what it is
+	}
+	// the file's bytes and its samples as floats, then what the rip hears of it
+	need := uint64(info.Size()) + uint64(sec*float64(8*rate)) + uint64(min(sec, ripMostSeconds)*ripBytesPerSecond)
+	if need <= free {
+		return nil
+	}
+	return fmt.Errorf("%s: a rip of its %s holds about %s as it hears, and the system has %s free: free memory, or rip a shorter piece of it",
+		file, clock(sec), humanSize(int64(need)), humanSize(int64(free)))
+}
+
+// clock is seconds as a clock reads them past a minute, m:ss, and as seconds under
+func clock(sec float64) string {
+	if sec < 60 {
+		return fmt.Sprintf("%.1fs", sec)
+	}
+	return fmt.Sprintf("%d:%02d", int(sec)/60, int(sec)%60)
 }
 
 // The block live feeds a stream when none is named, a device's period, and the
@@ -609,12 +862,31 @@ func cpuTime() time.Duration {
 
 // readWAV reads a recording's samples, mono, and its rate
 func (s *Session) readWAV(file string) ([]float64, int, error) {
-	f, err := os.Open(s.path(file))
+	x, rate, _, err := s.readRecording(file)
+	return x, rate, err
+}
+
+// readRecording is readWAV and the channels the file held, which hear says it
+// plays as one, as the rip hears them
+func (s *Session) readRecording(file string) ([]float64, int, int, error) {
+	data, err := os.ReadFile(s.path(file))
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
-	defer f.Close()
-	return audio.ReadWAV(f)
+	x, rate, err := audio.ReadWAV(bytes.NewReader(data))
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	channels := 1
+	for off := 12; off+24 <= len(data); {
+		if string(data[off:off+4]) == "fmt " {
+			channels = int(binary.LittleEndian.Uint16(data[off+10:]))
+			break
+		}
+		size := int64(binary.LittleEndian.Uint32(data[off+4:]))
+		off += int(min(8+size+size&1, int64(len(data))))
+	}
+	return x, rate, channels, nil
 }
 
 // readScore reads a MIDI file as a rip with no recording behind it, each line

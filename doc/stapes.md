@@ -20,7 +20,7 @@ runs the package in-process, handing `NewSession` the speakers. It offers:
   draws every slot on one timeline, mutes a slot or a track and solos a track, a
   structural inspector, and the pattern editor, new or on an existing pattern: a
   drawn keyboard that records takes onto the key's degrees, and a step grid with a
-  piano roll;
+  piano roll; and the rip view, where a recording becomes a song (§5);
 - headless `.slab` script execution;
 - validation, live registry apply/revert, audition, sequencer slot assignment,
   TOML save, WAV export, and MIDI both ways: a pattern or a song written as a
@@ -430,3 +430,60 @@ Over the library's rip (library
 
 [Rip design](rip-design.md) is where the rip is going from here: the loop that
 refines voices and patterns against that score.
+
+## 5. The rip view
+
+The TUI's place where a recording becomes a song (`tui_rip.go`, the
+[README](../README.md#tui) its keys). Every key is a command line through
+`Execute`, so a script does what a key does: `hear` for `r s n`, `rip ...
+again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
+`notes` for the rest.
+
+- The view lays a rip of the session out (`ripLanes`): `Rip.Notes` a lane a
+  line, the bass under the lines, and the bars' hits a lane a drum, on steps of
+  the rip's own beats (`axisOf`: a beat's sixteenths between `Rip.Beats`, the
+  nearest beat's length outside them), so the cursor's step is a time
+  (`ripAxis.at`) the keys hear from.
+- `hear` stops what sounds before it plays, the engine's buffers
+  (`StopBuffers`) and the transport, so the recording, the song and the notes
+  sound by turns, never mixed; a recording is the rip's own samples, 30 s of
+  them, and the notes `sampledSpan`'s render of the transcript's span.
+- `rip ... again` rips in the place of its name's rip (`takeRip`): the new
+  rip's voices validated before the earlier patterns, voices and rip give way,
+  so one that fails or hears nothing leaves the earlier standing and says so.
+  A correction asks its key again over a pattern edited since the rip, a
+  difference from what it wrote (`ripped.wrote`).
+- The form (`ripForm`) reads a WAV's header alone (`wavHead`) and the words as
+  `rip` reads them (`ripBars`, `ripBPM`, `ParseMeter`, `ripLead`), so what
+  `rip` would refuse after minutes is refused in its field at once. `rip`
+  refuses before reading a recording whose rip would hold more memory than the
+  system has free (`roomFor`: 4 MB a second heard, twice the heap's peak
+  measured, beside the file and its samples), and a long verb that panics says
+  so in words while the session goes on.
+- After a restart, a rip's patterns and song are in the documents, its
+  transcript and recording gone with the session: the view says so, and `0`
+  opens the form on the recording `compress` named in the song's `desc`
+  (`ripDesc`).
+
+### Hosts
+
+What a host forces, the verbs and keys the same on each:
+
+- One long verb runs at a time, behind the screen. The screen closes at once
+  on `^Q` twice, a host's `EventClosed` or input that ends (`EventError`: a
+  hung-up terminal over ssh or on a tty reads EOF), and a verb still running
+  goes on on its goroutine, the session its alone: `Session.Running` names it,
+  `Session.Wait` waits for it, and `Session.Unkept` says until it ends what was
+  unwritten as it started. `cmd/stapes` posts a signal, SIGHUP among them, as
+  `EventClosed`, says on stderr what it cut short and left unwritten, and
+  exits; a host that keeps the session, stapes mobile among them, waits.
+- `hear` and `song ... play` sound on the machine stapes runs on, so over ssh
+  on the remote one; with no device there (no backend took the stream) they
+  refuse, naming the verb that renders to a WAV instead.
+- The memory check reads what the system says is free (`systemFree`):
+  MemAvailable on Linux and Android, the free, inactive and laundry pages on
+  FreeBSD; elsewhere a rip runs unchecked. A build with cgo off differs in
+  nothing here.
+- On a raw tty the view's marks are glyphs a console's font holds: box
+  drawing, `▲ ↑ ↓ ·` and the working box's `-\|/`; its hits are the grid's
+  velocity blocks.

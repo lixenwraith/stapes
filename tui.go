@@ -26,13 +26,14 @@ const (
 	focusInspector // the browser's overlay: Enter opens it, Esc closes it
 )
 
-// view is what the body shows: the browser with the mixer and log, or the
-// pattern editor with the mixer
+// view is what the body shows: the browser with the mixer and log, the pattern
+// editor with the mixer, or a rip
 type view int
 
 const (
 	viewBrowse view = iota
 	viewEdit
+	viewRip
 )
 
 // uiMode is where typed keys go: the view, or a line being typed in the footer
@@ -135,16 +136,20 @@ type tuiApp struct {
 	keys  keysState
 	ed    *editState
 	files fileBrowser // the ^O overlay
+	rv    ripView     // the rip view's
+	form  ripForm     // the form a rip starts from, over the files overlay or the rip view
 	// fresh is the entry n made, new to the editor or inspector that has it until
 	// that closes
 	fresh string
 
 	// busy is the long verb running on its own goroutine, "" for none, with when
-	// it started and the channel its error comes back on; keys wait while it runs
-	busy      string
-	busySince time.Time
-	busyDone  chan error
-	busyTold  bool
+	// it started, the channel its error comes back on and what was unwritten as it
+	// started; keys wait while it runs, and the session is its alone
+	busy       string
+	busySince  time.Time
+	busyDone   chan error
+	busyTold   bool
+	busyUnkept string
 
 	quitArmed  bool     // one warning issued for unsaved-on-quit
 	delArmed   string   // browser 'd' pressed once for this name; second press deletes
@@ -167,9 +172,10 @@ func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
 	}
 }
 
-// RunTUI takes over term until the player quits or the host posts EventClosed;
-// lb is the log the session already writes to. The host owns what ends the loop
-// from outside: a signal, or a view going away, posted as EventClosed.
+// RunTUI takes over term until the player quits, the host posts EventClosed (a
+// signal, a view going away) or the input ends (EventError: a hung-up terminal
+// reads EOF); lb is the log the session already writes to. A long verb still
+// running goes on after: Session.Running names it, Session.Wait waits for it.
 func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 	if err := term.Init(); err != nil {
 		return err
@@ -197,8 +203,7 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 	a := newTUIApp(s, lb)
 	a.term = term
 	a.w, a.h = term.Size()
-	s.ticked = true // the tick conducts a playing song
-	defer func() { s.ticked = false }()
+	s.ticked = true // the tick conducts a playing song, until leave
 	fmt.Fprintln(lb, "stapes — n new pattern, e edit, ^O files, : commands, ? keys, ^S save, ^Q quit")
 	// An empty session has nothing to browse; the TUI seeds builtins per
 	// empty document. REPL and scripts stay unseeded — they own their state.
@@ -217,6 +222,16 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 			a.render()
 		}
 		a.handle(term.PollEvent())
+	}
+	// The screen goes at once, a long verb or not: one still running goes on to
+	// its end on its own goroutine, which a host that keeps the session waits
+	// for (Session.Wait) and a process that exits cuts short
+	if a.busy != "" {
+		fmt.Fprintf(lb, "%s was running as the screen closed: a process that exits now cuts it short\n", splitArgs(a.busy)[0])
+	}
+	s.leave(a.busy, a.busyDone, a.busyUnkept)
+	if lost := s.Unkept(); lost != "" {
+		fmt.Fprintf(lb, "closed with %s unwritten\n", lost)
 	}
 	return nil
 }
@@ -237,16 +252,38 @@ func (a *tuiApp) exec(line string) error {
 var longVerbs = map[string]bool{"rip": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
 	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true}
 
+// isLong is whether a command line runs behind the screen: a long verb, or hear
+// of a transcript, which renders it on recorded notes first
+func isLong(f []string) bool {
+	return len(f) > 0 && (longVerbs[f[0]] || f[0] == "hear" && len(f) > 2 && f[2] == "notes")
+}
+
 // execQ runs without echoing the command — the keys would otherwise flood
 // the log with one line per note. Errors still surface. A long verb starts
 // behind the screen and returns nil at once; its error reaches the log when it
 // ends.
 func (a *tuiApp) execQ(line string) error {
 	a.logScroll = 0 // new output re-sticks the log to its tail
-	if f := splitArgs(line); len(f) > 0 && longVerbs[f[0]] && a.busy == "" {
+	f := splitArgs(line)
+	if a.busy != "" { // the session is the running verb's until it ends: never two at once
+		err := fmt.Errorf("%s waits: %s is running, and one runs at a time", cmp.Or(strings.Join(f[:min(len(f), 1)], ""), "the line"), splitArgs(a.busy)[0])
+		fmt.Fprintf(a.log, "error: %v\n", err)
+		return err
+	}
+	if isLong(f) {
+		a.drawNow() // the screen as the key left it, under the working box
 		a.busy, a.busySince, a.busyDone, a.busyTold = line, time.Now(), make(chan error, 1), false
+		a.busyUnkept = a.s.Unkept() // what a close says, the session the verb's from here
 		done := a.busyDone
-		go func() { done <- Execute(a.s, line) }()
+		go func() {
+			// a verb that fails inside says so in words, and the screen stays
+			defer func() {
+				if p := recover(); p != nil {
+					done <- fmt.Errorf("%s stopped inside: %v; the session goes on, what it was making perhaps half made", f[0], p)
+				}
+			}()
+			done <- Execute(a.s, line)
+		}()
 		return nil
 	}
 	err := Execute(a.s, line)
@@ -264,12 +301,16 @@ func (a *tuiApp) execQ(line string) error {
 func (a *tuiApp) requestQuit() {
 	if a.busy != "" && !a.quitArmed {
 		a.quitArmed = true
-		fmt.Fprintf(a.log, "%s is still running; quit again to leave it\n", splitArgs(a.busy)[0])
+		lost := ""
+		if a.busyUnkept != "" {
+			lost = ", and leaves unwritten " + a.busyUnkept
+		}
+		fmt.Fprintf(a.log, "%s is still running: quit again cuts it short, nothing of it kept%s\n", splitArgs(a.busy)[0], lost)
 		return
 	}
-	if (a.s.soundsModified() || a.s.patsModified()) && !a.quitArmed {
+	if !a.quitArmed && (a.s.soundsModified() || a.s.patsModified()) {
 		a.quitArmed = true
-		fmt.Fprintln(a.log, "unsaved changes — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard")
+		fmt.Fprintf(a.log, "unsaved changes in %s — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard\n", a.s.unsavedWords())
 		return
 	}
 	a.quit = true
@@ -380,8 +421,11 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.quit = true // signal path: must exit so the deferred Fini runs
 		return
 	case terminal.EventError:
-		fmt.Fprintf(a.log, "input error: %v\n", ev.Err)
-		a.dirty = true
+		// The reader has stopped for good: a hung-up terminal reads EOF, a
+		// failed read its error. No key can come after it, so the screen closes
+		// as on EventClosed, rather than ticking on with no one to answer.
+		fmt.Fprintf(a.log, "input ended (%v): the screen closes\n", ev.Err)
+		a.quit = true
 		return
 	case terminal.EventKey:
 	default:
@@ -427,6 +471,10 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.delArmed = ""
 	}
 
+	if a.form.open && a.mode == modeNormal {
+		a.ripFormKey(ev)
+		return
+	}
 	if a.files.open && a.mode == modeNormal {
 		a.filesKey(ev)
 		return
@@ -442,8 +490,12 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		if a.globalKey(ev) {
 			return
 		}
-		if a.view == viewEdit {
+		switch a.view {
+		case viewEdit:
 			a.editorKey(ev)
+			return
+		case viewRip:
+			a.ripKey(ev)
 			return
 		}
 		a.normalKey(ev)
@@ -480,7 +532,8 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 	return true
 }
 
-// mainPane is the view's own pane: the browser, or the editor's tab shown
+// mainPane is the view's own pane: the browser or the rip, or the editor's tab
+// shown
 func (a *tuiApp) mainPane() focusArea {
 	if a.view == viewEdit && a.ed != nil {
 		return a.ed.tab
@@ -535,22 +588,24 @@ func (a *tuiApp) engineSig() engineSig {
 }
 
 // finishBusy takes a long verb's end: its error to the log, and after a rip the
-// browser on what it heard
+// rip view on what it heard, the browser behind it on its patterns
 func (a *tuiApp) finishBusy(err error) {
 	line := a.busy
-	a.busy = ""
+	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
+	f := splitArgs(line)
 	switch {
 	case errors.Is(err, ErrQuit):
 		a.requestQuit()
 	case err != nil:
 		fmt.Fprintf(a.log, "error: %v\n", err)
 	}
-	if f := splitArgs(line); len(f) > 2 && f[0] == "rip" && err == nil {
+	if len(f) > 2 && f[0] == "rip" && err == nil {
 		a.kind = kindPattern
 		if !a.cursorTo(f[2] + "_melody_1") {
 			a.cursorTo(f[2] + "_beat_1")
 		}
-		fmt.Fprintf(a.log, "%s's patterns are in the document: space plays, ^S saves them, ^O then s saves into a directory\n", f[2])
+		a.openRip(f[2])
+		fmt.Fprintf(a.log, "%s: r s n hear it from the cursor, 1 to 6 correct it, c compresses it; esc goes to its patterns, ^S saves them\n", f[2])
 	}
 }
 
@@ -656,6 +711,9 @@ func (a *tuiApp) browserKey(ev terminal.Event, r rune) {
 		a.nameCmd("revert")
 	case r == 'u':
 		a.exec("undo")
+	case r == 'R':
+		a.openRipOf(a.selName())
+		return
 	}
 	ns = a.browserNames()
 	*c = min(max(*c, 0), max(len(ns)-1, 0))

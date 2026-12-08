@@ -256,6 +256,33 @@ place goes in the corpus's `skip.txt`, a list of loop names the trainer leaves o
 recording's lag, below). A hit of a recording placed that draws no sound is left out
 of its label and listed in `left.tsv` (a hit that draws no sound, below).
 
+### Sets to come
+
+Three more sets are credited ([credits](../CREDITS.md)) and none is fetched, listed or
+labelled yet:
+
+- **StemGMD:** E-GMD's performances, GMD's ten drummers improvising on an electronic
+  kit, rendered drum by drum on ten acoustic kits of Logic Pro X: a stem each for the
+  kick, the snare, three toms, the closed and the open hihat, the crash and the ride,
+  44.1 kHz stereo, GMD's 13.6 hours on each kit, its hits the performance's MIDI file.
+  Its train split is to train the drums on acoustic kits, each piece at a level of its
+  own, and its test split to measure them, a performance on the side its E-GMD takes
+  are on; its single hits stay out.
+- **CocoChorales:** 240,000 chorales of eight bars that Coconet wrote, each played by a
+  string, brass, woodwind or mixed quartet that MIDI-DDSP synthesizes, 1,411 hours at
+  16 kHz, each part's stem, MIDI file and f0 beside the mix. Its train split is to
+  train several players at once, a line a player and two of one family (the string
+  quartet's two violins), the f0 a part's pitch track (a recording's pitch track,
+  below); at 16 kHz as NSynth's notes are, it holds nothing over 8 kHz, the tell air
+  covers on NSynth's loops (a loop's level, below).
+- **AAM:** 3,000 generated tracks of two to three minutes in 4/4, 128 hours at 44.1
+  kHz, every part on a commercial sampler: a bass in all but nine, an acoustic piano in
+  half, a kit in all but 22, one to five parts at once, each part's stem and MIDI file
+  beside the mix, with its beats, chords and keys. It only measures: notes, lines,
+  drums, beats, keys and chords on a band's mixes.
+
+Dagstuhl ChoirSet, read with them, is non-commercial and stays out.
+
 ### Arranged loops
 
 Every loop that is not an overlap is arranged; the word `gen` is read and says

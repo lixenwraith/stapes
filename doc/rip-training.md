@@ -281,8 +281,59 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   drums, beats, keys and chords on a band's mixes.
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2 of
   them solo piano and 6.7 string quartets, with their aligned scores' notes, labelled
-  as its test recordings are now. Each trains under the licence its source gave it, the
-  Gardner Museum's concerts left out.
+  as its test recordings are now. Each trains under the licence its source gave it,
+  read on the source's page or, where that page cannot be read, on mirrors naming the
+  source (read 8 December 2026): 18.8 hours train, 2.2 stay out and 12.7 are unread.
+  - Public domain, training:
+    - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio: "Public Domain
+      (dedicated)" on IMSLP and Wikimedia Commons, Musopen's own page refused; the
+      sonata and the trio, 0.68 h, have no statement and stay out.
+    - Musopen, 4.42 h, solo piano and string quartets: the Public Domain Mark on its
+      DVD's copy, archive.org/details/musopen-dvd.
+    - Kimiko Ishizaka, 1.33 h, solo piano: CC0 1.0,
+      archive.org/details/OpenWell-TemperedClavier_Book_I.
+    - Karine Gilanyan, 0.08 h, solo piano: public domain on her Free Music Archive
+      track, freemusicarchive.org/music/Karine_Gilanyan.
+  - Non-commercial, training:
+    - Stefano Ligoratti, 1.03 h, solo piano and a cello sonata: CC BY-NC 3.0 on his own
+      uploads, imslp.org/wiki/User:Steligo.
+    - Shuwen Zhang, 0.12 h, solo piano: CC BY-NC 4.0 on his own upload,
+      imslp.org/wiki/User:Shuwen_Zhang.
+  - Copyleft, training and credited: the EFF Open Audio License 1.0 that the Pandora
+    Records archive's page names (ibiblio.org/pandora/HOMEPAGE.html), and one CC BY-SA:
+    - Soni Ventorum Wind Quintet, 0.90 h, wind quintets.
+    - Edward Auer, 0.71 h, violin sonatas.
+    - Roxana Pavel Goldstein, 0.68 h, a piano quartet.
+    - Neal O'Doan, 0.45 h, solo piano.
+    - William McColl, 0.43 h, a clarinet quintet.
+    - Soni Ventorum, 0.38 h, a wind octet.
+    - Scott Goff, 0.13 h, solo flute.
+    - John Michel, 0.12 h, a cello sonata: CC BY-SA 3.0 on IMSLP, its source Musopen.
+  - No-derivatives, out:
+    - Charlie Albright, 0.59 h, solo piano: a Gardner Museum concert, CC BY-NC-ND 4.0
+      in the museum's feed, gardnermuseum.org/rss.xml.
+    - Musicians from Marlboro, 0.46 h, a string quartet: a Gardner Museum concert, CC
+      BY-NC-ND 3.0 on IMSLP.
+    - Carl Banner, 0.65 h, a string sextet: Washington Musica Viva, CC BY-NC-ND 3.0,
+      dcmusicaviva.org/recordings.
+    - Ben Redwine, 0.33 h, a clarinet sonata: Washington Musica Viva, the same.
+    - Peter Bradley-Fulgoni, 0.18 h, solo piano: CC BY-NC-ND 4.0 on IMSLP.
+  - Unread, out until read:
+    - European Archive, 7.80 h, string quartets, piano trios and quartets, solo cello
+      and violin: europarchive.org is gone.
+    - Pascal String Quartet, 1.32 h, string quartets: the European Archive's LPs.
+    - On Musopen, whose pages refuse a script, and on no mirror found:
+      - Hielko Ubels, 0.46 h, a cello sonata.
+      - Chris Borovas, 0.44 h, a violin sonata.
+      - Irrera Brothers, 0.40 h, a violin sonata.
+      - Konstantin Semilakovs, 0.37 h, solo piano.
+      - Glen W. Prillaman, 0.36 h, solo piano.
+      - Michael Sikich, 0.22 h, solo piano.
+      - Sayuri Yano, 0.18 h, a violin sonata.
+      - Timothy Jones, 0.15 h, a violin sonata.
+      - John Garner, 0.14 h, solo violin.
+      - Skidmore Wind Ensemble, 0.13 h, a wind sextet.
+      - Oliver Colbentston, 0.06 h, solo violin.
 - **Guitar-TECHS:** three guitarists on three electric guitars and amplifiers, 5 hours
   at 48 kHz: techniques on every fretted note, chords up the neck, the major scales and
   solos of their own, each take as the guitar's direct input and its amplifier's

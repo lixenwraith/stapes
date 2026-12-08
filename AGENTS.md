@@ -65,21 +65,24 @@ it there in the same PR.
   under their licences. A non-commercial licence does not bar a set: weights
   that heard one are given away free, apart from the app, those that heard a
   share-alike one under CC BY-NC-SA 4.0, and their release names every set they
-  heard. The last weights that heard only freely licensed sets are kept. Never a
-  set under research-only terms or a no-derivatives licence (FiloBass,
-  IDMT-SMT-Guitar), nor what a sampler or a plugin renders when its maker bars
-  training on it (Native Instruments'), nor a song's recording, bought or not,
-  or anything taken from one (a take of it through a room or a phone, a noise
-  bank shaped by its quiet), nor other parties' transcriptions of songs
-  gathered into a collection, as Lakh's MIDI files and Slakh's renders of them
-  are: the collection's licence is not their makers', so they only measure the
-  rip. Every corpus made from Lakh and every weight trained before it went were
-  deleted on 2026-11-14, and the models train again from nothing without it. A
-  round's notes name the collections it took, for the [credits](CREDITS.md).
+  heard; a copyleft licence (CC BY-SA, the EFF Open Audio License) trains as a
+  free one does, credited there. The last weights that heard only freely
+  licensed sets are kept. Never a set under research-only terms or a
+  no-derivatives licence (FiloBass, IDMT-SMT-Guitar), nor what a sampler or a
+  plugin renders when its maker bars training on it (Native Instruments'), nor
+  a song's recording, bought or not, or anything taken from one (a take of it
+  through a room or a phone, a noise bank shaped by its quiet), nor other
+  parties' transcriptions of songs gathered into a collection, as Lakh's MIDI
+  files and Slakh's renders of them are: the collection's licence is not their
+  makers', so they only measure the rip. Every corpus made from Lakh and every
+  weight trained before it went were deleted on 2026-11-14, and the models
+  train again from nothing without it. A round's notes name the collections it
+  took, for the [credits](CREDITS.md).
 - A licence is not enough: a recorded set trains or fits only where its
   recordings and its labels were made for the set by those who license it, and
   a recording a collection gathered from elsewhere under the licence its own
-  source gave it, read on that source's page. What is played does not bar it
+  source gave it, read on that source's page or, where that page cannot be
+  read, on mirrors naming that source. What is played does not bar it
   (Lixen, 2026-12-08): the models learn an instrument's sound, not a song, and
   too little is recorded of some instruments to refuse a set whose players play
   known songs; its credit says that they do. A gathered recording whose source

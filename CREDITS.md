@@ -96,9 +96,17 @@ training](doc/rip-training.md) says how the corpora take them:
   source in its metadata. Its test recordings are labelled with their aligned
   scores (`tool/rip-lab/labels/measured.py`) and measure, a row an ensemble.
   Its train split is to train, each recording under the licence its source
-  gave it, read on the source's page before a round takes it: the Gardner
-  Museum released its own concerts under CC BY-NC-ND 2.0, which the set's
-  record does not repeat, so they stay out.
+  gave it ([Rip training](doc/rip-training.md#sets-to-come) lists them): those
+  under no-derivatives terms, the Gardner Museum's and Washington Musica Viva's
+  concerts among them, and those whose licence is unread stay out. Credit for
+  the recordings that train under a licence asking it: Stefano Ligoratti (CC
+  BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial; the Pandora
+  Records archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF
+  Open Audio License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum,
+  Edward Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott
+  Goff; and John Michel (CC BY-SA 3.0, through Musopen). Paul Pitman's,
+  Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
+  domain.
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR

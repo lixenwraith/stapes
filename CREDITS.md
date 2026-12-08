@@ -19,12 +19,13 @@ the recording.
 
 ## The collections
 
-The [data rule](AGENTS.md#data) lets E-GMD, VocalSet, NSynth and GuitarSet
-train the models, their held-out parts measuring them, while MusicNet and
-vocadito only measure. A round today trains on the engine's own loops, NSynth's
-notes and VocalSet's train split, and picks the step it exports on GuitarSet's
-player 04; E-GMD and GuitarSet's train split are labelled and in no round yet.
-[Rip training](doc/rip-training.md) says how the corpora take them:
+The [data rule](AGENTS.md#data) lets E-GMD, StemGMD, VocalSet, NSynth,
+GuitarSet and CocoChorales train the models, their held-out parts measuring
+them, while MusicNet, vocadito and AAM only measure. A round today trains on the
+engine's own loops, NSynth's notes and VocalSet's train split, and picks the
+step it exports on GuitarSet's player 04; E-GMD and GuitarSet's train split are
+labelled and in no round yet, and StemGMD, CocoChorales and AAM are not yet
+fetched. [Rip training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
   Curtis Hawthorne and Jesse Engel, made available by Google LLC,
@@ -35,6 +36,20 @@ player 04; E-GMD and GuitarSet's train split are labelled and in no round yet.
   their MIDI file's hits, each moved onto its sound and one that draws none
   left out; its train split is to train the drums and its test split to
   measure them.
+- **StemGMD** v1.0.0, by Alessandro Ilic Mezza, Riccardo Giampiccolo, Alberto
+  Bernardini and Augusto Sarti, <https://doi.org/10.5281/zenodo.7860223> and
+  <https://doi.org/10.5281/zenodo.7882857>, CC BY 4.0, introduced in "Toward
+  Deep Drum Source Separation" (Mezza et al., Pattern Recognition Letters 183,
+  2024, doi:10.1016/j.patrec.2024.04.026), as its record asks to be cited. It
+  renders, drum by drum on ten acoustic kits of Apple's Logic Pro X, the
+  performances E-GMD re-recorded: those of the Groove MIDI Dataset (GMD), by
+  Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck and David Bamman, made
+  available by Google LLC, <https://magenta.withgoogle.com/datasets/groove>,
+  CC BY 4.0, introduced in "Learning to Groove with Inverse Sequence
+  Transformations" (ICML 2019), as its page asks to be cited. Not fetched yet:
+  its train split is to train the drums and its test split to measure them, a
+  performance on the side its E-GMD takes are on; its single hits, Apple's
+  samples alone, stay out.
 - **VocalSet: A Singing Voice Dataset** v1.2, by Julia Wilkins, Prem
   Seetharaman, Alison Wahl and Bryan Pardo,
   <https://doi.org/10.5281/zenodo.1442513>, CC BY 4.0. Its train split
@@ -69,8 +84,28 @@ player 04; E-GMD and GuitarSet's train split are labelled and in no round yet.
   Gardner Museum, the European Archive Foundation and Musopen, each one's
   source in its metadata. Its test recordings are labelled with their aligned
   scores (`tool/rip-lab/labels/measured.py`) and only measure, a row an
-  ensemble; they never train or fit. The Gardner Museum released its own concerts under CC BY-NC-ND 2.0,
-  which the set's record does not repeat.
+  ensemble; they never train or fit. The Gardner Museum released its own
+  concerts under CC BY-NC-ND 2.0, which the set's record does not repeat.
+- **The CocoChorales Dataset**, by Yusong Wu,
+  <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
+  introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR
+  Data via Generative Modeling" (Yusong Wu, Josh Gardner, Ethan Manilow, Ian
+  Simon, Curtis Hawthorne and Jesse Engel, 2022, arXiv:2209.14458), as its page
+  asks to be cited. Its chorales were written by Coconet, trained on J.S.
+  Bach's, and played by MIDI-DDSP, trained on URMP's solo recordings. Not
+  fetched yet: its train split is to train, each of a mix's four parts with its
+  stem and notes, and its validation and test splits to measure.
+- **AAM: Artificial Audio Multitracks Dataset** v1.1.0, by Fabian Ostermann and
+  Igor Vatolkin, <https://doi.org/10.5281/zenodo.5794629>, CC BY 4.0,
+  presented in "AAM: a dataset of Artificial Audio Multitracks for diverse
+  music information retrieval tasks" (Ostermann, Vatolkin and Ebeling, EURASIP
+  Journal on Audio, Speech, and Music Processing 2023:13,
+  doi:10.1186/s13636-023-00278-7). Its music is generated, its sound Native
+  Instruments' Komplete 11 Ultimate and Best Service's Chris Hein Guitars and
+  Ethno World 5, samplers whose makers' terms its licence cannot pass on
+  (Native Instruments' bar training artificial intelligence on them). Not
+  fetched yet; its mixes, with their notes, beats, chords and keys, only
+  measure; they never train or fit.
 
 ## The engine's sounds
 
@@ -88,8 +123,10 @@ stapes renders its corpora on those voices.
   transcriptions of commercial songs, and its licence covers the collection,
   not the songs. Slakh2100 (CC BY 4.0) is rendered from it, so it is out with
   it.
-- MAESTRO (Google LLC, CC BY-NC-SA 4.0) and MAPS (V. Emiya and B. David, CC
-  BY-NC-SA 2.0 France) are non-commercial, so they stay out of training.
+- MAESTRO (Google LLC, CC BY-NC-SA 4.0), MAPS (V. Emiya and B. David, CC
+  BY-NC-SA 2.0 France) and Dagstuhl ChoirSet (S. Rosenzweig et al.,
+  <https://doi.org/10.5281/zenodo.4618287>, CC BY-NC-SA 4.0) are
+  non-commercial, so they stay out of training.
 - URMP, by Bochen Li, Xinzhao Liu, Karthik Dinesh, Zhiyao Duan and Gaurav
   Sharma, states no licence on its own pages; its Dryad deposit is CC0 1.0
   under Dryad's terms. Planned, not used.

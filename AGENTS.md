@@ -59,9 +59,11 @@ it there in the same PR.
   a verb or a flag names. Never add a working-directory probe.
 - A script's relative paths are read from the script's own folder, a nested
   `run`'s from its own.
-- What trains or fits the rip: the engine's generated parts and mixes,
-  public-domain scores it renders, and the CC BY sets. A round's notes name the
-  collections it took, for the [credits](CREDITS.md).
+- What trains or fits the rip: the engine's generated parts and mixes, its
+  patterns generated and never taken from other parties' files, public-domain
+  scores it renders, and the recorded sets [CREDITS.md](CREDITS.md) lists as
+  training; those it lists as measuring only measure. A round's notes name the
+  collections it took, for the credits.
 - A set is credited in [CREDITS.md](CREDITS.md) before it is used.
 
 ## Scope

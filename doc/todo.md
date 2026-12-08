@@ -616,8 +616,8 @@ Left open by what landed:
 
 The frame and notes models train again from nothing, on what the [data
 rule](../AGENTS.md#data) lets train: the engine's generated parts and mixes,
-and E-GMD, VocalSet, NSynth and GuitarSet, while MusicNet and vocadito only
-measure ([credits](../CREDITS.md)). The generator writes every key A0 to C8
+and the sets the [credits](../CREDITS.md) say train, while vocadito, AAM, MDS
+and MusicNet's test recordings only measure. The generator writes every key A0 to C8
 ([Rip training §3](rip-training.md#arranged-loops)). What closes it: both models trained from nothing and installed, their
 rounds naming every collection they took, and CREDITS.md crediting exactly
 those. Before the round: under `aug` a loop meets `degrade` at the level the

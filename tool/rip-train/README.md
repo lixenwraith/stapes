@@ -831,12 +831,13 @@ go run ./cmd/stapes -headless -config-dir "$dir/root" -s "$dir/rows.slab"       
 python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$dir/root/ripjudge.bin"
 ```
 
-- **What a fit may take.** The CC BY collections with truths that train
-  ([CREDITS](../../CREDITS.md): E-GMD, VocalSet, GuitarSet), the engine's
-  renders of public-domain scores, and its own mixes (a corpus written with
-  its audio, `WAV=` empty). Never a set that only measures (MusicNet,
-  vocadito): it is read under a judge with `rip` and `truth`, or listed under a
-  condition every fit leaves out.
+- **What a fit may take.** The collections with truths that train
+  ([CREDITS](../../CREDITS.md): E-GMD, VocalSet, GuitarSet and those after
+  them), the engine's renders of public-domain scores, and its own mixes (a
+  corpus written with its audio, `WAV=` empty). Never a set that only
+  measures (vocadito, AAM, MDS, MusicNet's test recordings): it is read
+  under a judge with `rip` and `truth`, or listed under a condition every
+  fit leaves out.
 - **Rows.** `rows <dir> from <list>` rips each recording of a truth list, the
   lines `tune ... truth` reads, and `rows <dir> from <corpus dir>` each loop
   of a corpus that kept its audio, against its label, the corpus one condition

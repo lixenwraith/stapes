@@ -342,7 +342,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   neither a gene, kept by the augmentation when it draws voices near a
   registered one. The step exported is the best by `--validate`, a corpus of
   recordings none of the tests hold (GuitarSet's player 04: picking the step is
-  a fit, and MusicNet's pieces only measure), a notes model's by its strikes' F1
+  a fit, and MusicNet's test pieces only measure), a notes model's by its strikes' F1
   there, since the rendered loops' held-out loss need not predict recordings;
   `--family-holdout` leaves a family out for the run that sets unknown's bar;
   and `tune ... truth <list>` searches the decoders' thresholds against real
@@ -477,10 +477,10 @@ and the checkpoint earn their keep.
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
    - A corpus or a fit takes the engine's generated parts and mixes, the
-     public-domain scores it renders and the CC BY sets: E-GMD, VocalSet, NSynth
-     and GuitarSet train, and MusicNet and vocadito only measure
-     ([credits](../CREDITS.md)). A round's notes name every collection it took,
-     for the credits.
+     public-domain scores it renders and the sets it credits: E-GMD, VocalSet,
+     NSynth, GuitarSet and MusicNet's train split train, and vocadito only
+     measures ([credits](../CREDITS.md)). A round's notes name every collection
+     it took, for the credits.
    Code alone, a thread each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`

@@ -588,11 +588,11 @@ proves wrong or that a document now states, and link the document instead.
   heard the rest's performances on other kits. Of its takes free of every
   training, validation and fit list, few share a GuitarSet song's tempo, so few
   mixes lay a kit in time with a guitar.
-- **What trains.** The engine's generated parts and mixes and the
-  public-domain scores it renders train, and of the sets
-  [CREDITS](../CREDITS.md) credits, E-GMD, VocalSet, NSynth and GuitarSet
-  train, and MusicNet and vocadito only measure. At a fresh start, list every
-  input with where it came from.
+- **What trains.** The engine's generated parts and mixes and the public-domain
+  scores it renders train, and of the sets [CREDITS](../CREDITS.md) credits,
+  E-GMD, VocalSet, NSynth, GuitarSet and MusicNet's train split train, and
+  vocadito only measures. At a fresh start, list every input with where it came
+  from.
 - A set a round adds joins [CREDITS](../CREDITS.md) with its title, creators,
   link, licence and what stapes changed in it.
 - **`rows` knows a recording by its audio alone**: its files are named by

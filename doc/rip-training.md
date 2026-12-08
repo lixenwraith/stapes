@@ -281,7 +281,27 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   drums, beats, keys and chords on a band's mixes.
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2 of
   them solo piano and 6.7 string quartets, with their aligned scores' notes, labelled
-  as its test recordings are now. All but the Gardner Museum's concerts train.
+  as its test recordings are now: 15.0 hours train, 3.8 only measure, and the rest
+  stay out.
+  - Public domain, training:
+    - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio; the sonata and the
+      trio, 0.68 h, stay out.
+    - Musopen, 4.42 h, solo piano and string quartets.
+    - Kimiko Ishizaka, 1.33 h, solo piano.
+    - Karine Gilanyan, 0.08 h, solo piano.
+  - Non-commercial, training:
+    - Stefano Ligoratti, 1.03 h, solo piano and a cello sonata: CC BY-NC 3.0.
+    - Shuwen Zhang, 0.12 h, solo piano: CC BY-NC 4.0.
+  - Measuring only: the EFF Open Audio License 1.0 of the Pandora Records archive,
+    and one CC BY-SA:
+    - Soni Ventorum Wind Quintet, 0.90 h, wind quintets.
+    - Edward Auer, 0.71 h, violin sonatas.
+    - Roxana Pavel Goldstein, 0.68 h, a piano quartet.
+    - Neal O'Doan, 0.45 h, solo piano.
+    - William McColl, 0.43 h, a clarinet quintet.
+    - Soni Ventorum, 0.38 h, a wind octet.
+    - Scott Goff, 0.13 h, solo flute.
+    - John Michel, 0.12 h, a cello sonata: CC BY-SA 3.0.
 - **Guitar-TECHS:** three guitarists on three electric guitars and amplifiers, 5 hours
   at 48 kHz: techniques on every fretted note, chords up the neck, the major scales and
   solos of their own, each take as the guitar's direct input and its amplifier's
@@ -299,6 +319,32 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   violin's annotated. Both stems are to train, some excerpts held out to measure.
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
+
+These non-commercial sets train, the weights that heard a share-alike one (MAESTRO,
+MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
+
+- **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
+  standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
+  against each take and aligned to it. It is given on request; its takes are to train,
+  some held out to measure, its amplifier renders left out.
+- **MAESTRO:** competition pianists on Yamaha Disklaviers, 198.7 hours at 44.1 to 48
+  kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
+  a time. Its train split, 159.2 hours, is to train, its validation and test splits to
+  measure.
+- **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
+  through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
+  split is to train, its test split to measure.
+- **RWC:** pop, jazz, classical and genre pieces recorded for the database, 23.4 hours
+  of whole mixes, most with guitar, bass, piano, drums and voices, its notes karaoke
+  transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
+  recording's starts, below). Its mixes are to train, some pieces held out to measure.
+- **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI
+  files, heard close and from the room, 9.5 hours, labelled within about 10 ms. Its
+  chords and pieces are to train; its isolated notes and its seven software pianos stay
+  out.
+- **Saarland Music Data:** 50 performances by students on a Yamaha Disklavier, 4.7
+  hours at 44.1 kHz, its MIDI the notes, to train, some held out to measure; its
+  synthesized renders stay out.
 
 ### Arranged loops
 

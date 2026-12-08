@@ -143,11 +143,13 @@ type tuiApp struct {
 	fresh string
 
 	// busy is the long verb running on its own goroutine, "" for none, with when
-	// it started and the channel its error comes back on; keys wait while it runs
-	busy      string
-	busySince time.Time
-	busyDone  chan error
-	busyTold  bool
+	// it started, the channel its error comes back on and what was unwritten as it
+	// started; keys wait while it runs, and the session is its alone
+	busy       string
+	busySince  time.Time
+	busyDone   chan error
+	busyTold   bool
+	busyUnkept string
 
 	quitArmed  bool     // one warning issued for unsaved-on-quit
 	delArmed   string   // browser 'd' pressed once for this name; second press deletes
@@ -201,8 +203,7 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 	a := newTUIApp(s, lb)
 	a.term = term
 	a.w, a.h = term.Size()
-	s.ticked = true // the tick conducts a playing song
-	defer func() { s.ticked = false }()
+	s.ticked = true // the tick conducts a playing song, until leave
 	fmt.Fprintln(lb, "stapes — n new pattern, e edit, ^O files, : commands, ? keys, ^S save, ^Q quit")
 	// An empty session has nothing to browse; the TUI seeds builtins per
 	// empty document. REPL and scripts stay unseeded — they own their state.
@@ -227,8 +228,8 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 	// for (Session.Wait) and a process that exits cuts short
 	if a.busy != "" {
 		fmt.Fprintf(lb, "%s was running as the screen closed: a process that exits now cuts it short\n", splitArgs(a.busy)[0])
-		s.leave(a.busy, a.busyDone)
 	}
+	s.leave(a.busy, a.busyDone, a.busyUnkept)
 	if lost := s.Unkept(); lost != "" {
 		fmt.Fprintf(lb, "closed with %s unwritten\n", lost)
 	}
@@ -272,6 +273,7 @@ func (a *tuiApp) execQ(line string) error {
 	if isLong(f) {
 		a.drawNow() // the screen as the key left it, under the working box
 		a.busy, a.busySince, a.busyDone, a.busyTold = line, time.Now(), make(chan error, 1), false
+		a.busyUnkept = a.s.Unkept() // what a close says, the session the verb's from here
 		done := a.busyDone
 		go func() {
 			// a verb that fails inside says so in words, and the screen stays
@@ -299,10 +301,14 @@ func (a *tuiApp) execQ(line string) error {
 func (a *tuiApp) requestQuit() {
 	if a.busy != "" && !a.quitArmed {
 		a.quitArmed = true
-		fmt.Fprintf(a.log, "%s is still running: quit again cuts it short, nothing of it kept\n", splitArgs(a.busy)[0])
+		lost := ""
+		if a.busyUnkept != "" {
+			lost = ", and leaves unwritten " + a.busyUnkept
+		}
+		fmt.Fprintf(a.log, "%s is still running: quit again cuts it short, nothing of it kept%s\n", splitArgs(a.busy)[0], lost)
 		return
 	}
-	if (a.s.soundsModified() || a.s.patsModified()) && !a.quitArmed {
+	if !a.quitArmed && (a.s.soundsModified() || a.s.patsModified()) {
 		a.quitArmed = true
 		fmt.Fprintf(a.log, "unsaved changes in %s — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard\n", a.s.unsavedWords())
 		return
@@ -585,7 +591,7 @@ func (a *tuiApp) engineSig() engineSig {
 // rip view on what it heard, the browser behind it on its patterns
 func (a *tuiApp) finishBusy(err error) {
 	line := a.busy
-	a.busy = ""
+	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
 	f := splitArgs(line)
 	switch {
 	case errors.Is(err, ErrQuit):

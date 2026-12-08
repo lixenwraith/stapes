@@ -472,10 +472,11 @@ What a host forces, the verbs and keys the same on each:
 - One long verb runs at a time, behind the screen. The screen closes at once
   on `^Q` twice, a host's `EventClosed` or input that ends (`EventError`: a
   hung-up terminal over ssh or on a tty reads EOF), and a verb still running
-  goes on on its goroutine: `Session.Running` names it, `Session.Wait` waits
-  for it. `cmd/stapes` posts a signal, SIGHUP among them, as `EventClosed`,
-  says on stderr what it cut short and left unwritten, and exits; a host that
-  keeps the session, stapes mobile among them, waits.
+  goes on on its goroutine, the session its alone: `Session.Running` names it,
+  `Session.Wait` waits for it, and `Session.Unkept` says until it ends what was
+  unwritten as it started. `cmd/stapes` posts a signal, SIGHUP among them, as
+  `EventClosed`, says on stderr what it cut short and left unwritten, and
+  exits; a host that keeps the session, stapes mobile among them, waits.
 - `hear` and `song ... play` sound on the machine stapes runs on, so over ssh
   on the remote one; with no device there (no backend took the stream) they
   refuse, naming the verb that renders to a WAV instead.

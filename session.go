@@ -98,9 +98,10 @@ type Session struct {
 	noModel error
 	// left is a long verb a closed screen left running on its own goroutine
 	left struct {
-		mu   sync.Mutex
-		line string        // its line, "" once it ends
-		done chan struct{} // closed when it ends
+		mu     sync.Mutex
+		line   string        // its line, "" once it ends
+		unkept string        // what was unwritten as it started
+		done   chan struct{} // closed when it ends
 	}
 }
 
@@ -759,14 +760,20 @@ func (s *Session) Wait() {
 	}
 }
 
-// leave hands the session a long verb a screen closed on, whose end errc says
-func (s *Session) leave(line string, errc <-chan error) {
+// leave hands the session back from a closed screen, no longer ticked: at once,
+// or as the long verb the screen closed on (line) ends, which errc says
+func (s *Session) leave(line string, errc <-chan error, unkept string) {
+	if line == "" {
+		s.ticked = false
+		return
+	}
 	done := make(chan struct{})
 	s.left.mu.Lock()
-	s.left.line, s.left.done = line, done
+	s.left.line, s.left.unkept, s.left.done = line, unkept, done
 	s.left.mu.Unlock()
 	go func() {
 		<-errc
+		s.ticked = false
 		s.left.mu.Lock()
 		s.left.line = ""
 		s.left.mu.Unlock()
@@ -793,8 +800,15 @@ func (s *Session) unsavedWords() string {
 
 // Unkept says what the session ending now leaves unwritten, "" for nothing: the
 // documents that diverge from disk, and the rips, which live in the session
-// alone and a restart rips again
+// alone and a restart rips again. While a verb a closed screen left runs, the
+// session is its, and what was unwritten as it started is said
 func (s *Session) Unkept() string {
+	s.left.mu.Lock()
+	running, unkept := s.left.line != "", s.left.unkept
+	s.left.mu.Unlock()
+	if running {
+		return unkept
+	}
 	var lost []string
 	if s.soundsModified() {
 		lost = append(lost, "the sound document's changes")

@@ -502,9 +502,9 @@ func TestACorrectionKeepsTheRipUntilTheNewOneStands(t *testing.T) {
 	writeWAV(t, wav, thumpLoop())
 	a := newApp(t, 100, 30)
 	ripIn(t, a, wav, "loop")
-	was := a.s.rips["loop"]
+	was, lead := a.s.rips["loop"], a.s.lead.String() // the session is the verb's once it runs
 	press(a, terminal.KeyRune, '1')
-	if a.busy != "rip "+wav+" loop bpm 60 lead "+a.s.lead.String()+" again" {
+	if a.busy != "rip "+wav+" loop bpm 60 lead "+lead+" again" {
 		t.Fatalf("1 ran %q", a.busy)
 	}
 	settle(t, a)
@@ -592,9 +592,9 @@ func TestASecondLongVerbWaitsForTheFirst(t *testing.T) {
 	settle(t, a)
 }
 
-// TestQuitAsksOnceOverARunningVerbOrUnsavedWork: ^Q over a long verb running, or
-// over a rip's patterns unsaved, says what it would cut short or lose, and a
-// second ^Q quits.
+// TestQuitAsksOnceOverARunningVerbOrUnsavedWork: ^Q over a long verb running,
+// over a rip's patterns unsaved, or both, says what it would cut short or lose,
+// and a second ^Q quits; a verb that ends between them has ^Q ask again.
 func TestQuitAsksOnceOverARunningVerbOrUnsavedWork(t *testing.T) {
 	release := holdVerb(t)
 	a := newApp(t, 100, 30)
@@ -623,6 +623,26 @@ func TestQuitAsksOnceOverARunningVerbOrUnsavedWork(t *testing.T) {
 	if !b.quit {
 		t.Error("a second ^Q did not quit")
 	}
+
+	c := newApp(t, 100, 30)
+	if err := Execute(c.s, "new pattern mine"); err != nil {
+		t.Fatal(err)
+	}
+	c.exec("hold")
+	press(c, terminal.KeyCtrlQ, 0)
+	if c.quit || !strings.HasSuffix(logOf(c), "hold is still running: quit again cuts it short, nothing of it kept, and leaves unwritten the pattern document's changes, songs included") {
+		t.Errorf("^Q over a running verb and unsaved work: quit %v\n%s", c.quit, logOf(c))
+	}
+	release <- struct{}{}
+	settle(t, c)
+	press(c, terminal.KeyCtrlQ, 0)
+	if c.quit || !strings.Contains(c.log.Lines()[len(c.log.Lines())-1], "unsaved changes in the pattern document") {
+		t.Errorf("^Q after the verb ended: quit %v\n%s", c.quit, logOf(c))
+	}
+	press(c, terminal.KeyCtrlQ, 0)
+	if !c.quit {
+		t.Error("a second ^Q did not quit")
+	}
 }
 
 // hostTerm is the terminal an in-process host hands RunTUI: the host's events
@@ -645,10 +665,16 @@ func (h hostTerm) PostEvent(e terminal.Event) {
 
 // TestAClosedScreenLeavesARunningVerbToTheHost: a host's EventClosed, or input
 // that ends as a hung-up terminal's does, closes the screen at once though a
-// long verb runs; the session names the verb, Wait waits for its end, and the
-// log says what the screen left.
+// long verb runs; the session names the verb, Wait waits for its end, the log
+// says what the screen left, and what is unwritten is said as the verb started
+// until it ends, what it wrote only then: the session is the verb's meanwhile.
 func TestAClosedScreenLeavesARunningVerbToTheHost(t *testing.T) {
-	release := holdVerb(t)
+	release := make(chan struct{})
+	testVerb(t, "hold", func(s *Session, _ []string) error {
+		s.rips["late"] = &ripped{rip: synthRip(1, nil), file: "late.wav"}
+		<-release
+		return nil
+	})
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
@@ -678,14 +704,15 @@ func TestAClosedScreenLeavesARunningVerbToTheHost(t *testing.T) {
 			t.Fatalf("RunTUI did not return on %v", c.end.Type)
 		}
 		said := strings.Join(lb.Lines(), "\n")
-		if s.Running() != "hold" || !strings.Contains(said, c.says) {
-			t.Errorf("closed on %v: running %q, said:\n%s", c.end.Type, s.Running(), said)
+		if s.Running() != "hold" || !strings.Contains(said, c.says) || strings.Contains(said+s.Unkept(), "late") {
+			t.Errorf("closed on %v: running %q, unkept %q, said:\n%s", c.end.Type, s.Running(), s.Unkept(), said)
 		}
 		release <- struct{}{}
 		s.Wait()
-		if s.Running() != "" {
-			t.Errorf("Wait returned with %q running", s.Running())
+		if s.Running() != "" || !strings.Contains(s.Unkept(), "what rip heard of late") {
+			t.Errorf("Wait returned with %q running, %q unkept", s.Running(), s.Unkept())
 		}
+		delete(s.rips, "late")
 	}
 }
 

@@ -94,7 +94,7 @@ an entry here that names one links there.
 
 ## L
 
-**long verb** (also: working box, `longVerbs`, `isLong`, `busy`, `Session.Running`, `Session.Wait`, `leave`) — A verb that takes seconds or minutes, which the TUI runs behind the screen under a box that counts the seconds and shows the last lines it said, one at a time: a key waits, a second long verb is refused in words, and one that panics says so and the session goes on. A screen that closes while one runs leaves it to the host, which `Session.Running` tells and `Session.Wait` waits for. [Stapes §5](stapes.md#hosts) · `stapes` tui.go `execQ`, `finishBusy`, session.go `leave`
+**long verb** (also: working box, `longVerbs`, `isLong`, `busy`, `Session.Running`, `Session.Wait`, `leave`, `busyUnkept`) — A verb that takes seconds or minutes, which the TUI runs behind the screen under a box that counts the seconds and shows the last lines it said, one at a time: a key waits, a second long verb is refused in words, and one that panics says so and the session goes on. A screen that closes while one runs leaves it to the host, which `Session.Running` tells and `Session.Wait` waits for; the session is the verb's while it runs, and `Session.Unkept` says what was unwritten as it started. [Stapes §5](stapes.md#hosts) · `stapes` tui.go `execQ`, `finishBusy`, session.go `leave`
 
 **lead rule** (also: `rip ... lead`) — Which of the melody register's two lines a **rip** calls the melody, the audio library's rule ([audio terms](https://github.com/lixenwraith/audio/blob/main/doc/term-index.md#l)), which `rip ... lead` names. [Stapes §4](stapes.md#4-the-rips-verbs) · [Rip design §8](rip-design.md#8-decisions) · `stapes` `cmdRip`
 

@@ -258,8 +258,7 @@ of its label and listed in `left.tsv` (a hit that draws no sound, below).
 
 ### Sets to come
 
-Three more sets are credited ([credits](../CREDITS.md)) and none is fetched, listed or
-labelled yet:
+These sets are credited ([credits](../CREDITS.md)) and none is listed or labelled yet:
 
 - **StemGMD:** E-GMD's performances, GMD's ten drummers improvising on an electronic
   kit, rendered drum by drum on ten acoustic kits of Logic Pro X: a stem each for the
@@ -280,8 +279,34 @@ labelled yet:
   half, a kit in all but 22, one to five parts at once, each part's stem and MIDI file
   beside the mix, with its beats, chords and keys. It only measures: notes, lines,
   drums, beats, keys and chords on a band's mixes.
+- **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2 of
+  them solo piano and 6.7 string quartets, with their aligned scores' notes, labelled
+  as its test recordings are now. Each trains under the licence its source gave it, the
+  Gardner Museum's concerts left out.
+- **Guitar-TECHS:** three guitarists on three electric guitars and amplifiers, 5 hours
+  at 48 kHz: techniques on every fretted note, chords up the neck, the major scales and
+  solos of their own, each take as the guitar's direct input and its amplifier's
+  microphone, its notes MIDI from a pickup that reads each string, which its record
+  says may lie up to 100 ms off the audio. Its takes are to train, some held out to
+  measure.
+- **Vienna 4x22:** 22 pianists on a Bösendorfer SE290 grand, 2.6 hours at 44.1 kHz,
+  its notes the piano's own MIDI, set on the audio by each take's first onset, marked
+  by hand. It is to train, some pianists held out to measure.
+- **The pedalling set:** notes, repeats, trills, triads and arpeggios that a Yamaha
+  Disklavier played from MIDI files, without the sustain pedal and with it, 2.5 hours
+  at 44.1 kHz, to train; the four pieces it replayed from Saarland Music Data stay out.
+- **KRAISLER:** a pianist and a violinist recorded live in two rooms, 25 minutes, each
+  instrument's stem alone at 44.1 kHz, the piano's notes a Disklavier's MIDI and the
+  violin's annotated. Both stems are to train, some excerpts held out to measure.
+- **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
+  Disklavier, only measures.
+- **Ishizaka's Goldberg Variations:** 82 minutes on a Bösendorfer grand with no note
+  file, to train once its free score's notes are aligned to it; her Well-Tempered
+  Clavier's Book I is among MusicNet's recordings already.
 
-Dagstuhl ChoirSet, read with them, is non-commercial and stays out.
+Dagstuhl ChoirSet, read with them, is non-commercial and stays out, as do the guitar,
+bass and piano sets the credits list as not used; no freely licensed bass with its
+notes was found.
 
 ### Arranged loops
 

@@ -17,14 +17,22 @@ mixed with other windows; its annotations are rewritten as stapes' labels, a
 velocity left out where its list says the set's tell nothing or measured from
 the recording.
 
+A collection under a non-commercial licence (CC BY-NC 4.0,
+<https://creativecommons.org/licenses/by-nc/4.0/>, or its share-alike form, CC
+BY-NC-SA) is offered as is on the same terms, for non-commercial use only:
+weights that heard one are given away free, apart from the app, and those that
+heard a share-alike one under CC BY-NC-SA 4.0
+(<https://creativecommons.org/licenses/by-nc-sa/4.0/>).
+
 ## The collections
 
 The [data rule](AGENTS.md#data) lets E-GMD, StemGMD, VocalSet, NSynth,
 GuitarSet, MusicNet, CocoChorales, Guitar-TECHS, the Vienna 4x22 Piano Corpus,
-the pedalling set, KRAISLER and Kimiko Ishizaka's Bach train the models, their
-held-out parts measuring them, while vocadito, AAM and MDS only measure. A round
-today trains on the engine's own loops, NSynth's notes and VocalSet's train
-split, and picks the step it exports on GuitarSet's player 04; E-GMD and
+the pedalling set, KRAISLER, Kimiko Ishizaka's Bach and the non-commercial
+GOAT, RWC, PianoVAM, MAESTRO, MAPS and Saarland Music Data train the models,
+their held-out parts measuring them, while vocadito, AAM and MDS only measure.
+A round today trains on the engine's own loops, NSynth's notes and VocalSet's
+train split, and picks the step it exports on GuitarSet's player 04; E-GMD and
 GuitarSet's train split are labelled and in no round yet, MusicNet's test
 recordings measure and its train split is in no round yet, and StemGMD,
 CocoChorales, AAM and the sets after them are not yet fetched. [Rip
@@ -88,9 +96,17 @@ training](doc/rip-training.md) says how the corpora take them:
   source in its metadata. Its test recordings are labelled with their aligned
   scores (`tool/rip-lab/labels/measured.py`) and measure, a row an ensemble.
   Its train split is to train, each recording under the licence its source
-  gave it, read on the source's page before a round takes it: the Gardner
-  Museum released its own concerts under CC BY-NC-ND 2.0, which the set's
-  record does not repeat, so they stay out.
+  gave it ([Rip training](doc/rip-training.md#sets-to-come) lists them): those
+  under no-derivatives terms, the Gardner Museum's and Washington Musica Viva's
+  concerts among them, and those whose licence is unread stay out. Credit for
+  the recordings that train under a licence asking it: Stefano Ligoratti (CC
+  BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial. Paul Pitman's,
+  Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
+  domain. Those under a copyleft licence only measure for now: the Pandora
+  Records archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF
+  Open Audio License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum,
+  Edward Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott
+  Goff, and John Michel (CC BY-SA 3.0, through Musopen).
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR
@@ -164,6 +180,68 @@ training](doc/rip-training.md) says how the corpora take them:
   and train with its labels; the Goldberg Variations are to train once a note
   file is aligned to them.
 
+The sets below are non-commercial: they train only weights given away free,
+apart from the app, and the share-alike ones put those weights under CC
+BY-NC-SA 4.0 (the data rule):
+
+- **GOAT: A Large Dataset of Paired Guitar Audio Recordings and Tablatures**,
+  by Jackson Loth and Pedro Sarmento, <https://zenodo.org/records/15690894>, CC
+  BY-NC 4.0, non-commercial, given on request, introduced in "GOAT: A Large
+  Dataset of Paired Guitar Audio Recordings and Tablatures" (Loth, Sarmento,
+  Sarkar, Guo, Barthet and Sandler, ISMIR 2025,
+  doi:10.5281/zenodo.17811453). Electric guitars' direct input, several
+  guitars and players, among them covers of popular songs, its notes Guitar
+  Pro tablatures checked against each take and aligned to it. Not fetched yet:
+  its direct input is to train, some takes held out to measure; its amplifier
+  renders stay out.
+- **RWC Music Database**, by Masataka Goto, Stefan Balke and Meinard Müller,
+  <https://doi.org/10.5281/zenodo.18656623>, CC BY-NC 4.0, non-commercial,
+  introduced in "RWC Music Database: Popular, Classical, and Jazz Music
+  Databases" (Goto, Hashiguchi, Nishimura and Oka, ISMIR 2002) and "RWC Music
+  Database: Music Genre Database and Musical Instrument Sound Database" (ISMIR
+  2003), with "The Story Behind the RWC Music Database" (TISMIR 2025,
+  doi:10.5334/tismir.261) and "RWC Revisited: Towards a Community-Driven MIR
+  Corpus" (TISMIR 2026, doi:10.5334/tismir.326), as its record asks to be
+  cited. Pop, jazz, classical and genre pieces recorded for the database, whole
+  mixes, its notes MIDI files that karaoke transcribers wrote after production,
+  aligned to the audio in 2026. Not fetched yet: its mixes are to train with
+  those notes placed, some pieces held out to measure.
+- **PianoVAM** v1.2, by Yonghyun Kim, Junhyung Park, Joonhyung Bae, Kirak Kim,
+  Taegyun Kwon, Alexander Lerch and Juhan Nam,
+  <https://huggingface.co/datasets/PianoVAM/PianoVAM_v1>, CC BY-NC 4.0,
+  non-commercial, introduced in "PianoVAM: A Multimodal Piano Performance
+  Dataset" (ISMIR 2025), as its card asks to be cited. Ten amateur pianists'
+  practice on a Disklavier, its MIDI the notes, heard through one microphone.
+  Not fetched yet: its audio is to train and its test split to measure; its
+  video stays out.
+- **The MAESTRO Dataset** v3.0.0, made available by Google LLC,
+  <https://magenta.withgoogle.com/datasets/maestro>, CC BY-NC-SA 4.0,
+  non-commercial and share-alike, introduced in "Enabling Factorized Piano
+  Music Modeling and Generation with the MAESTRO Dataset" (Hawthorne, Stasyuk,
+  Roberts, Simon, Huang, Dieleman, Elsen, Engel and Eck, ICLR 2019), as its
+  page asks to be cited. Pianists of the International Piano-e-Competition on
+  Yamaha Disklaviers, the instruments' MIDI aligned to the audio within about
+  3 ms. Not fetched yet: its train split is to train and its validation and
+  test splits to measure.
+- **MAPS - MIDI Aligned Piano Sounds** v0.4, by Valentin Emiya, Nancy Bertin
+  and Roland Badeau, <https://zenodo.org/records/18160555>, CC BY-NC-SA 2.0
+  France, non-commercial and share-alike, its pieces played from Bernd
+  Krueger's MIDI files (<http://www.piano-midi.de>), introduced in "Multipitch
+  estimation of piano sounds using a new probabilistic spectral smoothness
+  principle" (Emiya, Badeau and David, IEEE Transactions on Audio, Speech and
+  Language Processing, 2010), as its record names. A Yamaha Disklavier playing
+  from MIDI files, heard close and from the room. Not fetched yet: its two
+  Disklavier parts' chords and pieces are to train; its isolated notes and its
+  seven software pianos stay out.
+- **Saarland Music Data: MIDI-Audio Piano Music** v2.1, by Meinard Müller,
+  Verena Konz, Vlora Arifi-Müller, Wolfgang Bogler and Johannes Zeitler,
+  <https://doi.org/10.5281/zenodo.24585449>, CC BY-NC-SA 3.0, non-commercial
+  and share-alike, introduced in "Saarland Music Data (SMD)" (Müller, Konz,
+  Bogler and Arifi-Müller, ISMIR 2011 late-breaking session), as its record
+  asks to be cited. Students of the Hochschule für Musik Saar on a Yamaha
+  Disklavier, its MIDI the notes. Not fetched yet: its recordings are to
+  train, some held out to measure; its synthesized renders stay out.
+
 ## The engine's sounds
 
 The audio module fitted its piano and bass to the University of Iowa Musical
@@ -180,20 +258,20 @@ stapes renders its corpora on those voices.
   transcriptions of commercial songs, and its licence covers the collection,
   not the songs. Slakh2100 (CC BY 4.0) is rendered from it, so it is out with
   it.
-- MAESTRO (Google LLC, CC BY-NC-SA 4.0), MAPS (V. Emiya and B. David, CC
-  BY-NC-SA 2.0 France) and Dagstuhl ChoirSet (S. Rosenzweig et al.,
-  <https://doi.org/10.5281/zenodo.4618287>, CC BY-NC-SA 4.0) are
-  non-commercial, so they stay out of training.
+- Dagstuhl ChoirSet (S. Rosenzweig et al.,
+  <https://doi.org/10.5281/zenodo.4618287>, CC BY-NC-SA 4.0), singing, is not
+  taken yet.
 - URMP, by Bochen Li, Xinzhao Liu, Karthik Dinesh, Zhiyao Duan and Gaurav
   Sharma, states no licence on its own pages; its Dryad deposit is CC0 1.0
   under Dryad's terms. Planned, not used.
 - IDMT-SMT-Guitar and IDMT-SMT-Bass-Single-Track (Fraunhofer IDMT, CC
-  BY-NC-ND 4.0), GOAT (J. Loth and P. Sarmento, CC BY-NC 4.0), GAPS (X. Riley
-  et al., CC BY-NC-SA 4.0), SynthTab (Y. Zang et al., CC BY-NC 4.0), the RWC
-  Music Database (M. Goto et al., CC BY-NC 4.0), Saarland Music Data (M.
-  Müller et al., CC BY-NC-SA 3.0), PianoVAM (Y. Kim et al., CC BY-NC 4.0) and
-  FürElise (R. Wang et al., CC BY-NC 4.0) are non-commercial, so they stay out
-  of training.
+  BY-NC-ND 4.0) are no-derivatives, so they stay out.
+- GAPS (X. Riley et al., its labels CC BY-NC-SA 4.0) takes its audio from
+  other parties' YouTube videos, each under its own licence, none read.
+- SynthTab (Y. Zang et al., CC BY-NC 4.0) renders tablatures gathered from the
+  web (DadaGP) rather than recording them.
+- FürElise (R. Wang et al., CC BY-NC 4.0) holds audio synthesized from its
+  MIDI, not recorded.
 - EGDB, by Yu-Hua Chen, Wen-Yi Hsiao, Tsu-Kuang Hsieh, Jyh-Shing Roger Jang
   and Yi-Hsuan Yang, states no licence for its labels; EGDB-PG
   (<https://zenodo.org/records/19789500>, CC BY 4.0) holds its direct input

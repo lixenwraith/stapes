@@ -281,8 +281,61 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   drums, beats, keys and chords on a band's mixes.
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2 of
   them solo piano and 6.7 string quartets, with their aligned scores' notes, labelled
-  as its test recordings are now. Each trains under the licence its source gave it, the
-  Gardner Museum's concerts left out.
+  as its test recordings are now. Each trains under the licence its source gave it,
+  read on the source's page or, where that page cannot be read, on mirrors naming the
+  source (read 8 December 2026): 15.0 hours train, 3.8 only measure for now, 2.2 stay
+  out and 12.7 are unread.
+  - Public domain, training:
+    - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio: "Public Domain
+      (dedicated)" on IMSLP and Wikimedia Commons, Musopen's own page refused; the
+      sonata and the trio, 0.68 h, have no statement and stay out.
+    - Musopen, 4.42 h, solo piano and string quartets: the Public Domain Mark on its
+      DVD's copy, archive.org/details/musopen-dvd.
+    - Kimiko Ishizaka, 1.33 h, solo piano: CC0 1.0,
+      archive.org/details/OpenWell-TemperedClavier_Book_I.
+    - Karine Gilanyan, 0.08 h, solo piano: public domain on her Free Music Archive
+      track, freemusicarchive.org/music/Karine_Gilanyan.
+  - Non-commercial, training:
+    - Stefano Ligoratti, 1.03 h, solo piano and a cello sonata: CC BY-NC 3.0 on his own
+      uploads, imslp.org/wiki/User:Steligo.
+    - Shuwen Zhang, 0.12 h, solo piano: CC BY-NC 4.0 on his own upload,
+      imslp.org/wiki/User:Shuwen_Zhang.
+  - Copyleft, measuring only for now and kept on disk: the EFF Open Audio License 1.0
+    that the Pandora Records archive's page names (ibiblio.org/pandora/HOMEPAGE.html),
+    and one CC BY-SA:
+    - Soni Ventorum Wind Quintet, 0.90 h, wind quintets.
+    - Edward Auer, 0.71 h, violin sonatas.
+    - Roxana Pavel Goldstein, 0.68 h, a piano quartet.
+    - Neal O'Doan, 0.45 h, solo piano.
+    - William McColl, 0.43 h, a clarinet quintet.
+    - Soni Ventorum, 0.38 h, a wind octet.
+    - Scott Goff, 0.13 h, solo flute.
+    - John Michel, 0.12 h, a cello sonata: CC BY-SA 3.0 on IMSLP, its source Musopen.
+  - No-derivatives, out:
+    - Charlie Albright, 0.59 h, solo piano: a Gardner Museum concert, CC BY-NC-ND 4.0
+      in the museum's feed, gardnermuseum.org/rss.xml.
+    - Musicians from Marlboro, 0.46 h, a string quartet: a Gardner Museum concert, CC
+      BY-NC-ND 3.0 on IMSLP.
+    - Carl Banner, 0.65 h, a string sextet: Washington Musica Viva, CC BY-NC-ND 3.0,
+      dcmusicaviva.org/recordings.
+    - Ben Redwine, 0.33 h, a clarinet sonata: Washington Musica Viva, the same.
+    - Peter Bradley-Fulgoni, 0.18 h, solo piano: CC BY-NC-ND 4.0 on IMSLP.
+  - Unread, out until read:
+    - European Archive, 7.80 h, string quartets, piano trios and quartets, solo cello
+      and violin: europarchive.org is gone.
+    - Pascal String Quartet, 1.32 h, string quartets: the European Archive's LPs.
+    - On Musopen, whose pages refuse a script, and on no mirror found:
+      - Hielko Ubels, 0.46 h, a cello sonata.
+      - Chris Borovas, 0.44 h, a violin sonata.
+      - Irrera Brothers, 0.40 h, a violin sonata.
+      - Konstantin Semilakovs, 0.37 h, solo piano.
+      - Glen W. Prillaman, 0.36 h, solo piano.
+      - Michael Sikich, 0.22 h, solo piano.
+      - Sayuri Yano, 0.18 h, a violin sonata.
+      - Timothy Jones, 0.15 h, a violin sonata.
+      - John Garner, 0.14 h, solo violin.
+      - Skidmore Wind Ensemble, 0.13 h, a wind sextet.
+      - Oliver Colbentston, 0.06 h, solo violin.
 - **Guitar-TECHS:** three guitarists on three electric guitars and amplifiers, 5 hours
   at 48 kHz: techniques on every fretted note, chords up the neck, the major scales and
   solos of their own, each take as the guitar's direct input and its amplifier's
@@ -304,9 +357,35 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   file, to train once its free score's notes are aligned to it; her Well-Tempered
   Clavier's Book I is among MusicNet's recordings already.
 
-Dagstuhl ChoirSet, read with them, is non-commercial and stays out, as do the guitar,
-bass and piano sets the credits list as not used; no freely licensed bass with its
-notes was found.
+The non-commercial sets train only weights given away free, apart from the app, those
+that heard a share-alike one (MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA
+4.0; the last weights that heard only freely licensed sets are kept to start from:
+
+- **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
+  standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
+  against each take and aligned to it. It is given on request; its takes are to train,
+  some held out to measure, its amplifier renders left out.
+- **MAESTRO:** competition pianists on Yamaha Disklaviers, 198.7 hours at 44.1 to 48
+  kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
+  a time. Its train split, 159.2 hours, is to train, its validation and test splits to
+  measure.
+- **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
+  through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
+  split is to train, its test split to measure.
+- **RWC:** pop, jazz, classical and genre pieces recorded for the database, 23.4 hours
+  of whole mixes, most with guitar, bass, piano, drums and voices, its notes karaoke
+  transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
+  recording's starts, below). Its mixes are to train, some pieces held out to measure.
+- **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI
+  files, heard close and from the room, 9.5 hours, labelled within about 10 ms. Its
+  chords and pieces are to train; its isolated notes and its seven software pianos stay
+  out.
+- **Saarland Music Data:** 50 performances by students on a Yamaha Disklavier, 4.7
+  hours at 44.1 kHz, its MIDI the notes, to train, some held out to measure; its
+  synthesized renders stay out.
+
+Dagstuhl ChoirSet, read with them, is not taken yet, and the guitar, bass and piano sets
+the credits list as not used stay out; no freely licensed bass with its notes was found.
 
 ### Arranged loops
 

@@ -38,9 +38,9 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    at bar 0 and label it as played), and a few recordings the user plays from
    public-domain scores, with the scores, in the corpus through `corpus <dir>
    from` and held out, so neither a model nor a tuned set learns the
-   synthesizer. URMP's aligned MIDI fits the same loader; MAESTRO,
-   non-commercial, and another party's transcription of a song or a render of
-   one stay out (AGENTS, Data).
+   synthesizer. URMP's aligned MIDI fits the same loader, as MAESTRO's does;
+   another party's transcription of a song or a render of one stays out
+   (AGENTS, Data).
 2. The frame model's pitch: next for it, real recorded notes as voices of the
    corpus, from the sets the [data rule](../AGENTS.md#data) lets train; the
    constants tuned by `tune` against the truths rather than swept by hand.
@@ -618,8 +618,8 @@ Left open by what landed:
 
 The frame and notes models train again from nothing, on what the [data
 rule](../AGENTS.md#data) lets train: the engine's generated parts and mixes,
-and E-GMD, VocalSet, NSynth and GuitarSet, while MusicNet and vocadito only
-measure ([credits](../CREDITS.md)). The generator writes every key A0 to C8
+and the sets the [credits](../CREDITS.md) say train, while vocadito, AAM, MDS
+and MusicNet's test recordings only measure. The generator writes every key A0 to C8
 ([Rip training §3](rip-training.md#arranged-loops)). What closes it: both models trained from nothing and installed, their
 rounds naming every collection they took, and CREDITS.md crediting exactly
 those. Before the round: under `aug` a loop meets `degrade` at the level the

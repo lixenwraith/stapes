@@ -342,7 +342,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   neither a gene, kept by the augmentation when it draws voices near a
   registered one. The step exported is the best by `--validate`, a corpus of
   recordings none of the tests hold (GuitarSet's player 04: picking the step is
-  a fit, and MusicNet's pieces only measure), a notes model's by its strikes' F1
+  a fit, and MusicNet's test pieces only measure), a notes model's by its strikes' F1
   there, since the rendered loops' held-out loss need not predict recordings;
   `--family-holdout` leaves a family out for the run that sets unknown's bar;
   and `tune ... truth <list>` searches the decoders' thresholds against real
@@ -476,17 +476,18 @@ and the checkpoint earn their keep.
    - What is decided of a part of a song, its tempo, meter and key, its
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
-   - Nothing is trained or fitted on a set whose licence is non-commercial or
-     research-only (MAESTRO, MAPS), on a song's recording, bought or not, or
+   - Nothing is trained or fitted on a set under research-only terms or a
+     no-derivatives licence, on a song's recording, bought or not, or
      anything taken from one, or on another party's transcription of a song.
      Such a song measures the rip on real-world music and no more, since no
      licence covers training on it; a corpus or a fit takes the engine's
-     generated parts and mixes, public-domain scores it renders and the CC BY
-     sets whose recordings and labels were made for them by those who license
-     them, whatever their players play: E-GMD, VocalSet, NSynth and GuitarSet
-     train, and MusicNet and vocadito only measure
-     ([credits](../CREDITS.md)). A round's notes name every collection it
-     took, for the credits.
+     generated parts and mixes, public-domain scores it renders and the sets
+     whose recordings and labels were made for them by those who license
+     them, whatever their players play, under their licences, a
+     non-commercial one training only weights given away free: E-GMD,
+     VocalSet, NSynth, GuitarSet and MusicNet's train split train, and
+     vocadito only measures ([credits](../CREDITS.md)). A round's notes name
+     every collection it took, for the credits.
    Code alone, a thread each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`

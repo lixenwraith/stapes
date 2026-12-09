@@ -2112,11 +2112,11 @@ class TheMixes(unittest.TestCase):
         with open(path) as f:
             return json.load(f) if path.endswith(".json") else f.read()
 
-    def lists(self, out: str, seed: int, name: str = "a", draws: int = 0, apart: list | None = None) -> str:
+    def lists(self, out: str, seed: int, name: str = "a", draws: int = 0, apart: list | None = None, sound: list | None = None) -> str:
         d = self.dir.name
         with contextlib.redirect_stdout(io.StringIO()):
             mixes.lists(argparse.Namespace(out=os.path.join(d, out), name=name, guitar=f"{d}/guitar.tsv", kit=f"{d}/kit.tsv", voice=f"{d}/voice.tsv",
-                                           draws=draws, apart=apart, seed=seed, spread=mixes.SPREAD, shortest=4.0, longest=8.0))
+                                           draws=draws, apart=apart, seed=seed, spread=mixes.SPREAD, shortest=4.0, longest=8.0, sound=sound))
         return os.path.join(d, out)
 
     def files(self, out: str) -> dict:
@@ -2146,6 +2146,42 @@ class TheMixes(unittest.TestCase):
                     with wave.open(f"{draw}-{p}.wav") as w:
                         self.assertEqual(w.getnframes(), lab["frames"] * mixes.HOP)
                     self.assertEqual([e for e in whole["events"] if e["instr"] == part], lab["events"])
+
+    def test_a_guitars_other_recording_is_laid_on_its_cut(self):
+        """A guitar take's other recording, its list line by line with the guitar's, is laid where the take is: alone it
+        sounds a burst at every event the take's label gives, and in every recording of the draw its part's label is the
+        take's with its sound named; a list whose take's notes are another's is refused."""
+        d = self.dir.name
+        with open(f"{d}/guitar.tsv") as f:
+            given = [line.split("\t")[:2] for line in f if line.strip()]
+        for k, (wav, lab) in enumerate(given):
+            with open(lab) as f:
+                events = json.load(f)["events"]
+            x = np.zeros(self.FRAMES * mixes.HOP)
+            for e in events:
+                x[e["frame"] * mixes.HOP:e["frame"] * mixes.HOP + 64] = 0.25
+            mixes.write_wav(f"{d}/pickup{k}.wav", x)
+        with open(f"{d}/pickup.tsv", "w") as f:
+            f.write("".join(f"{d}/pickup{k}.wav\t{lab}\tc\ttimed\n" for k, (_, lab) in enumerate(given)))
+        with open(f"{d}/crossed.tsv", "w") as f:
+            f.write("".join(f"{d}/pickup{k}.wav\t{lab}\tc\ttimed\n" for k, (_, lab) in enumerate(reversed(given))))
+        out = self.lists("sound", 8, sound=[f"pickup={d}/pickup.tsv"])
+        rows = [line.split("\t")[2] for line in self.read(os.path.join(out, "a", "list.tsv")).splitlines()]
+        for i in range(2):
+            draw = os.path.join(out, "a", f"a{i:02d}")
+            own = self.read(f"{draw}-g.json")
+            take = own["mix"]["parts"][0]["takes"][0]
+            k = given.index([take["wav"], take["label"]])
+            self.assertEqual(bursts(f"{draw}-p.wav"), sorted({e["frame"] for e in own["events"]}))
+            for c in ("p", "pk", "pv", "pkv"):
+                lab = self.read(f"{draw}-{c}.json")
+                guitar, = (p for p in lab["mix"]["parts"] if p["part"] == "guitar")
+                with self.subTest(draw=i, recording=c):
+                    self.assertTrue(any(r.startswith(f"{c}|a{i:02d}|") for r in rows))
+                    self.assertEqual([e for e in lab["events"] if e["instr"] == "guitar"], own["events"])
+                    self.assertEqual((guitar["sound"], guitar["takes"][0]["wav"]), ("pickup", f"{d}/pickup{k}.wav"))
+        with self.assertRaises(SystemExit):
+            self.lists("crossed", 8, sound=[f"pickup={d}/crossed.tsv"])
 
     def test_no_take_is_in_two_lists(self):
         """A list drawn apart from another holds none of its takes, though both draw from the same pools."""

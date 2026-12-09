@@ -4970,6 +4970,124 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 	}
 }
 
+// heardTakes writes two recordings of a plucked tone and a note each, and their
+// list, for corpus <dir> from to hear through its words
+func heardTakes(t *testing.T, dir string) string {
+	t.Helper()
+	var mid bytes.Buffer
+	if err := audio.WriteMIDI(&mid, []audio.RipNote{{Start: 0.1, End: 1.5, MIDI: 55, Vel: 0.8}}, nil, nil, 120, audio.Meter{}); err != nil {
+		t.Fatal(err)
+	}
+	for k, name := range []string{"a", "b"} {
+		x := make([]float64, 2*audio.AudioSampleRate)
+		for i := range x {
+			sec := float64(i) / audio.AudioSampleRate
+			x[i] = 0.4 * math.Sin(2*math.Pi*float64(196+k*55)*sec) * math.Exp(-sec/0.8)
+		}
+		writeWAV(t, filepath.Join(dir, name+".wav"), x)
+		writeFile(t, filepath.Join(dir, name+".mid"), mid.String())
+	}
+	list := filepath.Join(dir, "list.csv")
+	writeFile(t, list, "audio_filename,midi_filename\na.wav,a.mid\nb.wav,b.mid\n")
+	return list
+}
+
+// TestACorpusFromHearsATakeAsRecordedWithoutTheWords: with no word of a drive
+// or a room a recording's frames are its own samples', its label says nothing
+// of either and no WAV is written beside them, as before the words were
+func TestACorpusFromHearsATakeAsRecordedWithoutTheWords(t *testing.T) {
+	dir := t.TempDir()
+	list := heardTakes(t, dir)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s from %s\n", filepath.Join(dir, "c"), list))
+	for i := range 2 {
+		base := filepath.Join(dir, "c", fmt.Sprintf("loop_%03d", i))
+		var l corpusLoop
+		data, _ := os.ReadFile(base + ".json")
+		if err := json.Unmarshal(data, &l); err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.Open(filepath.Join(dir, l.Source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, rate, err := audio.ReadWAV(f)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := writeRows(base+".want", audio.BandFrames(x, rate)); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(base + ".bands")
+		want, _ := os.ReadFile(base + ".want")
+		if !bytes.Equal(got, want) || len(got) == 0 {
+			t.Errorf("%s: %d bytes of frames, want its samples' %d", l.Source, len(got), len(want))
+		}
+		if l.Drive != nil || l.Room != nil || bytes.Contains(data, []byte(`"drive"`)) || bytes.Contains(data, []byte(`"room"`)) {
+			t.Errorf("%s's label says what was drawn with no word to draw it: %s", l.Source, data)
+		}
+		if _, err := os.Stat(base + ".wav"); err == nil {
+			t.Errorf("%s: a WAV written with no word to change its sound", l.Source)
+		}
+	}
+}
+
+// TestATakesDriveAndRoomAreDrawnByTheSeed: a recording heard through a drive and
+// a room is heard alike at one seed, its frames, its WAV and its label to the
+// byte, its notes asking no velocity, and a labels pass writes that label without
+// hearing it; each take draws its own, and another seed others
+func TestATakesDriveAndRoomAreDrawnByTheSeed(t *testing.T) {
+	dir := t.TempDir()
+	list := heardTakes(t, dir)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	at := func(c string) string { return filepath.Join(dir, c) }
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s from %[4]s drive aug seed 3\ncorpus %[2]s from %[4]s drive aug seed 3\ncorpus %[3]s from %[4]s drive aug seed 4\n", at("one"), at("again"), at("other"), list))
+	read := func(c, file string) []byte {
+		data, err := os.ReadFile(filepath.Join(at(c), file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	labels := map[string]corpusLoop{}
+	for _, c := range []string{"one", "other"} {
+		for i := range 2 {
+			var l corpusLoop
+			if err := json.Unmarshal(read(c, fmt.Sprintf("loop_%03d.json", i)), &l); err != nil || l.Drive == nil || l.Room == nil {
+				t.Fatalf("%s loop %d: %v, want its drive's and room's draws", c, i, err)
+			}
+			if slices.ContainsFunc(l.Events, func(e corpusEvent) bool { return e.Vel != -1 }) {
+				t.Errorf("%s loop %d: a driven note asks its velocity: %+v", c, i, l.Events)
+			}
+			labels[fmt.Sprint(c, i)] = l
+		}
+	}
+	for i := range 2 {
+		for _, ext := range []string{".bands", ".json", ".wav"} {
+			name := fmt.Sprintf("loop_%03d%s", i, ext)
+			if !bytes.Equal(read("one", name), read("again", name)) {
+				t.Errorf("%s at seed 3 heard otherwise the second time", name)
+			}
+			if ext != ".json" && bytes.Equal(read("one", name), read("other", name)) {
+				t.Errorf("%s at seeds 3 and 4 the same", name)
+			}
+		}
+	}
+	if *labels["one0"].Drive == *labels["one1"].Drive || *labels["one0"].Drive == *labels["other0"].Drive || labels["one0"].Room.Reverb == labels["other0"].Room.Reverb {
+		t.Errorf("two takes or two seeds drew alike: %+v %+v %+v", labels["one0"], labels["one1"], labels["other0"])
+	}
+	heard := read("one", "loop_000.json")
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s from %s drive aug seed 3 labels\n", at("one"), list))
+	if got := read("one", "loop_000.json"); !bytes.Equal(got, heard) {
+		t.Errorf("labels wrote\n%s\nwant the heard take's\n%s", got, heard)
+	}
+}
+
 // TestAFittedRipCompressesToASong is the second stage's rule: a rip of the
 // engine's own render, its voices fitted by fit, compress matches its bars to a
 // dictionary of one-bar patterns and a song that plays them, scored by ripping

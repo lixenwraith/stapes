@@ -212,7 +212,7 @@ func layStrings(t *testing.T, set *sampleSet, ins []*sampleInstr, rng, rm *rand.
 	}
 	carry := func(int, []float64) {}
 	if rm != nil {
-		out.mic, carry = room(out.mic, rm)
+		out.mic, carry, _ = room(out.mic, rm)
 	}
 	// each note's end where its own sound at its partials no longer holds more
 	// than the rest of its channel holds there, read at hops of a quarter window,

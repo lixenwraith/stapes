@@ -1101,7 +1101,7 @@ var driveGains = [2]float64{0, 40}
 
 // drive is a guitar amplifier's, as a pedal into a speaker: the take at
 // driveLevel, a high-pass that tightens it, a gain into a soft clip biased to
-// break up unevenly, its antiderivative's slope taken so the clip folds no
+// break up unevenly, its antiderivative's slope taken so the clip folds little
 // alias back under the band, then a speaker's band and a tone, at its own level
 func drive(x []float64, rng *rand.Rand) ([]float64, corpusDrive) {
 	sr := float64(audio.AudioSampleRate)

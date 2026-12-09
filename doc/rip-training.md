@@ -996,6 +996,37 @@ level on its channel put on the microphone's by its line's gain, fitted on half
 the notes alone both know, lies nine in ten within 5.7 to 13 dB of its level laid
 on the others, as GuitarSet's own notes alone stray (the todo).
 
+### A recording's drive and room
+
+`corpus <dir> from <list>` hears each recording through what its words name, each
+drawn from a stream of its own by `seed <n>` (1 unless given) and the loop's number,
+so a list heard twice at one seed is heard alike, take by take:
+
+- `drive`, a guitar amplifier's, a pedal into a speaker, from a light break-up to a
+  full distortion: the take's loudest half second at -18 dBFS, a one-pole high-pass
+  at 80 to 720 Hz that tightens what clips, a gain of 0 to 40 dB into a tanh biased by
+  0 to 0.3 and taken by its antiderivative's slope, which folds little alias back
+  under the band, then a speaker's three one-pole low-passes at 2.5 to 6 kHz and a
+  tone band of 6 dB either way at 400 to 2,400 Hz, the take back at its own level. On a
+  decaying G3 the harmonics sit 38 dB under the fundamental at a gain of 5 dB and 8
+  dB under at 34. A driven note is as loud as the drive leaves it: its label asks no
+  velocity.
+- `aug`, a rendered loop's room (`room`, [Rip design §3](rip-design.md#3-learning)),
+  after the drive; then `codec`, as before.
+
+Its label says what was drawn: `drive` (`gain` in dB, `tight` and `speaker` in Hz,
+`bias`, `tone` in Hz and dB) and `room` (`gain`, `swell`, `low`, `bands`, `clip`,
+`squeeze`, `reverb`, `noise`, a part not drawn at 0, the clip at 1), which a labels
+pass writes again without hearing the recording. Under either word the sound heard
+is written as the loop's WAV unless `nowav`, so a driven take can be laid in a mix
+(`mixes.py --sound`); a recording at another rate than 44.1 kHz is refused under
+them. Without them a loop's frames and label are what they were, byte for byte.
+
+GuitarSet's hexaphonic pickup is a second recording of each microphone take, on its
+clock to the sample, the microphone hearing a take a median 1.6 ms after it:
+`tool/rip-lab`'s `labels/pickup.py` sums its six strings with the take's own label,
+a list for this verb (its pickup, and with `drive` its pickup driven).
+
 ### A recording's lag
 
 A recording whose file holds hits alone, as E-GMD's, is labelled where its drums

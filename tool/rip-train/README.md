@@ -249,7 +249,7 @@ within three frames; a pair that cannot be is laid free. Every place is in whole
 band frames, so a label moves with its sound to the frame.
 
 ```bash
-python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit <list> --voice <list> [--apart <takes.tsv>] --seed <n>
+python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] --seed <n>
 ```
 
 - **`lists`** draws one list, a draw a guitar take, each used once: the kit
@@ -263,11 +263,22 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit 
   `mix`, each part's level and its takes, where each lies. `list.tsv` lists
   each recording as its own condition, `<recording>|<draw>|time` or `free`,
   and the three's mix twice more against one part's label (`gkv:g`, `gkv:v`);
-  `takes.tsv` names each draw's takes.
+  `takes.tsv` names each draw's takes. With no `--voice` a draw is a guitar
+  and a kit, alone and together.
+- **A guitar's sounds.** `--sound <name>=<list>` names a guitar take's other
+  recordings, a list line by line with `--guitar`'s, each take's label holding
+  its guitar take's frames, notes and beats or the list is refused: `pickup`,
+  its six strings summed (`tool/rip-lab`'s `labels/pickup.py`), and `driven`, a
+  take heard through `corpus <dir> from`'s `drive`. A list writes each draw again
+  with the guitar heard so, on the same cut at the same level, the sound's
+  letter (`p`, `d`) in its conditions in the guitar's place (`p`, `pk`); a
+  corpus hears a mix's guitar as its own recording or one of its sounds, drawn
+  from a stream of its own. A part's label names its `sound` and keeps what its
+  take's label says it was heard through (`drive`, `room`).
 - **The table's rows.** `MIXES=<list.tsv> pipeline.sh readback table` reads it
   and puts its rows first: a guitar's notes found, false notes a minute and
   ends right, alone, under a kit and under a kit and a singer, the same notes
-  each time; sung notes found, alone and over both; a kit's hits found and
+  each time, and as each of its sounds, alone and under a kit; sung notes found, alone and over both; a kit's hits found and
   false a minute, alone, under a guitar and under both, and by drum; a
   guitar's false notes a minute by what each sounds beside (a harmonic over a
   note given, its pitch rung again, a semitone or two beside, at C6 or over,
@@ -290,9 +301,12 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> --kit 
   parts a mix, each mix drawn from the seed and its number, so a run stopped
   goes on where it stopped. A mix is a WAV, gone once stapes has written its
   frames, a MIDI file of its notes, each part on its own program (its family
-  by `programFamilies`), and its hits at their keys, a JAMS file of its beats
-  and of its parts' pitch, tracks that hold one note at a time so each note's
-  cents come back as its label gave them, and its own label; the list's row
+  by `programFamilies`), a note that starts under another of its key on a spare
+  channel of its program, one struck on the same frame a tick after it, and its
+  hits at their keys, a JAMS
+  file of its beats and of its parts' pitch over each note's own frames, tracks
+  that hold one note at a time so each note's cents come back as its label gave
+  them, and its own label; the list's row
   says `velocity` none, and `starts` placed where a sung take is in it, its
   corpus's `reach` copied into the manifest. `mixes.tsv` keeps each mix's parts,
   levels and takes. `train.py` takes the corpus by `--extra`.
@@ -543,8 +557,8 @@ To write your own:
   stands between the synthesizer and a recording: leave it on for anything a
   recording will be ripped with; turn it off only to measure the clean case.
 - **Real recordings.** One with the MIDI file it was played from is a loop of
-  its own: `corpus <dir> from <list.csv> [split <name>] [hours <h>] [codec]`
-  reads a CSV with `audio_filename` and `midi_filename` columns (and `split`
+  its own: `corpus <dir> from <list.csv> [split <name>] [hours <h>] [drive]
+  [aug] [codec] [seed n]` reads a CSV with `audio_filename` and `midi_filename` columns (and `split`
   and `duration`, as E-GMD's metadata has them, `family`, the family a
   recording's notes are played by: GuitarSet's guitar, a singer's voice,
   MusicNet's by its instrument labels, empty for a mix of families, and
@@ -560,7 +574,9 @@ To write your own:
   recordings measured together, and `starts`, `placed` where an alignment
   placed the notes' starts, which asks the onset head, and the strike head at
   their pitch, a rise within the corpus's `reach`, which `placefit.py ... reach`
-  writes: [Rip training](../../doc/rip-training.md) §3), and
+  writes: [Rip training](../../doc/rip-training.md) §3; `drive` and `aug`
+  hear each recording through a guitar amplifier's drive and a rendered loop's
+  room, drawn by `seed`, §3's drive and room), and
   `train.py --mix <dir>:<share>` draws that share of the windows from it,
   labelled by the MIDI's notes, velocities and hits, a tom's or a cymbal's an
   onset of no drum, every hit the drums', the voices unknown, and `--over

@@ -53,7 +53,7 @@ func measureLaid(notes []heardLaid, to int, rng *rand.Rand) []heardCheck {
 	}
 	carry := func(int, []float64) {}
 	if rng != nil {
-		mix, carry = room(mix, rng)
+		mix, carry, _ = room(mix, rng)
 	}
 	heard := make([]heardNote, len(notes))
 	for j, l := range notes {

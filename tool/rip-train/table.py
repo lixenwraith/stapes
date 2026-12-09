@@ -16,6 +16,8 @@ import wave
 
 import numpy as np
 
+import mixes
+
 # a column, and how a condition's line of `tune ... truth` gives its figure before any search
 READINGS = (
     ("notes", r"F1 ([0-9.]+) before"),
@@ -55,11 +57,13 @@ DRUMS = ("kick", "snare", "hihat", "tom", "cymbal")
 # a mixes list's blocks: a title, what its counts are over, its figures, and a row each: its name, the condition its part
 # is read on (the part's own label) and the one its whole mix is (the label of every part), as mixes.py names them; a row
 # after the first is set beside the first
+# a guitar heard as another of its recordings (mixes.py's sounds), alone and under a kit, set beside its own alone
+SOUNDS = tuple(row for word, s in mixes.SOUNDS.items() for row in ((f"{word}, alone", s, s), (f"{word}, under a kit", s + "k", s + "k")))
 BLOCKS = (
     ("a guitar's notes", "notes", ("found", "false a minute", "ends right"),
-     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv:g", "gkv"))),
+     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv:g", "gkv")) + SOUNDS),
     ("a guitar's false notes a minute, by what each sounds beside", "minutes", UNSAID_KINDS,
-     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv", "gkv"))),
+     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv", "gkv")) + SOUNDS),
     ("sung notes", "notes", ("found", "found where it sounds"), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("sung notes found, by how far under the take's loudest", "notes", LOUD_BANDS, (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("a guitar's notes on a line of their own", "a guitar's found", ("on its own line",),
@@ -103,7 +107,8 @@ FIGURES |= {f"{d} a minute": ((lambda d: lambda p, w: (w["by drum"].get(d, (0, 0
             for d in DRUMS}  # false, the hits a kind dropped counted: what the models heard
 OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"],
         "a guitar's found": lambda p: p["own"].get("guitar", (0, 0))[1], "sung found": lambda p: p["own"].get("voice", (0, 0))[1], "pairs": lambda p: p["pairs"]}
-MIX = re.compile(r"^(g|k|v|gk|gv|gkv|gkv:g|gkv:v)\|([^|]+)\|(time|free)$")  # a mixes list's condition: what, its draw, how laid
+GUITARS = "g" + "".join(mixes.SOUNDS.values())  # a list's letters for a guitar: its own recording, then its sounds
+MIX = re.compile(rf"^(k|v|[{GUITARS}]k?v?|[{GUITARS}]kv:[{GUITARS}v])\|([^|]+)\|(time|free)$")  # a mixes list's condition: what, its draw, how laid
 
 
 def read(path: str) -> dict[str, dict[str, float]]:

@@ -829,6 +829,17 @@ proves wrong or that a document now states, and link the document instead.
   level to the microphone's, fitted any way, missed the bound on notes left out.
   Look at the same note played again with every other string silent before
   fitting a finer one.
+- **GuitarSet's pickup lines up with its microphone by onsets, not waveforms**: the
+  debleeded strings summed and the microphone correlate 0.1 to 0.4 at lags that wander
+  with the band; a spectral onset curve each, cross-correlated, puts the microphone a
+  median 72 samples after the pickup (tenth 37, ninetieth 89). Each debleeded file is
+  normalised to its peak, and six strings summed pass full scale in four takes in five.
+- **A label carried through a MIDI file and a JAMS file** (`mixes.py`, `pickup.py`)
+  keeps two notes of one key apart by channel and start alone: audio's reader ends the
+  oldest note of a channel and key first, and `trackOf` takes the nearest start, the
+  first track on a tie. A note that starts under another of its key goes on a spare
+  channel, one struck on its frame a tick after it, and a contour is written over its
+  note's own frames: the guitar's labels in use hold cents past their notes' ends.
 - An end read over exact silence comes late: a window that holds the last few
   samples of a cut note at its edge is found. GuitarSet's channels have a floor
   37 to 59 dB under their loudest windows, and the strings' truth lays one

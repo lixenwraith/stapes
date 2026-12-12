@@ -840,6 +840,18 @@ proves wrong or that a document now states, and link the document instead.
   first track on a tie. A note that starts under another of its key goes on a spare
   channel, one struck on its frame a tick after it, and a contour is written over its
   note's own frames: the guitar's labels in use hold cents past their notes' ends.
+- A JAMS track places a MIDI note by its pitch sounding at the note's onset alone
+  (`trackOf`), whatever its channel or program: in a mix, a piano's note struck while a
+  guitar or a singer sounds its key takes that part's cents.
+- A long take's cut begins on a frame none of its notes sounds across (`Take.start`): a
+  pedalled piano's note rings for seconds (67.8% of MAESTRO 2004's are held past their
+  key's release), and one ringing into a cut's first frame unlabelled teaches a model
+  to hold back a note it hears. `Take.audio` reads the cut alone: a recording of half
+  an hour read whole is over a gigabyte of samples.
+- `TheMixes`' `TODAYS_MIXES` is the digest of what main 20ce3c4's `mixes.py` drew over
+  its fixture with no piano. To take it again from another version, load that file
+  under the module name `mixes` before importing `test_train`, and run the test's two
+  `run_main` calls and `digest`.
 - An end read over exact silence comes late: a window that holds the last few
   samples of a cut note at its edge is found. GuitarSet's channels have a floor
   37 to 59 dB under their loudest windows, and the strings' truth lays one

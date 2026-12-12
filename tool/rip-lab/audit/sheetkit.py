@@ -93,9 +93,11 @@ SPEED = ('<div class="tr speed"><span>Speed</span><button data-rate="1">1&times;
          '<button data-rate="0.25">&frac14;</button><button data-keep="1">Keep pitch</button></div>')
 
 def envelope(x, cols):
-    """a sound's least and greatest value in each of cols equal stretches of its time, for a waveform's picture"""
-    n = max(len(x) // cols, 1); x = np.asarray(x[:n * cols], float).reshape(-1, n)
-    return x.min(1), x.max(1)
+    """a sound's least and greatest value in each of cols equal stretches of its time, for a waveform's picture: the
+    stretches cover the whole sound, so a waveform lies where the notes drawn under it lie"""
+    x = np.asarray(x, float); cols = max(1, min(int(cols), len(x)))
+    edges = (np.arange(cols) * len(x)) // cols
+    return np.minimum.reduceat(x, edges), np.maximum.reduceat(x, edges)
 
 def page(title, sub, intro, sections):
     """the page: its speed row stays at the top as the page scrolls (slower lowers the pitch as a tape does, so timing

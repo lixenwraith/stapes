@@ -851,6 +851,18 @@ A split is relabelled, frames kept, by the line that exported it with `labels` a
 it, `corpus <dir> from <list.csv> split train labels`: on a copy of its folder, the
 corpus other rounds read stays as it was.
 
+## The strike head's cells
+
+The strike head, either model's, is asked at each frame and pitch whether a note starts
+there, by binary cross-entropy over those cells (`losses`, `rise_loss`, [Rip training
+§8](../../doc/rip-training.md#8-a-training-step)). A cell the label's strike plane marks,
+within a frame of a note's start at its pitch, weighs `--strike-weight` (20), times
+`--again-weight` (1) where the label's `pitch` plane sounds that pitch three frames
+before; any other cell weighs 1, a pitch the `pitch` plane sounds as a silent one,
+whatever starts beside it. A hit marks the onset, its drum's line and `struck`, never a
+pitch, and weighs no cell here. The loss is the cells' sum over their count, each one in
+the count whatever it weighs, a placed start's stretch one cell asked one rise.
+
 ## A judge
 
 Which strikes of the notes model are notes is the accounting's verdict, two

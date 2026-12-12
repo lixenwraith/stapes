@@ -1782,6 +1782,40 @@ class ThePlacedStart(unittest.TestCase):
         self.assertEqual((laid["onset"][37:40].tolist(), int(plain["onset"].sum())), ([1, 1, 1], 0))
 
 
+class ARingingPitch(unittest.TestCase):
+    def test_a_pitch_ringing_where_another_is_struck_or_a_hit_falls_weighs_more_and_at_one_as_today(self):
+        """A strike cell of no strike whose pitch sounds, struck nowhere within the reach, weighs --sounding-weight times
+        more where another pitch is struck or a hit falls within it, and no other cell does: no strike of its own or cell
+        beside one, no silent pitch, no cell past the reach, no loop of placed starts. At 1 the loss is today's, written
+        out here, to the bit, and a pass's lines say on how many cells of how many windows the word weighed."""
+        events = [note(2, 90, 67, "guitar"), note(2, 30, 60, "guitar"), note(30, 90, 60, "guitar"), note(30, 80, 64, "guitar"), hit(70, 0)]
+        struck, placed = label(events, 100), label(events, 100, reach=2, placed=True)
+
+        def grad(lab, w):  # the strike head's gradient at each cell of a model at -9 everywhere
+            x, t = train.stack([train.sample(Frames(100), lab, 0, 100, 2)])
+            model = Heard(100)
+            model.y.requires_grad_(True)
+            with mock.patch.multiple(train, STRIKE_SOUNDING=w, SOUNDING_REACH=3):
+                train.losses(model, x, t)["strike"].backward()
+            return model.y.grad[0, :, model.cfg.slice("strike")]
+        want = torch.zeros(100, ripmodels.PITCHES, dtype=torch.bool)
+        want[27:34, 67 - LOW] = True  # 67 rings as 60 and 64 are struck at 30; 60, struck again there, does not
+        want[67:74, [60 - LOW, 64 - LOW, 67 - LOW]] = True  # each rings as the kick falls at 70
+        g, one = grad(struck, 3.0), grad(struck, 1.0)
+        self.assertTrue(torch.equal(g != one, want))
+        torch.testing.assert_close(g[want], 3 * one[want])
+        self.assertTrue(torch.equal(grad(placed, 3.0), grad(placed, 1.0)))
+        x, t = train.stack([train.sample(Frames(100), struck, 0, 100, 2)])
+        model = Heard(100)
+        weight = train.STRIKE_POS * (1 + (train.STRIKE_AGAIN - 1) * torch.nn.functional.pad(t["pitch"][:, :-3], (0, 0, 3, 0)))
+        today = train.rise_loss(model.y[..., model.cfg.slice("strike")], t["strike"], t["pitchstretch"], weight, t["pitchstarts"], t["valid"])
+        self.assertTrue(torch.equal(train.losses(model, x, t)["strike"], today))
+        with tempfile.TemporaryDirectory() as d:  # a loop a window long: 67 rings as 64 is struck at 12, both as a kick falls at 24
+            corpus(d, [{"events": [note(0, 32, 67, "guitar"), note(12, 32, 64, "guitar"), hit(24, 0)]}], 32)
+            said = run("--corpus", d, "--out", os.path.join(d, "out.bin"), "--sounding-weight", "2", "--sounding-reach", "3")
+        self.assertRegex(said, r"(?m)^step 1 loss \d+\.\d{3}, sounding weight on 21 cells in 1 of 1 windows \(")
+
+
 class Drawn:
     """a stream whose every draw lies at one share of its range"""
 

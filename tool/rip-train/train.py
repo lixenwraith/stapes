@@ -805,6 +805,8 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
 STRIKE_POS = 20.0  # a strike's weight against the frames without one
 DIP = 0.0  # the share of the channel's windows given a dip under the melody, as a phone across a room hears one
 STRIKE_AGAIN = 1.0  # and a strike of a pitch still sounding, the most missed of all, by this much more
+STRIKE_SOUNDING = 1.0  # a cell of no strike of a pitch ringing as another starts or a hit falls, by this much more than another
+SOUNDING_REACH = 3  # the frames either side of that start or hit, and of the pitch's own start, which keeps its cells out
 CENTS_GRAIN = 0.001  # a label's cents are written to a tenth: a miss under it, in semitones, says no more
 EVEN_GLIDES = False  # the gliding readings half the cents loss wherever a batch holds them, a few in a hundred of its readings
 SPREAD = 0.2  # the stated error's weight in the total: its own row of weights learns as fast as any, the layers under it less from it
@@ -906,12 +908,14 @@ def unask_family(model) -> None:
         model.out.weight[at], model.out.bias[at] = 0, 0
 
 
-def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, weight: torch.Tensor, starts: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
+def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, weight: torch.Tensor, starts: torch.Tensor, valid: torch.Tensor,
+              scale: torch.Tensor | None = None) -> torch.Tensor:
     """a head's loss where a stretch asks one rise, doc/rip-training.md §8, each [windows, frames, cells] but valid: a cell
-    outside every stretch asked its mark; a stretch's cells asked nothing but another event's mark, and a stretch the
-    window holds whole, a cell's stretches that touch being one, asked a rise at its highest frame, weighed as its starts'
-    marks most are; a mean over the frames of their cells' mean, a stretch weighing a cell, every cell's where none is"""
-    l = F.binary_cross_entropy_with_logits(logits, marks, pos_weight=weight, reduction="none")
+    outside every stretch asked its mark, its term times scale where given; a stretch's cells asked nothing but another
+    event's mark, and a stretch the window holds whole, a cell's stretches that touch being one, asked a rise at its highest
+    frame, weighed as its starts' marks most are; a mean over the frames of their cells' mean, a stretch weighing a cell,
+    every cell's where none is"""
+    l = F.binary_cross_entropy_with_logits(logits, marks, weight=scale, pos_weight=weight, reduction="none")
     cells = torch.where(stretch > 0, marks, 1.0)
     inside = (stretch > 0).transpose(1, 2)  # a cell's frames in a row, so a run is one cell's
     before = torch.zeros_like(inside)
@@ -922,6 +926,16 @@ def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, 
     rose = F.binary_cross_entropy_with_logits(top, torch.ones_like(top), pos_weight=most(torch.where(starts > 0, weight, 0.0)), reduction="none")
     k = logits.shape[-1]
     return (((l * cells).mean(-1) * valid).sum() + (rose * whole).sum() / k) / ((cells.mean(-1) * valid).sum() + whole.sum() / k).clamp(min=1)
+
+
+def sounding(t: dict) -> torch.Tensor:
+    """the strike head's cells STRIKE_SOUNDING weighs, [windows, frames, pitches]: a pitch sounding by its label, struck
+    nowhere within SOUNDING_REACH frames, while another pitch is struck or a hit falls within them; none on a loop's frames
+    whose starts are placed, its strikes stretches, nor past its end"""
+    near = lambda x: F.max_pool1d(x.transpose(1, 2), 2 * SOUNDING_REACH - 1, 1, SOUNDING_REACH - 1).transpose(1, 2)  # a mark is a start's frame and one either side
+    own = near(t["strike"])
+    other = torch.maximum(own.amax(-1, keepdim=True), near(t["struck"][..., None]))
+    return t["pitch"] * (1 - own) * other * ((1 - t["placed"]) * t["valid"])[..., None]
 
 
 def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tensor | None = None) -> dict:
@@ -936,13 +950,14 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
         l = F.binary_cross_entropy_with_logits(logits, target, pos_weight=torch.as_tensor(pos_weight, device=logits.device), reduction="none")
         return (l.mean(-1) * asked).sum() / asked.sum().clamp(min=1)
     weight = STRIKE_POS * (1 + (STRIKE_AGAIN - 1) * F.pad(t["pitch"][:, :-3], (0, 0, 3, 0)))  # a strike's, of a pitch still sounding the more
+    beside = {"scale": 1 + (STRIKE_SOUNDING - 1) * sounding(t)} if STRIKE_SOUNDING != 1 else {}  # at 1 no term of it: the loss as before, to the bit
     hearing = valid * (1 - t["left"])  # a hit its label left out asks what hears a strike nothing
     out = {
         "onset": rise_loss(y[..., cfg.slice("onset")], t["onset"][..., None], t["stretch"][..., None], torch.as_tensor(8.0, device=y.device), t["starts"][..., None], hearing),
         "drums": bce("drums", t["drums"], 8.0, hearing * (1 - t["kit"])),  # a kit's pieces name no line
         "pitch": bce("pitch", t["pitch"], 12.0),
         "voicing": bce("voicing", t["voicing"], 2.0),
-        "strike": rise_loss(y[..., cfg.slice("strike")], t["strike"], t["pitchstretch"], weight, t["pitchstarts"], valid),
+        "strike": rise_loss(y[..., cfg.slice("strike")], t["strike"], t["pitchstretch"], weight, t["pitchstarts"], valid, **beside),
         "release": bce("release", t["release"], 20.0),
     }
     heard = t["heard"] * valid[..., None]
@@ -1246,7 +1261,7 @@ GROWN_WINDOWS = 8  # the windows of the first loops a grown long convolution's s
 
 
 def main() -> None:
-    global RING, STRIKE_POS, STRIKE_AGAIN, DIP, FAMILY_HOLDOUT, EVEN_GLIDES, PLAYS, FAMILY_UNASKED
+    global RING, STRIKE_POS, STRIKE_AGAIN, STRIKE_SOUNDING, SOUNDING_REACH, DIP, FAMILY_HOLDOUT, EVEN_GLIDES, PLAYS, FAMILY_UNASKED
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", required=True, help="directory stapes' corpus verb wrote")
     ap.add_argument("--mix", default="", help="another corpus and the share of windows drawn from it, dir:share, such as recordings with their MIDI files (corpus <dir> from <list>)")
@@ -1269,6 +1284,9 @@ def main() -> None:
     ap.add_argument("--pcen", action="store_true", help="two more input planes, each band's PCEN and their mean, the fine plane's and the sharp one's; a notes model hears all four")
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
+    ap.add_argument("--sounding-weight", type=float, default=1.0, help="how much more a cell of no strike weighs whose pitch sounds by its label, struck nowhere within --sounding-reach "
+                    "frames, while another pitch is struck or a hit falls within them: a note ringing on under a strum or a kit's hit, no strike of its own; a loop of placed starts as without it")
+    ap.add_argument("--sounding-reach", type=int, default=SOUNDING_REACH, help="the frames either side of a start or a hit that --sounding-weight reaches, and of the pitch's own start, which keeps its cells out")
     ap.add_argument("--ring", type=float, default=0.0, help="the share of windows with a body's ring at every attack, at one pitch whatever the note")
     ap.add_argument("--dilations", default="", help="PitchNet's long convolutions, their frames apart, comma-separated: 3,9,27 hears half a second either way; "
                     "from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")
@@ -1304,6 +1322,7 @@ def main() -> None:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     RING, STRIKE_POS, STRIKE_AGAIN, DIP, EVEN_GLIDES, PLAYS, FAMILY_UNASKED = args.ring, args.strike_weight, args.again_weight, args.dip, args.even_glides, args.plays, args.family_unasked
+    STRIKE_SOUNDING, SOUNDING_REACH = args.sounding_weight, args.sounding_reach
     FAMILY_HOLDOUT = ripmodels.FAMILIES.index(args.family_holdout) if args.family_holdout else None
 
     torch.manual_seed(args.seed)
@@ -1311,6 +1330,8 @@ def main() -> None:
         raise SystemExit(f"--seed {args.seed} --shard-seed {args.shard_seed}: each from 0 to 2**32-1, or two runs' batches could share a stream")
     if args.builders < 1:
         raise SystemExit(f"--builders {args.builders}: at least one")
+    if args.sounding_reach < 1:
+        raise SystemExit(f"--sounding-reach {args.sounding_reach}: a start's mark is its frame and one either side, so 1 at least")
     convs = [tuple(int(v) for v in c.replace("/", "x").split("x")) for c in args.convs.split(",") if c]
     if any(len(c) != 4 for c in convs):
         raise SystemExit(f"--convs {args.convs!r}: want channels x frames x features / pool, comma-separated")
@@ -1583,7 +1604,11 @@ def main() -> None:
         step += 1
         if step % 20 == 0 or step == args.steps:
             parts = " ".join(f"{k} {v.item():.3f}" for k, v in l.items() if k != "total")
-            print(f"step {step} loss {l['total'].item():.3f} ({parts}) {time.time() - t0:.0f}s", flush=True)
+            weighed = ""
+            if STRIKE_SOUNDING != 1:  # the batch's cells the sounding weight falls on, and the windows that hold one
+                at = sounding(t)
+                weighed = f", sounding weight on {int(at.sum())} cells in {int(at.flatten(1).amax(1).sum())} of {len(at)} windows"
+            print(f"step {step} loss {l['total'].item():.3f}{weighed} ({parts}) {time.time() - t0:.0f}s", flush=True)
         if step % args.every == 0 or step == args.steps:
             score()
             if args.checkpoint:

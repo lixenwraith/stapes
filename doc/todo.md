@@ -492,21 +492,17 @@ octave doubles written, and drums written where none play (the lab's
 `rounds/ear-twin/RECORD.md`, 2026-12-04; the first is mended in audio's rip, the others
 open), until the read-back holds real mixes, which only measure, and counts each.
 
-### Keep a guitar's pickup and drive only if a driven guitar gains
+### Keep a piano in the corpus's mixes only if a piano under a kit gains
 
 - Priority: P1
-- Affected files: `tune.go` (`corpusFrom`, `drive`, `heardThrough`),
-  `tool/rip-train/mixes.py` (`sounded`, `heard`, `SOUNDS`), `table.py`'s `SOUNDS`,
-  `tool/rip-lab/labels/pickup.py`
+- Affected files: `tool/rip-train/mixes.py` (`corpus`'s `--piano`, the piano's combos)
 
-The notes model has heard GuitarSet's microphone alone; `corpus <dir> from` now hears a
-take through a drive and a room, `pickup.py` gives each take its pickup and `mixes.py
---sound` lays either where the microphone's is. Read by the notes pass with these takes
-in its windows, on the mixes list of the open pool's guitar takes as microphone, pickup
-and driven pickup, alone and under a kit: a driven guitar's notes found must rise by
-over twice the interval and the microphone's rows not fall. Where they do not by
-2026-12-22, `drive`, `aug` and `seed` on `from`, `--sound`, the table's sound rows and
-`pickup.py` go.
+`mixes.py corpus --piano` lays a recorded piano in a mix, alone with a kit or a singer
+and beside a guitar. Read by the notes pass on a draw with pianos among its players,
+three seeds from the line's head: a piano's notes found under a kit must rise on two
+seeds of three by `paired.py` (over twice the difference's interval) and no row of a
+guitar fall. Where it does not by 2026-12-26, the corpus's piano and its combos go; a
+list's piano and the table's piano rows stay, as they measure.
 
 ### Hold each stand-in to its family's keys
 

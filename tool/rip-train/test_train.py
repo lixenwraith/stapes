@@ -950,7 +950,7 @@ def heard_in_go(where: tuple, prog: str, path: str, frames: np.ndarray, cfg: rip
     go, toolchain, version, module = where
     os.mkdir(prog)
     with open(os.path.join(prog, "go.mod"), "w") as f:
-        f.write(f"module heard\n\ngo {toolchain.removeprefix('go')}\n\nrequire github.com/lixenwraith/transformer {version}\n\n"
+        f.write(f"module heard\n\ngo {toolchain.removeprefix('go').split('-')[0]}\n\nrequire github.com/lixenwraith/transformer {version}\n\n"
                 f"replace github.com/lixenwraith/transformer => {module}\n")
     with open(os.path.join(prog, "main.go"), "w") as f:
         f.write(HEARD_GO)
@@ -2085,10 +2085,15 @@ def bursts(wav: str) -> list:
     return sorted({int(i) // mixes.HOP for i in on[np.diff(on, prepend=-mixes.HOP) > 64]})
 
 
+# what main 20ce3c4's mixes.py wrote over TheMixes' fixture, a list and a corpus of seed 3, before a piano was a part
+TODAYS_MIXES = "587c565da96f06ed73728afdf0ada1c1a5cc55ae645c63ad2dd1f62ebcda6be3"
+
+
 class TheMixes(unittest.TestCase):
-    """mixes.py's truth lists over takes of bursts, ten seconds each: two guitars, one at the tempo of one of the two
-    kits and one at neither's, and two singers of three takes each, drawn into two lists of one draw each"""
-    FRAMES = 861
+    """mixes.py's truth lists and corpora over takes of bursts, ten seconds each: two guitars, one at the tempo of one of
+    the two kits and one at neither's, two singers of three takes each, and two pianos of 35 s whose held notes leave
+    a few frames where none sounds, drawn into lists of one draw each"""
+    FRAMES, LONG, GAPS = 861, 3000, ((800, 1900), (600, 1500, 2400))
 
     @classmethod
     def setUpClass(cls):
@@ -2096,9 +2101,12 @@ class TheMixes(unittest.TestCase):
         d, n = cls.dir.name, cls.FRAMES
         played = lambda beats, midi=60: [{"frame": f, "end": f + 10, "drum": -1, "midi": midi, "vel": -1, "wave": -1, "family": 1} for f in beats]
         struck = lambda beats, drum: [{"frame": f, "end": f, "drum": drum, "midi": 0, "vel": -1, "wave": -1, "family": 7, "key": (36, 38)[drum]} for f in beats]
+        held = lambda gaps: [{"frame": f, "end": f + 40, "drum": -1, "midi": 48 + f % 24, "vel": 0.5, "wave": -1, "family": 0}
+                             for f in range(10, cls.LONG - 50, 20) if not any(g - 40 <= f < g + 40 for g in gaps)]
         lines = {"guitar": take(d, "g1", n, played(range(10, n, 43)), range(10, n, 43)) + take(d, "g2", n, played(range(7, n, 50)), range(7, n, 50)),
                  "kit": take(d, "k1", n, struck(range(5, n, 43), 1), range(5, n, 43)) + take(d, "k2", n, struck(range(3, n, 37), 0), range(3, n, 37)),
-                 "voice": "".join(take(d, f"s{i // 3}_{i}", 260, played(range(20, 260, 60), midi=64)) for i in range(6))}
+                 "voice": "".join(take(d, f"s{i // 3}_{i}", 260, played(range(20, 260, 60), midi=64)) for i in range(6)),
+                 "piano": "".join(take(d, f"n{i}", cls.LONG, held(gaps)) for i, gaps in enumerate(cls.GAPS))}
         for name, text in lines.items():
             with open(os.path.join(d, name + ".tsv"), "w") as f:
                 f.write(text)
@@ -2112,12 +2120,45 @@ class TheMixes(unittest.TestCase):
         with open(path) as f:
             return json.load(f) if path.endswith(".json") else f.read()
 
-    def lists(self, out: str, seed: int, name: str = "a", draws: int = 0, apart: list | None = None, sound: list | None = None) -> str:
+    def lists(self, out: str, seed: int, name: str = "a", draws: int = 0, apart: list | None = None, sound: list | None = None,
+              guitar: bool = True, piano: bool = False) -> str:
         d = self.dir.name
         with contextlib.redirect_stdout(io.StringIO()):
-            mixes.lists(argparse.Namespace(out=os.path.join(d, out), name=name, guitar=f"{d}/guitar.tsv", kit=f"{d}/kit.tsv", voice=f"{d}/voice.tsv",
-                                           draws=draws, apart=apart, seed=seed, spread=mixes.SPREAD, shortest=4.0, longest=8.0, sound=sound))
+            mixes.lists(argparse.Namespace(out=os.path.join(d, out), name=name, guitar=f"{d}/guitar.tsv" if guitar else None, kit=f"{d}/kit.tsv",
+                                           voice=f"{d}/voice.tsv", piano=f"{d}/piano.tsv" if piano else None, draws=draws, apart=apart, seed=seed,
+                                           spread=mixes.SPREAD, shortest=4.0, longest=8.0, sound=sound))
         return os.path.join(d, out)
+
+    def run_main(self, verb: str, out: str, *words: str) -> str:
+        """mixes.py run as a command over the fixture's lists, a corpus's frames written by a stapes given or by none"""
+        d = self.dir.name
+        given = [w for part in ("guitar", "kit", "voice") for w in (f"--{part}", f"{d}/{part}.tsv")]
+        argv = ["mixes.py", verb, os.path.join(d, out), *given, "--shortest", "4", "--longest", "8", *words]
+        if verb == "corpus" and "--stapes" not in words:
+            argv += ["--stapes", shutil.which("true")]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+            mixes.main()
+        return os.path.join(d, out)
+
+    def digest(self, *outs: str) -> str:
+        """every file under each folder by its path there, the folder's own path and the fixture's taken out of each"""
+        h = hashlib.sha256()
+        for out in outs:
+            for root, _, names in sorted(os.walk(out)):
+                for f in sorted(names):
+                    h.update(os.path.relpath(os.path.join(root, f), out).encode())
+                    with open(os.path.join(root, f), "rb") as fh:
+                        h.update(fh.read().replace(out.encode(), b"OUT").replace(self.dir.name.encode(), b"D"))
+        return h.hexdigest()
+
+    def pianos(self, out: str) -> list:
+        """each piano part a list or a corpus laid, with its take's label: its take, its first frame and its frames"""
+        got = []
+        for root, _, names in os.walk(out):
+            for f in sorted(n for n in names if n.endswith(".json") and not n.startswith("loop_")):
+                for part in self.read(os.path.join(root, f)).get("mix", {}).get("parts", []):
+                    got += [(self.read(t["label"]), t["from"], t["frames"]) for t in part["takes"] if part["part"] == "piano"]
+        return got
 
     def files(self, out: str) -> dict:
         """every file a list wrote, by its name, out's own path taken out of each"""
@@ -2128,9 +2169,78 @@ class TheMixes(unittest.TestCase):
         return got
 
     def test_a_seed_draws_the_same_mixes(self):
-        once, again, other = (self.files(self.lists(f"seed{k}", seed)) for k, seed in enumerate((3, 3, 4)))
+        for piano in (False, True):
+            once, again, other = (self.files(self.lists(f"seed{k}-{piano}", seed, piano=piano)) for k, seed in enumerate((3, 3, 4)))
+            self.assertEqual(once, again)
+            self.assertNotEqual(once, other)
+        once, again, other = (self.digest(self.run_main("corpus", f"corpus{k}", "--piano", f"{self.dir.name}/piano.tsv", "--mixes", "8", "--seed", str(seed)))
+                              for k, seed in enumerate((3, 3, 4)))
         self.assertEqual(once, again)
         self.assertNotEqual(once, other)
+
+    def test_without_a_pianos_list_a_draw_is_todays(self):
+        """A list and a corpus drawn with no piano's takes are, file for file, what mixes.py wrote before a piano was a
+        part (the digest main 20ce3c4's mixes.py gives over the same fixture), its default combos and all."""
+        out = self.run_main("lists", "today-list", "--name", "a", "--seed", "3")
+        corpus = self.run_main("corpus", "today-corpus", "--mixes", "12", "--batch", "5", "--seed", "3")
+        self.assertEqual(self.digest(out, corpus), TODAYS_MIXES)
+
+    def test_a_long_takes_cut_lies_within_it(self):
+        """A piano's cut lies within its take and begins on a frame that none of the take's notes sounds across, by their
+        ends, alone, under a kit and a singer and beside a guitar, in a list and in a corpus."""
+        laid = []
+        for k, (guitar, seed) in enumerate(((False, 3), (False, 9), (True, 5))):
+            laid += self.pianos(self.lists(f"long{k}", seed, guitar=guitar, piano=True))
+        laid += self.pianos(self.run_main("corpus", "long-corpus", "--piano", f"{self.dir.name}/piano.tsv", "--mixes", "12", "--combos", "nk,nkv,gnk", "--seed", "3"))
+        self.assertGreater(len(laid), 12)
+        for lab, src, frames in laid:
+            with self.subTest(src=src):
+                self.assertLessEqual(src + frames, lab["frames"])
+                self.assertFalse([e for e in lab["events"] if e["frame"] < src < e["end"]])
+
+    def test_a_pianos_label_names_a_piano(self):
+        """Every recording a piano plays in names its part and each of its notes a piano: a list's labels by part, and a
+        corpus's MIDI file by the piano's program, which stapes' `corpus from`, where go is here to build it, labels with
+        the piano's family beside the guitar's and the kit's."""
+        out = self.lists("named", 6, piano=True)
+        for f in (f for f in os.listdir(os.path.join(out, "a")) if f.endswith(".json") and "n" in f.split("-")[1].split(".")[0]):
+            lab = self.read(os.path.join(out, "a", f))
+            notes = [e for e in lab["events"] if e["vel"] == 0.5]  # the piano's, no other part's notes of that velocity
+            with self.subTest(recording=f):
+                self.assertIn("piano", [p["part"] for p in lab["mix"]["parts"]])
+                self.assertTrue(notes)
+                self.assertEqual({(e["instr"], e["family"]) for e in notes}, {("piano", F["piano"])})
+        go = shutil.which("go")
+        if go is None:
+            self.skipTest("no go here to build stapes and read the piano's corpus with")
+        stapes = os.path.join(self.dir.name, "stapes")
+        subprocess.run([go, "build", "-o", stapes, "./cmd/stapes"], cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."),
+                       check=True, capture_output=True)
+        corpus = self.run_main("corpus", "named-corpus", "--piano", f"{self.dir.name}/piano.tsv", "--mixes", "4", "--combos", "gnk", "--stapes", stapes, "--seed", "3")
+        heard = {self.read(os.path.join(corpus, f))["source"]: self.read(os.path.join(corpus, f)) for f in os.listdir(corpus) if f.startswith("loop_") and f.endswith(".json")}
+        self.assertEqual(len(heard), 4)
+        for source, lab in heard.items():
+            own = self.read(os.path.join(corpus, "mixes", source.replace(".wav", ".json")))
+            parts = {"piano": F["piano"], "guitar": F["guitar"], "kit": F["drums"]}
+            with self.subTest(mix=source):
+                self.assertEqual(sorted((e["frame"], e["midi"] if e["drum"] < 0 else e["drum"], e["family"]) for e in lab["events"]),
+                                 sorted((e["frame"], e["midi"] if e["drum"] < 0 else e["drum"], parts[e["instr"]]) for e in own["events"]))
+
+    def test_notes_in_either_order_are_the_same_take(self):
+        """A guitar take's other recording whose label lists two notes of one frame the other way about is the same take."""
+        d = self.dir.name
+        lab = self.read(f"{d}/g1.json")
+        chord = [dict(lab["events"][0], midi=lab["events"][0]["midi"] + 4)] + lab["events"]  # a third over its first note, listed first
+        for name, events in (("chord", chord), ("chord-turned", [chord[1], chord[0]] + chord[2:])):
+            with open(f"{d}/{name}.json", "w") as f:
+                json.dump(dict(lab, events=events), f)
+        with open(f"{d}/turned.tsv", "w") as f:
+            f.write(f"{d}/g1.wav\t{d}/chord-turned.json\tc\ttimed\n")
+        self.assertEqual(mixes.sounded([mixes.Take(f"{d}/g1.wav", f"{d}/chord.json")], [f"pickup={d}/turned.tsv"]), ["p"])
+
+    def test_a_corpus_through_a_codec_says_so_on_its_from_line(self):
+        corpus = self.run_main("corpus", "coded", "--mixes", "2", "--codec", "--seed", "3")
+        self.assertEqual(self.read(os.path.join(corpus, "mixes", "batch.slab")), f"corpus {corpus} from batch.csv codec\n")
 
     def test_a_parts_label_lies_on_its_own_cut(self):
         """Each part alone sounds a burst at every event its label gives and nowhere else, and the whole mix's label
@@ -2139,7 +2249,7 @@ class TheMixes(unittest.TestCase):
         for i in range(2):
             draw = os.path.join(out, "a", f"a{i:02d}")
             whole = self.read(f"{draw}-gkv.json")
-            for p, part in mixes.PARTS.items():
+            for p, part in ((p, part) for p, part in mixes.PARTS.items() if part in {q["part"] for q in whole["mix"]["parts"]}):
                 lab = self.read(f"{draw}-{p}.json")
                 with self.subTest(draw=i, part=part):
                     self.assertEqual(bursts(f"{draw}-{p}.wav"), sorted({e["frame"] for e in lab["events"]}))

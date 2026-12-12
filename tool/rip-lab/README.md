@@ -15,6 +15,8 @@ own files.
 - `audit/`: checks written apart from `labels/`, sharing no code with it, and
   the counts and the listening pages of a corpus
   ([its README](audit/README.md)).
+- `readings/`: a mixes list's readings set beside each other, by the table's
+  rows (`tool/rip-train/table.py`) whatever parts the list holds.
 
 ## The order
 
@@ -338,6 +340,30 @@ recording of each microphone take (GUITARSET's audio_hex-pickup_debleeded.zip, r
 The microphone hears a take a median 1.6 ms after its pickup, on the same clock (doc/rip-training.md, "A recording's drive
 and room"). Writes only under <out dir>, and takes only <corpus dir>/takes.tsv.
 ```
+
+### readings/
+
+A reading is the folder `pipeline.sh readback` leaves for a mixes list (its
+`fit/lists/mixes.tsv` and `fit/logs/mixes-*.log`), beside its list's other
+readings. Each tool reads the table's rows from `tool/rip-train/table.py` of the
+checkout it is in, or of `STAPES=<checkout>`; `python3 -m unittest discover
+tool/rip-lab/readings` runs them on readings their test makes.
+
+- **`paired.py <reading A> <reading B>`**: each row's figure under both, their
+  difference and half the 95% range of it over the same recordings drawn again
+  together 2,000 times, said `rose` or `fell` where over twice that. Two
+  readings of the same takes share most of a figure's spread, so their
+  difference is known far closer than either figure. Its columns are read by
+  position (title 34, row 28, figure 22), so they stay as they are.
+- **`stages.py <reading>...`**: for each row of notes, read on its part's own
+  label, the notes lost by the stage that lost them, those lost at the strikes
+  by their cause, and the notes added by stage. A mix read against one part's
+  label counts the other parts' notes as added.
+- **`item4.py <start's reading> <pick's reading>...`**, a pair a list: a pass
+  against its start, over a guitar's and a piano's rows under a kit. Its first
+  word is `START` where a row's notes found or ends right fell, or its false
+  notes a minute rose by more than the true notes it gained, each cause named;
+  else `ROSE` where a row's notes found rose; else `HELD`.
 
 ### datasets/egmd.py
 

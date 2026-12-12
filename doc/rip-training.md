@@ -1415,8 +1415,9 @@ about twenty at A0 and one at the top, so a low note's rise counts once.
 **`--strike-weight w`** is a strike's weight against a frame without one, 20 by default.
 **`--again-weight a`** weighs a strike of a pitch still sounding a times more, a placed start's
 rise too (§8). **`--sounding-weight s`** weighs s times a cell of no strike whose pitch
-sounds, struck nowhere within **`--sounding-reach r`** frames (3), while another pitch is
-struck or a hit falls within them, a loop of placed starts never (§8).
+sounds, struck nowhere within **`--sounding-reach r`** frames (3), while another pitch's
+start or a hit falls within them, a placed pitch's own stretch and r frames either side
+of it kept out (§8).
 
 Draws from both are by length, since E-GMD's recordings run from seconds to minutes:
 drawn by recording, the short ones would take far more of the windows than of the
@@ -1603,8 +1604,10 @@ under `--sounding-weight s`: a cell whose pitch sounds by its label, to its note
 end, struck nowhere within `--sounding-reach` frames (3), while another pitch is struck or
 a hit falls within them (`sounding`), weighs s, counting one in the mean as a strike does.
 There a ringing note is written again, a strum or a kit's hit setting off a strike of it,
-the commonest false note of a guitar under a kit; frames of placed starts take none of it,
-and at 1 the loss is as without it to the bit.
+the commonest false note of a guitar under a kit. In a loop of placed starts another
+pitch's start is its placed mark, and the pitch's own stretch, with the reach either side
+of it, keeps its cells out, so no cell inside a stretch of its pitch is weighed. At 1 the
+loss is as without it to the bit.
 
 A loop whose label holds a kit drawn from the genome asks the drums head nothing: its
 pieces name no line, and the head would be taught silence under them.

@@ -865,12 +865,13 @@ the count whatever it weighs, a placed start's stretch one cell asked one rise.
 
 `--sounding-weight w` weighs a cell w times where its pitch sounds by the `pitch` plane,
 to its note's written end, struck nowhere within `--sounding-reach` frames (3), while
-another pitch is struck or a hit falls within them: a note ringing on under a strum or
-a kit's hit, no strike of its own (`sounding`). It reads the planes a window holds, so no
-corpus is written again, and a loop of placed starts, whose strike plane is its
-stretches, is weighed as without it. At 1, its default, a pass's loss and file are as
-without it to the bit; at any other a step's line says on how many cells of its batch
-the weight fell, in how many of its windows.
+another pitch is struck or a hit falls within them: a note ringing on under a strum or a
+kit's hit, no strike of its own (`sounding`). In a loop of placed starts another pitch's
+start is its placed mark, and the pitch's own stretch, with the reach either side of it,
+keeps its cells out. It reads the planes a window holds, so no corpus is written again.
+At 1, its default, a pass's loss and file are as without it to the bit; at any other a
+step's line says on how many cells of its batch the weight fell, in how many of its
+windows.
 
 ## A judge
 

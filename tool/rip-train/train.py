@@ -806,7 +806,7 @@ STRIKE_POS = 20.0  # a strike's weight against the frames without one
 DIP = 0.0  # the share of the channel's windows given a dip under the melody, as a phone across a room hears one
 STRIKE_AGAIN = 1.0  # and a strike of a pitch still sounding, the most missed of all, by this much more
 STRIKE_SOUNDING = 1.0  # a cell of no strike of a pitch ringing as another starts or a hit falls, by this much more than another
-SOUNDING_REACH = 3  # the frames either side of that start or hit, and of the pitch's own start, which keeps its cells out
+SOUNDING_REACH = 3  # the frames either side of that start or hit, and of the pitch's own start or stretch, which keep its cells out
 CENTS_GRAIN = 0.001  # a label's cents are written to a tenth: a miss under it, in semitones, says no more
 EVEN_GLIDES = False  # the gliding readings half the cents loss wherever a batch holds them, a few in a hundred of its readings
 SPREAD = 0.2  # the stated error's weight in the total: its own row of weights learns as fast as any, the layers under it less from it
@@ -929,13 +929,14 @@ def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, 
 
 
 def sounding(t: dict) -> torch.Tensor:
-    """the strike head's cells STRIKE_SOUNDING weighs, [windows, frames, pitches]: a pitch sounding by its label, struck
-    nowhere within SOUNDING_REACH frames, while another pitch is struck or a hit falls within them; none on a loop's frames
-    whose starts are placed, its strikes stretches, nor past its end"""
-    near = lambda x: F.max_pool1d(x.transpose(1, 2), 2 * SOUNDING_REACH - 1, 1, SOUNDING_REACH - 1).transpose(1, 2)  # a mark is a start's frame and one either side
-    own = near(t["strike"])
-    other = torch.maximum(own.amax(-1, keepdim=True), near(t["struck"][..., None]))
-    return t["pitch"] * (1 - own) * other * ((1 - t["placed"]) * t["valid"])[..., None]
+    """the strike head's cells STRIKE_SOUNDING weighs, [windows, frames, pitches]: a pitch sounding by its label, its start,
+    struck or placed, nowhere within SOUNDING_REACH frames nor a stretch of its own within them, while another pitch's start
+    or a hit falls within them; none past a loop's end"""
+    near = lambda x, r: F.max_pool1d(x.transpose(1, 2), 2 * r + 1, 1, r).transpose(1, 2)
+    starts = near(torch.maximum(t["strike"], t["pitchstarts"]), SOUNDING_REACH - 1)  # a start's mark is its frame and one either side
+    own = torch.maximum(starts, near((t["pitchstretch"] > 0).float(), SOUNDING_REACH))
+    other = torch.maximum(starts.amax(-1, keepdim=True), near(t["struck"][..., None], SOUNDING_REACH - 1))
+    return t["pitch"] * (1 - own) * other * t["valid"][..., None]
 
 
 def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tensor | None = None) -> dict:
@@ -1284,9 +1285,9 @@ def main() -> None:
     ap.add_argument("--pcen", action="store_true", help="two more input planes, each band's PCEN and their mean, the fine plane's and the sharp one's; a notes model hears all four")
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
-    ap.add_argument("--sounding-weight", type=float, default=1.0, help="how much more a cell of no strike weighs whose pitch sounds by its label, struck nowhere within --sounding-reach "
-                    "frames, while another pitch is struck or a hit falls within them: a note ringing on under a strum or a kit's hit, no strike of its own; a loop of placed starts as without it")
-    ap.add_argument("--sounding-reach", type=int, default=SOUNDING_REACH, help="the frames either side of a start or a hit that --sounding-weight reaches, and of the pitch's own start, which keeps its cells out")
+    ap.add_argument("--sounding-weight", type=float, default=1.0, help="how much more a cell of no strike weighs whose pitch sounds by its label, no start of its own, struck or placed, "
+                    "nor a stretch of its own within --sounding-reach frames, while another pitch's start or a hit falls within them: a note ringing on under a strum or a kit's hit")
+    ap.add_argument("--sounding-reach", type=int, default=SOUNDING_REACH, help="the frames either side of a start or a hit that --sounding-weight reaches, and of the pitch's own start or stretch, which keep its cells out")
     ap.add_argument("--ring", type=float, default=0.0, help="the share of windows with a body's ring at every attack, at one pitch whatever the note")
     ap.add_argument("--dilations", default="", help="PitchNet's long convolutions, their frames apart, comma-separated: 3,9,27 hears half a second either way; "
                     "from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")

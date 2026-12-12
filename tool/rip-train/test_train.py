@@ -1783,28 +1783,30 @@ class ThePlacedStart(unittest.TestCase):
 
 
 class ARingingPitch(unittest.TestCase):
-    def test_a_pitch_ringing_where_another_is_struck_or_a_hit_falls_weighs_more_and_at_one_as_today(self):
-        """A strike cell of no strike whose pitch sounds, struck nowhere within the reach, weighs --sounding-weight times
-        more where another pitch is struck or a hit falls within it, and no other cell does: no strike of its own or cell
-        beside one, no silent pitch, no cell past the reach, no loop of placed starts. At 1 the loss is today's, written
-        out here, to the bit, and a pass's lines say on how many cells of how many windows the word weighed."""
-        events = [note(2, 90, 67, "guitar"), note(2, 30, 60, "guitar"), note(30, 90, 60, "guitar"), note(30, 80, 64, "guitar"), hit(70, 0)]
-        struck, placed = label(events, 100), label(events, 100, reach=2, placed=True)
-
-        def grad(lab, w):  # the strike head's gradient at each cell of a model at -9 everywhere
-            x, t = train.stack([train.sample(Frames(100), lab, 0, 100, 2)])
-            model = Heard(100)
+    def weighs(self, lab, frames, want):
+        """that --sounding-weight, 3 at a reach of 3, moves the strike head's gradient at want's cells of lab's whole loop
+        alone, three times over, a model at -9 everywhere"""
+        def grad(w):
+            x, t = train.stack([train.sample(Frames(frames), lab, 0, frames, 2)])
+            model = Heard(frames)
             model.y.requires_grad_(True)
             with mock.patch.multiple(train, STRIKE_SOUNDING=w, SOUNDING_REACH=3):
                 train.losses(model, x, t)["strike"].backward()
             return model.y.grad[0, :, model.cfg.slice("strike")]
+        g, one = grad(3.0), grad(1.0)
+        self.assertTrue(torch.equal(g != one, want))
+        torch.testing.assert_close(g[want], 3 * one[want])
+
+    def test_a_pitch_ringing_where_another_is_struck_or_a_hit_falls_weighs_more_and_at_one_as_today(self):
+        """A strike cell of no strike whose pitch sounds, struck nowhere within the reach, weighs --sounding-weight times
+        more where another pitch is struck or a hit falls within it, and no other cell does: no strike of its own or cell
+        beside one, no silent pitch, no cell past the reach. At 1 the loss is today's, written out here, to the bit, and
+        a pass's lines say on how many cells of how many windows the word weighed."""
+        struck = label([note(2, 90, 67, "guitar"), note(2, 30, 60, "guitar"), note(30, 90, 60, "guitar"), note(30, 80, 64, "guitar"), hit(70, 0)], 100)
         want = torch.zeros(100, ripmodels.PITCHES, dtype=torch.bool)
         want[27:34, 67 - LOW] = True  # 67 rings as 60 and 64 are struck at 30; 60, struck again there, does not
         want[67:74, [60 - LOW, 64 - LOW, 67 - LOW]] = True  # each rings as the kick falls at 70
-        g, one = grad(struck, 3.0), grad(struck, 1.0)
-        self.assertTrue(torch.equal(g != one, want))
-        torch.testing.assert_close(g[want], 3 * one[want])
-        self.assertTrue(torch.equal(grad(placed, 3.0), grad(placed, 1.0)))
+        self.weighs(struck, 100, want)
         x, t = train.stack([train.sample(Frames(100), struck, 0, 100, 2)])
         model = Heard(100)
         weight = train.STRIKE_POS * (1 + (train.STRIKE_AGAIN - 1) * torch.nn.functional.pad(t["pitch"][:, :-3], (0, 0, 3, 0)))
@@ -1814,6 +1816,18 @@ class ARingingPitch(unittest.TestCase):
             corpus(d, [{"events": [note(0, 32, 67, "guitar"), note(12, 32, 64, "guitar"), hit(24, 0)]}], 32)
             said = run("--corpus", d, "--out", os.path.join(d, "out.bin"), "--sounding-weight", "2", "--sounding-reach", "3")
         self.assertRegex(said, r"(?m)^step 1 loss \d+\.\d{3}, sounding weight on 21 cells in 1 of 1 windows \(")
+
+    def test_in_a_loop_of_placed_starts_a_pitch_ringing_beside_another_start_or_a_hit_weighs_more_clear_of_its_stretch(self):
+        """In a loop of placed starts the weight falls on a pitch sounding where a hit falls or another pitch's placed
+        start lies within the reach, the pitch's own stretch and the reach either side of it keeping its cells out, so
+        that no cell inside a stretch of its pitch is weighed."""
+        lab = label([note(2, 110, 67, "guitar"), note(40, 100, 64, "guitar"), note(76, 110, 60, "guitar"), hit(84, 0)], 120, reach=4, placed=True)
+        want = torch.zeros(120, ripmodels.PITCHES, dtype=torch.bool)
+        want[37:44, 67 - LOW] = True  # 67 rings as 64 is placed at 40: within the reach of its start, not all its stretch, 35 to 45
+        want[73:80, [64 - LOW, 67 - LOW]] = True  # 64 and 67 ring as 60 is placed at 76
+        want[81:88, [64 - LOW, 67 - LOW]] = True  # and as the kick falls at 84
+        want[85:88, 60 - LOW] = True  # 60's own stretch, 71 to 81, and the reach past it keep its cells out to 84
+        self.weighs(lab, 120, want)
 
 
 class Drawn:

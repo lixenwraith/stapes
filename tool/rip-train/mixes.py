@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Recorded takes of different sets laid over each other, each at a level of its own about equal sounding loudness, on a
 cut of 20 to 40 s, a kit under a guitar downbeat on downbeat where their labels' tempos and meters agree and free where
-not. `lists` writes a truth list of held-out takes, each part alone and each mix a recording beside its label; `corpus`
-writes mixes of training takes through `corpus <dir> from`, a batch at a time, each WAV gone once its frames are written.
-A guitar take's other recordings (`--sound`, a list line by line with the guitar's) are laid where its own is: in a list
-beside it on the same cut, in a corpus drawn in its place.
+not, a piano laid free. `lists` writes a truth list of held-out takes, each part alone and each mix a recording beside its
+label; `corpus` writes mixes of training takes through `corpus <dir> from`, a batch at a time, each WAV gone once its
+frames are written. A guitar take's other recordings (`--sound`, a list line by line with the guitar's) are laid where its
+own is: in a list beside it on the same cut, in a corpus drawn in its place.
 
-    python3 mixes.py lists <out> --name <list> --guitar <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--seed 1]
-    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--sound <name>=<list>] --stapes <binary> [--mixes 0] [--seed 1]
+    python3 mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--seed 1]
+    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--seed 1]
 """
 from __future__ import annotations
 
@@ -28,10 +28,12 @@ SPREAD = 6.0  # a part's level is drawn this many dB either side of equal soundi
 SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
-PARTS = {"g": "guitar", "k": "kit", "v": "voice"}
-COMBOS = ("g", "k", "v", "gk", "gv", "gkv")  # a list's recordings a draw: each part alone, then the mixes
-SCORED = (("gkv", "g"), ("gkv", "v"))  # the three's mix against one part's label: that part's notes found under the rest
-PROGRAMS = {"g": (0, 25), "v": (1, 52)}  # a part's MIDI channel and program, its family by stapes' programFamilies
+PARTS = {"g": "guitar", "n": "piano", "k": "kit", "v": "voice"}  # a condition's letters stand in this order
+# a list's recordings a draw: each part alone, then the mixes, a piano's beside a guitar's last
+COMBOS = ("g", "n", "k", "v", "gk", "nk", "gv", "nv", "gkv", "nkv", "gn", "gnk", "gnv", "gnkv")
+# a mix against one part's label: that part's notes found under the rest
+SCORED = (("gkv", "g"), ("gkv", "v"), ("nkv", "n"), ("gnk", "g"), ("gnk", "n"))
+PROGRAMS = {"g": (0, 25), "n": (2, 0), "v": (1, 52)}  # a part's MIDI channel and program, its family by stapes' programFamilies
 SPARE = (2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15)  # channels a note goes to where its key still sounds on its part's
 LINE_KEYS = (36, 38, 42)  # a kick's, a snare's and a hihat's key where a label names none
 # a guitar take's other recordings: the word its part's label says, and the letter a list's condition puts in the guitar's
@@ -43,7 +45,7 @@ class Take:
     """a recording and its lab label, as a truth list's line names them, and the sound it is where not its own"""
 
     def __init__(self, wav: str, label: str, cond: str = ""):
-        self.wav, self.label, self.sound, self.sounds = wav, label, None, {}
+        self.wav, self.label, self.sound, self.sounds, self.quiet = wav, label, None, {}, None
         with open(label) as f:
             self.lab = json.load(f)
         with wave.open(wav) as w:
@@ -52,10 +54,27 @@ class Take:
             self.frames = w.getnframes() // HOP
         self.singer = cond.split("|")[1] if cond.count("|") == 2 else os.path.basename(wav).split("_")[0]  # set|who|take
 
-    def audio(self) -> np.ndarray:
+    def audio(self, src: int, n: int) -> np.ndarray:
+        """its n frames from frame src, one channel: a long take is read no further"""
         with wave.open(self.wav) as w:
-            x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float64)
+            w.setpos(src * HOP)
+            x = np.frombuffer(w.readframes(n * HOP), "<i2").astype(np.float64)
             return x.reshape(-1, w.getnchannels()).mean(1) / 32768
+
+    def start(self, lo: int, hi: int, rng: random.Random) -> int:
+        """a frame from lo to hi that no note of its label sounds across, its end where the damper falls: a cut begun
+        there hears no note its label leaves out"""
+        if self.quiet is None:
+            on = np.zeros(self.frames + 1, int)
+            for e in self.lab["events"]:
+                if e["drum"] < 0 and e.get("midi", 0) > 0 and e["end"] > e["frame"] + 1:
+                    on[min(e["frame"] + 1, self.frames)] += 1
+                    on[min(e["end"], self.frames)] -= 1
+            self.quiet = np.flatnonzero(np.cumsum(on)[:self.frames] == 0)
+        at = self.quiet[(self.quiet >= lo) & (self.quiet <= hi)]
+        if not len(at):
+            raise ValueError(f"{self.wav}: no frame from {lo} to {hi} where none of its notes sounds")
+        return int(at[rng.randrange(len(at))])
 
 
 def takes(path: str | None) -> list[Take]:
@@ -69,7 +88,7 @@ def takes(path: str | None) -> list[Take]:
 def sounded(guitars: list[Take], specs: list[str] | None) -> list[str]:
     """each guitar take given its other recordings, `<name>=<list>` a sound, its list's lines the guitar's in order, a
     take refused unless its label holds the guitar take's frames, notes and beats; the sounds' letters"""
-    notes = lambda lab: [(e["frame"], e["end"], e["midi"]) for e in lab["events"] if e["drum"] < 0 and e.get("midi", 0) > 0]
+    notes = lambda lab: sorted((e["frame"], e["end"], e["midi"]) for e in lab["events"] if e["drum"] < 0 and e.get("midi", 0) > 0)
     same = lambda a, b: (a["frames"], notes(a), a.get("beats"), a.get("downbeats")) == (b["frames"], notes(b), b.get("beats"), b.get("downbeats"))
     letters = []
     for spec in specs or []:
@@ -134,27 +153,32 @@ class Draw:
 
 
 def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: list[Take], spread: float,
-         shortest: float, longest: float) -> Draw:
-    """a draw of the takes given, a part given none left out: the cut within the guitar's take, or the kit's with no
-    guitar; the kit under the guitar in time where laid finds a place, else where it covers the cut; then the singer's
-    takes one after another from near the start"""
+         shortest: float, longest: float, piano: Take | None = None) -> Draw:
+    """a draw of the takes given, a part given none left out: the cut within the guitar's take, else the piano's, else
+    the kit's, a piano's begun where none of its notes sounds; a piano laid free, beside a guitar on a cut of its own; the
+    kit under the guitar in time where laid finds a place, else where it covers the cut; then the singer's takes one after
+    another from near the start"""
     lo_n, hi_n = round(shortest / FRAME), round(longest / FRAME)
     off = laid(g, k, lo_n, rng) if g and k else None
-    base = g or k
+    base = g or piano or k
     lo, hi = (max(0, off), min(g.frames, off + k.frames)) if off is not None else (0, base.frames if base else hi_n)
     most = min(hi_n, hi - lo)
-    if g and k and off is None:  # free: a cut the kit covers whole where it is long enough
+    if (g or piano) and k and off is None:  # free: a cut the kit covers whole where it is long enough
         most = min(most, max(k.frames, lo_n))
     if most < lo_n:
         raise ValueError(f"{base.wav}: {(hi - lo) * FRAME:.1f} s, under a cut's {shortest:g}")
     n = rng.randint(lo_n, most)
-    a = rng.randint(lo, hi - n)
+    a = piano.start(lo, hi - n, rng) if base is piano else rng.randint(lo, hi - n)
     d = Draw(name, n, off is not None, spread)
     if g:
         d.parts["g"] = [(g, a, 0, n)]
+    if piano and base is piano:
+        d.parts["n"] = [(piano, a, 0, n)]
+    elif piano:
+        d.parts["n"] = [(piano, piano.start(0, piano.frames - n, rng), 0, n)] if piano.frames >= n else [(piano, 0, rng.randint(0, n - piano.frames), piano.frames)]
     if k and off is not None:
         d.parts["k"] = [(k, a - off, 0, n)]
-    elif k and g:
+    elif k and (g or piano):
         d.parts["k"] = [(k, rng.randint(0, k.frames - n), 0, n)] if k.frames >= n else [(k, 0, rng.randint(0, n - k.frames), k.frames)]
     elif k:
         d.parts["k"] = [(k, a, 0, n)]
@@ -187,7 +211,7 @@ def sound(d: Draw) -> dict[str, np.ndarray]:
     for p, segs in d.parts.items():
         x = np.zeros(d.frames * HOP)
         for t, src, at, n in segs:
-            y = t.audio()[src * HOP:(src + n) * HOP]
+            y = t.audio(src, n)
             x[at * HOP:at * HOP + len(y)] += y
         out[p] = x * 10 ** ((d.levels[p] - loudness(x)) / 20)
     return out
@@ -211,9 +235,10 @@ def events(d: Draw, combo: str) -> tuple[list, list]:
 
 
 def bars(d: Draw, combo: str) -> tuple[list, list]:
-    """a recording's beats and bar lines: the guitar's where it plays, else the kit's, none where both play laid free"""
+    """a recording's beats and bar lines: the guitar's where it plays, else the kit's, none where both play laid free or
+    a piano plays, its label holding none"""
     p = "g" if "g" in combo else "k"
-    if p not in combo or p not in d.parts or ("g" in combo and "k" in combo and not d.timed):
+    if "n" in combo or p not in combo or p not in d.parts or ("g" in combo and "k" in combo and not d.timed):
         return [], []
     (t, src, at, n), = d.parts[p]
     moved = lambda xs: [x - src + at for x in xs if src <= x < src + n]
@@ -244,18 +269,21 @@ def write_wav(path: str, x: np.ndarray) -> None:
 
 
 def lists(args) -> None:
-    """a truth list of held-out takes: a draw a guitar take, each used once, the kit laid in time where one is, else the
-    least used kit laid free, and a singer's takes in turn, each used once; a take a list named apart holds left out"""
+    """a truth list of held-out takes: a draw a guitar take, else a piano take, each used once, a guitar's beside a piano's
+    where both are given, the kit laid in time where one is, else the least used kit laid free, and a singer's takes in
+    turn, each used once; a take a list named apart holds left out"""
+    if not args.guitar and not args.piano:
+        raise SystemExit("a list draws a guitar's takes or a piano's: --guitar, --piano or both")
     rng = random.Random(args.seed)
     apart = set()
     for f in args.apart or []:
         with open(f) as fh:
             apart |= {line.split("\t")[2] for line in fh if line.strip()}
     shortest = round(args.shortest / FRAME)
-    pools = [takes(f) for f in (args.guitar, args.kit, args.voice)]
+    pools = [takes(f) for f in (args.guitar, args.kit, args.voice, args.piano)]
     letters = sounded(pools[0], args.sound)
     left = sum(1 for pool in pools for t in pool if t.wav in apart)
-    guitars, kits, voices = [[t for t in pool if t.wav not in apart and (t.frames >= shortest or pool is pools[2])] for pool in pools]
+    guitars, kits, voices, pianos = [[t for t in pool if t.wav not in apart and (t.frames >= shortest or pool is pools[2])] for pool in pools]
     rng.shuffle(guitars), rng.shuffle(kits)
     singers = {}
     for t in voices:
@@ -264,18 +292,20 @@ def lists(args) -> None:
     rng.shuffle(order)
     for v in order:
         rng.shuffle(singers[v])
+    rng.shuffle(pianos)
     used = {k.wav: 0 for k in kits}
     os.makedirs(f"{args.out}/{args.name}")
     rows, kept = [], []
-    for i, g in enumerate(guitars[:args.draws or None]):
+    leads = list(zip(guitars, pianos)) if guitars and pianos else [(g, None) for g in guitars] or [(None, p) for p in pianos]
+    for i, (g, piano) in enumerate(leads[:args.draws or None]):
         pick = sorted(kits, key=lambda k: used[k.wav])  # the least used first, a list's kits laid again only when all are
-        k = next((k for k in pick if laid(g, k, shortest, random.Random(0)) is not None), pick[0])
+        k = next((k for k in pick if g and laid(g, k, shortest, random.Random(0)) is not None), pick[0])
         used[k.wav] += 1
         tag = f"{args.name[0]}{i:02d}"
         voice = next((singers[v] for v in order[i % len(order):] + order if singers[v]), []) if order else []
         if voices and not voice:
             raise SystemExit(f"no singer's take left for draw {tag}")
-        d = draw(tag, rng, g, k, voice, args.spread, args.shortest, args.longest)
+        d = draw(tag, rng, g, k, voice, args.spread, args.shortest, args.longest, piano)
         for t, *_ in d.parts.get("v", []):
             voice.remove(t)
         # the draw heard with its guitar's own recording and with each sound in its place, and each recording: its name,
@@ -291,9 +321,8 @@ def lists(args) -> None:
             with open(f"{at}-{name}.json", "w") as f:
                 json.dump(label(drawn[s], c, scale), f)
             rows.append(f"{at}-{name}.wav\t{at}-{name}.json\t{name}|{tag}|{how}\ttimed pieces")
-        if "v" in d.parts:
-            rows += [f"{at}-{mix.replace('g', s)}.wav\t{at}-{part.replace('g', s)}.json\t{mix.replace('g', s)}:{part.replace('g', s)}|{tag}|{how}\ttimed pieces"
-                     for s in ["g"] + letters for mix, part in SCORED]
+        rows += [f"{at}-{mix.replace('g', s)}.wav\t{at}-{part.replace('g', s)}.json\t{mix.replace('g', s)}:{part.replace('g', s)}|{tag}|{how}\ttimed pieces"
+                 for s in ["g"] + letters for mix, part in SCORED if all(p in d.parts for p in mix) and (s == "g" or "g" in mix)]
         kept += [f"{tag}\t{PARTS[p]}\t{t.wav}\t{t.label}" for p, segs in d.parts.items() for t, *_ in segs]
         kept += [f"{tag}\t{PARTS['g']} {t.sounds[s].sound}\t{t.sounds[s].wav}\t{t.sounds[s].label}" for s in letters for t, *_ in d.parts["g"]]
     for file, lines in (("list.tsv", rows), ("takes.tsv", kept)):
@@ -301,7 +330,8 @@ def lists(args) -> None:
             f.write("\n".join(lines) + "\n")
     draws = len({row.split("\t")[2].split("|")[1] for row in rows})
     print(f"{args.name}: {draws} draws, {len({row.split(chr(9))[0] for row in rows})} recordings, {sum(1 for r in rows if r.split(chr(9))[2].startswith('gk|') and '|time' in r)} "
-          f"guitars with a kit laid in time, {len({k for k, n in used.items() if n})} kits, {len(kept)} takes; {left} take(s) of a list apart left out")
+          f"guitars with a kit laid in time, {sum(1 for _, p in leads[:draws] if p)} pianos, {len({k for k, n in used.items() if n})} kits, {len(kept)} takes; "
+          f"{left} take(s) of a list apart left out")
 
 
 def struck(notes: list) -> list:
@@ -321,7 +351,8 @@ def midi(notes: list, hits: list) -> bytes:
     the drum channel at its key"""
     tick = lambda frame: round(frame * FRAME * 960)
     msgs = [[0, 0, bytes([0xC0 | ch, prog])] for ch, prog in sorted({PROGRAMS[p] for p, _ in notes})]
-    chans, spare = {p: [PROGRAMS[p][0]] for p, _ in notes}, iter(SPARE)  # a part's channels, its own first
+    chans = {p: [PROGRAMS[p][0]] for p, _ in notes}  # a part's channels, its own first
+    spare = iter([c for c in SPARE if c not in {PROGRAMS[p][0] for p in chans}])
     held = {}  # a channel's key: its last note's off
     for p, e, lag in struck(notes):
         on, key = tick(e["frame"]) + lag, e["midi"]
@@ -386,8 +417,8 @@ def corpus(args) -> None:
     and its number, so a run stopped goes on where it stopped; each mix's MIDI, JAMS and label stay for a later `labels`"""
     pools = {p: takes(getattr(args, PARTS[p])) for p in PARTS}
     letters = sounded(pools["g"], args.sound)
-    long = {p: [t for t in pools[p] if t.frames * FRAME >= args.shortest] for p in "gk"}  # a part the cut lies within
-    combos = [c for c in args.combos.split(",") if all(pools[p] for p in c) and (long["g"] if "g" in c else long["k"] if "k" in c else True)]
+    long = {p: [t for t in pools[p] if t.frames * FRAME >= args.shortest] for p in "gnk"}  # a part the cut lies within
+    combos = [c for c in args.combos.split(",") if all(pools[p] for p in c) and next((long[p] for p in "gnk" if p in c), True)]
     work, state = os.path.join(args.dir, "mixes"), os.path.join(args.dir, "mixes.tsv")
     os.makedirs(work, exist_ok=True)
     done = sum(1 for _ in open(state)) if os.path.exists(state) else 0
@@ -398,11 +429,12 @@ def corpus(args) -> None:
         for i in batch:
             rng = random.Random(f"{args.seed}/{i}")
             c = rng.choice(combos)
-            pick = {p: rng.choice(pools[p] if p == "k" and "g" in c else long[p]) for p in "gk" if p in c}
+            pick = {p: rng.choice(pools[p] if p == "k" and ("g" in c or "n" in c) else long[p]) for p in "gnk" if p in c}
             singer = rng.choice(sorted({t.singer for t in pools["v"]})) if "v" in c else None
             voice = [t for t in pools["v"] if t.singer == singer]
             try:
-                d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.shortest, args.longest)
+                d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.shortest, args.longest,
+                         pick.get("n"))
             except ValueError as e:
                 print(f"mix {i}: {e}")
                 made.append((i, c, None))
@@ -431,7 +463,7 @@ def corpus(args) -> None:
         with open(f"{work}/batch.csv", "w") as f:
             f.write("\n".join(rows) + "\n")
         with open(f"{work}/batch.slab", "w") as f:
-            f.write(f"corpus {os.path.abspath(args.dir)} from batch.csv\n")
+            f.write(f"corpus {os.path.abspath(args.dir)} from batch.csv{' codec' if args.codec else ''}\n")
         with tempfile.TemporaryDirectory() as bare:  # no model and no override of the bank, as pipeline.sh's corpus runs
             subprocess.run([args.stapes, "-headless", "-config-dir", bare, "-s", f"{work}/batch.slab"], check=True,
                            env=dict(os.environ, XDG_CONFIG_HOME=bare), stdin=subprocess.DEVNULL)
@@ -457,19 +489,21 @@ def main() -> None:
         p = sub.add_parser(verb)
         p.add_argument(where)
         for s in PARTS.values():
-            p.add_argument(f"--{s}", required=verb == "lists" and s != "voice", help=f"{s} takes, a line `wav<TAB>label[...]`")
+            p.add_argument(f"--{s}", required=verb == "lists" and s == "kit", help=f"{s} takes, a line `wav<TAB>label[...]`")
         p.add_argument("--sound", action="append", help=f"<name>=<list>: the guitar takes' other recordings, line by line, a name of {', '.join(SOUNDS)}")
         p.add_argument("--seed", type=int, default=1)
         p.add_argument("--spread", type=float, default=SPREAD, help="dB a part's level is drawn either side of equal loudness")
         p.add_argument("--shortest", type=float, default=SHORTEST)
         p.add_argument("--longest", type=float, default=LONGEST)
     sub.choices["lists"].add_argument("--name", required=True, help="the list's name, its folder under out and its draws' first letter")
-    sub.choices["lists"].add_argument("--draws", type=int, default=0, help="draws, six recordings each; 0 for a guitar take each")
+    sub.choices["lists"].add_argument("--draws", type=int, default=0, help="draws, a recording a mix each; 0 for a guitar or a piano take each")
     sub.choices["lists"].add_argument("--apart", action="append", help="another list's takes.tsv, whose takes this one leaves out")
     sub.choices["corpus"].add_argument("--stapes", required=True, help="the stapes binary that writes the frames")
     sub.choices["corpus"].add_argument("--mixes", type=int, default=0, help="mixes in all, 0 for without end")
     sub.choices["corpus"].add_argument("--batch", type=int, default=50, help="mixes a corpus run writes")
-    sub.choices["corpus"].add_argument("--combos", default="gk,gv,kv,gkv", help="the parts a mix holds, by commas, one drawn a mix")
+    sub.choices["corpus"].add_argument("--combos", default="gk,gv,kv,gkv,nk,nv,nkv,gn,gnk,gnv,gnkv",
+                                       help="the parts a mix holds, by commas, one drawn a mix; those a list given none of left out")
+    sub.choices["corpus"].add_argument("--codec", action="store_true", help="a third of the mixes through a lossy codec and back")
     args = ap.parse_args()
     lists(args) if args.verb == "lists" else corpus(args)
 

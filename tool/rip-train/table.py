@@ -61,9 +61,12 @@ DRUMS = ("kick", "snare", "hihat", "tom", "cymbal")
 SOUNDS = tuple(row for word, s in mixes.SOUNDS.items() for row in ((f"{word}, alone", s, s), (f"{word}, under a kit", s + "k", s + "k")))
 BLOCKS = (
     ("a guitar's notes", "notes", ("found", "false a minute", "ends right"),
-     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv:g", "gkv")) + SOUNDS),
+     (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv:g", "gkv"), ("beside a piano under a kit", "gnk:g", "gnk"))
+     + SOUNDS),
     ("a guitar's false notes a minute, by what each sounds beside", "minutes", UNSAID_KINDS,
      (("alone", "g", "g"), ("under a kit", "gk", "gk"), ("under a kit and a singer", "gkv", "gkv")) + SOUNDS),
+    ("a piano's notes", "notes", ("found", "false a minute", "ends right"),
+     (("alone", "n", "n"), ("under a kit", "nk", "nk"), ("under a kit and a singer", "nkv:n", "nkv"), ("beside a guitar under a kit", "gnk:n", "gnk"))),
     ("sung notes", "notes", ("found", "found where it sounds"), (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("sung notes found, by how far under the take's loudest", "notes", LOUD_BANDS, (("alone", "v", "v"), ("over a guitar and a kit", "gkv:v", "gkv"))),
     ("a guitar's notes on a line of their own", "a guitar's found", ("on its own line",),
@@ -108,7 +111,8 @@ FIGURES |= {f"{d} a minute": ((lambda d: lambda p, w: (w["by drum"].get(d, (0, 0
 OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"],
         "a guitar's found": lambda p: p["own"].get("guitar", (0, 0))[1], "sung found": lambda p: p["own"].get("voice", (0, 0))[1], "pairs": lambda p: p["pairs"]}
 GUITARS = "g" + "".join(mixes.SOUNDS.values())  # a list's letters for a guitar: its own recording, then its sounds
-MIX = re.compile(rf"^(k|v|[{GUITARS}]k?v?|[{GUITARS}]kv:[{GUITARS}v])\|([^|]+)\|(time|free)$")  # a mixes list's condition: what, its draw, how laid
+# a mixes list's condition: its parts in mixes.py's order and the one part a mix is read against, its draw, how laid
+MIX = re.compile(rf"^((?=[{GUITARS}nkv])[{GUITARS}]?n?k?v?(?::[{GUITARS}nv])?)\|([^|]+)\|(time|free)$")
 
 
 def read(path: str) -> dict[str, dict[str, float]]:

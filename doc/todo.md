@@ -645,6 +645,24 @@ full-scale peak where its comment says a third clip, so the bank's levels move
 the corpus's bytes; decide whether a loop meets its room at a drawn level, as the
 lag's fit does.
 
+### Teach the notes model a pitch that rings on under a strum or a hit
+
+- Priority: P1
+- Affected files: `tool/rip-train` (a notes pass's recipe); read through the audio
+  library's accounting (`account.go`), which writes these notes
+
+Under a kit half of a guitar's false notes in a mix are written by the accounting, and
+most of those are a note still ringing written again: another string's onset or a
+kit's hit sets off a strike on its pitch, the decoders refuse it, and the judge brings
+it back, cutting the right note short and writing its tail as a second note. The stage
+brings back about four right notes for each false one and nothing it reads tells the
+two apart: under a kit the notes model's heads, far more than the accounting's fit,
+move the judge's verdict (the lab's `rounds/cx/RECORD.md`, 2026-12-12). What closes
+it: a notes pass aimed at a pitch that rings on under a strum or a hit, after which the
+lab's count of the accounting's notes by class (`rounds/cx/README.md`) finds fewer
+written again on the mixes list (258 of a guitar's 711 false notes under a kit on the
+line installed 2026-12-12) and no row of notes found falls.
+
 ### Carry a pass's rate further
 
 - Priority: P2

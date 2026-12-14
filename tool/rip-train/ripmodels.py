@@ -52,7 +52,7 @@ def refused(what: str, layout) -> str:
 # level 0 (ripBandLevels, ripLevelBand), a level's transform twice its window, and Resample's low-pass taps
 RATE, HOP, N = 22050, 256, 2048
 LEVELS, LEVEL_BAND, PAD, TAPS = 6, 158, 2, 31
-AHEAD = ((N // 2 + TAPS // 2) << (LEVELS - 1)) - TAPS // 2  # the samples past a frame's centre its longest window reads, RipBandsAhead
+AHEAD = ((N // 2 + TAPS // 2) << (LEVELS - 1)) - TAPS // 2  # the samples past a frame's center its longest window reads, RipBandsAhead
 
 
 def band_hz(k):
@@ -78,7 +78,7 @@ def _power(x: np.ndarray) -> np.ndarray:
 @functools.cache
 def _bands() -> tuple:
     """each band of the fine plane then the sharp one, as (level, first bin, weights): a triangle from the band
-    under to the band over, a bin either side at least, scaled so a unit cosine at its centre reads one"""
+    under to the band over, a bin either side at least, scaled so a unit cosine at its center reads one"""
     out = []
     for k, level in [(k, band_level(k)) for k in range(BANDS)] + [(k, 0) for k in range(BANDS)]:
         rate = RATE / (1 << level)
@@ -107,7 +107,7 @@ def _halve(x: np.ndarray) -> np.ndarray:
 
 
 def band_energy(x: np.ndarray) -> np.ndarray:
-    """BandStream's energies of a recording at RATE, a row a frame on the rip's grid, frame t centred on sample
+    """BandStream's energies of a recording at RATE, a row a frame on the rip's grid, frame t centered on sample
     t*HOP: each band under its weights, the fine plane's at its level and the sharp plane's at level 0"""
     levels, bands, hann = [np.asarray(x, np.float64)], _bands(), _hann()
     for _ in range(1, LEVELS):
@@ -135,7 +135,7 @@ def band_frames(x: np.ndarray) -> np.ndarray:
 
 
 def sine_response(hz: float) -> np.ndarray:
-    """the energy each band of both planes reads of a steady unit cosine at hz, one at a band's centre"""
+    """the energy each band of both planes reads of a steady unit cosine at hz, one at a band's center"""
     bands, power, out = _bands(), {}, np.zeros(VALUES)
     for i, (level, first, w) in enumerate(bands):
         if level not in power:
@@ -146,7 +146,7 @@ def sine_response(hz: float) -> np.ndarray:
 
 @functools.cache
 def sharp_counts() -> np.ndarray:
-    """how many times the sharp plane's bands, summed, count a steady cosine at each band's centre: about twenty at
+    """how many times the sharp plane's bands, summed, count a steady cosine at each band's center: about twenty at
     A0, where their triangles share bins, near one at the top"""
     return np.array([sine_response(float(band_hz(k)))[BANDS:].sum() for k in range(BANDS)])
 
@@ -196,7 +196,7 @@ def features(frames: np.ndarray, planes: int = 2) -> np.ndarray:
 class Config:
     inputs: int = INPUTS
     channels: int = 2  # of inputs each, a frame laying them end to end: a frame model's planes, two or four
-    # (channels, frames, features, pool) each: a kernel centred on each frame
+    # (channels, frames, features, pool) each: a kernel centered on each frame
     # and feature, GELU, then the features max-pooled; none feeds the frames on
     convs: list = field(default_factory=list)
     dim: int = 256
@@ -437,7 +437,7 @@ class PitchNet(nn.Module):
         scalars = x[:, ::len(HARMONICS), :, self.bins]  # each plane's, its first channel's last
         x = F.gelu(self.reduce(x[..., :self.bins]))
         w = F.gelu(self.wide(x))
-        c = F.gelu(self.cells(F.pad(w, (1, 0))))  # cell j is centred on bin 3j, the semitone under A0 + j
+        c = F.gelu(self.cells(F.pad(w, (1, 0))))  # cell j is centered on bin 3j, the semitone under A0 + j
         c = F.gelu(self.near(c) + c)
         for layer in self.long:
             c = F.gelu(layer(c) + c)
@@ -457,7 +457,7 @@ class PitchNet(nn.Module):
 
 # PitchNet's file lists its heads as a cell net's: the per-pitch ones in the notes convolution's order, then the frame's
 # the per-pitch heads and the values each reads at a pitch; a new head adds a row.
-# cents is a pitch's offset from its cell's centre in semitones, then the log of the error it states;
+# cents is a pitch's offset from its cell's center in semitones, then the log of the error it states;
 # the three after it say what plays the pitch: a score for each family a note may be named, one for each wave, and the voice's genes
 CELL_HEADS = (("pitch", 1), ("strike", 1), ("release", 1), ("velocity", 1), ("cents", 2),
               ("pitchfamily", NAMES), ("pitchwave", WAVES), ("pitchvoice", VOICE_GENES))
@@ -542,7 +542,7 @@ LONG_FIT = 1 << 16  # the most of each channel's cells a grown long convolution'
 
 def start_long(model: PitchNet, had: int, planes: torch.Tensor, steps: int = 100) -> float:
     """the long convolutions after the first had started as near handing on the cells the planes give them as their form
-    lets: each adds its input back before a GELU, so a zero start hands on gelu(c). Each kernel's centre reads its own
+    lets: each adds its input back before a GELU, so a zero start hands on gelu(c). Each kernel's center reads its own
     channel at a scale, a shift its bias, every other tap zero, the scales and shifts of a channel fitted together to its
     cells the heads read, in the mean square; the root-mean-square miss left"""
     seen = []
@@ -598,7 +598,7 @@ def _cells_header(model: PitchNet) -> bytes:
     wide, cells, nears, frame1, frame2 = model.wide, model.cells, _nears(model), model.frame1, model.frame2
     (wt, wf), (ct, cf), (nt, nf), ft, at = wide.kernel_size, cells.kernel_size, nears[0].kernel_size, frame1.kernel_size[0], frame2.kernel_size[0]
     dil, stride = frame2.dilation[0], cells.stride[1]
-    # the Go side centres every kernel and starts cell j at bin stride*j, as forward pads
+    # the Go side centers every kernel and starts cell j at bin stride*j, as forward pads
     assert wide.padding == (wt // 2, wf // 2) and cells.padding == (ct // 2, 0) and cf // 2 == 1 and cells.stride[0] == 1
     assert all(n.kernel_size == (nt, nf) and n.padding == (nt // 2, nf // 2) for n in nears)
     assert frame1.padding == (ft // 2,) and frame2.padding == (dil * (at // 2),)

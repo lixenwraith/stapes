@@ -130,7 +130,7 @@ three samples running), and their peaks lie from -24.7 dB to full scale.
 
 Found wrong, 18 November 2026, on the debleeded pickup recordings (`audio/hex/*_hex_cln.wav`, a channel a string)
 beside the JAMS files. For each annotated note: where its own string's channel rises most (the 60 ms after over the
-60 ms before) within 0.3 s either side of its start and between its neighbours on the string. A rise of 15 dB is
+60 ms before) within 0.3 s either side of its start and between its neighbors on the string. A rise of 15 dB is
 clear; 36,214 of the 62,476 notes have one, and the other 26,262 are not judged. A note starts on a silent string
 when the 60 ms after its annotated start lie 20 dB or more under the 60 ms after the rise. By `audit/stringrise.py`,
 a row a recording.
@@ -178,7 +178,7 @@ Found wrong:
     `bass_electronic_019-027-025.wav`. Read for its pitch (the pitch whose first ten harmonics hold the most of the
     spectrum of a tenth of a second, at five points of the note, octaves aside), the shared sound is the lower
     label's in six of the nine, all `guitar_acoustic` (013 at 61, 85 and 92 twice, 023 at 61, 025 at 58), so the
-    note a semitone over is the mislabelled one; the reading settles nothing for the other three.
+    note a semitone over is the mislabeled one; the reading settles nothing for the other three.
   - 31 are two instruments at one pitch: `string_acoustic_026-088-100.wav` is `string_acoustic_038-088-100.wav`.
 - **Velocity layers that are one recording.** Of 11,301 pairs of an instrument and a pitch with two layers or more
   unpacked, 65 hold two layers that are one file byte for byte (77 files), most among `organ_electronic` (32 pairs),
@@ -253,20 +253,20 @@ Found wrong, 10 December 2026:
 - **One test recording leaves its labels' pitch partway.** `2382` (a string quartet from the European Archive)
   sounds 25 to 40 cents over its labels up to 72 s, where it can be read (the first 24 s and from 66 s), and 55 to 75
   cents over from 78 to 108 s. Past half a semitone, the key that sounds is the one above the key named.
-  - **By tuning:** the shift, in steps of 5 cents, at which the labelled notes of 150 ms or more hold the most power
+  - **By tuning:** the shift, in steps of 5 cents, at which the labeled notes of 150 ms or more hold the most power
     in their first eight harmonics, 6 s at a time.
-  - **By key:** in each 8 s up to 72 s, 0.67 to 0.83 of the labelled keys are heard. After it 0.18 to 0.45 are, and
+  - **By key:** in each 8 s up to 72 s, 0.67 to 0.83 of the labeled keys are heard. After it 0.18 to 0.45 are, and
     the key above each in 0.43 to 0.58. 563 of the recording's 1,956 labels start there.
   - It is what a transfer gives when a disc's second side is played faster. The other nine test recordings hold one
     tuning throughout, from 5 cents under to 25 over.
-- **A key is labelled twice at one start:** 236 of the 355,833 labels read repeat another's start, key and instrument, in
+- **A key is labeled twice at one start:** 236 of the 355,833 labels read repeat another's start, key and instrument, in
   18 of the 139 recordings, the most in `1735` (88), `1819` (51) and `1771` (30). 198 of them give another end: in `1735`,
   key 45 starts at sample 109,022 and ends at both 120,798 and 155,102. Two voices of a score that meet on one key would
   give this.
 - The metadata spells one source `Museopen`, for Musopen (36 recordings).
 
 Nothing else in these: no label starts after its recording ends, and in each of the 129 piano recordings 0.81 or more of
-the labelled keys are heard (median 0.94), so none is a semitone or so off its labels.
+the labeled keys are heard (median 0.94), so none is a semitone or so off its labels.
 
 Worth knowing:
 
@@ -293,11 +293,11 @@ Found wrong, 10 December 2026:
   technique `PinchHarmonics`. A shift a file mends it: read a quarter of the take at a time, `Drop3_7`'s lag stays
   within 38 to 48 ms.
 - **The bending takes hold no bend.** Neither player's `midi_Bendings.mid` has a pitch-bend message, so a bent note is
-  named by the key it left from. In player 1's, the named key is the strongest of its neighbours in 0.70 of the frames
+  named by the key it left from. In player 1's, the named key is the strongest of its neighbors in 0.70 of the frames
   of its long notes, where the scales have 0.88 to 0.98.
 - **The pitch bends the set does hold say little of the sound.** All 2,226 are in eight of player 2's files: the
   scales `A`, `B`, `D`, `E`, `G` and `Gb` (2,142 of them) and the chords `Set1_Maj7` and `Set1_m7b5`. No file states
-  its bend range. The commonest values off centre, 682 either way, are a semitone if the range is an octave. Of 14
+  its bend range. The commonest values off center, 682 either way, are a semitone if the range is an octave. Of 14
   stretches of 150 ms or more held at one or two such semitones, 12 sound the key as named and 2 the bent one.
 - **Four of player 1's files are not a string a channel.** In `allsinglenotes`, `Harmonics`, `PalmMute` and
   `PinchHarmonics` all 425 notes are on channel 1, where the set's page says a file is annotated per string.
@@ -332,7 +332,7 @@ Found wrong, 10 December 2026:
   Their keys are the unaligned file's moved up by 12, and the unaligned file is right. An octave under the lowest note
   of each moment, the sound stands 4.7 and 0.9 dB over that note (median), where the median item has it 38 dB under.
 - **The fine alignment drops the bends.** The unaligned MIDI of 77 items holds 6,376 pitch-bend messages, in 920 moves
-  away from centre, and no finely aligned file holds one (72 of the 77 have such a file). A bent note is then named by
+  away from center, and no finely aligned file holds one (72 of the 77 have such a file). A bent note is then named by
   the key it left from.
 - **It drops notes too:** 94 of the 152 finely aligned files hold fewer notes than their unaligned file, 1,514 of
   112,188 in all, the most in `item_77` (2,758 of 2,899). Keys struck twice at one instant, as a unison on two strings
@@ -380,5 +380,5 @@ Worth knowing:
 - **A key's release is not where its note ends:** 517,023 of 2004's 762,936 notes (67.8%) sound on past their key's
   release, held by the sustain pedal, a median 0.28 s (90th percentile 1.01 s). A label that ends a note at its note-off
   ends two in three early; ended where the pedal next rises, cut at its key's next strike, it ends where the damper falls.
-- **In dense pedalled playing a random time finds a rise near most notes:** within four frames for 0.41 to 0.54 of them,
+- **In dense pedaled playing a random time finds a rise near most notes:** within four frames for 0.41 to 0.54 of them,
   so the share of a recording's notes that rise near their start says how dense its playing is, not where its MIDI lies.

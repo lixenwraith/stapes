@@ -511,7 +511,7 @@ proves wrong or that a document now states, and link the document instead.
 - **Drums under a sure family are a rate, counted on recordings.** Read on the
   first rip at the root's own thresholds, a hit or two read two GuitarSet comps of
   17 as drums under a family head giving a guitar 0.999; over `rounds/bq/list.tsv`'s
-  fit rows the most hits a minute with no drum labelled was 16.3 and the fewest with
+  fit rows the most hits a minute with no drum labeled was 16.3 and the fewest with
   148.1, so `kindDrums` is the middle on a log scale. On the read-back's generated
   loops the groups meet (297.5 with none, 22.4 with drums), so the rate is asked
   only under a sure family. A new model or first-rip threshold: count them again.
@@ -594,7 +594,7 @@ proves wrong or that a document now states, and link the document instead.
   vocadito only measures. At a fresh start, list every input with where it came
   from.
 - A set a round adds joins [CREDITS](../CREDITS.md) with its title, creators,
-  link, licence and what stapes changed in it.
+  link, license and what stapes changed in it.
 - **`rows` knows a recording by its audio alone**: its files are named by
   the first eight bytes of the WAV's SHA-256, the name `frames <dir>` starts
   with. Two list lines over one WAV write one recording, under the first
@@ -617,9 +617,9 @@ proves wrong or that a document now states, and link the document instead.
 - **A count from rows is near `truth`'s decode, not it.** The installed scores
   weigh the candidates that stand in time order, and the read lists the
   strongest strike of a pitch within `strike_gap`, which carries the verdict of
-  the candidates near it and is labelled at its own frame: two candidates
+  the candidates near it and is labeled at its own frame: two candidates
   returned around one stronger strike are one row, and a candidate returned a
-  few frames after a stronger strike can be a right note whose row is labelled
+  few frames after a stronger strike can be a right note whose row is labeled
   wrong. Under a judge a dropped strike is measured against the notes the judge
   kept, where its row was written against those the installed scores kept, so
   some verdicts differ. Read a fit by `truth` over the conditions left out, and
@@ -672,7 +672,7 @@ proves wrong or that a document now states, and link the document instead.
   be drawn before the render, or the pass cannot write it.
 - A `from` corpus's labels pass knows a recording by its label's `source`, so
   a label that does not read stops it. It reads the list again, its `velocity`
-  column with it, so a list changed to `none` is relabelled in seconds; under
+  column with it, so a list changed to `none` is relabeled in seconds; under
   `measured` it opens every recording and hears each note, VocalSet's two
   splits in an hour and a half on half a core but GuitarSet's chords some 220 s
   of a core a recording, their old rings in doubt and walked window by window,
@@ -685,9 +685,9 @@ proves wrong or that a document now states, and link the document instead.
   counts by reason: a recording's labels are never lost to its measure.
 - A pitch track at 44.1 kHz and a hop of 256 has two samples a frame, one on
   the frame's own time, so a missing sample lies a whole step from its
-  neighbours. A reach of a step read a neighbour's pitch there by a rounding's
+  neighbors. A reach of a step read a neighbor's pitch there by a rounding's
   luck; the reach is three quarters of a step (`pitchTrackReach`).
-- A tracker's jitter makes every frame unlike its neighbour, which is how the
+- A tracker's jitter makes every frame unlike its neighbor, which is how the
   trainer knows an engine note's glide, so by that rule a jittered track glides
   throughout. A recorded note glides when its track spans half a cell
   (`GLIDE_SPAN`). A change to how `train.py` reads a label is checked by
@@ -701,7 +701,7 @@ proves wrong or that a document now states, and link the document instead.
 - A `corpus <dir> from` loop is known by its `source`, the CSV's
   `audio_filename`: the set may move, but an entry renamed joins as new. A clap
   in a test file is a hit for a song, not for `truth`.
-- NSynth's notes are each normalised: on the test set a pitch's velocity layer
+- NSynth's notes are each normalized: on the test set a pitch's velocity layer
   peaks a median 0.1 to 0.6 dB from its 127's, nine in ten within -1 to +4 dB,
   so a layer is timbre, not loudness. `corpus ... sampled` takes each note's level
   out and plays it at its step's velocity, as the engine's voices do. A release
@@ -725,8 +725,8 @@ proves wrong or that a document now states, and link the document instead.
 - `corpus <dir> from` writes a MIDI file's velocities as labels. GuitarSet's and
   the singing set's are one constant, which the velocity head would learn as a
   fact about recordings: their list's `velocity` cell says `none`, and each note
-  and hit is labelled at -1, which the trainer asks nothing of, or `measured`,
-  and each note is labelled at the velocity heard in its recording, -1 where the
+  and hit is labeled at -1, which the trainer asks nothing of, or `measured`,
+  and each note is labeled at the velocity heard in its recording, -1 where the
   measure cannot tell it from the notes with it. A cell is a word, a row of
   `velocityWords` in `tune.go`; another kind of velocity is a row more, and a
   word the table lacks is refused, naming those it has. A `starts` cell is the
@@ -756,11 +756,11 @@ proves wrong or that a document now states, and link the document instead.
   a gone ring's background a soft note's were: VocalSet lost a tenth of its
   velocities so, where the fit's own doubt costs the one partial.
 - Partials closer than a window's bins are nearly one column to least squares.
-  Dropping one leaks its sinusoid into its neighbours' estimates, and several
+  Dropping one leaks its sinusoid into its neighbors' estimates, and several
   can blow the solve up together, through partials beyond a pair's reach: a
   partial is its own by its variance inflation over its whole chain, the
   inverse's diagonal, which caught a lone partial fitted at twenty times a
-  mix's whole power that the inflation by its neighbours alone passed. Each
+  mix's whole power that the inflation by its neighbors alone passed. Each
   chain of partials within `measuredNear` bins of the next is factored with
   every pair in its Gram: a partial that stops inside the window is wider
   than three bins, and banded the matrix was no Gram, its factor's pivots
@@ -819,7 +819,7 @@ proves wrong or that a document now states, and link the document instead.
   debleeded strings summed and the microphone correlate 0.1 to 0.4 at lags that wander
   with the band; a spectral onset curve each, cross-correlated, puts the microphone a
   median 72 samples after the pickup (tenth 37, ninetieth 89). Each debleeded file is
-  normalised to its peak, and six strings summed pass full scale in four takes in five.
+  normalized to its peak, and six strings summed pass full scale in four takes in five.
 - **A label carried through a MIDI file and a JAMS file** (`mixes.py`, `pickup.py`)
   keeps two notes of one key apart by channel and start alone: audio's reader ends the
   oldest note of a channel and key first, and `trackOf` takes the nearest start, the
@@ -830,8 +830,8 @@ proves wrong or that a document now states, and link the document instead.
   (`trackOf`), whatever its channel or program: in a mix, a piano's note struck while a
   guitar or a singer sounds its key takes that part's cents.
 - A long take's cut begins on a frame none of its notes sounds across (`Take.start`): a
-  pedalled piano's note rings for seconds (67.8% of MAESTRO 2004's are held past their
-  key's release), and one ringing into a cut's first frame unlabelled teaches a model
+  pedaled piano's note rings for seconds (67.8% of MAESTRO 2004's are held past their
+  key's release), and one ringing into a cut's first frame unlabeled teaches a model
   to hold back a note it hears. `Take.audio` reads the cut alone: a recording of half
   an hour read whole is over a gigabyte of samples.
 - `TheMixes`' `TODAYS_MIXES` is the digest of what main 20ce3c4's `mixes.py` drew over
@@ -852,7 +852,7 @@ proves wrong or that a document now states, and link the document instead.
   draws the reach is measured on are rendered at VocalSet's levels
   (`datasets/logs/vocalset-wavscan.tsv`), so a container renders none. Before a corpus trains,
   `tool/rip-train/datacheck.py` with `GROUP=1` reads each source's lag from a
-  labelled start to the sound's rise: 0 or 1 frame is a label on its sound.
+  labeled start to the sound's rise: 0 or 1 frame is a label on its sound.
 - A recording's scale says nothing of its labels: `BandFrames` reads it with
   its peak at one, so a float WAV divided by 32,768 gives the frames it gives
   whole (`datacheck.py`'s test pins its report at that scale). What tells a
@@ -924,7 +924,7 @@ proves wrong or that a document now states, and link the document instead.
   (C♯1 to A6), read by the generator for a recorded guitar and the engine's; the
   guitar's set's `highest_key` in a root (A6), which takes out what a guitar
   cannot play; and `tool/rip-lab/audit/corpuscount.py`'s, which refuses a
-  labelled note of the family outside it. Move one and the others go with it, or
+  labeled note of the family outside it. Move one and the others go with it, or
   a loop read as a guitar loses real notes between them. A guitar's voice stands
   in for a recording only where its keys hold the part's notes, the piano
   elsewhere (`guitarsInRange`): the recording's keys are the part's, not its.

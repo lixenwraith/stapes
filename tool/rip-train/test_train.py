@@ -652,7 +652,7 @@ class AKitsPieces(unittest.TestCase):
     """The frame model's heads of a recorded kit's pieces, asked where a label names its hits' keys"""
 
     def test_a_hits_key_names_its_piece_and_a_label_that_names_none_asks_the_pieces_nothing(self):
-        """A recorded kit's hit marks its piece by its key, a frame either side as its strike: a closed, pedalled or open
+        """A recorded kit's hit marks its piece by its key, a frame either side as its strike: a closed, pedaled or open
         hat the hat's, a ride, its bell or a crash the cymbal's, and a kick, a snare's head, rim or cross-stick and a clap
         none. Three, as six heads named E-GMD's test takes' open hat 0.183, crash 0.250 and cross-stick 0.204 right,
         and three its tom 0.699, hat 0.822 and cymbal 0.729. A label that names a key asks the pieces at every frame,
@@ -1926,8 +1926,8 @@ class TheDatacheck(unittest.TestCase):
         return d
 
     def test_a_label_late_reads_the_rise_earlier(self):
-        """Notes labelled at their onsets read the sound's rise within a frame of them, the sharp plane's window
-        centred on the frame, and the same notes labelled four frames late read it four frames earlier."""
+        """Notes labeled at their onsets read the sound's rise within a frame of them, the sharp plane's window
+        centered on the frame, and the same notes labeled four frames late read it four frames earlier."""
         lags = []
         for late in (0, 4):
             v = datacheck.check(self.corpus(f"late{late}", [{"events": [note(f + late, f + late + 30, 60, "piano") for f in self.ONSETS]}]))

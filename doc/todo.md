@@ -79,7 +79,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    end reads no tuning, and a vibrato wider than a quarter tone would still
    cross rows. A pitch prior that holds a semitone wobble (a
    higher cost for a one-semitone move than per semitone of a leap, or the
-   salience smoothed across the neighbours before the path), measured on a
+   salience smoothed across the neighbors before the path), measured on a
    rendered vibrato voice, which the voices have now. Through a notes model
    with the cents head the decoder follows the sound across the cells and
    writes one note ([Rip design §7](rip-design.md#7-plan)); left there:
@@ -125,7 +125,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
        in its cell after its shift is not in its label.
      - A recorded note's readings are gliding when its track spans half a
        cell over the note. Not taken: the engine's rule, a frame unlike its
-       neighbour, which a tracker's jitter meets at every frame, so the steady
+       neighbor, which a tracker's jitter meets at every frame, so the steady
        row would be empty; and a frame moving faster than a rate, which would
        leave a scoop's settled frames steady, where the span calls the whole
        note gliding, but needs a rate and a smoothing set by hand. The rate is
@@ -262,7 +262,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
       rises and the decoder reads it, each more so pass on pass; then an end's
       own reach, measured as a start's is, asks the release one rise within
       it, and a velocity is asked where the strike rises.
-    - E-GMD's list says `none`, so its hits are labelled at -1: a kit's law
+    - E-GMD's list says `none`, so its hits are labeled at -1: a kit's law
       is not the engine's. An empty cell would label each hit at its file's
       n/127, the engine's kits' measure; whether the lab's list says so waits
       on the trainer's reading of whether a kit's stated strengths follow the
@@ -357,7 +357,7 @@ targets and their reading into a note's voice ([Rip training §5, §7 and
 played (one the engine rendered asks its wave and genes alone), and no name
 where no family's share passes what a family held out reaches
 (`--family-holdout`, the measure the weight file carries). What
-remains: real notes labelled by the fit, an instrument of NSynth's at a time;
+remains: real notes labeled by the fit, an instrument of NSynth's at a time;
 the frame model's planes as context to those heads, measured as a pair; and the
 round, judged on NSynth's held-out instruments by each family's recall a note
 and the rip's voice over the fit's distance, with E-GMD's kits unmoved. Then
@@ -451,12 +451,12 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 - **Drums at a rate under a sure family, a stopgap.** Where the family head is sure of
   a guitar or a voice, `kindOf` reads drums only at 49.1 first-rip hits a minute or more
   (`kindDrums`), the middle on a log scale of the lab's fit rows' most with no drum
-  labelled (16.3, a guitar's comp) and fewest with (148.1, a loop), and a recording it
+  labeled (16.3, a guitar's comp) and fewest with (148.1, a loop), and a recording it
   so reads by its family is ripped with no drums; before it a hit or two read two guitar
   comps of 17 as drums. A count against a constant is not the answer: it breaks where a
   kit plays in a part only, where the percussion is sparse or unusual, and on music of
   neither of the lists' kinds (on the read-back's generated loops the groups already
-  meet: no drum labelled up to 297.5 a minute, drums labelled down to 22.4). An answer
+  meet: no drum labeled up to 297.5 a minute, drums labeled down to 22.4). An answer
   reads what the models hear of a kit over the recording, by part and by line, not a
   rate over the whole.
 - `fits` and a live stream rip under the root's own set and read no kind, so a sung
@@ -563,7 +563,7 @@ wrong notes from a wrong sound, its word and `sampledSong` go, by 2026-12-21;
 
 A hit is to be described by what it sounds like, not named. Landed: `corpus ...
 kits` plays an arranged loop's drums on a kit of two to ten struck sounds drawn over
-audio's struck genome, each strike labelled with its piece and the loop with each
+audio's struck genome, each strike labeled with its piece and the loop with each
 piece's genes and band ([Rip training §3](rip-training.md#a-loops-kit)); a loop
 whose label holds such a kit asks the drums head nothing ([Rip training
 §5](rip-training.md#5-the-targets)); and the frame model's struck heads, the rip's
@@ -573,7 +573,7 @@ read-back of the frame model in use, the two trained alone on it
 (`--probe struck,struckvel`), gives, on E-GMD's test takes, more of the instants than its
 lines' hits do, no more strikes a minute than those hold hits on a guitar's and on
 singing, and every reading it had as it was; else they go. A recorded kit's hits are
-labelled with their keys, which name a piece to three heads of the trainer's, tom, hat
+labeled with their keys, which name a piece to three heads of the trainer's, tom, hat
 and cymbal, in no model in use and read by no rip
 ([rip-train](../tool/rip-train/README.md#a-kits-pieces)). The heads of a strike's place and
 genes stand on the branch `drums-places`, in no model in use. What remains, each read
@@ -600,15 +600,15 @@ before the next:
   same change: a head lands with what reads it.
 - A rip that reads the three pieces' heads, the decoder and `tune` in the same change,
   read by piece on E-GMD's test takes; unread by 2027-01-31, they go. Three and not six,
-  by their pass on E-GMD relabelled, named right then F1 on its test takes:
+  by their pass on E-GMD relabeled, named right then F1 on its test takes:
   - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
   - three heads: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788
 
 Left open by what landed:
 
-- A piece's level is drawn and not labelled: a strike says its velocity, not where
+- A piece's level is drawn and not labeled: a strike says its velocity, not where
   its piece sits in the mix.
-- A strike its loop hides is labelled all the same. `corpusheard.py` names the
+- A strike its loop hides is labeled all the same. `corpusheard.py` names the
   pieces never heard; whether such a strike leaves its label, as a recording's
   silent hit does (`left.tsv`), waits on the count.
 - A piece costs 0.4 s of a loop's render, most of it the engine rendering all 18
@@ -799,7 +799,7 @@ measures it against the offline rip of the same recording, the measurement a
   todo.
 - The lines. The stream parts the melody register's two lines over the window
   it holds when a bar freezes (`streams`), the offline rip over the whole
-  recording, so a note can land on the other line. A view that colours a line
+  recording, so a note can land on the other line. A view that colors a line
   shows it.
 - The clock. The stream and the offline rip share the recording's, and `live`
   still matches them untimed, through a fitted map and the transposition that
@@ -859,7 +859,7 @@ rip are in place; what remains:
    paying for each render once; measure it against the mechanical grouping.
 3. Several voices in a register: the melody register's notes are parted into
    two lines by pitch, length and strength, the lead the busier line or
-   the one the listener names (`rip ... lead`); a colour per note as one more
+   the one the listener names (`rip ... lead`); a color per note as one more
    thing a line keeps in `streams`, from `RipNote.Bright`, an unmeasured note
    (`RipUnmeasured`, its fundamental under a concurrent note's partial
    throughout) costing a neutral amount; if the unmeasured share matters
@@ -1004,7 +1004,7 @@ comments there stay
 
 - Priority: P1
 - Affected files: a new `android/` module (`go.mod`, the bound package, the
-  Java app, its Gradle build), `go.mod`, `Makefile`, `doc/stapes.md`
+  Java app, its Gradle build), `Makefile`, `doc/stapes.md`
 
 Stapes mobile is an Android app of stapes' own: the package run in-process
 over the terminal module's Android view, as vif's app runs the game, and
@@ -1012,23 +1012,20 @@ nothing of vif imported. `NewSession` takes the speaker as `Options.Sink` and
 `RunTUI` any `terminal.Terminal`, the host posting `EventClosed` to end it.
 What remains:
 
-1. The view: `go.mod` takes `lixenwraith/terminal` v0.7.4, the release vif's
-   app builds on, for `android.View` and `terminal.NewWithHost`; the module
-   builds and its suite passes against it unchanged.
-2. The bound entry, a module of its own as vif's `android/` is, so `go build
+1. The bound entry, a module of its own as vif's `android/` is, so `go build
    ./...` never sees gomobile: a `Start` that points `HOME` and
    `XDG_CONFIG_HOME` into the app's files directory, where `ResolveFiles` finds
    the root and the search path, opens the session on the speaker and runs
    `RunTUI` over `NewWithHost` of the view; and the view's calls from the UI
    thread and the drawer's (size, taps, drags, keys, text, zoom, the keyboard's
    cover, the frames and the strike's texture).
-3. The Java side, which the terminal module leaves to the application: copied
+2. The Java side, which the terminal module leaves to the application: copied
    from vif's app, the activity, the view with its taps, keys and pinch, the
    cell drawer, the speaker on an `AudioTrack` and the Gradle build with its
    toolchain check.
-4. The system keyboard serves `:` and the prompts, raised from the touch
+3. The system keyboard serves `:` and the prompts, raised from the touch
    strip ([below](#play-the-screen-by-touch)).
-5. Files: the root and the search path in the app's own storage, which the
+4. Files: the root and the search path in the app's own storage, which the
    verbs' paths reach; a `.mid`, a `.wav` or a weight file another app holds
    comes through the system's picker, copied into the search path's first
    folder or, a `.bin`, the root, and a written file goes back out through it
@@ -1125,7 +1122,7 @@ about as long as the heaviest test
 - Affected files: stapes mobile's `android/` module and its APK,
   `stapes_test.go` (`TestTheNoticesNameWhatTheBinaryLinks`)
 
-`NOTICES` holds the licence of Go's standard library and of golang.org/x/sys and
+`NOTICES` holds the license of Go's standard library and of golang.org/x/sys and
 x/term, which a desktop binary links; `make install` puts it beside `LICENSE`,
 and a test holds it to what `go list -deps ./...` links. What remains: [stapes
 mobile](#build-stapes-mobile) packages both in its APK, and the test reads its

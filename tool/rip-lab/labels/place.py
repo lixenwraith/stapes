@@ -23,7 +23,7 @@ def pitch(f0, ap, rms, ap_max):
     """a take's frames from vocal.frames: each one's pitch as a MIDI number on A440's grid, and whether it is voiced"""
     return 69 + 12 * np.log2(np.maximum(f0, 1e-6) / 440), (ap < ap_max) & (rms > rms.max() * 10 ** (vocal.HAND['top'] / 20))
 
-def centre(p, voiced, half):
+def center(p, voiced, half):
     """p with each voiced frame's pitch replaced by the median of the voiced frames within `half` frames of it, in its
     own run of sound (a gap of two frames breaks no run): a vibrato's middle; a slide, being one way, stays as it is"""
     out, idx = p.copy(), np.flatnonzero(voiced)
@@ -83,7 +83,7 @@ def place(p, voiced, rms, steps, smooth=0., fold=0., split=0, ramp=0., reach=3.5
     if len(idx) < len(rel):
         return None
     half = int(round(min(smooth, 0.5 * len(idx) * FRAME / len(rel)) / FRAME / 2))
-    c = centre(p, voiced, half)
+    c = center(p, voiced, half)
     ang = 2 * np.pi * c[idx]
     grid = np.arctan2(np.sin(ang).mean(), np.cos(ang).mean()) / (2 * np.pi)
     q, n = c[idx] - grid, len(rel)
@@ -115,7 +115,7 @@ def place(p, voiced, rms, steps, smooth=0., fold=0., split=0, ramp=0., reach=3.5
         d = p[idx] - grid - (tonic + rel[given])
         p = p.copy()
         p[idx] -= np.where(np.abs(np.abs(d) - 12) + fold < np.minimum(np.abs(d), 3.0), 12 * np.sign(d), 0.0)
-        c = centre(p, voiced, half)
+        c = center(p, voiced, half)
     # the standard, from the notes placed, within half a semitone of A440's grid
     off = float(np.median(p[idx] - (tonic + rel[given])))
     move = int(np.floor(off + 0.5))
@@ -186,7 +186,7 @@ def take(x, exercise, **bounds):
     b = {**BOUNDS, **bounds}
     f0, ap, rms = vocal.frames(x, b['lp'], vocal.HAND['dip'])
     p, voiced = pitch(f0, ap, rms, b['ap_max'])
-    track = (np.arange(len(f0)) * FRAME + vocal.CENTRE, np.where(voiced, f0, 0.0))
+    track = (np.arange(len(f0)) * FRAME + vocal.CENTER, np.where(voiced, f0, 0.0))
     got = place(p, voiced, rms, shapes.SHAPE[exercise], **b)
     if got is None:
         return None, 'too little sound', 0, 0.0, track, 0
@@ -196,5 +196,5 @@ def take(x, exercise, **bounds):
     track = (track[0], np.where(voiced, 440 * 2 ** ((p - 69) / 12), 0.0))
     why = refused(p, voiced, tonic, shapes.SHAPE[exercise], spans, off, exercise, **b)
     keys = tonic + np.concatenate([[0], np.cumsum(shapes.SHAPE[exercise])])
-    notes = [(a * FRAME + vocal.CENTRE, (e - a) * FRAME, int(k)) for (a, e), k in zip(spans, keys)]
+    notes = [(a * FRAME + vocal.CENTER, (e - a) * FRAME, int(k)) for (a, e), k in zip(spans, keys)]
     return (None if why else notes), why, tonic, 100 * off, track, folded

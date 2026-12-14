@@ -1,6 +1,6 @@
 """stringrise.py <guitar list csv> <out tsv>: where each string's channel rises against the start GuitarSet's annotation
 gives a note on it: the greatest rise (60 ms after over 60 ms before) within 0.3 s either side, between the note's
-neighbours on the string. A row a recording: split, notes, the share with a clear rise (15 dB), their lag in ms at one,
+neighbors on the string. A row a recording: split, notes, the share with a clear rise (15 dB), their lag in ms at one,
 five and nine in ten (the measure reads some 30 ms early), the shares over 50 and 100 ms late and over 100 ms early, and
 silent100, the share over 100 ms late on a string 20 dB under its level after the rise where the note is said to start."""
 import csv, json, os, sys, wave

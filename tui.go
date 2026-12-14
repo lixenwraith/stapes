@@ -71,6 +71,13 @@ var defaultPalette = palette{
 	KeyLine: color.RGB{R: 120, G: 118, B: 110},
 }
 
+// overlay draws a box over root, w by h cells at most and centered, bordered in
+// border with the title on its top edge, and returns the inside
+func (p *palette) overlay(root tui.Region, title string, border color.RGB, w, h int) tui.Region {
+	w, h = max(min(w, root.W-2), 5), max(min(h, root.H-2), 3)
+	return tui.Center(root, w, h).Modal(tui.ModalOpts{Title: title, Border: tui.LineDouble, BorderFg: border, TitleFg: p.HeaderFg, Bg: p.Bg})
+}
+
 // engineSig is the engine state the screen shows; a tick redraws only when it moved
 type engineSig struct {
 	bar        int64

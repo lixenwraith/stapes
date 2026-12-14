@@ -3,7 +3,7 @@
 160; GROUP=1 splits a corpus by where each recording came from): the frames' layout, file sizes, finite frames, labels
 within their loop and the piano's keys, doubled (frame, pitch) labels, loops with no label, notes and hits in a loop's
 own quiet (a frame's sharp-plane energy in dB within 8% of the loop's range over its quietest), and the lag in frames at
-which the sharp plane rises most after a labelled start, hit or beat, and its lift over the median, at any level."""
+which the sharp plane rises most after a labeled start, hit or beat, and its lift over the median, at any level."""
 import json
 import os
 import sys

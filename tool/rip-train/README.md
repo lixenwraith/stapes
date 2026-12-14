@@ -23,7 +23,7 @@ about.
    played them: the frames a model hears (`loop_NNN.bands`), the events
    (`loop_NNN.json`: frame, end, drum or MIDI note, the wave and genes of the
    voice, the family it sounds as), and `corpus.json` naming the layout.
-   Nothing is hand-labelled; the synthesizer is the ground truth, and the
+   Nothing is hand-labeled; the synthesizer is the ground truth, and the
    augmentation is what keeps the models from learning the synthesizer.
 2. **A frame model.** `train.py` trains `ripmodels.FrameSpec` on random windows of the loops,
    holds some loops out, scores them every so often and exports the step whose
@@ -86,11 +86,11 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `AUG` | `aug` | a room, a mix, voices redrawn near the registered ones in sound and no pedal, a soft clip in a third, a compressor and a noise floor in half, each loop rendered off A440 by up to a quarter tone; empty for clean renders |
 | `GEN` | `gen` | the word `gen`, which `corpus` reads and which says nothing: every loop but an overlap is arranged over the whole keyboard with or without it, a key and its chords, a line alone to six parts (drums, bass, a keyboard's two hands, a guitar's strokes, a pad, an arpeggio, a melody from its motif, its double, a counter-line), parts entering and dropping out, swing, triplets, rests and breaks, played with accents, swells, a feel off the grid and a drifting tempo ([Rip training §3](../../doc/rip-training.md#arranged-loops)); empty leaves the word out and changes nothing |
 | `METERS` | `meters` | the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4 by share, three in ten starting part-way into a bar; empty for 4/4 from a bar line |
-| `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labelled with no beat; `overlaps <share>` for another share, empty for none |
-| `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labelled with its cents at every frame, which is what teaches the notes model's cents head a glide |
+| `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labeled with no beat; `overlaps <share>` for another share, empty for none |
+| `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labeled with its cents at every frame, which is what teaches the notes model's cents head a glide |
 | `WAV` | `nowav` | frames and labels only; empty keeps each loop's WAV too (300 MB per 200 loops) |
 | `CODEC` | empty | `codec`: a third of the loops through Opus, MP3 or AAC at 64 to 192 kbps and back, by ffmpeg, which the export then needs |
-| `SAMPLED` | empty | a directory of NSynth notes (`family_source_NNN-pitch-velocity.wav`, a partial set too): each tonal part plays on one of its instruments in half the loops, and an overlap draws among them and the engine's voices alike, labelled with no voice and by its instrument's family; empty for the engine's voices alone |
+| `SAMPLED` | empty | a directory of NSynth notes (`family_source_NNN-pitch-velocity.wav`, a partial set too): each tonal part plays on one of its instruments in half the loops, and an overlap draws among them and the engine's voices alike, labeled with no voice and by its instrument's family; empty for the engine's voices alone |
 | `TEMPOS` | the default spread | `80-120` for six tempos over a range, `96,128,160` for a list; the sequencer's range is 40 to 200 |
 | `SEED` | empty | `seed n`: every loop drawn from seed `n`; empty for the verb's own, 1 |
 | `FOCUS` | none | a stapes script run before the corpus renders: the voices and patterns the loops draw from, see below |
@@ -100,7 +100,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `CONVS`, `TOWERS` | none | convolutions before the input layer, and towers of layers over it, each computing a run of the heads, `train.py`'s `--convs` and `--towers`, which `notes` passes neither of |
 | `BLOCK_CONV`, `GATE` | none | a convolution over that many frames, odd, in each block after its attention, and the feed-forward's gate, `gelu` for GeGLU, `train.py`'s `--block-conv` and `--gate`; the frame models train at `BLOCK_CONV=15 GATE=gelu FFN=682`, `notes` passes neither, and a `CHECKPOINT` or `INIT` of other blocks is refused |
 | `MIX` | empty | another corpus and the share of windows drawn from it, `dir:share`, such as recordings with their MIDI files (`corpus <dir> from`) |
-| `OVER` | empty | a corpus of drums alone and the share of windows that lay it over a loop where nothing is struck, `dir:share`, at -12 to +6 dB of the loop's power, a strike labelled only where it can be heard, `train.py`'s `--over` |
+| `OVER` | empty | a corpus of drums alone and the share of windows that lay it over a loop where nothing is struck, `dir:share`, at -12 to +6 dB of the loop's power, a strike labeled only where it can be heard, `train.py`'s `--over` |
 | `CHANNEL` | empty | a noise bank and the share of windows heard through a small speaker, a room and a phone, `file.npz:share`, `train.py`'s `--channel`; `make_noise.py` builds the bank ([Phones](#turning-a-run-toward-your-music)) |
 | `PCEN` | empty | `pcen`: two more input planes after the two in dB, the fine bands' PCEN and the sharp ones', each with its mean, `train.py`'s `--pcen`; a `CHECKPOINT` or `INIT` of the other plane count is refused |
 | `HOLDOUT`, `EVERY` | 200, 1000 | loops held out, and how often they are scored and a checkpoint written |
@@ -249,7 +249,7 @@ and bar line within three frames; a pair that cannot be is laid free, and a
 piano, whose label holds no beats, always is. A piano's take is long (a
 recording of half an hour), and its cut begins on a frame that none of its
 notes sounds across, by its label's ends, so no note rings into the cut
-unlabelled. Every place is in whole band frames, so a label moves with its
+unlabeled. Every place is in whole band frames, so a label moves with its
 sound to the frame.
 
 ```bash
@@ -287,7 +287,7 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   each time, beside a piano under a kit, and as each of its sounds, alone and
   under a kit; a piano's alike, alone, under a kit, under a kit and a singer
   and beside a guitar under a kit, its ends counted against the label's, a
-  pedalled note's where its damper falls; sung notes found, alone and over both; a kit's hits found and
+  pedaled note's where its damper falls; sung notes found, alone and over both; a kit's hits found and
   false a minute, alone, under a guitar and under both, and by drum; a
   guitar's false notes a minute by what each sounds beside (a harmonic over a
   note given, its pitch rung again, a semitone or two beside, at C6 or over,
@@ -336,7 +336,7 @@ python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voic
   source with `GROUP=1`): files whole and finite, labels inside their loop,
   notes outside the piano's keys, doubled notes, notes and hits in their loop's
   own quiet (a frame's energy in dB near the loop's quietest), and the lag in
-  frames from labelled starts, hits and beats to where the sharp plane rises.
+  frames from labeled starts, hits and beats to where the sharp plane rises.
   It refuses a corpus whose manifest states another layout than the band
   frames'. Hand labels read 0 or 1; a tool's labels read its offset
   ([agent notes](../../doc/agent-notes.md#corpus-and-bench)).
@@ -346,7 +346,7 @@ python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voic
   With `VALIDATE` a `validation` line of the same form follows it and picks
   instead: its `(best)` is the step `OUT` gets, the held-out line's its own.
   A frame model's lines give `beats' F1` and `bar lines'` after the decoders'
-  loss, each head's peaks over a half against the labelled beats within four
+  loss, each head's peaks over a half against the labeled beats within four
   frames, or `no beat or bar line asked` over a corpus that lists none.
   They then give `struck's F1`, the struck head's peaks at 8/9 or over against
   every strike of no pitch within four frames, a line's hit, one of no line or a
@@ -589,10 +589,10 @@ To write your own:
   hear each recording through a guitar amplifier's drive and a rendered loop's
   room, drawn by `seed`, §3's drive and room), and
   `train.py --mix <dir>:<share>` draws that share of the windows from it,
-  labelled by the MIDI's notes, velocities and hits, a tom's or a cymbal's an
+  labeled by the MIDI's notes, velocities and hits, a tom's or a cymbal's an
   onset of no drum, every hit the drums', the voices unknown, and `--over
   <dir>:<share>` lays a corpus of drums alone over loops where nothing is struck
-  in that share of the windows, a strike labelled only where it stands out of
+  in that share of the windows, a strike labeled only where it stands out of
   the rest.
   Both draw a recording by its length, so a minutes-long one
   counts for its minutes, and a corpus's `skip.txt`, a loop's name
@@ -795,7 +795,7 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
 - **A hit's key names its piece**, by one table, `PIECES` in `ripmodels.py`, of the
   General MIDI keys E-GMD's kit strikes:
   - `tom`: 48 50 45 47 43 58, each of three toms at its head or its rim
-  - `hat`: 42 22 44 46 26, the hihat closed, pedalled or open, at its bow or its edge
+  - `hat`: 42 22 44 46 26, the hihat closed, pedaled or open, at its bow or its edge
   - `cymbal`: 51 59 53 49 55 57 52, the ride at its bow, edge or bell, or either crash
 
   A hit of any other key, a kick's, a snare's head, rim or cross-stick, a clap's or a
@@ -827,16 +827,16 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
   a drawn kit's, a piece where a label names its keys ([reading a run](#reading-a-run)).
 
 A pass that trains them alone on E-GMD, from the installed frame model's checkpoint,
-over its train split and read on its test split, each relabelled with the keys:
+over its train split and read on its test split, each relabeled with the keys:
 
 ```bash
 PROBE=pieces INIT=<the installed frame model's .pt> DIM=256 HEADS=8 LAYERS=4 FFN=682 BLOCK_CONV=15 GATE=gelu \
-    CORPUS=<E-GMD's train split, relabelled> HOLDOUT=200 VALIDATE=<its test split, relabelled> \
+    CORPUS=<E-GMD's train split, relabeled> HOLDOUT=200 VALIDATE=<its test split, relabeled> \
     STEPS=6000 EVERY=1000 LR=1e-3 BATCH=8 OUT=<dir>/ripframe.bin CHECKPOINT=<dir>/ripframe.pt \
     tool/rip-train/pipeline.sh train
 ```
 
-A split is relabelled, frames kept, by the line that exported it with `labels` after
+A split is relabeled, frames kept, by the line that exported it with `labels` after
 it, `corpus <dir> from <list.csv> split train labels`: on a copy of its folder, the
 corpus other rounds read stays as it was.
 
@@ -913,7 +913,7 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   heard between runs, as `tune ... truth` does.
 - **The fit**, one stated procedure, nothing picked by a held-out score. A
   stage's rows are standardized by their mean and spread (a value that never
-  varies is only centred); the network is two hidden layers of 256 and 64
+  varies is only centered); the network is two hidden layers of 256 and 64
   with ReLU, dropout of .2 after the first, and one output; the loss is binary
   cross-entropy against `right`; AdamW at 1e-3 with weight decay 1e-4 under
   PyTorch's `OneCycleLR` to a peak of 2e-3, which sets the rate at every step
@@ -927,7 +927,7 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   Under the installed scores a strike listed is the strongest of its
   pitch within `strike_gap`, and carries the verdict of the candidates near
   it: two the scores returned around one stronger strike are one row, and a
-  returned note may start up to the gap from the strike its row is labelled
+  returned note may start up to the gap from the strike its row is labeled
   at. Under a judge a dropped strike is measured against the notes the judge
   kept, where its row was written against those the installed scores kept.
 - **The file.** `--out` writes `ripjudge.bin`, which stapes loads from the
@@ -953,7 +953,7 @@ loader checks ([format](https://github.com/lixenwraith/transformer/blob/main/doc
 of either model into its file. `--shuffle <share>` is a `train.py` flag with no
 `pipeline.sh` setting, as are `--builders <n>` (by hand, above)
 and `--dip <share>`, the share of the channel's
-windows given a dip of 6 to 20 dB centred 100 to 500 Hz, as a phone across a room
+windows given a dip of 6 to 20 dB centered 100 to 500 Hz, as a phone across a room
 hears. `--family-holdout <family>` tells no head a family's name: its notes stay
 in the run as sound, and a notes model's lines say what their surest name reaches,
 the measure a name must pass to be given (below). A checkpoint states
@@ -971,7 +971,7 @@ GELU after it lets, and the run's line says how near (`handing its cells on, 0.0
 off them`, the root-mean-square miss).
 
 A notes model has a cents head: for each pitch, how far its sound sits from the
-cell's centre and the error it states for that, taught where a sound the labels
+cell's center and the error it states for that, taught where a sound the labels
 place lies within a semitone of the cell: an engine voice's note, from the loop's
 `tuning` and a moving note's `cents`, or a recorded note that lists its `cents`,
 which one does where its list's `pitch` column names the recording's pitch track

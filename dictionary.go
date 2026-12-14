@@ -912,7 +912,7 @@ type tonalFloor struct {
 // the voice in hand and every registered one, on its kind's wave (heldWave); the
 // nearest, held to the voice heard (heldTo, holdHeard), stays where it betters
 // the song. A candidate past the floor by more than refineDrift is not heard, or
-// the mix's score favours a voice that fills it over one like the line.
+// the mix's score favors a voice that fills it over one like the line.
 func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base float64, o refineOptions, floors []tonalFloor) (float64, error) {
 	for reg, line := range ripLines(rp.rip) {
 		at := line.voice

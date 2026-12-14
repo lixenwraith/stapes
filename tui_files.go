@@ -245,10 +245,8 @@ func quotePath(p string) string {
 func (a *tuiApp) renderFiles(root tui.Region) {
 	b := &a.files
 	th := &a.theme
-	opts := tui.DefaultOverlayOpts("files " + tui.TruncateLeft(b.dir, max(12, root.W/2)) + " — enter open  m merge  s save here  esc close")
-	opts.Bg, opts.Fg, opts.TitleBg, opts.TitleFg = th.Bg, th.Selected, th.HeaderBg, th.HeaderFg
-	opts.Width, opts.Height = min(root.W*8/10, 100), min(root.H*8/10, 40)
-	c := root.Overlay(opts).Content
+	c := th.overlay(root, "files "+tui.TruncateLeft(b.dir, max(12, root.W/2))+" — enter open  m merge  s save here  esc close",
+		th.Selected, min(root.W*8/10, 100), min(root.H*8/10, 40))
 	if c.W < 24 || c.H < 2 {
 		return
 	}

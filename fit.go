@@ -1147,9 +1147,9 @@ type fitRow struct {
 	Notes      int       `json:"notes"`
 	Listened   int       `json:"listened"`
 	Held       int       `json:"held"`
-	Matched    int       `json:"matched"` // the line's notes a labelled note answers
+	Matched    int       `json:"matched"` // the line's notes a labeled note answers
 	Voice      string    `json:"voice"`   // the label's voice that plays most of them
-	Share      float64   `json:"share"`   // its share of the labelled notes they match
+	Share      float64   `json:"share"`   // its share of the labeled notes they match
 	Windows    float64   `json:"windows"` // its share of the notes the fit listened to
 	Family     string    `json:"family"`
 	Wave       string    `json:"wave"`
@@ -1390,8 +1390,8 @@ func labelVoices(lab corpusLoop, m corpusManifest) []*labelVoice {
 }
 
 // lineOwner is whose line a rip's line is: the label's voice that plays most
-// of its notes that match a labelled note on the loop's clock, that voice's
-// share of the labelled notes they match, a note two voices double counted for
+// of its notes that match a labeled note on the loop's clock, that voice's
+// share of the labeled notes they match, a note two voices double counted for
 // each, and how many of the line's notes match any; nil where none does
 func lineOwner(notes []audio.RipNote, voices []*labelVoice, given []audio.RipNote) (owner *labelVoice, share float64, matched int) {
 	var most, all int
@@ -1676,7 +1676,7 @@ func fitCounts(w io.Writer, rows []fitRow, waves []string) {
 			unowned++
 		}
 	}
-	fmt.Fprintf(w, "%d line(s) match no labelled note and are left out. right: the fitted wave is the label's; notes, windows: the owner's mean share of the line's notes that match a labelled note and of the notes the fit listened to; short: the label's own voice is nearer the recording than the fit, the search stopped short; prefers: the fit is nearer than the label's own voice, the measure prefers another; heard, seed, fit, own: the median distance of the voice the front end heard, the best seed, the fit and the label's own voice; genes nearer than heard, seed: the fit ends nearer the label's genes than the voice heard or the best seed began\n", unowned)
+	fmt.Fprintf(w, "%d line(s) match no labeled note and are left out. right: the fitted wave is the label's; notes, windows: the owner's mean share of the line's notes that match a labeled note and of the notes the fit listened to; short: the label's own voice is nearer the recording than the fit, the search stopped short; prefers: the fit is nearer than the label's own voice, the measure prefers another; heard, seed, fit, own: the median distance of the voice the front end heard, the best seed, the fit and the label's own voice; genes nearer than heard, seed: the fit ends nearer the label's genes than the voice heard or the best seed began\n", unowned)
 	fmt.Fprintf(w, "%-46s | %-47s | %-47s | %-19s\n", "", "on the notes the fit listened to", "on the line's notes held out", "genes nearer than")
 	fmt.Fprintf(w, "%-9s %-6s %5s %9s %5s %7s | %9s %9s %6s %6s %6s %6s | %9s %9s %6s %6s %6s %6s | %9s %9s\n", "lines", "wave", "rows", "right", "notes", "windows", "short", "prefers", "heard", "seed", "fit", "own", "short", "prefers", "heard", "seed", "fit", "own", "heard", "seed")
 	for _, alone := range [...]bool{true, false} {

@@ -45,7 +45,7 @@ def read(p):
         return x, w.getframerate(), w.getnframes() / w.getframerate()
 
 def sung(x, sr):
-    """the centre time of each 46 ms frame and whether it lies within 20 dB of the recording's loud level"""
+    """the center time of each 46 ms frame and whether it lies within 20 dB of the recording's loud level"""
     n, h = int(0.0464 * sr), int(0.0232 * sr); e = np.concatenate([[0], np.cumsum(x * x)]); a = np.arange(0, len(x) - n, h)
     db = 10 * np.log10((e[a + n] - e[a]) / n + 1e-12)
     return (a + n / 2) / sr, db > np.percentile(db, 95) - 20
@@ -203,7 +203,7 @@ def main():
     print('recordings under 0.3 by singer: ' + ', '.join(f'{s} {n}' for s, n in sorted(by.items(), key=lambda kv: -kv[1])))
     table = os.path.exists(HERE + '/vocal-placed.tsv')   # with it a take's notes are its sheet's, so a short note is one squeezed, counted; without it, a slide written as a note
     if not table: bad.update({'a short note between two held ones': blip} if blip else {})
-    print(f'of {shape["notes"]} notes: {len(blip)} are short notes between two held ones' + (f' ({"; ".join(blip[:3])})' if blip and table else '') + f', {shape["flip"]} short notes between two of one key a tone or less away, {shape["far"]} nine semitones or more from both neighbours')
+    print(f'of {shape["notes"]} notes: {len(blip)} are short notes between two held ones' + (f' ({"; ".join(blip[:3])})' if blip and table else '') + f', {shape["flip"]} short notes between two of one key a tone or less away, {shape["far"]} nine semitones or more from both neighbors')
     rng = random.Random(1115); low = [v for v in cover if v[0] < 0.5]; rest = [v for v in cover if v[0] >= 0.5]
     for name, pool in (('least covered', low), ('the rest', rest)):
         pick = rng.sample(pool, min(N, len(pool))); clear, agree, octave, other, total, uncovered_clear, uncovered = 0, 0, 0, 0, 0, 0, 0

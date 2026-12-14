@@ -193,7 +193,7 @@ func TestAKitOfFourOrFewerSoundsTheSameInOnePassAsInSeveral(t *testing.T) {
 	}
 }
 
-// TestAKitsLabelSaysWhatWasStruck: a strike is labelled with its frame, its
+// TestAKitsLabelSaysWhatWasStruck: a strike is labeled with its frame, its
 // velocity and its piece's number in the loop's kit, as a strike of no line,
 // and nothing of the drum it sounded on; the label lists each piece's genes once
 // with its band, and the manifest names the genes; without the word a corpus
@@ -220,7 +220,7 @@ func TestAKitsLabelSaysWhatWasStruck(t *testing.T) {
 				t.Errorf("loop %d: a drum's hit %+v in a corpus of kits", i, e)
 			case e.Piece == nil:
 			case *e.Piece < 0 || *e.Piece >= len(lab.Kit) || e.Drum != -1 || e.MIDI != 0 || e.Instr != "" || e.Frame != e.End || e.Vel <= 0 || e.Vel > 1:
-				t.Errorf("loop %d: a strike labelled %+v of a kit of %d", i, e, len(lab.Kit))
+				t.Errorf("loop %d: a strike labeled %+v of a kit of %d", i, e, len(lab.Kit))
 			default:
 				strikes++
 			}

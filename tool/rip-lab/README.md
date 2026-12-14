@@ -124,19 +124,19 @@ annotations.
 place.py: the notes of a take of one of VocalSet's exercises, placed on its sound; imported by label.py and fitted
 by placefit.py. The set's sheet says what an arpeggio, a scale and a long-tones take sing (shapes.py holds the steps),
 so a take's notes are not read from its pitch: the sound gives the key the singer took, where each note begins and
-ends, and whether the take is its exercise at all.
-  The placing. Each frame's pitch (vocal.frames) and whether it is voiced; the pitch's centre, the median of the
+ends, and whether the take is its exercise at all, chosen after labels cut from the pitch alone were heard.
+  The placing. Each frame's pitch (vocal.frames) and whether it is voiced; the pitch's center, the median of the
   voiced frames within `smooth` seconds about each one in its own run of sound (half the take's mean note at most),
   which is a vibrato's middle and leaves a slide a slide; the take's own grid, the circular mean of its voiced
   frames' distance from A440's keys; a path over the voiced frames through the exercise's notes in order, each
-  frame's centre paying its distance from its note's key, 3 semitones at most, for every tonic, the cheapest kept.
+  frame's center paying its distance from its note's key, 3 semitones at most, for every tonic, the cheapest kept.
   Then the take's standard is read again as the median distance of its frames from the keys they were given and
   brought within half a semitone by moving the tonic, so a label's key is the take's own grid's, within 50 cents
   of A440's as a rendered loop's is. A note runs from its first to its last voiced frame within `reach` of its
   key, so a breath beside it is no part of it; nor, with `stub`, is sound at its edge of under `stub` seconds that
   a silence longer than itself parts from the rest (a frame or two of a breath read as a pitch, which would
   otherwise have the take refused for a silence inside a note; the silence is frames with no pitch, and sound off
-  the note's key is none). A note that follows another starts where the centre arrives within
+  the note's key is none). A note that follows another starts where the center arrives within
   `arrive` of where the note settles, or within `arrive_share` of the step into it where that is nearer, so a
   slide is the note before's; where it settles is its key, or with `settle` where its own frames do (`settled`:
   the median of the half of them that moves least), since a singer's note sits a little off its key and a start
@@ -162,7 +162,7 @@ ends, and whether the take is its exercise at all.
   shorter than `even` of the take's median note, each taken against the length the sheet gives it (a note that was
   not sung, made of a slide's frames).
 Every bound is in TRIED as it was first tried; place.json beside this file, when placefit.py has written it,
-replaces them, and RULED, the bounds ruled on by hand, is laid over that. A note sung most of a semitone off is still the note meant and has to pass; a take with a note
+replaces them, and RULED, the bounds settled by hand, is laid over that. A note sung most of a semitone off is still the note meant and has to pass; a take with a note
 missing, a wrong note, a bar sung twice or a restart has not.
 ```
 
@@ -177,7 +177,7 @@ sung twice or a restart. Two fits, each from the bounds as first tried (place.TR
 grid, the best value taken only if its gain's 2.5th percentile over a thousand redraws of the takes is above
 nothing (of values that score alike the middle one, which sits furthest from where the score falls off on either
 side), passes, three at most, until one takes nothing:
-  1. the placing (the low-pass, the periodicity bound, the seconds the pitch's centre is taken over, what a frame
+  1. the placing (the low-pass, the periodicity bound, the seconds the pitch's center is taken over, what a frame
      read an octave from its note pays, how far from its key a note's own sound reaches, whether a note's start
      waits for its key or for where the note settles, how near the pitch has to have come, and the steps cut
      where two notes' own levels part instead), on the right
@@ -191,7 +191,7 @@ A take tuned within 5 cents of half a semitone off is either key's, no standard 
 nearly than that, so its notes may come out a key over or under as one.
 Then both sets of bounds on the check seed and on the voices left out: the right takes that pass, those with a
 note sung off among them, the wrong takes refused by kind, and on the takes that pass the keys and the starts a
-label would hold; and of every two joined neighbours of those takes, by the step between them, how often one is
+label would hold; and of every two joined neighbors of those takes, by the step between them, how often one is
 placed at twice the other's length or more, which the truth never is (a note of a slow take is a step in four
 longer or shorter at most). With `write` the fitted bounds go to place.json beside place.py, which then reads them.
 
@@ -225,7 +225,7 @@ the placing's own test cannot, since it holds every take at once.
   5. By singer: the takes listed of those tried.
   6. The fold: the listed takes that hold frames moved an octave onto their note, women's and men's, and those in
      which a tenth of the voiced frames or more were (a whole note or more read an octave off).
-  7. Of every two neighbours of a listed take with no silence between, by the step between them: how often one is
+  7. Of every two neighbors of a listed take with no silence between, by the step between them: how often one is
      twice the other's length or more (a scale's last note taken at half its length, the sheet writing it a
      quarter). A boundary lost between two notes a semitone apart shows here before it squeezes a note to a sliver.
 ```
@@ -245,7 +245,7 @@ exercise and has no shape.
 
 ```
 A solo voice's frames, which place.py places notes on, placefit.py fits by and datasets/vocalsing.py measures: each
-one's pitch by YIN, its periodicity (the difference function at the lag taken) and its level, at its window's centre.
+one's pitch by YIN, its periodicity (the difference function at the lag taken) and its level, at its window's center.
 `frames` takes the corner in Hz of a low-pass before the periodicity measure (place.py's `lp`), 0 for none; the level
 is read unfiltered. A frame is voiced where its periodicity is under place.py's `ap_max` and its level within `top`.
 HAND holds the two bounds set by hand:
@@ -266,13 +266,15 @@ take's keys are its written ones, as a rendered loop's label keeps them (rip tra
 The voice is the engine's, drawn by the seed (a saw or a square through a vowel's formants or none, with or without
 vibrato, its envelope and a low-pass drawn) and rendered by labels/lines (ENGINELINES names its binary), with a slide into
 the next note at the end of seven in ten of the notes another follows (0.03 to 0.25 s long) and a scoop from below into
-half of the notes that follow silence, since a slide between two held notes is no note. Known: every note's start, end and key, its bend, the voice's vibrato. Half the takes get a ring, the
+half of the notes that follow silence, since a slide between two held notes is no note, as heard on VocalSet's labels.
+Known: every note's start, end and key, its bend, the voice's vibrato. Half the takes get a ring, the
 band from 1.5 to 4 kHz raised by 10 to 35 dB: the takes of VocalSet a period's measure loses hold 0.75 to 0.83 of their
 energy there under a vibrato of 80 to 146 cents either way on low notes, and a take needs both for that measure to break
 on it (measured 15 November 2026; the engine's vibrato stops at 100 cents). `fit` voices are saws, `out` voices squares, a
 wave no fit hears. A voice sings one note at a time, so these voices let go in 0.01 to 0.04 s and slide into short notes
 too.
-Six in ten are right, and of those three in ten have one note sung 0.5 to 0.9 of a semitone off its key, which by ear is still the note meant; one in ten each has a note missing, the bar sung twice, a restart after
+Six in ten are right, and of those three in ten have one note sung 0.5 to 0.9 of a semitone off its key, which
+is still the note meant by ear; one in ten each has a note missing, the bar sung twice, a restart after
 two to four notes, or a wrong note two to four semitones from the one written. A wrong take's truth is what is
 sung; lines.tsv says its exercise and what is wrong.
 A take is sung as a singer sings, which the engine's notes are not: each note sits its own distance off its
@@ -288,7 +290,7 @@ period's measure reads an octave over (their second harmonic 11 to 17 dB over th
 third, twice their pitch from 330 to 1050 Hz). The sound is the engine's line played a little faster
 or slower sample by sample (`warp`), so one render holds all of it; a truth row gives each note's start and end
 in the sound as written and `off`, the semitones it is sung off its key. A take's standard is the tuning
-drawn: its notes' offsets are centred on nothing by their lengths.
+drawn: its notes' offsets are centered on nothing by their lengths.
 A take gets what a recording has beside its notes: a breath of noise in half the longer rests, a burst of high noise
 before three in ten of the notes that start from silence, and a peak drawn from VocalSet's own peaks
 (datasets/logs/vocalset-wavscan.tsv), written as 16 bits. It is <name>.wav (44.1 kHz mono) and <name>.tsv, its truth: a
@@ -370,7 +372,7 @@ of one of E-GMD's splits (train, validation, test) that <root> holds, the folder
 metadata whose WAV and MIDI file are both there. A split is named, so a recording of the test split is in no list
 drawn for training; a performance the metadata puts in two splits stops it. Each row gives the recording, its MIDI
 file as its hits' and again as its `beats`, its split and duration, `none` as its `velocity` (a kit's law is not the
-engine's, so a hit is labelled at -1), and the set's own columns (drummer, session, id, style, bpm, beat_type,
+engine's, so a hit is labeled at -1), and the set's own columns (drummer, session, id, style, bpm, beat_type,
 time_signature, kit_name), which `corpus` does not read and a count can. Paths are relative to <out.csv>'s folder:
 written into <root>, a label's `source` starts with its drummer and session.
   The draw, the same for a seed (1), measured in hours of audio since a recording runs from under a second to ten

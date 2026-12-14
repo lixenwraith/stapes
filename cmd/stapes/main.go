@@ -85,11 +85,11 @@ func runTUI(s *stapes.Session, lb *stapes.LogBuffer) error {
 	defer signal.Stop(sig)
 	done := make(chan struct{})
 	defer close(done)
-	signalled := make(chan os.Signal, 1)
+	signaled := make(chan os.Signal, 1)
 	go func() {
 		select {
 		case g := <-sig:
-			signalled <- g
+			signaled <- g
 		case <-done:
 			return
 		}
@@ -114,7 +114,7 @@ func runTUI(s *stapes.Session, lb *stapes.LogBuffer) error {
 	}
 	running := s.Running()
 	select {
-	case g := <-signalled:
+	case g := <-signaled:
 		if running != "" {
 			fmt.Fprintf(os.Stderr, "stapes: %v cut %q short\n", g, running)
 		}

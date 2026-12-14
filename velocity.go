@@ -283,9 +283,9 @@ func hearLevels(x []float64, rate int, notes []heardNote) []heardLevel {
 	q := newHeardFit(x, rate, notes)
 	w, near, stiff, reach, fit := q.w, q.near, q.stiff, q.reach, q.fit
 	hop := w / 2
-	// labelled is the notes but j whose labels hold some of the window from a,
-	// each over its labelled samples there
-	labelled := func(j, a int) []heardSounding {
+	// labeled is the notes but j whose labels hold some of the window from a,
+	// each over its labeled samples there
+	labeled := func(j, a int) []heardSounding {
 		var on []heardSounding
 		for k, m := range notes {
 			if k != j && m.start < a+w && m.end > a {
@@ -308,9 +308,9 @@ func hearLevels(x []float64, rate int, notes []heardNote) []heardLevel {
 		return c
 	}
 	// rings[j][k] is note j in the window k hops past its label's end, fitted
-	// with the notes labelled there and read as needed. A partial not told apart
+	// with the notes labeled there and read as needed. A partial not told apart
 	// is in doubt: it could hold the most a told one under it kept of what it
-	// could hold in the note's last labelled window, a partial dying no faster
+	// could hold in the note's last labeled window, a partial dying no faster
 	// than those over it, or, none under it telling, all the window holds there
 	rings, last, freqs := make([][]heardRing, len(notes)), make([][]float64, len(notes)), make([][]float64, len(notes))
 	ring := func(j, k int) heardRing {
@@ -323,10 +323,10 @@ func hearLevels(x []float64, rate int, notes []heardNote) []heardLevel {
 			if last[j] == nil {
 				last[j] = []float64{}
 				if at := max(notes[j].end-w, notes[j].start, 0); at+w <= len(x) {
-					last[j] = could(fit(j, at, labelled(j, at)))
+					last[j] = could(fit(j, at, labeled(j, at)))
 				}
 			}
-			h := fit(j, a, labelled(j, a))
+			h := fit(j, a, labeled(j, a))
 			r := heardRing{found: h.found(), could: could(h), told: make([]bool, len(h.partials))}
 			kept := 0.0
 			for i, p := range h.partials {

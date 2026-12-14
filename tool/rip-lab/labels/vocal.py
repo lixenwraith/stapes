@@ -4,7 +4,7 @@ notes on, placefit.py fits by and datasets/vocalsing.py measures. ../README.md s
 import wave
 import numpy as np
 SR, HOP, W, TMAX, TMIN = 22050, 256, 1024, 330, 18
-CENTRE = W / 2 / SR  # a frame's pitch is its window's, so its time is the window's centre, two hops after its start
+CENTER = W / 2 / SR  # a frame's pitch is its window's, so its time is the window's center, two hops after its start
 HAND = dict(dip=.12, top=-38.)
 
 def read(p):

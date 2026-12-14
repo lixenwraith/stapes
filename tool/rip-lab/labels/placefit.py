@@ -57,10 +57,10 @@ class Draw:
                     for shift in ((-1, 0, 1) if t['half'] else (0,)):
                         sound = right = 0
                         for s, e, k in t['notes']:
-                            i, j = int((s + 0.05 - vocal.CENTRE) / place.FRAME) + 1, int((e - 0.05 - vocal.CENTRE) / place.FRAME)
+                            i, j = int((s + 0.05 - vocal.CENTER) / place.FRAME) + 1, int((e - 0.05 - vocal.CENTER) / place.FRAME)
                             sound, right = sound + max(j - i, 0), right + int((grid[i:j] == k + shift).sum())
                         best = max(best, (right, sound))
-                    miss = [a * place.FRAME + vocal.CENTRE - s for (a, e), (s, _, _) in zip(spans, t['notes'])]
+                    miss = [a * place.FRAME + vocal.CENTER - s for (a, e), (s, _, _) in zip(spans, t['notes'])]
                     row[:5] = [best[1], best[0], len(miss), sum(1 for m in miss if abs(m) <= 0.05), sum(1 for m in miss if abs(m) <= 0.1)]
             rows.append(row)
             misses.append(miss)
@@ -122,7 +122,7 @@ def report(draw, b, title):
         if not t['wrong']:
             why[place.refused(p, voiced, got[0], shapes.SHAPE[t['exercise']], got[1], got[2], t['exercise'], **b) if got else 'too little sound'] += 1
     by = collections.Counter((t['exercise'], bool(ok)) for t, ok in zip(takes, passed) if not t['wrong'])
-    pairs = collections.Counter()                           # two neighbours with no silence between, by the step between them
+    pairs = collections.Counter()                           # two neighbors with no silence between, by the step between them
     for t, ok, (p, voiced, got) in zip(takes, passed, draw.placed(b)):
         if t['wrong'] or not ok:
             continue
@@ -142,7 +142,7 @@ def report(draw, b, title):
     if len(m):
         print(f'    on the right takes that pass: {s[1] / max(s[0], 1):.4f} of the sounding time on the right key; a start within 50 ms in {s[3] / max(s[2], 1):.3f}',
               f'of {int(s[2])} notes, within 100 ms {s[4] / max(s[2], 1):.3f}; a start\'s miss, median {1000 * np.median(m):+.0f} ms, median size {1000 * np.median(np.abs(m)):.0f} ms')
-    print('    of two joined neighbours, the longer twice the shorter or more: ' + ', '.join(
+    print('    of two joined neighbors, the longer twice the shorter or more: ' + ', '.join(
         f'{k} apart {pairs[k, "two to one"]} of {pairs[k, "pairs"]} ({pairs[k, "two to one"] / max(pairs[k, "pairs"], 1):.3f})' for k in ('a semitone', 'a tone', 'further')))
     return dict(placing=round(float(placing(rows[right])), 4), test=round(float(test(rows, right)), 4), right_pass=f'{int(passed[right].sum())} of {int(right.sum())}')
 

@@ -1131,7 +1131,7 @@ func TestABundleThatNeedsANewerAudioIsRefused(t *testing.T) {
 
 // TestTheNoticesNameWhatTheBinaryLinks: NOTICES names, on a line of its own, each
 // module go list -deps ./... links whose LICENSE is not stapes' own, std for Go's
-// standard library, and holds that licence word for word.
+// standard library, and holds that license word for word.
 func TestTheNoticesNameWhatTheBinaryLinks(t *testing.T) {
 	var stderr bytes.Buffer
 	list := exec.Command("go", "list", "-deps", "-f", "{{if .Standard}}std {{.Root}}{{else}}{{with .Module}}{{.Path}} {{.Dir}}{{end}}{{end}}", "./...")
@@ -1159,15 +1159,15 @@ func TestTheNoticesNameWhatTheBinaryLinks(t *testing.T) {
 			continue
 		}
 		seen[path] = true
-		licence, err := os.ReadFile(filepath.Join(dir, "LICENSE"))
+		license, err := os.ReadFile(filepath.Join(dir, "LICENSE"))
 		if path == "std" && err != nil { // a distribution's Go can keep its LICENSE elsewhere
-			t.Logf("std's licence is not read: %v", err)
-			licence, err = nil, nil
+			t.Logf("std's license is not read: %v", err)
+			license, err = nil, nil
 		}
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
-		} else if !bytes.Equal(licence, own) && (!named[path] || !bytes.Contains(notices, licence)) {
-			t.Errorf("NOTICES must name %s on a line of its own and hold its licence, %s", path, filepath.Join(dir, "LICENSE"))
+		} else if !bytes.Equal(license, own) && (!named[path] || !bytes.Contains(notices, license)) {
+			t.Errorf("NOTICES must name %s on a line of its own and hold its license, %s", path, filepath.Join(dir, "LICENSE"))
 		}
 	}
 }
@@ -1545,7 +1545,7 @@ split p.track.1 64
 }
 
 // TestShiftMovesEveryNoteOrNone: shift moves the tracks' notes by octave, by
-// degree carried into the octave, by semitone spelt on the key, or by step rotated
+// degree carried into the octave, by semitone spelled on the key, or by step rotated
 // around the pattern; a drum track takes only step, and a note past a step's
 // bounds refuses the whole shift.
 func TestShiftMovesEveryNoteOrNone(t *testing.T) {
@@ -1568,7 +1568,7 @@ shift p.track.0 p.track.1 step 2
 	}
 	d, _ := s.pats.get("p")
 	if d.Track[0].Event[0].Pos != 2 || d.Track[1].Event[2].Acc != 1 {
-		t.Fatalf("want the kick moved to step 2 and G#5 spelt G with a sharp, got %+v", d.Track)
+		t.Fatalf("want the kick moved to step 2 and G#5 spelled G with a sharp, got %+v", d.Track)
 	}
 	runOrFatal(t, s, &out, "new pattern q\ntake q lead 0:60\n! shift q.track.1 p.track.1 oct +7\n")
 	if got := trackNotes(s, "q", 1) + " " + trackNotes(s, "p", 1); got != "0:60 1:87 2:76 6:80" {
@@ -3952,7 +3952,7 @@ func TestFitsReadTheSameRowsWhateverTheCores(t *testing.T) {
 		}
 	}
 	if len(whole) != 3 || len(part) != 2 || len(all) == 0 || owned == 0 || held == 0 || !strings.Contains(out.String(), "part 1 of 2") {
-		t.Fatalf("%d file(s) whole and %d of the part, %d row(s), %d of a labelled voice and %d with notes held out:\n%s", len(whole), len(part), len(all), owned, held, out.String())
+		t.Fatalf("%d file(s) whole and %d of the part, %d row(s), %d of a labeled voice and %d with notes held out:\n%s", len(whole), len(part), len(all), owned, held, out.String())
 	}
 	// the run after keeps the part's loop and reads the other through a model,
 	// whose front end hears each line's voice
@@ -4427,7 +4427,7 @@ func TestASungNoteIsFoundWhereItsCentsPutIt(t *testing.T) {
 
 // TestRenderAndCorpusWriteWhatTheEngineHears: render writes the slots' music to a
 // WAV the rip reads back at the transport's tempo, and corpus writes loops with
-// their frames and labelled events in the layout the trainer reads.
+// their frames and labeled events in the layout the trainer reads.
 func TestRenderAndCorpusWriteWhatTheEngineHears(t *testing.T) {
 	dir := t.TempDir()
 	wav := filepath.Join(dir, "slots.wav")
@@ -4537,7 +4537,7 @@ corpus %[2]s 5 1 aug gen nowav part 1/2
 // TestLabelsWritesWhatTheExportWrote: corpus ... labels writes every label and
 // the layout as the export of its line did, byte for byte, over labels cut short,
 // changed and gone, in parts too, and writes no frames. A loop with no frames on
-// disk is labelled all the same, its length the render's, and the layout is left.
+// disk is labeled all the same, its length the render's, and the layout is left.
 func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 	dir := t.TempDir()
 	var out bytes.Buffer
@@ -4557,7 +4557,7 @@ func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 		stamps[f.Name()], moving = info.ModTime(), moving || bytes.Contains(want[f.Name()], []byte(`"cents":[`))
 	}
 	if len(want) != 13 || !moving {
-		t.Fatalf("%d file(s), a note that moves labelled: %v", len(want), moving)
+		t.Fatalf("%d file(s), a note that moves labeled: %v", len(want), moving)
 	}
 	writeFile(t, at("loop_000.json"), string(want["loop_000.json"][:40]))
 	writeFile(t, at("loop_001.json"), strings.ReplaceAll(string(want["loop_001.json"]), `"family":`, `"was":`))
@@ -4594,7 +4594,7 @@ func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 // recordings numbers its loops after those on disk, which stay; a MIDI file of
 // toms alone is skipped, a tom beside a kick an onset of no drum and no pitch;
 // the list's family labels a recording's notes, every strike the drums'. Under
-// labels its loops are labelled again, frames kept.
+// labels its loops are labeled again, frames kept.
 func TestACorpusFromTakesABatchAfterItsLoops(t *testing.T) {
 	dir := t.TempDir()
 	corpus, list := filepath.Join(dir, "corpus"), filepath.Join(dir, "list.csv")
@@ -4683,7 +4683,7 @@ func TestACorpusFromTakesABatchAfterItsLoops(t *testing.T) {
 			t.Fatal(err)
 		}
 		if l.Source != byLoop[i] || l.Frames == 0 {
-			t.Errorf("loop %d labelled again as %q of %d frame(s), want %q", i, l.Source, l.Frames, byLoop[i])
+			t.Errorf("loop %d labeled again as %q of %d frame(s), want %q", i, l.Source, l.Frames, byLoop[i])
 		}
 		if l.Source == "d.wav" && (len(l.Events) != 1 || l.Events[0].Family != familyIndex("piano")) {
 			t.Errorf("d's note reads %+v under labels, want the list's piano", l.Events)
@@ -4771,7 +4771,7 @@ func TestACorpusFromListWhoseVelocitiesSayNothingAsksNone(t *testing.T) {
 }
 
 // TestACorpusFromListOfMeasuredVelocitiesLabelsThemAsHeard: under measured a
-// recording's notes are labelled at their levels over its unit, which gives the
+// recording's notes are labeled at their levels over its unit, which gives the
 // loudest tenth of those its unit cell names alike lineTop, and its hits at -1;
 // labels opens the recordings again, and one gone or whose sound does not read
 // has every note none, the latter named, the last line counting both by reason.
@@ -4908,7 +4908,7 @@ func TestACorpusFromListOfPlacedStartsSaysSo(t *testing.T) {
 // TestACorpusFromListsARecordingsBeats: a list's beats column names the file a
 // recording's beats are read from, a JAMS file's beat_position annotation or a
 // MIDI file's bars, and its label lists them and its bar lines in frames, those
-// past its end left out; a recording that names none is labelled as without the
+// past its end left out; a recording that names none is labeled as without the
 // column, byte for byte, and labels writes them into a corpus exported before.
 func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 	dir := t.TempDir()
@@ -4959,7 +4959,7 @@ func TestACorpusFromListsARecordingsBeats(t *testing.T) {
 			t.Errorf("%s of %d frame(s): beats %v and bar lines %v, want %v and %v", source, l.Frames, l.Beats, l.Downbeats, want[0], want[1])
 		}
 		if named := want[0] != nil; bytes.Equal(with[source], before[source]) == named || len(before[source]) == 0 || bytes.Contains(before[source], []byte("beats")) {
-			t.Errorf("%s is labelled\n%s\nand without the column\n%s", source, with[source], before[source])
+			t.Errorf("%s is labeled\n%s\nand without the column\n%s", source, with[source], before[source])
 		}
 	}
 	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s from %s labels\n", at("before"), at("list.csv")))
@@ -5679,7 +5679,7 @@ func TestARedrawMovesWhatItsVoicePlays(t *testing.T) {
 	// drive its genes reach, 4, as unknown
 	for name, f := range clean[0].families {
 		if want, ok := voiceFamilies[name]; ok && f != familyIndex(want) {
-			t.Errorf("the registered %s labelled family %d, want %s", name, f, want)
+			t.Errorf("the registered %s labeled family %d, want %s", name, f, want)
 		}
 	}
 	driven := 0
@@ -5695,13 +5695,13 @@ func TestARedrawMovesWhatItsVoicePlays(t *testing.T) {
 			if v.Drive > 4 {
 				driven++
 				if families[name] != familyIndex("unknown") {
-					t.Errorf("%s driven to %.1f labelled family %d, want unknown", name, v.Drive, families[name])
+					t.Errorf("%s driven to %.1f labeled family %d, want unknown", name, v.Drive, families[name])
 				}
 			}
 		}
 	}
 	if len(clean[0].families) == 0 || driven == 0 {
-		t.Errorf("%d voice(s) labelled, %d driven in 40 loops", len(clean[0].families), driven)
+		t.Errorf("%d voice(s) labeled, %d driven in 40 loops", len(clean[0].families), driven)
 	}
 	// an augmented loop sounds off A440 by up to a quarter tone, a clean one at it
 	tuned := 0
@@ -5739,7 +5739,7 @@ func TestARedrawMovesWhatItsVoicePlays(t *testing.T) {
 	}
 	for _, e := range lab.Events {
 		if e.Drum >= 0 && e.Family != familyIndex("drums") || e.Voice != nil && e.Family < 0 {
-			t.Errorf("drum %d, midi %d labelled family %d", e.Drum, e.MIDI, e.Family)
+			t.Errorf("drum %d, midi %d labeled family %d", e.Drum, e.MIDI, e.Family)
 		}
 	}
 	if !strings.Contains(out.String(), "voices redrawn near the registered ones") {
@@ -6221,8 +6221,8 @@ func TestAPluckedOrStruckNoteRingsPastItsEnd(t *testing.T) {
 }
 
 // TestAGlidingCorpusLabelsWhereEachMovingNoteSits: under glide a share of the
-// arranged notes bend or scoop and of the voices sway, each such note labelled
-// with its cents from its cell's centre at every frame, the tuning in them; a
+// arranged notes bend or scoop and of the voices sway, each such note labeled
+// with its cents from its cell's center at every frame, the tuning in them; a
 // note that holds its pitch carries none, and a render leaves the registered
 // voices as they were
 func TestAGlidingCorpusLabelsWhereEachMovingNoteSits(t *testing.T) {
@@ -6264,7 +6264,7 @@ func TestAGlidingCorpusLabelsWhereEachMovingNoteSits(t *testing.T) {
 		t.Errorf("a bent note's cents %v", c)
 	}
 	if c := noteCents(saw, audio.RipEvent{}, 0, 1, -20, 0, 87); c != nil {
-		t.Errorf("a held note labelled %v", c)
+		t.Errorf("a held note labeled %v", c)
 	}
 }
 
@@ -6316,7 +6316,7 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 	wav, _ := os.ReadFile(filepath.Join(engine, name+".wav"))
 	rendered, _ := os.ReadFile(filepath.Join(engine, name+".json"))
 	if alone, _ := os.ReadFile(filepath.Join(labels, name+".json")); len(wav) == 0 || !bytes.Equal(rendered, alone) {
-		t.Fatalf("%s rendered labelled %s, its labels alone %s", name, rendered, alone)
+		t.Fatalf("%s rendered labeled %s, its labels alone %s", name, rendered, alone)
 	}
 	sits := func(e corpusEvent, i int) float64 { // where the engine's note sits at its frame i
 		if e.Cents == nil {
@@ -6413,7 +6413,7 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 		}
 		if lab.Source == "none.wav" {
 			if !bytes.Equal(data, plain) || len(plain) == 0 || bytes.Contains(data, []byte("cents")) {
-				t.Errorf("a recording with no track is labelled\n%s\nand without the column\n%s", data, plain)
+				t.Errorf("a recording with no track is labeled\n%s\nand without the column\n%s", data, plain)
 			}
 			continue
 		}
@@ -6562,7 +6562,7 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 			}
 		}
 		if heard != e.MIDI {
-			t.Errorf("midi %d labelled sounds as %d", e.MIDI, heard)
+			t.Errorf("midi %d labeled sounds as %d", e.MIDI, heard)
 		}
 	}
 	set.share = 1
@@ -6585,10 +6585,10 @@ func TestANoteIsLetGoOnlyAfterItsInstrumentHasSpoken(t *testing.T) {
 		labels[i] = data
 		for _, e := range lab.Events {
 			if e.Drum == -1 && (e.Wave != -1 || e.Voice != nil || !slices.ContainsFunc(append(slices.Clip(set.bass), set.other...), func(in *sampleInstr) bool { return in.family == e.Family })) {
-				t.Errorf("loop %d: sampled midi %d labelled wave %d, voice %v, family %d", i, e.MIDI, e.Wave, e.Voice, e.Family)
+				t.Errorf("loop %d: sampled midi %d labeled wave %d, voice %v, family %d", i, e.MIDI, e.Wave, e.Voice, e.Family)
 			}
 			if e.Drum >= 0 && e.Family != familyIndex("drums") {
-				t.Errorf("loop %d: a hit labelled family %d", i, e.Family)
+				t.Errorf("loop %d: a hit labeled family %d", i, e.Family)
 			}
 		}
 	}
@@ -6819,47 +6819,47 @@ func TestLoadTellsAFileByWhatItIs(t *testing.T) {
 	}
 }
 
-// TestDocumentsMadeHereSaveAsMarshalled: the drums compress matched and the
+// TestDocumentsMadeHereSaveAsMarshaled: the drums compress matched and the
 // voices fit fitted, then the patterns and the song they leave, a step holding
 // a bend, save byte for byte as audio.MarshalSoundsFile and MarshalPatternFile
 // write them, to a new file and bare over it once loaded and changed, and load
 // back as they were saved.
-func TestDocumentsMadeHereSaveAsMarshalled(t *testing.T) {
+func TestDocumentsMadeHereSaveAsMarshaled(t *testing.T) {
 	dir := t.TempDir()
 	wav, sounds, music := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "sounds.toml"), filepath.Join(dir, "music.toml")
 	writeWAV(t, wav, thumpLoop())
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	marshalled := func(file, when string) {
+	marshaled := func(file, when string) {
 		t.Helper()
 		want, err := audio.MarshalSoundsFile(&audio.SoundSpecFile{Include: s.sounds.include, Sound: s.sounds.all(), Voice: s.voices.all()})
 		if file == music {
 			want, err = audio.MarshalPatternFile(&audio.PatternSpecFile{Pattern: s.pats.all(), Song: s.songs.all()})
 		}
 		if got, rerr := os.ReadFile(file); err != nil || rerr != nil || !bytes.Equal(got, want) {
-			t.Fatalf("%s, %s is not the session as marshalled (%v, %v):\n%s", when, filepath.Base(file), err, rerr, got)
+			t.Fatalf("%s, %s is not the session as marshaled (%v, %v):\n%s", when, filepath.Base(file), err, rerr, got)
 		}
 	}
 	runOrFatal(t, s, &out, fmt.Sprintf("rip %s loop\nfit loop\ncompress loop\nsave sound %s\n", wav, sounds))
 	if len(s.sounds.order) == 0 || len(s.voices.order) == 0 {
 		t.Fatalf("%d matched drum(s) and %d fitted voice(s) to save, want some of each:\n%s", len(s.sounds.order), len(s.voices.order), out.String())
 	}
-	marshalled(sounds, "made here")
+	marshaled(sounds, "made here")
 	runOrFatal(t, s, &out, "load sound "+sounds+"\n")
-	marshalled(sounds, "loaded back")
+	marshaled(sounds, "loaded back")
 	runOrFatal(t, s, &out, "set "+s.voices.order[0]+".desc kept\nsave sound\n")
-	marshalled(sounds, "changed and saved bare")
+	marshaled(sounds, "changed and saved bare")
 	note := "loop_bass_1.track.0.event.0" // the first note heard, on either line
 	if s.pats.has("loop_melody_1") {
 		note = "loop_melody_1.track.0.event.0"
 	}
 	runOrFatal(t, s, &out, fmt.Sprintf("set %[1]s.bend 2\nset %[1]s.bend_at 0.5\nsave pattern %[2]s\n", note, music))
-	marshalled(music, "made here")
+	marshaled(music, "made here")
 	runOrFatal(t, s, &out, "load pattern "+music+"\n")
-	marshalled(music, "loaded back")
+	marshaled(music, "loaded back")
 	runOrFatal(t, s, &out, "set "+note+".vel 0.25\nsave pattern\n")
-	marshalled(music, "changed and saved bare")
+	marshaled(music, "changed and saved bare")
 }
 
 // authoredMusic and authoredSounds stand in for documents a person wrote: a
@@ -7114,7 +7114,7 @@ type corpusLabels struct {
 }
 
 // theLabels is what the tests of an arranged corpus read: `corpus <dir> 2000 4`
-// under every word, on four recorded instruments of partial ranges, labelled and
+// under every word, on four recorded instruments of partial ranges, labeled and
 // not rendered, made once and its folders gone
 var theLabels = sync.OnceValues(func() (corpusLabels, error) {
 	dir, err := os.MkdirTemp("", "stapes-labels")
@@ -7612,7 +7612,7 @@ func TestBandsPlayInTheirShares(t *testing.T) {
 		if len(parts["comp"]) == 0 {
 			continue
 		}
-		comp := "unlabelled"
+		comp := "unlabeled"
 		if f := parts["comp"][0].Family; f >= 0 {
 			comp = audio.RipFamilies[f]
 		}
@@ -7893,7 +7893,7 @@ func TestRhythmsSwingSyncopateRestAndBreak(t *testing.T) {
 // TestAPerformanceShapesItsLoudnessAndTime: a part's notes on a bar line sound
 // louder than its notes off the beat, parts swell and fade over a loop, onsets
 // fall off the grid but the kick's, the tempo drifts in a share of the loops,
-// and each labelled bar line the drums play over has the kick on it
+// and each labeled bar line the drums play over has the kick on it
 func TestAPerformanceShapesItsLoudnessAndTime(t *testing.T) {
 	c := labelCorpus(t)
 	db := func(v float64) float64 { return 20 * math.Log10(v) }
@@ -8112,7 +8112,7 @@ func TestLoopsRunAsTwoSectionsAndAt60To200Bpm(t *testing.T) {
 // notes of one to eight instruments sounding up to eight at once, about the
 // middle of each one's keys and a fifth past two deviations (overlapPitch), over
 // 30 dB, struck again while they ring, at unisons, octaves, fifths and thirds far
-// more than other intervals, and labelled with no beat
+// more than other intervals, and labeled with no beat
 func TestOverlapsStrikeSingleNotesInNoMeter(t *testing.T) {
 	c := labelCorpus(t)
 	byCount, polyphony, related := map[int]int{}, map[int]int{}, map[int]int{}
@@ -8124,7 +8124,7 @@ func TestOverlapsStrikeSingleNotesInNoMeter(t *testing.T) {
 		}
 		overlaps++
 		if l.BPM != 0 || l.Bars != 0 || l.Meter != "" || len(l.Beats) > 0 || len(l.Downbeats) > 0 || len(l.Chords) > 0 {
-			t.Errorf("loop %d: overlapping notes labelled %d bpm, %d bars, meter %q, %d beats", i, l.BPM, l.Bars, l.Meter, len(l.Beats))
+			t.Errorf("loop %d: overlapping notes labeled %d bpm, %d bars, meter %q, %d beats", i, l.BPM, l.Bars, l.Meter, len(l.Beats))
 		}
 		instrs := map[string]bool{}
 		most := 0

@@ -962,7 +962,7 @@ func (a *arranger) tones() []int {
 	return []int{0, 2, 4}
 }
 
-// writeMelody is a motif over the melody's phrase, its centre between B♭3 and
+// writeMelody is a motif over the melody's phrase, its center between B♭3 and
 // E5 in 19 loops of 20 and between F5 and E6 in the rest, as music's lines lie
 // under C6: each span the motif again, moved with its chord, varied or
 // answered, a form drawn; a pickup bar's last pulse leads into it
@@ -975,14 +975,14 @@ func writeSung(a *arranger, ps []*part) { writeLine(a, ps, true) }
 func writeLine(a *arranger, ps []*part, sung bool) {
 	p, rng := ps[0], a.rng
 	motif := a.motif
-	centre := 58 + rng.IntN(19)
+	center := 58 + rng.IntN(19)
 	switch {
 	case sung:
-		motif, centre = a.sungMotif, (p.lo+p.hi)/2-2+rng.IntN(5)
+		motif, center = a.sungMotif, (p.lo+p.hi)/2-2+rng.IntN(5)
 	case rng.Float64() < 0.05:
-		centre = 77 + rng.IntN(12)
+		center = 77 + rng.IntN(12)
 	}
-	centre = min(max(centre, p.lo+7), p.hi-7)
+	center = min(max(center, p.lo+7), p.hi-7)
 	span := a.steps
 	if span <= 8 {
 		span *= 2
@@ -1035,7 +1035,7 @@ func writeLine(a *arranger, ps []*part, sung bool) {
 			idx[i] = a.chordIndex(int(start+n.pos)/a.steps) + n.deg
 			mean += float64(a.pitch(idx[i])) / float64(len(notes))
 		}
-		shift := int(math.Round((float64(centre) - mean) / 12))
+		shift := int(math.Round((float64(center) - mean) / 12))
 		for i, n := range notes {
 			d := n.dur
 			if detached {

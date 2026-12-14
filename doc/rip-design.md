@@ -174,7 +174,7 @@ flowchart TD
    (`RenderNoteAt` at the recording's tuning), each other line's on its voice
    and each drum's hits on the kit, every part at the gain that brings their
    mix nearest the recording in log-mel bands (`mixDistance`, `fitDistance`),
-   so neither a note's neighbours nor another line's sound is the candidate's
+   so neither a note's neighbors nor another line's sound is the candidate's
    to imitate and no part's level counts. A line two voices share is named
    by its other voice's loud, long notes, which the candidate plays too
    ([agent notes](agent-notes.md#the-rip-and-its-truths)). A line no voice was
@@ -267,7 +267,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   frames and its events in frames, with the wave and genes of the voice each note
   was played with. Labels cost nothing and are exact. What it lacks, in order of
   need: a mix, a room and a codec between the render and the frames (impulse
-  convolution, noise, equalisation, a low-pass), voices beyond the shipped five
+  convolution, noise, equalization, a low-pass), voices beyond the shipped five
   (redrawn near them), chance steps as optional targets, and real recordings with
   hand-checked notes held out for validation, so neither a model nor a tuned set
   learns the synthesizer. The generative lead is left out: the sequencer writes
@@ -284,7 +284,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   with it hide its level ([Rip training §3](rip-training.md#a-recordings-velocities)).
 - **Augmentation.** `corpus ... aug` puts a room and a mix behind each loop,
   drawn per loop: a gain and a swell of up to 6 dB, for half the loops a
-  one-pole low-pass at 4 to 11 kHz, two equaliser bands within 6 dB from 80 Hz
+  one-pole low-pass at 4 to 11 kHz, two equalizer bands within 6 dB from 80 Hz
   to 8 kHz, for a third a soft clip (drive 1.5 to 3.5), the saturation a mix is
   thickened with, which piles harmonics on every note and sum and difference
   tones between notes, for half a compressor, a booth's Schroeder reverb or for
@@ -321,7 +321,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   arranged loop's melody, double, counter-line and bass notes bend into the
   note that follows at once, over their last 60 to 250 ms, a seventh scoop into
   their pitch from a semitone or two under, and three in ten of a loop's
-  oscillator voices sway with a vibrato; every note that moves is labelled with
+  oscillator voices sway with a vibrato; every note that moves is labeled with
   its cents at each frame. `kits` plays an arranged loop's drums on a kit of two
   to ten struck sounds drawn over audio's struck genome, each piece's role its
   band's place among the kit's ([Rip training §3](rip-training.md#a-loops-kit)),
@@ -330,7 +330,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   so a loop it leaves alone is the same with it and without. The trainer changes
   a share of the windows as it draws them: `--channel` hears them through a small
   speaker, a room and a phone, and `--over` lays real drums under loops where
-  nothing is struck, labelling a strike only where it can be heard ([Rip training
+  nothing is struck, labeling a strike only where it can be heard ([Rip training
   §6](rip-training.md#6-what-may-change-a-windows-frames)).
 - **Harness.** `tool/rip-train/pipeline.sh` runs the corpus, the training, the
   bench and the install with every knob an environment variable, the corpus in
@@ -354,7 +354,7 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   million weights (13.7 MB); its heads are §2's, of three drums, the piano's
   eighty-eight pitches, five waves, thirty-two genes and nine families.
   Attention carries ALiBi biases, a slope per head on the frame distance, so it
-  has no positions to learn and generalises past the training window. A file
+  has no positions to learn and generalizes past the training window. A file
   may put convolutions over frames and bands before the input layer, each
   pooled over the bands (`transformer.Conv`), split the layers into towers over
   the shared input layer, each computing a run of the heads
@@ -519,7 +519,7 @@ and the checkpoint earn their keep.
    Then, each waiting on recordings, on a thread above or on a design agreed:
    - **The voice of every note.** Heard per pitch cell on the notes model, not
      per frame: a family, a wave and the genes of what plays that pitch,
-     taught on the engine's own voices and on real notes the fit has labelled,
+     taught on the engine's own voices and on real notes the fit has labeled,
      so a note of an instrument with no name still has a voice the engine
      plays. `unknown` is no class: a note has no name where no family's
      posterior reaches what a family held out of training reaches. The frame
@@ -530,7 +530,7 @@ and the checkpoint earn their keep.
      the measure; audio's reading of them at each frame's twelve most salient
      pitches into every note's voice, and a line's voice as its notes' mean
      ([Rip training §5 to §10](rip-training.md#5-the-targets)). Not yet: real
-     notes the fit has labelled, the frame model's planes as context, and a
+     notes the fit has labeled, the frame model's planes as context, and a
      round at the notes model's own length
      ([todo](todo.md#the-instrument-model)).
    - **Lines by voice.** Notes gather into lines by their voices and their

@@ -103,7 +103,7 @@ class Label:
         # a note the engine rendered has a wave and genes and no instrument, and is asked none (its wave and genes it is)
         unknown = ripmodels.FAMILIES.index("unknown")
         self.name = np.where((self.voice >= 0) | (self.family == unknown), -1, self.family).astype(np.int8)
-        # a note that moves carries its cents from its pitch's cell centre at each frame; one that holds sits at the tuning.
+        # a note that moves carries its cents from its pitch's cell center at each frame; one that holds sits at the tuning.
         # A recording's note lists them where its pitch track places it, null, read as nan, at a frame it does not
         self.tuning = float(label.get("tuning", 0.0))
         lists = [np.asarray(e.get("cents") or [], np.float32) for e in ev]
@@ -163,7 +163,7 @@ class Label:
         whose = np.full(w, -1, np.int64)
         strikes, releases, vels = [], [], []
         cents = np.zeros((w, pitches), np.float32)
-        near = np.full((w, pitches), np.inf, np.float32)  # how far from a cell's centre the sound it reports sits
+        near = np.full((w, pitches), np.inf, np.float32)  # how far from a cell's center the sound it reports sits
         asked, moving = np.zeros((w, pitches), np.uint8), np.zeros((w, pitches), np.uint8)
         sole = np.full((w, pitches), -1, np.int32)  # the event sounding in a cell, -2 where a second does
 
@@ -344,9 +344,9 @@ class Channel:
         knots = np.linspace(self.points.min(), self.points.max(), 9)
         depth = rng.random() * 6
         ripple = np.interp(self.points, knots, [(rng.random() * 2 - 1) * depth for _ in knots])
-        if rng.random() < DIP:  # a room's or a phone's dip under the melody: 6 to 20 dB, 0.5 to 1.5 octaves, centred 100 to 500 Hz
-            centre, half, deep = np.log2(100) + rng.random() * np.log2(5), 0.25 + rng.random() * 0.5, 6 + rng.random() * 14
-            ripple = ripple - deep * 0.5 * (1 + np.cos(np.pi * np.clip((octave - centre) / half, -1, 1)))
+        if rng.random() < DIP:  # a room's or a phone's dip under the melody: 6 to 20 dB, 0.5 to 1.5 octaves, centered 100 to 500 Hz
+            center, half, deep = np.log2(100) + rng.random() * np.log2(5), 0.25 + rng.random() * 0.5, 6 + rng.random() * 14
+            ripple = ripple - deep * 0.5 * (1 + np.cos(np.pi * np.clip((octave - center) / half, -1, 1)))
         shape = rng.choice(["room", "room", "pink", "brown", "flat"])
         floor = {"room": self.room, "pink": -3 * (octave - octave.mean()), "brown": -6 * (octave - octave.mean()), "flat": np.zeros_like(octave)}[shape]
         floor = floor + np.interp(self.points, knots, [(rng.random() * 2 - 1) * 4 for _ in knots]) + (-78 + rng.random() * 28)
@@ -517,7 +517,7 @@ def sample(fr, lab: Label, start: int, window: int, planes: int, over=None, rng=
     return ripmodels.features(np.log1p(e).astype(np.float32), planes)[start - a:], out
 
 
-# A body's ring: what a guitar's air cavity or a room's mode adds at every attack, at one pitch whatever the note, its own harmonics absent. No note is labelled
+# A body's ring: what a guitar's air cavity or a room's mode adds at every attack, at one pitch whatever the note, its own harmonics absent. No note is labeled
 RING = 0.0  # the share of windows that have one
 RING_HZ, RING_TAU, RING_DB = (70.0, 160.0), (0.05, 0.3), (-25.0, -8.0)  # its pitch, decay in seconds, and level against the attack's rise in energy
 
@@ -592,7 +592,7 @@ def validation(loops, window: int, planes: int):
 
 
 # A notes model's strikes as the decoder reads them: a peak over the bar a strike starts a note at, the higher bar
-# under E3, right when a labelled strike of its pitch lies within STRIKE_REACH frames
+# under E3, right when a labeled strike of its pitch lies within STRIKE_REACH frames
 STRIKE_BARS, STRIKE_LOW, STRIKE_REACH = (0.7, 0.9), 52, 4
 BEAT_BAR = 0.5  # a frame model's beat and downbeat are posteriors: a peak is one the head calls likelier than not
 ONSET_BAR = 0.5  # and the onset head's peak the placed starts are read by, one it calls likelier than not
@@ -602,7 +602,7 @@ LINES = ("kick", "snare", "hihat")  # the drums head's three, in its order
 
 
 def peaks(logits: torch.Tensor, strike: torch.Tensor, valid: torch.Tensor, bar, reach: int = STRIKE_REACH, each: bool = False) -> torch.Tensor:
-    """a window's peaks right, peaks, labelled strikes heard and labelled strikes, from [frames, pitches]
+    """a window's peaks right, peaks, labeled strikes heard and labeled strikes, from [frames, pitches]
     each, a peak one at bar or over, a pitch's own or one for all, right within reach frames of a strike: a
     beat's, a bar line's, a placed start's and what is struck are counted so too; with each, a pitch's apart"""
     p = torch.sigmoid(logits)
@@ -1298,7 +1298,7 @@ def main() -> None:
     ap.add_argument("--plays", type=float, default=PLAYS, help="the weight of the heads of what plays each pitch in the total, against what plays the frame: a quarter by default")
     ap.add_argument("--probe", nargs="?", const="", metavar="HEADS", help="heads of one output layer, comma-separated, pieces for every one of a kit's, trained alone from --init's weights, every other weight held as it was; by itself a notes model's heads of what plays each pitch, or a frame model's beat and downbeat: a notes model carries no cents head, so its file rips as its start, and a frame model's other heads say what its start's did; the last step is exported")
     ap.add_argument("--even-glides", action="store_true", help="the cents head's gliding readings weigh as much as the rest in its loss wherever a batch holds both")
-    ap.add_argument("--dip", type=float, default=0.0, help="the share of the channel's windows given a dip of 6 to 20 dB centred 100 to 500 Hz, as a phone across a room hears")
+    ap.add_argument("--dip", type=float, default=0.0, help="the share of the channel's windows given a dip of 6 to 20 dB centered 100 to 500 Hz, as a phone across a room hears")
     ap.add_argument("--sung", default="", help="a corpus of solo singing and the share of a shuffled window's chunks drawn from it, dir:share")
     ap.add_argument("--shuffle", type=float, default=0.0, help="the share of windows spliced from chunks of a second, each two clips summed")
     ap.add_argument("--extra", default="", help="more corpora, dir:share, comma-separated: each draws its share of the windows the ones before it left")

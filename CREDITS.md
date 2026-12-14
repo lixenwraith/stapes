@@ -1,14 +1,14 @@
 # Credits
 
-stapes' code is under the BSD 3-Clause licence in [LICENSE](LICENSE). The rip's
+stapes' code is under the BSD 3-Clause license in [LICENSE](LICENSE). The rip's
 models learn from the collections below or are measured on them, each credited
-here as its licence asks. No file of any collection is in this repository, and
+here as its license asks. No file of any collection is in this repository, and
 neither are the weight files (`ripframe.bin`, `ripnotes.bin`, `ripjudge.bin`):
 a weight file passed on carries this file.
 
-A collection under the Creative Commons Attribution 4.0 International licence
+A collection under the Creative Commons Attribution 4.0 International license
 (CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>, its text in
-[CC-BY-4.0.txt](CC-BY-4.0.txt)) is offered as is, under the licence's
+[CC-BY-4.0.txt](CC-BY-4.0.txt)) is offered as is, under the license's
 disclaimer of warranties and limitation of liability (its section 5). What
 stapes changes in each: a recording is read into band frames (22,050 Hz, a hop
 of 256 samples, 315 bands in two planes) and cut into training windows, some
@@ -17,7 +17,7 @@ mixed with other windows; its annotations are rewritten as stapes' labels, a
 velocity left out where its list says the set's tell nothing or measured from
 the recording.
 
-A collection under a non-commercial licence (CC BY-NC 4.0,
+A collection under a non-commercial license (CC BY-NC 4.0,
 <https://creativecommons.org/licenses/by-nc/4.0/>, or its share-alike form, CC
 BY-NC-SA) is offered as is on the same terms, for non-commercial use only:
 weights that heard a share-alike one under CC BY-NC-SA 4.0
@@ -26,12 +26,12 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 ## The collections
 
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
-Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedalling set, KRAISLER and
-the non-commercial GOAT, RWC, PianoVAM, MAESTRO, MAPS and Saarland Music Data
+Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER and the
+non-commercial GOAT, RWC, PianoVAM, MAESTRO, MAPS and Saarland Music Data
 train the models, their held-out parts measuring them, while vocadito, AAM and
 MDS only measure. A round today trains on the engine's own loops, NSynth's
 notes and VocalSet's train split, and picks the step it exports on GuitarSet's
-player 04; E-GMD and GuitarSet's train split are labelled and in no round yet,
+player 04; E-GMD and GuitarSet's train split are labeled and in no round yet,
 MusicNet's test recordings measure and its train split is in no round yet, and
 StemGMD, CocoChorales, AAM and the sets after them are not yet fetched. [Rip
 training](doc/rip-training.md) says how the corpora take them:
@@ -41,7 +41,7 @@ training](doc/rip-training.md) says how the corpora take them:
   <https://magenta.withgoogle.com/datasets/e-gmd>, CC BY 4.0, introduced in
   "Improving Perceptual Quality of Drum Transcription with the Expanded Groove
   MIDI Dataset" (Callender, Hawthorne and Engel, 2020, arXiv:2004.00188), as
-  its page asks to be cited. In no round yet: its recordings are labelled by
+  its page asks to be cited. In no round yet: its recordings are labeled by
   their MIDI file's hits, each moved onto its sound and one that draws none
   left out; its train split is to train the drums and its test split to
   measure them.
@@ -82,7 +82,7 @@ training](doc/rip-training.md) says how the corpora take them:
 - **GuitarSet** v1.1.0, by Qingyang Xi, Rachel M. Bittner, Johan Pauwels,
   Xuzhou Ye and Juan P. Bello, <https://doi.org/10.5281/zenodo.3371780>, CC BY
   4.0, introduced in "GuitarSet: A Dataset for Guitar Transcription" (ISMIR
-  2018), as its record asks to be cited. Its recordings are labelled with
+  2018), as its record asks to be cited. Its recordings are labeled with
   their notes, pitch contours and beats, each note ending where its string's
   debleeded hexaphonic recording stops sounding it; player 04 validates,
   picking the step a round exports, and 05 tests, while players 00 to 03, the
@@ -91,18 +91,18 @@ training](doc/rip-training.md) says how the corpora take them:
   <https://doi.org/10.5281/zenodo.5120004>, CC BY 4.0, whose recordings are
   Creative Commons and public-domain performances from the Isabella Stewart
   Gardner Museum, the European Archive Foundation and Musopen, each one's
-  source in its metadata. Its test recordings are labelled with their aligned
+  source in its metadata. Its test recordings are labeled with their aligned
   scores (`tool/rip-lab/labels/measured.py`) and measure, a row an ensemble.
   Its train split is to train ([Rip
   training](doc/rip-training.md#sets-to-come) lists them). Credit for the
-  recordings that train under a licence asking it: Stefano Ligoratti (CC
+  recordings that train under a license asking it: Stefano Ligoratti (CC
   BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial. Paul Pitman's,
   Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
-  domain. Those under a copyleft licence only measure: the Pandora Records
-  archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF Open Audio
-  License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum, Edward
-  Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott Goff,
-  and John Michel (CC BY-SA 3.0, through Musopen).
+  domain. Those under a copyleft license only measure: the Pandora Records
+  archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF Open
+  Audio License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum,
+  Edward Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott
+  Goff, and John Michel (CC BY-SA 3.0, through Musopen).
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR

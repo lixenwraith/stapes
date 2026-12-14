@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """placed.py <labels dir>: VocalSet's placed labels read back from what label.py wrote there (the table of takes, the
 list, the MIDI files and pitch tracks), with no sound read: tonics against the takes' names, notes against their own
-pitch, the singers, the fold and squeezed neighbours. Run after every run of label.py; ../README.md has each count."""
+pitch, the singers, the fold and squeezed neighbors. Run after every run of label.py; ../README.md has each count."""
 import collections, csv, os, re, sys
 import numpy as np
 NAMES = 'C C# D D# E F F# G G# A A# B'.split()
@@ -136,6 +136,6 @@ if __name__ == '__main__':
                 got[r['recording'][0], 'a tenth'] += int(r['folded']) >= 0.1 * frames[r['recording']]
         print('6. listed takes holding frames the fold moved an octave: ' + ', '.join(
             f'{"women" if x == "f" else "men"} {got[x, "some"]} ({got[x, "a tenth"]} with a tenth of their voiced frames or more)' for x in 'fm'))
-    print('7. of two joined neighbours, the longer twice the shorter or more: ' + '; '.join(
+    print('7. of two joined neighbors, the longer twice the shorter or more: ' + '; '.join(
         f'{sp} takes, ' + ', '.join(f'{k} apart {pairs[sp, k, "two to one"]} of {pairs[sp, k, "pairs"]} ({pairs[sp, k, "two to one"] / max(pairs[sp, k, "pairs"], 1):.3f})'
                                     for k in ('a semitone', 'a tone', 'further')) for sp in ('slow', 'fast')))

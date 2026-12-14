@@ -62,7 +62,7 @@ Each value is `log1p(100 e)`, made by audio's `BandFrames`, the layout `RipLayou
    10.96 kHz (`BandHz`).
 3. Level 0 is the recording; level j, at 22,050 / 2^j Hz, is level j-1 through
    `Resample`'s low-pass, every other sample, down to level 5 at 689 Hz.
-4. Frame t's window at level j is 2,048 samples of Hann centred on sample t x 256 /
+4. Frame t's window at level j is 2,048 samples of Hann centered on sample t x 256 /
    2^j, zero past either end of the recording, through an FFT of 4,096 points.
 5. Band k's weights are a triangle over that level's bins from band k-1 to band k+1,
    a bin either side at least, scaled so a unit cosine at band k reads 1, and its
@@ -92,9 +92,9 @@ A label is UTF-8 JSON with no whitespace. The loop's fields:
   `overlap` for single notes in no meter (below); absent from a recording's.
 - `frames`: the length of its `.bands`.
 - `tuning`: cents off A440 it was rendered at, within 50 either way. Events keep the
-  written pitch, so at nearly +50 cents a note labelled 55 sounds nearly as much like
+  written pitch, so at nearly +50 cents a note labeled 55 sounds nearly as much like
   56. It is where every note of an engine voice sits from its pitch's cell
-  centre, unless the note carries `cents`.
+  center, unless the note carries `cents`.
 - `source`: in a corpus of recordings, the file it was heard from.
 - `placed`: `true` in a corpus of recordings whose list says the notes' starts are
   placed on the recording, not heard struck (a recording's starts, below), and
@@ -142,7 +142,7 @@ An event's fields:
     recording's unit, -1 where it cannot be told from the notes sounding with it (a
     recording's velocities, below).
 - `wave`: an index into the manifest's `waves`, -1 when unknown or for a drum.
-- `family`: an index into the manifest's `families`, what plays it, -1 when unlabelled.
+- `family`: an index into the manifest's `families`, what plays it, -1 when unlabeled.
   An engine voice's is its name's (`voiceFamilies` in `tune.go`: the bank's piano and
   bass, the pluck a guitar, the pad and the lead synth, the focus voices) while it stays
   on its wave within 0.2 RMS of the registered voice's genes, else the nearest
@@ -171,7 +171,7 @@ An event's fields:
   names its piece to the frame model (§5). No other event has one, so a rendered
   loop's label is byte for byte what it was before the field.
 - `cents`: on a note that moves, where it sits at each frame from `frame` to `end`, one
-  frame at least, in cents from `midi`'s cell centre to a tenth, the tuning in it: its
+  frame at least, in cents from `midi`'s cell center to a tenth, the tuning in it: its
   step's bend and its voice's vibrato as the engine played them (audio's
   `VoiceDef.NoteCents`). A note that holds its pitch carries none, so a corpus of
   the bank's voices without `glide`, which neither bend nor sway, is byte for byte
@@ -236,7 +236,7 @@ of corpus:
   the engine instrument drawn beside it plays the part, the piano where that is a
   guitar's whose keys do not hold the part's notes.
   NSynth is recorded at 16 kHz, so a recorded note holds nothing over 8 kHz, where 17
-  of the 315 bands' centres lie, the top one at 10,962 Hz. Where the engine plays
+  of the 315 bands' centers lie, the top one at 10,962 Hz. Where the engine plays
   beside it, its voices, drums and room fill those bands; a loop of recorded notes
   alone would be empty there, a tell no recording has, so it is laid with air (a
   loop's level, below).
@@ -258,7 +258,7 @@ of its label and listed in `left.tsv` (a hit that draws no sound, below).
 
 ### Sets to come
 
-These sets are credited ([credits](../CREDITS.md)) and none is listed or labelled yet:
+These sets are credited ([credits](../CREDITS.md)) and none is listed or labeled yet:
 
 - **StemGMD:** E-GMD's performances, GMD's ten drummers improvising on an electronic
   kit, rendered drum by drum on ten acoustic kits of Logic Pro X: a stem each for the
@@ -279,10 +279,10 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
   half, a kit in all but 22, one to five parts at once, each part's stem and MIDI file
   beside the mix, with its beats, chords and keys. It only measures: notes, lines,
   drums, beats, keys and chords on a band's mixes.
-- **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2 of
-  them solo piano and 6.7 string quartets, with their aligned scores' notes, labelled
-  as its test recordings are now: 15.0 hours train, 3.8 only measure, and the rest
-  stay out.
+- **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2
+  of them solo piano and 6.7 string quartets, with their aligned scores' notes,
+  labeled as its test recordings are now: 15.0 hours train, 3.8 only measure, and
+  the rest stay out.
   - Public domain, training:
     - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio; the sonata and the
       trio, 0.68 h, stay out.
@@ -311,7 +311,7 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labelle
 - **Vienna 4x22:** 22 pianists on a Bösendorfer SE290 grand, 2.6 hours at 44.1 kHz,
   its notes the piano's own MIDI, set on the audio by each take's first onset, marked
   by hand. It is to train, some pianists held out to measure.
-- **The pedalling set:** notes, repeats, trills, triads and arpeggios that a Yamaha
+- **The pedaling set:** notes, repeats, trills, triads and arpeggios that a Yamaha
   Disklavier played from MIDI files, without the sustain pedal and with it, 2.5 hours
   at 44.1 kHz, to train; the four pieces it replayed from Saarland Music Data stay out.
 - **KRAISLER:** a pianist and a violinist recorded live in two rooms, 25 minutes, each
@@ -339,7 +339,7 @@ MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
   transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
   recording's starts, below). Its mixes are to train, some pieces held out to measure.
 - **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI
-  files, heard close and from the room, 9.5 hours, labelled within about 10 ms. Its
+  files, heard close and from the room, 9.5 hours, labeled within about 10 ms. Its
   chords and pieces are to train; its isolated notes and its seven software pianos stay
   out.
 - **Saarland Music Data:** 50 performances by students on a Yamaha Disklavier, 4.7
@@ -365,7 +365,7 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    between G2 and B♭3, two octaves at least over its instrument's lowest key where a
    left hand plays under it, a strum's between E2 and E3, a pad's between C3 and C4,
    an arpeggio two octaves from between F2 and G♯3, a counter-line between G3 and G5,
-   the melody centred between B♭3 and E5 in 19 loops of 20 and between F5 and E6 in
+   the melody centered between B♭3 and E5 in 19 loops of 20 and between F5 and E6 in
    the rest, a double an octave up at the unison where up would pass E6. A note
    is folded by octaves into its instrument's range (`familyRanges`: the 88 keys for a
    keyboard and a synthesizer, A0 to G4 a bass, C♯1 to A6 a guitar, recorded or the
@@ -534,7 +534,7 @@ over them all; 7,354 of 14,747 notes 15 dB down or more, and 2,964 struck again
 ringing. A note's interval to each note it sounds over is each related one 1,809 times
 and each other one 564, 3.2 times as often.
 
-An overlap is labelled as a recording with no beats file: `bpm`, `bars`, `root` and
+An overlap is labeled as a recording with no beats file: `bpm`, `bars`, `root` and
 `scale` 0, no `meter`, `beats`, `downbeats` or `chords`, its events' `part` `single`,
 so the trainer asks it no beat (§5). No loop plays a beat without a beat track: every
 arranged loop lists its beats.
@@ -581,7 +581,7 @@ without the word is what it was. A loop whose texture has no drums draws none.
    renders kits of four and five in one pass a piece and whole, the same to 1e-9 of
    their peak.
 
-A strike is labelled as a strike of no line in the `drums` part, with its frame, its
+A strike is labeled as a strike of no line in the `drums` part, with its frame, its
 velocity and its `piece`; the loop's `kit` lists each piece's genes and band once.
 A band says where a piece sits, not which drum it is: any grouping of the 315 bands
 into places can be read from the labels later. `tool/rip-lab/audit` reads a corpus
@@ -637,7 +637,7 @@ reaches a corpus that way without its hours of render.
   of the events that start past the end, is counted from the samples the loop is
   cut to as `BandFrames` makes frames of them (`loopFrames`), which a render checks
   against the frames it heard. A loop with no frames whole on disk (§2's header
-  against the file's size, 630 values a frame) is labelled all the same and counted,
+  against the file's size, 630 values a frame) is labeled all the same and counted,
   and `corpus.json` is then not written.
 - A `sampled` line's labels also say which recorded notes were loud enough to play
   and where each was let go. The pass reads those recordings again from the NSynth
@@ -657,7 +657,7 @@ reaches a corpus that way without its hours of render.
 
 A `from` list's `pitch` column names a recording's pitch track, a path from the
 list's folder as its other files are. An empty cell names none, and that recording
-is labelled as without the column, byte for byte. A track is a collection's
+is labeled as without the column, byte for byte. A track is a collection's
 annotation, or, where the collection has none, a measure of the audio by a
 procedure that is stated, fitted on sound whose answer is known and checked on
 what it was not fitted on; never an unchecked estimate. Two forms, told apart by
@@ -673,7 +673,7 @@ the file, a JAMS file being the one that opens with a brace:
   A note no string holds lists nothing.
 
 A tracked note lists `cents` as an engine's moving note does, from `frame` to `end`,
-in cents from its cell centre to a tenth:
+in cents from its cell center to a tenth:
 
 - Frame k is read at k x 256 / 22,050 s, on the line in semitones between the
   track's samples either side of it, or at the nearer one alone where the other is
@@ -690,7 +690,7 @@ A trainer from before the `null` stops on such a label or reads the frame as sil
 ### A recording's beats
 
 A `from` list's `beats` column names the file a recording's beats are read from, a
-path from the list's folder. An empty cell names none, and that recording is labelled
+path from the list's folder. An empty cell names none, and that recording is labeled
 as without the column, byte for byte. Beats are a collection's annotation or its
 score's, never tracked from the audio. Two forms, told apart by the file's name:
 
@@ -718,15 +718,15 @@ A `from` list's `velocity` column holds a word for each recording, what its MIDI
 file's velocities say of how its notes were played, a row a word (`velocityWords` in
 `tune.go`):
 
-- An empty cell, or no column: they say it, and each note and hit is labelled at its
+- An empty cell, or no column: they say it, and each note and hit is labeled at its
   MIDI velocity. On a kit the set states each hit's strength in the measure the
   engine's kits use: a hit read at n/127 sounds its take times that (audio's
   `DrumVoice`), its amplitude over the hit's at velocity one.
 - `none`: they say nothing, as a lab's one velocity for every note does (GuitarSet's,
-  VocalSet's), and each note and hit is labelled at `vel` -1, which asks the velocity
+  VocalSet's), and each note and hit is labeled at `vel` -1, which asks the velocity
   head nothing (§5).
 - `measured`: they say nothing, and the recording says it instead: each note is
-  labelled at the velocity it is heard at (below), -1 where that cannot be told,
+  labeled at the velocity it is heard at (below), -1 where that cannot be told,
   and each hit at -1.
 
 Any other word is refused, naming those the table has. Without `measured` no
@@ -764,10 +764,10 @@ and at most 1 (`velocity.go`):
   - A note rings past its label's end for as long as its sound does, at the pitch
     it was let go at (`heardRing`), with no time to cap it: a voice's is gone in a
     window, a string's lasts seconds. Each window from its end on, hops of half a
-    window, fits its partials with those of the notes labelled there: they are
+    window, fits its partials with those of the notes labeled there: they are
     found where those told apart hold more than is left unfitted around them. A
     partial not told apart is in doubt and could hold the most a told one under it
-    kept of what it could hold in the note's last labelled window, a partial dying
+    kept of what it could hold in the note's last labeled window, a partial dying
     no faster than those over it, or, none under it telling, all the window holds
     there. A ring is let go from a measured note's windows at the first window
     where its partials are not found and what those within three bins of the
@@ -883,7 +883,7 @@ A `from` list's `strings` column names a recording's by-string file: a WAV of a
 channel a string, each a pickup under its string with the other strings' bleed
 taken out, as GuitarSet's debleeded hexaphonic recordings are, the channels in the
 order the recording's pitch track names its strings (GuitarSet's `data_source`). An
-empty cell names none, and that recording is labelled as without the column, byte
+empty cell names none, and that recording is labeled as without the column, byte
 for byte. A named file is read with the recording and its pitch track, a JAMS file
 whose `note_midi` annotations say which string plays each note (`hearPickup`):
 
@@ -988,7 +988,7 @@ a list for this verb (its pickup, and with `drive` its pickup driven).
 
 ### A recording's lag
 
-A recording whose file holds hits alone, as E-GMD's, is labelled where its drums
+A recording whose file holds hits alone, as E-GMD's, is labeled where its drums
 sound. `corpus` reads how far the sound sits after the file's hits from the frames
 it writes, and under `labels` from those on disk, so no recording is opened again:
 
@@ -1000,7 +1000,7 @@ it writes, and under `labels` from those on disk, so no recording is opened agai
   of the hits beside them.
 - The lag is where the strikes, moved by it, meet the most rise, read by half
   frames and then by eighths of a frame, 1.45 ms. The engine's own drums rise 5.8 ms
-  before their labels (`lagRise`), a frame being centred on its time, and that is
+  before their labels (`lagRise`), a frame being centered on its time, and that is
   taken off: a recorded hit then sits against its sound as a rendered one does.
 - The hits and the beats are moved by the lag, those moved out of the recording
   dropped, and the label states it: `"lag":0.01306`.
@@ -1056,7 +1056,7 @@ hits over silence.
   draw no onset.
 
 What the measure cannot tell: a lag past half the usual gap, where a steady pattern's
-hits meet their neighbours' rises as well as their own did, is read as a nearer one,
+hits meet their neighbors' rises as well as their own did, is read as a nearer one,
 or left out where the score still rises at the reach; and the constants are the
 engine's kits', read back on no recorded kit yet ([todo](todo.md)).
 
@@ -1188,7 +1188,7 @@ two channels reads the two dB planes, 632 values, and of four (`--pcen`) all fou
 band k, so nothing is interpolated: each plane gives 8 channels, one per harmonic of 0.5,
 1 and 2 to 7, its bands shifted by -36, 0, 36, 57, 72, 84, 93 or 101, so a pitch's
 harmonics line up at its own bin, zero past the bands. The 270 bins run from MIDI 20, a
-semitone under A0, to a semitone over C8, key 21+i's cell centred at bin 3+3i, in 32
+semitone under A0, to a semitone over C8, key 21+i's cell centered at bin 3+3i, in 32
 channels, each ending in its plane's scalar.
 
 ## 5. The targets
@@ -1242,8 +1242,8 @@ glide's pitch target walks the cells it crosses.
 - `wave`, `voice`: those of the highest note sounding with a known voice, scored only
   on frames that have one.
 - `family`: that of the highest event sounding, a hit or a strike at midi 0 on its own
-  frame, scored only on frames where it is labelled: a hit never stands in for an
-  unlabelled note over it.
+  frame, scored only on frames where it is labeled: a hit never stands in for an
+  unlabeled note over it.
 - `beat`, `downbeat`: within one frame of a beat of the meter and of a bar line, the
   frame model's alone, scored where `metered` says. A beat is the meter's own note, a
   quarter in 2/4, 3/4, 4/4 and 5/4 and an eighth in 6/8, 7/8 and 12/8, as audio's
@@ -1261,11 +1261,11 @@ glide's pitch target walks the cells it crosses.
     and so is an overlap, whose notes keep no meter.
   - None of a shuffled window or of one `--over` lays drums under (§6), whose hits
     keep another grid, nor the padding past a loop's end.
-- `cents[p]`: how far the sound nearest the cell sits from its centre, in semitones,
+- `cents[p]`: how far the sound nearest the cell sits from its center, in semitones,
   asked where the label places that sound, an engine voice's note or one that lists
   its `cents`, and within a semitone: in the cell a pitch sounds in, and in the cell
   beside it on the side the sound leans to, so both cells at a boundary say where the
-  sound is (cell k at +0.5 is cell k+1 at -0.5) and a cell lit by its neighbour's
+  sound is (cell k at +0.5 is cell k+1 at -0.5) and a cell lit by its neighbor's
   sound says so. A recorded note that lists none is unplaced, and its own cell is not
   asked; nor is a frame its pitch track left `null`, which sounds in the note's own
   cell. `moving[p]` marks a glide's frames for the scores of §8. An engine note's are
@@ -1283,7 +1283,7 @@ glide's pitch target walks the cells it crosses.
   bank, by name or by a score's program: the family a corpus writes for it is the
   registered voice's it was drawn under, within a reach of genes (`voiceFamily`), so two
   redraws that sound alike carried different names. It asks its wave and its voice. A
-  recorded note of no family or of none labelled asks no family, so `unknown` is never
+  recorded note of no family or of none labeled asks no family, so `unknown` is never
   taught: it is the absence of a name. A recorded note asks no wave and no voice. The
   family held out (`--family-holdout`) asks no family here and in the frame's
   `family`, its notes' sound, wave and voice asked as any. A voice is a row of one
@@ -1366,7 +1366,7 @@ family, the beat and the bar line go unasked.
 
 **`--ring share`** adds to that share of the windows a body's or a room's ring at every attack:
 one pitch whatever the note, 70 to 160 Hz, decaying in 0.05 to 0.3 s, 25 to 8 dB under the
-attack's rise in energy, its harmonics absent and nothing labelled, as a guitar's air cavity
+attack's rise in energy, its harmonics absent and nothing labeled, as a guitar's air cavity
 rings near 104 Hz on every pluck. The rise is read in the sharp plane, which hears the attack
 when it comes, each band's energy over the times the plane's bands count a steady tone there,
 about twenty at A0 and one at the top, so a low note's rise counts once.
@@ -1455,7 +1455,7 @@ offset    size  head       read as
 405         1   struck     sigmoid: something of no pitch struck within a frame, of a line or of none
 406         1   struckvel  sigmoid: how hard, a velocity
 407         1   tom        sigmoid: a recorded kit's tom struck within a frame, at a head or a rim
-408         1   hat        sigmoid: its hihat, closed, pedalled or open
+408         1   hat        sigmoid: its hihat, closed, pedaled or open
 409         1   cymbal     sigmoid: its ride, the bell too, or a crash
 ```
 
@@ -1472,7 +1472,7 @@ each note head then hears half a second either way instead of 80 ms, 199,925 wei
 1.5 times the compute. `--init` grows them onto a model of none, or of the first of them, every
 weight it had carried whole and the optimizer fresh, as a head grows. Each adds its cells back
 before its GELU, so one of zero weights would hand on gelu(c), not c: a grown one starts with
-its kernel's centre reading each channel's own cell at a scale, a shift its bias, every other
+its kernel's center reading each channel's own cell at a scale, a shift its bias, every other
 tap zero, the scales and shifts of all the grown ones fitted channel by channel to the start's
 cells over the first loops' windows, in the mean square (`start_long`), and the run's line
 gives the miss left. The frame's heads hear the wide layer, not the cells, so they say what
@@ -1685,7 +1685,7 @@ with the best `decoders` score is what gets written, unless `--validate` names a
 (`corpus <dir> from`): cut into windows the same way and scored beside them, its best
 `decoders` step is written, the held-out score printed beside it. A notes model is
 picked there by its strikes instead: the strike head's peaks over the decoder's bars
-(0.7, and 0.9 under E3) against the labelled strikes within four frames, as an F1
+(0.7, and 0.9 under E3) against the labeled strikes within four frames, as an F1
 over the frames not placed (§5), since its loss holds an onset head that no
 decoder reads from it. The wave, voice, velocity and family heads don't choose it,
 because they memorize the corpus. A positive

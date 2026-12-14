@@ -1165,10 +1165,7 @@ func (a *tuiApp) renderRipForm(root tui.Region) {
 	if f.againOf != "" {
 		title = "rip again — enter rips in the place of " + f.againOf + ", esc closes"
 	}
-	opts := tui.DefaultOverlayOpts(title)
-	opts.Bg, opts.Fg, opts.TitleBg, opts.TitleFg = th.Bg, th.Selected, th.HeaderBg, th.HeaderFg
-	opts.Width, opts.Height = min(root.W-2, 100), min(root.H-2, formFields+8)
-	c := root.Overlay(opts).Content
+	c := th.overlay(root, title, th.Selected, min(root.W-2, 100), min(root.H-2, formFields+8))
 	if c.W < 30 || c.H < 3 {
 		return
 	}

@@ -404,7 +404,7 @@ func TestAHitThatDrawsNoSoundIsToldByItsRise(t *testing.T) {
 }
 
 // TestACorpusFromPutsARecordedKitsHitsOnItsSound: a recording whose file holds
-// hits alone is labelled with them and its beats moved by the lag its label
+// hits alone is labeled with them and its beats moved by the lag its label
 // states, each hit within a frame of where its drum sounds; a silent one keeps
 // its label, says why and joins skip.txt, the run going on and its last line
 // counting both; labels reads the same from the frames on disk.
@@ -469,7 +469,7 @@ func TestACorpusFromPutsARecordedKitsHitsOnItsSound(t *testing.T) {
 		}
 		for _, e := range l.Events {
 			if near := slices.MinFunc(truth[name], func(a, b int) int { return abs(a-e.Frame) - abs(b-e.Frame) }); abs(near-e.Frame) > 1 {
-				t.Errorf("%s: a hit labelled at frame %d, its drum sounding nearest at %d", name, e.Frame, near)
+				t.Errorf("%s: a hit labeled at frame %d, its drum sounding nearest at %d", name, e.Frame, near)
 			}
 		}
 		beats, _, err := readBeats(at(name + ".mid"))
@@ -478,12 +478,12 @@ func TestACorpusFromPutsARecordedKitsHitsOnItsSound(t *testing.T) {
 		}
 		for k, f := range l.Beats {
 			if want := frame(beats[k] + *l.Lag); len(l.Beats) > len(beats) || abs(f-want) > 1 {
-				t.Errorf("%s: beat %d of %d labelled at frame %d, its file's moved by the lag at %d", name, k, len(l.Beats), f, want)
+				t.Errorf("%s: beat %d of %d labeled at frame %d, its file's moved by the lag at %d", name, k, len(l.Beats), f, want)
 				break
 			}
 		}
 		if len(l.Events) < len(truth[name])-2 || len(l.Beats) < 8 {
-			t.Errorf("%s: %d hit(s) and %d beat(s) labelled of %d hit(s) played over four bars", name, len(l.Events), len(l.Beats), len(truth[name]))
+			t.Errorf("%s: %d hit(s) and %d beat(s) labeled of %d hit(s) played over four bars", name, len(l.Events), len(l.Beats), len(truth[name]))
 		}
 	}
 	if l := labs["silent.wav"]; l.Lag != nil || l.Skip != lagWhy[0] || len(l.Events) == 0 || skip != silent+"\n" {
@@ -539,7 +539,7 @@ func groove(a *arranger) {
 }
 
 // TestACorpusFromLeavesOutAKitsHitsThatDrawNoSound: a recording of the engine's
-// drums whose file adds two foot's hi-hats where nothing sounds is labelled as
+// drums whose file adds two foot's hi-hats where nothing sounds is labeled as
 // its file without them, which it leaves out by key, time and strength in its
 // label and left.tsv; soft hits, a buzz's bounces and foot's hi-hats that sound
 // stay, an empty velocity cell gives each its file's strength, labels the same.

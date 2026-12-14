@@ -1,6 +1,6 @@
-Notices of the code a stapes binary links under a licence other than stapes'
+Notices of the code a stapes binary links under a license other than stapes'
 own (LICENSE): each module by its path on a line of its own, std for Go's
-standard library and runtime, then the licence they are under, whose notice,
+standard library and runtime, then the license they are under, whose notice,
 conditions and disclaimer go with every binary that links them.
 
 std

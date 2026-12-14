@@ -195,7 +195,7 @@ def engine(out, seed, count, which, peaks):
         off, wide, res = (-1, 0.0), None, None
         if not wrong and trng.random() < 0.3:
             off = (trng.randrange(len(notes)), trng.uniform(0.5, 0.9) * (-1 if tuning > 0 else 1))
-        # how the take is sung: each note its own distance off its key, the take's spread a draw; centred by the
+        # how the take is sung: each note its own distance off its key, the take's spread a draw; centered by the
         # notes' lengths, so the take's standard is the tuning drawn
         srng = random.Random(f'sung-{which}-{seed}-{i}')
         spread = math.exp(srng.uniform(math.log(0.07), math.log(0.40)))

@@ -859,7 +859,7 @@ func isDrumTrack(t audio.TrackDef) bool {
 }
 
 // shiftBy moves a note: its octave, its degree along the key's n degrees carried
-// into the octave, its pitch spelt again on the key's nearest degree, or its step
+// into the octave, its pitch spelled again on the key's nearest degree, or its step
 // rotated around the pattern's length
 type shiftBy func(s *Session, e *audio.StepDef, k, steps int)
 

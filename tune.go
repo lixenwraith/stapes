@@ -937,7 +937,7 @@ func voiceFamily(known map[string]*audio.VoiceDef, name string, v *audio.VoiceDe
 
 // degrade puts a room and a mix between a render and the frames a model hears,
 // each drawn from rng so the model does not learn the synthesizer's clean
-// output: a swell of up to 6 dB, for half the loops a low-pass, two equaliser
+// output: a swell of up to 6 dB, for half the loops a low-pass, two equalizer
 // bands, for a third a soft clip, for half a compressor, a booth's reverb or for
 // a third a hall's further back, and for half a noise floor 40 to 65 dB down
 func degrade(x []float64, rng *rand.Rand) []float64 {
@@ -947,7 +947,7 @@ func degrade(x []float64, rng *rand.Rand) []float64 {
 
 // corpusRoom is what a recording's room drew (room), as its label holds it: the
 // gain and the swell in dB, the low-pass's corner in Hz (0 none), the two
-// equaliser bands' Hz, dB and Q, the soft clip's drive (1 none), the
+// equalizer bands' Hz, dB and Q, the soft clip's drive (1 none), the
 // compressor's ratio and depth in dB (0 none), the reverb's decay in seconds
 // and its share, and the noise floor's dB under the sound (0 none)
 type corpusRoom struct {
@@ -1178,7 +1178,7 @@ func compress(x []float64, ratio, under, sr float64, gains ...[]float64) {
 	}
 }
 
-// corpusEvent is one labelled event of an exported loop, in frames of the rip's
+// corpusEvent is one labeled event of an exported loop, in frames of the rip's
 // grid: a drum's hit, or a note with the wave and voice genes it was played with
 type corpusEvent struct {
 	Frame  int       `json:"frame"`
@@ -1188,9 +1188,9 @@ type corpusEvent struct {
 	MIDI   int       `json:"midi"`
 	Vel    float64   `json:"vel"`    // 0 to 1, an amplitude over velocity one's; -1 where nothing says it, as a list's none or a note measured refused (velocityWords)
 	Wave   int       `json:"wave"`   // index into the waves of the manifest; -1 unknown
-	Family int       `json:"family"` // index into the families of the manifest; -1 unlabelled
+	Family int       `json:"family"` // index into the families of the manifest; -1 unlabeled
 	Voice  []float64 `json:"voice,omitempty"`
-	Cents  centsList `json:"cents,omitempty"` // a note that moves or a pitch track places: cents from MIDI's cell centre at each frame from Frame to End
+	Cents  centsList `json:"cents,omitempty"` // a note that moves or a pitch track places: cents from MIDI's cell center at each frame from Frame to End
 	Part   string    `json:"part,omitempty"`  // the line of a rendered loop it plays in
 	Instr  string    `json:"instr,omitempty"` // what it sounds on: a voice's name, a drum's, or a recorded instrument's
 	Piece  *int      `json:"piece,omitempty"` // a strike of a loop's kit: its piece's number in the kit
@@ -1892,16 +1892,16 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 	}
 	// a hit left out of its label keeps a row of left.tsv, for a later measure
 	var cut []string
-	labelled, gone := map[string]bool{}, map[string]int{}
+	labeled, gone := map[string]bool{}, map[string]int{}
 	for _, j := range jobs {
 		name := filepath.Base(loopFile(j.at))
-		labelled[name] = true
+		labeled[name] = true
 		for _, h := range j.left {
 			gone[h.Why]++
 			cut = append(cut, fmt.Sprintf("%s\t%s\t%.5f\t%d\t%d\t%d\t%.4f\t%s\t%.3g", name, j.row[wav], h.sec, h.Frame, h.Key, h.Drum, h.Vel, h.Why, h.rise))
 		}
 	}
-	if err := leaveHits(filepath.Join(dir, "left.tsv"), labelled, cut); err != nil {
+	if err := leaveHits(filepath.Join(dir, "left.tsv"), labeled, cut); err != nil {
 		return err
 	}
 	what := fmt.Sprintf("wrote %d recording(s) to %s from %s", len(jobs), dir, list)
@@ -1975,10 +1975,10 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 // leftHead is left.tsv's header: a hit left out of its label a row (leftHit)
 const leftHead = "loop\tsource\tsec\tframe\tkey\tdrum\tvel\twhy\trise"
 
-// leaveHits writes a corpus's left.tsv, the rows of the loops labelled replaced
+// leaveHits writes a corpus's left.tsv, the rows of the loops labeled replaced
 // by theirs and the others' kept, in their loops' order; a corpus that never
 // left a hit out has none
-func leaveHits(file string, labelled map[string]bool, rows []string) error {
+func leaveHits(file string, labeled map[string]bool, rows []string) error {
 	held, err := os.ReadFile(file)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -1987,7 +1987,7 @@ func leaveHits(file string, labelled map[string]bool, rows []string) error {
 		return nil
 	}
 	for _, r := range strings.Split(strings.TrimSuffix(string(held), "\n"), "\n")[1:] {
-		if loop, _, _ := strings.Cut(r, "\t"); !labelled[loop] {
+		if loop, _, _ := strings.Cut(r, "\t"); !labeled[loop] {
 			rows = append(rows, r)
 		}
 	}
@@ -2501,7 +2501,7 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 }
 
 // noteCents is where a note the voice played sits at each of its frames, in cents
-// from its pitch's cell centre, the loop's tuning in it, to a tenth: nil for a
+// from its pitch's cell center, the loop's tuning in it, to a tenth: nil for a
 // note that holds its pitch, which sits at the tuning throughout
 func noteCents(v *audio.VoiceDef, e audio.RipEvent, start, dur, tuning float64, from, to int) []float64 {
 	out, moves := make([]float64, max(to-from, 1)), false

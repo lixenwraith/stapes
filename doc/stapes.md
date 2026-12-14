@@ -202,7 +202,7 @@ Over the library's rip (library
   is a line fitted on its own notes at the label's tuning, nothing ripped, so
   the measure is read apart from the rip. A row a line (`fitRow`) says whose
   line it is, the label's voice that plays most of the line's notes that
-  match a labelled note (`lineOwner`, `MatchNotes` timed, a voice a wave and
+  match a labeled note (`lineOwner`, `MatchNotes` timed, a voice a wave and
   its genes), its share of those notes and of the notes listened to
   (`windows`), and four distances by the fit's measure (`fitDistance`) on the
   notes the fit listened to and on the line's other notes: the voice the
@@ -294,7 +294,7 @@ Over the library's rip (library
 - `rows` writes what a judge is fitted on: each recording of a truth list, or
   each loop of a corpus directory that kept its audio against its label
   (`truthSources`), ripped with no judge and the strikes read with their rows
-  (`Ripper.Strikes`, `Rows`), each strike labelled by `rightStrikes`: the
+  (`Ripper.Strikes`, `Rows`), each strike labeled by `rightStrikes`: the
   library's matcher run over the reported strikes and then over the dropped
   against the truth notes left, the truth placed by the map the rip's notes
   fit (`Agreement.At`). A recording is a `.rows` file, laid out as a loop's
@@ -426,7 +426,7 @@ Over the library's rip (library
   tonal lines on NSynth's recorded notes in place of the voices: an instrument
   whose pitches reach the line's notes within three semitones, each note shifted
   from the nearest, cut into its recording's release at the note-off, mixed
-  against the rest of the loop, and labelled with no voice.
+  against the rest of the loop, and labeled with no voice.
 
 [Rip design](rip-design.md) is where the rip is going from here: the loop that
 refines voices and patterns against that score.

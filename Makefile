@@ -36,7 +36,7 @@ help:
 	@echo "Targets:"
 	@echo "  dev       Build $(BIN_DIR)/$(BINARY) with the race detector and debug symbols"
 	@echo "  release   Build $(BIN_DIR)/$(BINARY) optimized (stripped, trimmed, cgo off)"
-	@echo "  install   Install the binary, licences, credits and docs under $(PREFIX); build first, as in"
+	@echo "  install   Install the binary, licenses, credits and docs under $(PREFIX); build first, as in"
 	@echo "            make release install. A user who cannot write /usr/local/bin gets ~/.local"
 	@echo "  uninstall Remove what install put under $(PREFIX), keeping the root $(STAPES_ROOT)"
 	@echo "  test      Run the Go tests with the race detector"
@@ -94,7 +94,7 @@ release: check-go $(BIN_DIR)
 # through sudo would hide them from every other user.
 INSTALL_FUNCS = umask 022; put() { [ -d "$${3%/*}" ] || install -d -m 0755 "$${3%/*}"; install -m "$$1" "$$2" "$$3"; echo "install $$3"; }
 
-# install puts the binary, the licences, the credits and the documentation under
+# install puts the binary, the licenses, the credits and the documentation under
 # PREFIX once it can write there. Nothing here compiles, so a packager controls
 # the build flags; the root is the user's, made by the first run that writes to it.
 install:

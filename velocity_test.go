@@ -193,7 +193,7 @@ func drawSampled(t *testing.T, s *Session, set *sampleSet, ins []*sampleInstr, s
 
 // drawLine lays count notes of ins one after another, twenty a stretch, each on an
 // instrument the seed draws at a unison, step or leap from the note before, 0 to
-// 30 dB down or, after a loud one, 20 to 30 dB under it, labelled 0.12 to 2.5 s,
+// 30 dB down or, after a loud one, 20 to 30 dB under it, labeled 0.12 to 2.5 s,
 // none or up to 2 s after the one before, short gaps likelier, which was released,
 // held on past its label or cut at its end by sampledFade; each against its level alone
 func drawLine(t *testing.T, set *sampleSet, ins []*sampleInstr, seed uint64, count int, degraded bool) []heardCheck {

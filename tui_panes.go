@@ -888,10 +888,7 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 // tick, the stage it last said and the lines before it
 func (a *tuiApp) renderBusy(root tui.Region) {
 	th := &a.theme
-	opts := tui.DefaultOverlayOpts("working — ^Q quits")
-	opts.Bg, opts.Fg, opts.TitleBg, opts.TitleFg = th.Bg, th.Warning, th.HeaderBg, th.HeaderFg
-	opts.Width, opts.Height = min(root.W-4, 90), min(9, max(root.H-2, 3))
-	c := root.Overlay(opts).Content
+	c := th.overlay(root, "working — ^Q quits", th.Warning, min(root.W-4, 90), min(9, max(root.H-2, 3)))
 	if c.W < 10 || c.H < 1 {
 		return
 	}
@@ -986,10 +983,8 @@ func (a *tuiApp) renderHelp(root tui.Region) {
 			keyW = max(keyW, tui.RuneLen(l.keys))
 		}
 	}
-	opts := tui.DefaultOverlayOpts("keys — j/k scroll, any other key closes")
-	opts.Bg, opts.Fg, opts.TitleBg, opts.TitleFg = th.Bg, th.Selected, th.HeaderBg, th.HeaderFg
-	opts.Width = min(root.W-2, 96)
-	whatW := max(opts.Width-4-keyW-3, 10)
+	w := min(root.W-2, 96)
+	whatW := max(w-4-keyW-3, 10)
 	type row struct {
 		keys, what string
 		title      bool
@@ -1007,8 +1002,7 @@ func (a *tuiApp) renderHelp(root tui.Region) {
 			}
 		}
 	}
-	opts.Height = min(len(rows)+2, root.H-2)
-	content := root.Overlay(opts).Content
+	content := th.overlay(root, "keys — j/k scroll, any other key closes", th.Selected, w, len(rows)+2)
 	a.helpTop = min(a.helpTop, max(len(rows)-content.H, 0))
 	for y := 0; y < content.H && a.helpTop+y < len(rows); y++ {
 		r := rows[a.helpTop+y]
@@ -1032,10 +1026,7 @@ func (a *tuiApp) renderInspector(root tui.Region) {
 		}
 		title = state + " " + kindWord(a.kind) + " " + name
 	}
-	opts := tui.DefaultOverlayOpts(title + " — esc closes")
-	opts.Bg, opts.Fg, opts.TitleBg, opts.TitleFg = a.theme.Bg, a.theme.Selected, a.theme.HeaderBg, a.theme.HeaderFg
-	opts.Width, opts.Height = min(root.W*8/10, 120), min(root.H*8/10, 48)
-	content := root.Overlay(opts).Content
+	content := a.theme.overlay(root, title+" — esc closes", a.theme.Selected, min(root.W*8/10, 120), min(root.H*8/10, 48))
 	if name == "" {
 		content.Text(0, 0, "select an entry in the browser (Enter)", a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		a.nodes = a.nodes[:0]

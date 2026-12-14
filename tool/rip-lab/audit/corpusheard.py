@@ -16,7 +16,7 @@ OFF = ('sub', 'shut', 'fm', 'slow')   # what a voice does that takes a note's so
 WHAT = (('sub', 'a sine an octave under the note at 0.05 or more'), ('sub15', 'at 0.15 or more'), ('filter', 'a filter'), ('shut', 'its cutoff at rest under the note\'s own fundamental'),
         ('shut-open', 'and still under it with the filter\'s envelope open'), ('fm', 'FM at an index of 0.3 or more on a ratio that is no whole number'), ('slow', 'an attack longer than the note'),
         ('any', 'any of: the sine under, the cutoff under the note, that FM, that attack'), ('r05', 'a release of 0.5 s or more'), ('r1', 'of 1 s or more'), ('r2', 'of 2 s or more'),
-        ('r5x', 'a release five times the note\'s labelled length or more'))
+        ('r5x', 'a release five times the note\'s labeled length or more'))
 
 def voice(g):
     """a label's genes as the engine reads them back"""

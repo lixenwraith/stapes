@@ -31,7 +31,7 @@ import (
 
 // Session owns the engine and the working documents: the sounds and the voices,
 // one file, and the patterns. Single-goroutine by construction, every mutation
-// funnelling through Execute, which is what lets document and registry pointers
+// funneling through Execute, which is what lets document and registry pointers
 // flow into RenderPreview without locks.
 type Session struct {
 	eng    *audio.AudioEngine
@@ -867,7 +867,7 @@ func saveFile(named, src, target string) (string, error) {
 // authored is the text a document came from, read when its save runs, so the
 // macros and comments kept are the ones there and no bytes ride through undo:
 // its file as it stands on disk, or the bank's own document for one seeded from
-// the bank that no file holds yet; nil, which saves as marshalled, with none
+// the bank that no file holds yet; nil, which saves as marshaled, with none
 func authored[T any](d *doc[T]) []byte {
 	data, err := os.ReadFile(cmp.Or(d.src, d.bank))
 	if err != nil {

@@ -642,9 +642,8 @@ lag's fit does.
 ### Teach the notes model a pitch that rings on under a strum or a hit
 
 - Priority: P1
-- Affected files: `tool/rip-train` (a notes pass's recipe, `train.py`'s
-  `--sounding-weight`); read through the audio library's accounting (`account.go`),
-  which writes these notes
+- Affected files: `tool/rip-train` (a notes pass's recipe); read through the audio
+  library's accounting (`account.go`), which writes these notes
 
 Under a kit half of a guitar's false notes in a mix are written by the accounting, and
 most of those are a note still ringing written again: another string's onset or a
@@ -652,21 +651,14 @@ kit's hit sets off a strike on its pitch, the decoders refuse it, and the judge 
 it back, cutting the right note short and writing its tail as a second note. The stage
 brings back about four right notes for each false one and nothing it reads tells the
 two apart: under a kit the notes model's heads, far more than the accounting's fit,
-move the judge's verdict (the lab's `rounds/cx/RECORD.md`, 2026-12-12). What closes
-it: a notes pass aimed at a pitch that rings on under a strum or a hit, after which the
-lab's count of the accounting's notes by class (`rounds/cx/README.md`) finds fewer
-written again on the mixes list (258 of a guitar's 711 false notes under a kit on the
-line installed 2026-12-12) and no row of notes found falls.
-
-The pass's word is `--sounding-weight`, a strike cell of no strike weighed more where its
-pitch rings as another pitch is struck or a hit falls ([trainer's
-README](../tool/rip-train/README.md#the-strike-heads-cells)). It is read by the trainer's
-step by 2026-12-14: three seeds from the line's head with it and three without, the
-recipe otherwise the same, an hour of the card each. By the lab's count of CX's classes
-(`rounds/cx`), a ringing note written again under a kit must fall on two seeds of three,
-false notes a minute fall by over twice the difference's interval and no row of a
-guitar's notes found or of ends right fall (`paired.py`). Where it does not by
-2026-12-31, the word, its code and its paragraphs go.
+move the judge's verdict (the lab's `rounds/cx/RECORD.md`, 2026-12-12). Most of those
+strikes are proposed only under the kit, so neither a weight on the strike loss's
+ringing cells nor more values in the judge's row mends it ([agent
+notes](agent-notes.md#training-rounds)). What closes it: a notes pass, by what it
+hears of a kit over a ringing guitar, after which a guitar's false notes a minute under
+a kit fall on the mixes list on two seeds of three and no row of notes found falls
+(258 of a guitar's 711 false notes under a kit were written again on the line
+installed 2026-12-12).
 
 ### Carry a pass's rate further
 
@@ -710,7 +702,7 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
 - Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
   `doc/rip-training.md` (§6)
 
-Twelve of `train.py`'s flags leave a path off by default and no script passes
+Eleven of `train.py`'s flags leave a path off by default and no script passes
 them; five change what a window holds and no pass of the lines in use has passed
 those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each is read
 once by a twin of a pass with trained models: one start, one corpus, one seed,
@@ -730,9 +722,6 @@ code and its paragraph go.
 - **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
-- **`--sounding-weight`**, its `--sounding-reach` with it: read by the notes pass
-  [above](#teach-the-notes-model-a-pitch-that-rings-on-under-a-strum-or-a-hit), or
-  gone by 2026-12-31.
 
 ### Delete the word `gen`
 

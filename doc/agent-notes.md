@@ -1320,10 +1320,14 @@ proves wrong or that a document now states, and link the document instead.
   sits under the loss a cell by the share of such windows. The names' is printed
   a cell apart (`names`); pool any other the same way before holding it to a
   bound.
-- **A weight in a loss is read cell by cell through its gradient**: a stand-in
-  model's scores as a leaf (`Heard.y.requires_grad_`), the head's gradient under
-  the weight differs from its gradient at 1 at exactly the cells the weight
-  reaches, since a term times 1.0 keeps every bit (`ARingingPitch`).
+- **A ringing note written again is not mended after the notes model.** A weight
+  on the strike loss's cells where a pitch rings beside another start or a hit
+  cut the false strikes proposed under a kit by a quarter, and the judge fitted
+  to that pass brought as many back. No value added to the judge's row parts ring
+  from strike: the pitch's level further back, the frame model's hits, strikes on
+  other pitches, the cents plane, the recording's own harmonics. Most such
+  strikes are proposed only under the kit. The class's count lay 224 and 158 on
+  two seeds of one recipe: read it on one notes model, never across seeds.
 - **No decoder reads the voicing head**, from either model: audio's `readInto`
   fills no plane from it, and `RipParams.Voicing` is a bar on the salience. It
   weighs a half in `DECODERS` all the same, and is in no pass's sum that

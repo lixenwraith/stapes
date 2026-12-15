@@ -796,7 +796,7 @@ func cmdRefine(s *Session, a []string) error {
 		}
 		rounds = n
 	}
-	return s.refine(a[0], rp, d, rounds, s.refineOpt)
+	return stoppedAs("refine", s.refine(a[0], rp, d, rounds, s.refineOpt), "the voices refined before it stand")
 }
 
 // refine closes the loop over a ripped song: the voices fitted again first
@@ -822,6 +822,9 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 		}
 	}
 	for round := 1; round <= rounds; round++ {
+		if err := s.stopped(); err != nil {
+			return err
+		}
 		start := total
 		voiced, err := s.refineVoices(name, rp, d, total, o, floors)
 		if err != nil {
@@ -871,7 +874,12 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 	}
 	o := s.fit
 	o.notes, o.generations, o.own = refitScale*o.notes, refitScale*o.generations, name
-	s.fitVoices(rp, o)
+	if err := s.fitVoices(rp, o); err != nil {
+		for reg, line := range lines {
+			*line.voice = held[reg]
+		}
+		return total, err
+	}
 	for reg, line := range lines {
 		at := line.voice
 		if *at = cmp.Or(*at, held[reg]); held[reg] == nil {
@@ -937,7 +945,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		var failure error
 		eval := genetic.Memoize(genomeKey, func(g []float64) float64 {
 			v := voiceFromGenome(g)
-			if audio.ValidateVoice(v) != nil {
+			if audio.ValidateVoice(v) != nil || s.stopped() != nil {
 				return math.Inf(-1)
 			}
 			if fl := floors[reg]; len(fl.targets) > 0 && fitDistance(v, fl.notes, fl.targets, rp.rip.Tuning) > fl.distance*(1+refineDrift) {
@@ -981,9 +989,11 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 			fmt.Fprintf(s.out, "generation %d: %s voice %.3f\n", gen, word, p.Stats.BestScore)
 			return failure != nil
 		})
-		pool, err := e.Run(context.Background())
+		pool, err := e.Run(s.stopCtx())
 		if err == nil {
 			err = failure
+		} else if s.stopped() != nil {
+			err = errStopped
 		}
 		var g []float64
 		score := math.Inf(-1)

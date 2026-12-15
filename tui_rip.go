@@ -621,6 +621,9 @@ func (a *tuiApp) ripSel() (names []string, at int) {
 // documents' patterns and songs are named as of
 func (a *tuiApp) ripNames() []string {
 	seen := map[string]bool{}
+	if a.busyRip != "" {
+		seen[a.busyRip] = true
+	}
 	for n := range a.s.rips {
 		seen[n] = true
 	}
@@ -1055,6 +1058,9 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 	switch {
 	case at == len(names):
 		a.renderRipNew(frame)
+		return
+	case rv.name == a.busyRip && a.busyRip != "":
+		a.renderRipBusy(frame)
 		return
 	case rp == nil:
 		a.renderRipGone(frame)
@@ -1604,7 +1610,10 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 	r.Text(1, 0, "rips", th.HeaderFg, th.Bg, terminal.AttrBold)
 	items := make([]string, 0, len(names)+1)
 	for _, n := range names {
-		if a.s.rips[n] != nil {
+		switch {
+		case n == a.busyRip: // open until it stands
+			n += " ○"
+		case a.s.rips[n] != nil:
 			n += " ●"
 		}
 		items = append(items, n)
@@ -1630,7 +1639,7 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 			fg, bg, attr = th.HeaderFg, th.CursorBg, terminal.AttrBold
 		case i == at:
 			fg, attr = th.HeaderFg, terminal.AttrBold
-		case i < len(names) && a.s.rips[names[i]] != nil:
+		case i < len(names) && (a.s.rips[names[i]] != nil || names[i] == a.busyRip):
 			fg = th.Fg
 		}
 		if i == at {
@@ -1650,6 +1659,25 @@ func (a *tuiApp) renderRipNew(r tui.Region) {
 	if err := a.s.ripRefusal(); err != nil {
 		sayWrapped(c, y, "a recording cannot be ripped: "+err.Error(), th.Warning, th.Bg)
 	}
+}
+
+// renderRipBusy is the rip being made, under the row: where from, that what it
+// hears comes up here when it ends, an earlier rip under its name standing until
+// then, and the keys that stop it and show the log
+func (a *tuiApp) renderRipBusy(r tui.Region) {
+	th := &a.theme
+	f := splitArgs(a.busy)
+	name, how := a.rv.name, "being ripped from "
+	if f[0] == "live" {
+		how = "being heard live from "
+	}
+	r.Text(1, 0, tui.Truncate(name+" · "+how+filepath.Base(f[1]), max(r.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
+	c := r.Sub(1, 1, r.W-2, r.H-1)
+	y := sayWrapped(c, 0, "what it hears comes up here when it ends, and its patterns in Synth's list", th.Fg, th.Bg)
+	if a.s.rips[name] != nil {
+		y = sayWrapped(c, y, "the rip "+name+" made before stands until this one does", th.Fg, th.Bg)
+	}
+	sayWrapped(c, y, "esc stops it, and nothing of it is kept · : shows the log", th.HintFg, th.Bg)
 }
 
 // ripLine is Rip's line above the keys: what Enter does on the row of rips, or

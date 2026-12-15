@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/csv"
@@ -159,7 +158,7 @@ func cmdTune(s *Session, a []string) error {
 		if s.frontEnd == nil {
 			return fmt.Errorf("tune truth tunes the models' decoders, and no %s is loaded", frameFile)
 		}
-		return s.tuneTruth(o, s.path(a[i+1]), "", s.frontEnd)
+		return stoppedAs("tune", s.tuneTruth(o, s.path(a[i+1]), "", s.frontEnd), "the parameters stay as they were")
 	}
 	return fmt.Errorf("tune needs truth <list>: it tunes the models' decoders on recordings and their truths (%w)", usage)
 }
@@ -2840,9 +2839,9 @@ func (s *Session) search(o tuneOptions, over string, bounds []genetic.ParameterB
 		return false
 	}
 	e.SetTerminator(say)
-	pool, err := e.Run(context.Background())
+	pool, err := e.Run(s.stopCtx())
 	if err != nil {
-		return genetic.Candidate[[]float64, float64]{}, 0, err
+		return genetic.Candidate[[]float64, float64]{}, 0, cmp.Or(s.stopped(), err)
 	}
 	say(pool, pool.Generation) // the engine's loop ends before the last one's turn
 	return settled(pool.Members[0], start, base, eval), base, nil
@@ -3058,6 +3057,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	var held int            // the bytes held
 	var letGo, heard bool   // of the takes let go: any, one its ear heard
 	for _, t := range takes {
+		if err := s.stopped(); err != nil {
+			return err
+		}
 		t.judge, t.kinds = s.judge, s.kinds
 		snd, err := t.sound()
 		if err != nil {
@@ -3159,6 +3161,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	var mu sync.Mutex
 	var lost error
 	score := func(data []float64) float64 {
+		if s.stopped() != nil {
+			return math.Inf(-1)
+		}
 		counts, err := conditionCounts(takes, len(conds), params(data), s.lead)
 		if err != nil {
 			mu.Lock()

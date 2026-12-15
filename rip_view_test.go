@@ -595,9 +595,10 @@ func TestACorrectionOutOfRangeIsRefusedAndTheRipStands(t *testing.T) {
 	}
 }
 
-// TestASecondLongVerbWaitsForTheFirst: while a long verb runs the screen goes on
-// with its clock, a key waits with a word and quits alone, and a second long
-// verb is refused in words, never run beside it; it runs once the first ends.
+// TestASecondLongVerbWaitsForTheFirst: while a long verb runs the frame it found
+// stays, the line under it counts its time, a key waits with a word and quits
+// alone, and a second long verb is refused in words, never run beside it; it
+// runs once the first ends.
 func TestASecondLongVerbWaitsForTheFirst(t *testing.T) {
 	release := holdVerb(t)
 	a := newApp(t, 100, 30)
@@ -606,11 +607,11 @@ func TestASecondLongVerbWaitsForTheFirst(t *testing.T) {
 		t.Fatalf("hold ran in front: busy %q", a.busy)
 	}
 	press(a, terminal.KeyNone, 0)
-	if scr := screenOf(a); !strings.Contains(scr, "working — ^Q quits") || !strings.Contains(scr, "> hold") || !strings.Contains(scr, "0.") {
-		t.Errorf("the working box:\n%s", scr)
+	if scr := screenOf(a); !strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, "0.0s  > hold") || !strings.Contains(scr, ": the log") {
+		t.Errorf("the frame while it runs:\n%s", scr)
 	}
 	press(a, terminal.KeyRune, 'c')
-	if !strings.HasSuffix(logOf(a), "hold is running; keys wait for it (^Q quits)") {
+	if !strings.HasSuffix(logOf(a), "hold is running, and other keys wait for it") {
 		t.Errorf("a key while it runs:\n%s", logOf(a))
 	}
 	if err := a.execQ("hold"); err == nil || err.Error() != "hold waits: hold is running, and one runs at a time" {
@@ -624,6 +625,182 @@ func TestASecondLongVerbWaitsForTheFirst(t *testing.T) {
 	}
 	release <- struct{}{}
 	settle(t, a)
+}
+
+// stopVerb is a long verb, hold, that Esc can stop: it says a line and runs
+// until the channel ends it or a stop does, which keeps nothing of it
+func stopVerb(t *testing.T) chan struct{} {
+	release := make(chan struct{})
+	testVerb(t, "hold", func(s *Session, _ []string) error {
+		fmt.Fprintln(s.out, "hold: generation 1")
+		select {
+		case <-release:
+			return nil
+		case <-s.stopCtx().Done():
+			return stoppedAs("hold", s.stopped(), "nothing of it kept")
+		}
+	})
+	stopVerbs["hold"] = true
+	t.Cleanup(func() { delete(stopVerbs, "hold") })
+	return release
+}
+
+// TestEscAsksToStopARunningVerbAndEnterStopsIt: Esc over a verb that can stop
+// asks on the line, Esc again lets it run on, and Enter stops it at its next
+// step; its words on the stop reach the log as they are, not as an error, and
+// the session's stop goes with it.
+func TestEscAsksToStopARunningVerbAndEnterStopsIt(t *testing.T) {
+	stopVerb(t)
+	a := newApp(t, 100, 30)
+	a.exec("hold")
+	press(a, terminal.KeyEscape, 0)
+	if scr := screenOf(a); !a.stopAsk || !strings.Contains(scr, "stop hold? · enter stops it at its next step · esc lets it run on") || !strings.Contains(scr, "enter stop hold") {
+		t.Errorf("esc over hold:\n%s", scr)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if scr := screenOf(a); a.stopAsk || a.busy != "hold" || !strings.Contains(scr, "> hold") || !strings.Contains(scr, "esc stop hold") {
+		t.Errorf("esc again:\n%s", scr)
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "stopping hold at its next step") || strings.Contains(scr, "esc stop") {
+		t.Errorf("enter on the question:\n%s", scr)
+	}
+	settle(t, a)
+	if log := logOf(a); !strings.HasSuffix(log, "hold stopped: nothing of it kept") || strings.Contains(log, "error:") || a.s.halt.ctx != nil {
+		t.Errorf("hold stopped, its stop left armed %v:\n%s", a.s.halt.ctx != nil, log)
+	}
+}
+
+// TestEscOverAVerbThatCantStopSaysItRunsToItsEnd: Esc over a long verb that
+// can't stop part way asks nothing and says so, and its keys name no Esc.
+func TestEscOverAVerbThatCantStopSaysItRunsToItsEnd(t *testing.T) {
+	release := holdVerb(t)
+	a := newApp(t, 100, 30)
+	a.exec("hold")
+	press(a, terminal.KeyEscape, 0)
+	if scr := screenOf(a); a.stopAsk || strings.Contains(scr, "esc stop") || !strings.HasSuffix(logOf(a), "hold can't stop part way: it runs to its end (^Q quits)") {
+		t.Errorf("esc over hold, which can't stop:\n%s\n%s", scr, logOf(a))
+	}
+	release <- struct{}{}
+	settle(t, a)
+}
+
+// TestAStopThatCameTooLateSaysWhatItMadeStands: a verb that ends on its own
+// after Enter asked it to stop says that what it made stands.
+func TestAStopThatCameTooLateSaysWhatItMadeStands(t *testing.T) {
+	release := holdVerb(t)
+	stopVerbs["hold"] = true
+	t.Cleanup(func() { delete(stopVerbs, "hold") })
+	a := newApp(t, 100, 30)
+	a.exec("hold")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	release <- struct{}{}
+	settle(t, a)
+	if log := logOf(a); !strings.HasSuffix(log, "hold ended before the stop reached it: what it made stands") {
+		t.Errorf("hold ended past its stop:\n%s", log)
+	}
+}
+
+// TestColonShowsTheLogWhileAVerbRuns: : over a running verb shows the log over
+// the body, its lines as they come, and : again takes it away, the frame the
+// verb found back under it.
+func TestColonShowsTheLogWhileAVerbRuns(t *testing.T) {
+	release := holdVerb(t)
+	a := newApp(t, 100, 30)
+	a.exec("hold")
+	press(a, terminal.KeyRune, ':')
+	fmt.Fprintln(a.log, "hold: a line as it goes")
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); a.mode != modeCommand || strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, "hold: a line as it goes") || !strings.Contains(scr, ": the screen") {
+		t.Errorf(": while hold runs:\n%s", scr)
+	}
+	press(a, terminal.KeyRune, ':')
+	if scr := screenOf(a); a.mode != modeNormal || !strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, ": the log") {
+		t.Errorf(": again:\n%s", scr)
+	}
+	release <- struct{}{}
+	settle(t, a)
+}
+
+// TestARipBeingMadeShowsOnTheRowOfRips: a rip takes the keys to Rip as it
+// starts, its name on the row of rips, open until it stands, and under the row
+// where it is ripped from and that Esc stops it; once it stands it is filled.
+func TestARipBeingMadeShowsOnTheRowOfRips(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	a.exec("rip " + quotePath(wav) + " loop")
+	if scr := screenOf(a); a.view != viewRip || !strings.Contains(scr, "rips  › loop ○") || !strings.Contains(scr, "loop · being ripped from loop.wav") || !strings.Contains(scr, "esc stops it, and nothing of it is kept") {
+		t.Errorf("a rip as it starts, in view %d:\n%s", a.view, scr)
+	}
+	settle(t, a)
+	if scr := screenOf(a); a.s.rips["loop"] == nil || !strings.Contains(scr, "loop ●") {
+		t.Errorf("the rip once it stands:\n%s", scr)
+	}
+}
+
+// TestAStoppedRipKeepsNothing: Enter on Esc's question over a rip ends it at
+// once, its hearing left to run out unseen: no rip, no pattern, the lead as it
+// was, and the keys back where they were as it started.
+func TestAStoppedRipKeepsNothing(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	lead := a.s.lead
+	a.exec("rip " + quotePath(wav) + " loop lead high")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	if log := logOf(a); !strings.HasSuffix(log, "rip stopped: nothing of it kept, and its hearing runs out unseen") {
+		t.Errorf("the rip stopped:\n%s", log)
+	}
+	if a.s.rips["loop"] != nil || a.s.pats.has("loop_beat_1") || a.s.lead != lead || a.view != viewList {
+		t.Errorf("a stopped rip kept: rip %v, a pattern %v, lead %v for %v, view %d", a.s.rips["loop"] != nil, a.s.pats.has("loop_beat_1"), a.s.lead, lead, a.view)
+	}
+}
+
+// TestAStoppedScriptRunsNoLineAfterTheOneRunning: Enter on Esc's question over
+// run lets the line running end and runs none after it, those before standing.
+func TestAStoppedScriptRunsNoLineAfterTheOneRunning(t *testing.T) {
+	slab := filepath.Join(t.TempDir(), "three.slab")
+	writeFile(t, slab, "new pattern before\nwait 300\nnew pattern after\n")
+	a := newApp(t, 100, 30)
+	a.exec("run " + quotePath(slab))
+	waitFor(t, func() bool { return strings.Contains(logOf(a), `created pattern "before"`) }, "the script's first line never ran")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	if log := logOf(a); !strings.Contains(log, "run stopped: line 3 and after not run, the lines before it stand") || !a.s.pats.has("before") || a.s.pats.has("after") {
+		t.Errorf("run stopped: before %v, after %v\n%s", a.s.pats.has("before"), a.s.pats.has("after"), log)
+	}
+}
+
+// TestAStoppedFitLeavesTheVoicesAsTheyWere: Enter on Esc's question over fit
+// ends its search within a generation and puts every line's voice back.
+func TestAStoppedFitLeavesTheVoicesAsTheyWere(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 100, 30)
+	ripIn(t, a, wav, "loop")
+	rp := a.s.rips["loop"]
+	var was []*audio.VoiceDef
+	for _, line := range ripLines(rp.rip) {
+		was = append(was, *line.voice)
+	}
+	a.exec("fit loop")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	if log := logOf(a); !strings.HasSuffix(log, "fit stopped: the voices stay as they were") || rp.voices == "fitted" {
+		t.Errorf("fit stopped, its voices %q:\n%s", rp.voices, log)
+	}
+	for reg, line := range ripLines(rp.rip) {
+		if *line.voice != was[reg] {
+			t.Errorf("line %d's voice changed under a stopped fit", reg)
+		}
+	}
 }
 
 // TestQuitAsksOnceOverARunningVerbOrUnsavedWork: ^Q over a long verb running,

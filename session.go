@@ -8,6 +8,7 @@ package stapes
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -98,6 +99,12 @@ type Session struct {
 	// noModel is what a rip of a recording refuses with where no model loaded:
 	// errNoModels and why, the root's files missing, refused or a bundle's refusal
 	noModel error
+	// halt is the stop a host may ask of the long line it runs: armed as the line
+	// starts, asked from the host's goroutine, and read by the verb at its steps
+	halt struct {
+		ctx context.Context
+		ask context.CancelFunc
+	}
 	// left is a long verb a closed screen left running on its own goroutine
 	left struct {
 		mu     sync.Mutex
@@ -742,6 +749,90 @@ func (s *Session) soundsModified() bool { return s.sounds.modified || s.voices.m
 // patsModified reports the pattern document, songs included, diverging from disk
 func (s *Session) patsModified() bool { return s.pats.modified || s.songs.modified }
 
+// errStopped is a long verb ended early at its host's asking; what wraps it says
+// what of the verb stands
+var errStopped = errors.New("stopped")
+
+// armStop readies a stop for the long line about to run, before its goroutine
+// starts; askStop asks it, from the host's goroutine, and the verb ends at its
+// next step; dropStop, once the line has ended, leaves nothing to ask
+func (s *Session) armStop() { s.halt.ctx, s.halt.ask = context.WithCancel(context.Background()) }
+
+func (s *Session) askStop() {
+	if s.halt.ask != nil {
+		s.halt.ask()
+	}
+}
+
+func (s *Session) dropStop() {
+	s.askStop()
+	s.halt.ctx, s.halt.ask = nil, nil
+}
+
+// stopped is errStopped once the host has asked the running line to stop: a
+// long verb asks at each step it can end on with nothing half made
+func (s *Session) stopped() error {
+	if s.halt.ctx != nil && s.halt.ctx.Err() != nil {
+		return errStopped
+	}
+	return nil
+}
+
+// stoppedAs words a long verb's error that a stop made with what of it stands,
+// and leaves any other error as it is
+func stoppedAs(verb string, err error, stands string) error {
+	if errors.Is(err, errStopped) {
+		return fmt.Errorf("%s %w: %s", verb, errStopped, stands)
+	}
+	return err
+}
+
+// stopCtx is the running line's stop as a search takes it
+func (s *Session) stopCtx() context.Context {
+	if s.halt.ctx == nil {
+		return context.Background()
+	}
+	return s.halt.ctx
+}
+
+// apart runs a long call into another module, which nothing can cut short, off
+// the verb's goroutine where a stop can be asked: the verb then ends at once and
+// the call runs out unseen, what it made dropped. fn changes nothing of the
+// session, and one that panics does so on the verb's goroutine.
+func apart[T any](s *Session, fn func() (T, error)) (T, error) {
+	var none T
+	if s.halt.ctx == nil {
+		return fn()
+	}
+	if err := s.stopped(); err != nil {
+		return none, err
+	}
+	type made struct {
+		v     T
+		err   error
+		panic any
+	}
+	c := make(chan made, 1)
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				c <- made{panic: p}
+			}
+		}()
+		v, err := fn()
+		c <- made{v: v, err: err}
+	}()
+	select {
+	case m := <-c:
+		if m.panic != nil {
+			panic(m.panic)
+		}
+		return m.v, m.err
+	case <-s.halt.ctx.Done():
+		return none, errStopped
+	}
+}
+
 // Running is the long verb a closed screen left running on its own goroutine,
 // "" for none: a host that goes on with the session waits for it (Wait), and a
 // process that exits cuts it short
@@ -775,6 +866,7 @@ func (s *Session) leave(line string, errc <-chan error, unkept string) {
 	s.left.mu.Unlock()
 	go func() {
 		<-errc
+		s.dropStop()
 		s.ticked = false
 		s.left.mu.Lock()
 		s.left.line = ""

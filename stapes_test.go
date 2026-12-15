@@ -7467,8 +7467,8 @@ func TestRunScriptVerb(t *testing.T) {
 }
 
 // TestLongVerbsRunBehindTheScreen: a long verb typed in the TUI, here a script
-// that waits, runs on its own goroutine under a working box, keys wait for it,
-// and its output and its end reach the log and the screen
+// that waits, runs on its own goroutine under the frame it found, other keys
+// wait for it, and its output and its end reach the log and the screen
 func TestLongVerbsRunBehindTheScreen(t *testing.T) {
 	slab := filepath.Join(t.TempDir(), "slow.slab")
 	writeFile(t, slab, "wait 300\nnew pattern behind\n")
@@ -7494,7 +7494,7 @@ func TestLongVerbsRunBehindTheScreen(t *testing.T) {
 		return a.busy == ""
 	}, "the script never ended")
 	lines := strings.Join(lb.Lines(), "\n")
-	if !strings.Contains(lines, `created pattern "behind"`) || !strings.Contains(lines, "keys wait") {
+	if !strings.Contains(lines, `created pattern "behind"`) || !strings.Contains(lines, "other keys wait") {
 		t.Errorf("the log after:\n%s", lines)
 	}
 }

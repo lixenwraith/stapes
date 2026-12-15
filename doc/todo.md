@@ -952,11 +952,22 @@ Rip is a row of rips over the rip its cursor is on, a stack of rows from its
 sound to its song, on an editor's keys as Synth is, and a rip is asked for on
 the line over the keys. What remains: rows for what a finished rip does not
 keep, the bands and what the frame and notes models heard, which wait on the
-library keeping them or on a live rip; the rows filling while the rip runs, and
-the rip being made on the row of rips; `Esc` at a place's top asking to stop a
-running verb, which leaves the session standing, `^C` and `^Q` both quitting;
-and a listener's correction of a rip made on the view, with its undo, which
-`^Z` is to be in Rip too.
+library keeping them or on a live rip; the rows filling while the rip runs; and
+a listener's correction of a rip made on the view, with its undo, which `^Z` is
+to be in Rip too.
+
+### Stop every long verb
+
+- Priority: P2
+- Affected files: `cmd_doc.go`, `cmd_audio.go`, `fit.go`, `tune.go`,
+  `dictionary.go`, and audio for a rip's hearing
+
+`Esc` stops `rip`, `live`, `run`, `fit`, `refine` and `tune`. `render`, `song`,
+`notes`, `hear ... notes`, `compress`, `fits`, `corpus` and `bench` run to their
+end: each would check the session's stop between its steps and put back what
+it wrote. A stopped rip's hearing runs out unseen, on its cores until it ends,
+and a rip started meanwhile shares them: the library's hearing would take a
+context to end with the verb.
 
 ## Files and banks
 

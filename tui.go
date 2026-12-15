@@ -157,6 +157,15 @@ type tuiApp struct {
 	busyDone   chan error
 	busyTold   bool
 	busyUnkept string
+	// stopAsk is Esc's question over a running verb, on the line until Enter
+	// answers it or Esc lets the verb run on; stopSent is that Enter answered it
+	stopAsk, stopSent bool
+	// busyFrame is the frame as the verb found it, which stays while it runs;
+	// busyRip the rip it makes, on the row of rips meanwhile, and ripBack where
+	// the keys were as it started, where a rip that keeps nothing goes back to
+	busyFrame []terminal.Cell
+	busyRip   string
+	ripBack   ripPlace
 
 	quitArmed  bool     // one warning issued for unsaved-on-quit
 	delArmed   string   // what Delete was pressed on once; a second press there deletes it
@@ -253,10 +262,21 @@ func (a *tuiApp) exec(line string) error {
 }
 
 // longVerbs take seconds or minutes: a search, a render, a rip, a script. They
-// run on a goroutine of their own behind a working box, so the screen stays
-// alive and a key other than quit waits for them.
+// run on a goroutine of their own, so the screen stays alive under the frame
+// they found, and keys wait for them but Esc, : and quit.
 var longVerbs = map[string]bool{"rip": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
 	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true}
+
+// stopVerbs end at their next step when Esc asks and Enter answers, the session
+// as they found it or as far as they say; the other long verbs run to their end
+var stopVerbs = map[string]bool{"rip": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true}
+
+// ripPlace is where the keys were as a rip started
+type ripPlace struct {
+	view      view
+	rv        ripView
+	open, new bool
+}
 
 // isLong is whether a command line runs behind the screen: a long verb, or hear
 // of a transcript, which renders it on recorded notes first
@@ -277,9 +297,21 @@ func (a *tuiApp) execQ(line string) error {
 		return err
 	}
 	if isLong(f) {
-		a.drawNow() // the screen as the key left it, under the working box
 		a.busy, a.busySince, a.busyDone, a.busyTold = line, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.s.Unkept() // what a close says, the session the verb's from here
+		// Rip shows a rip being made, where it comes up when it ends
+		if (f[0] == "rip" || f[0] == "live") && len(f) > 2 {
+			a.ripBack, a.busyRip = ripPlace{a.view, a.rv, a.ripOpen, a.ripNew}, f[2]
+			a.showRip(f[2])
+			a.view, a.ripOpen = viewRip, false
+		}
+		mode := a.mode
+		if mode == modeCommand {
+			a.mode = modeNormal // the frame under the log, which : takes away
+		}
+		a.drawNow() // the screen as the key left it, which stays while the verb runs
+		a.mode, a.busyFrame = mode, slices.Clone(a.cells)
+		a.s.armStop()
 		done := a.busyDone
 		go func() {
 			// a verb that fails inside says so in words, and the screen stays
@@ -447,10 +479,8 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		return
 	}
 	if a.busy != "" {
-		if !a.busyTold {
-			a.busyTold = true
-			fmt.Fprintf(a.log, "%s is running; keys wait for it (^Q quits)\n", splitArgs(a.busy)[0])
-		}
+		a.busyKey(ev)
+		a.dirty = true
 		return
 	}
 	if a.tooSmall() {
@@ -599,7 +629,7 @@ func (a *tuiApp) tick() {
 			a.finishBusy(err)
 		default:
 		}
-		a.dirty = true // the box counts the seconds
+		a.dirty = true // the line counts the seconds
 		return
 	}
 	a.s.conduct()
@@ -625,25 +655,70 @@ func (a *tuiApp) engineSig() engineSig {
 	return g
 }
 
-// finishBusy takes a long verb's end: its error to the log, and after a rip Rip
-// on what it heard, Synth's list behind it on its patterns
+// busyKey takes a key while a verb runs, the session its: Esc asks to stop a
+// verb that can stop part way and Enter answers, Esc again letting it run on;
+// : shows the log over the body and hides it, PgUp and PgDn scroll it; any
+// other key says once that it waits
+func (a *tuiApp) busyKey(ev terminal.Event) {
+	verb := splitArgs(a.busy)[0]
+	page := max(a.h-6, 1)
+	esc := ev.Key == terminal.KeyEscape
+	switch {
+	case a.stopAsk && ev.Key == terminal.KeyEnter:
+		a.stopAsk, a.stopSent = false, true
+		a.s.askStop()
+	case a.stopAsk && esc:
+		a.stopAsk = false
+	case esc && stopVerbs[verb] && !a.stopSent:
+		a.stopAsk = true
+	case esc && !stopVerbs[verb]:
+		fmt.Fprintf(a.log, "%s can't stop part way: it runs to its end (^Q quits)\n", verb)
+	case ev.Key == terminal.KeyRune && ev.Rune == ':':
+		if a.mode == modeCommand {
+			a.mode = modeNormal
+		} else {
+			a.openCommand()
+		}
+	case a.mode == modeCommand && ev.Key == terminal.KeyPageUp:
+		a.logScroll += page // clamped to the top at render
+	case a.mode == modeCommand && ev.Key == terminal.KeyPageDown:
+		a.logScroll = max(a.logScroll-page, 0)
+	case !a.busyTold && !a.stopAsk && !esc:
+		a.busyTold = true
+		fmt.Fprintf(a.log, "%s is running, and other keys wait for it\n", verb)
+	}
+}
+
+// finishBusy takes a long verb's end: its error to the log, a stop said as what
+// it is, and after a rip Rip on what it heard, Synth's list behind it on its
+// patterns, or where the keys were as it started where it keeps nothing
 func (a *tuiApp) finishBusy(err error) {
-	line := a.busy
+	line, asked, rip := a.busy, a.stopSent, a.busyRip
 	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
+	a.stopAsk, a.stopSent, a.busyRip, a.busyFrame = false, false, "", nil
+	a.s.dropStop()
 	f := splitArgs(line)
 	switch {
 	case errors.Is(err, ErrQuit):
 		a.requestQuit()
+	case errors.Is(err, errStopped):
+		fmt.Fprintln(a.log, err) // asked for: not an error
 	case err != nil:
 		fmt.Fprintf(a.log, "error: %v\n", err)
+	case asked:
+		fmt.Fprintf(a.log, "%s ended before the stop reached it: what it made stands\n", f[0])
 	}
-	if len(f) > 2 && f[0] == "rip" && err == nil {
+	switch {
+	case rip != "" && err == nil && a.s.rips[rip] != nil:
 		a.kind = kindPattern
-		if !a.cursorTo(f[2] + "_melody_1") {
-			a.cursorTo(f[2] + "_beat_1")
+		if !a.cursorTo(rip + "_melody_1") {
+			a.cursorTo(rip + "_beat_1")
 		}
-		a.openRip(f[2])
-		fmt.Fprintf(a.log, "%s: space plays it from the cursor, esc goes to its rows, 1 to 6 correct it, c compresses it; ^S saves its patterns\n", f[2])
+		a.openRip(rip)
+		fmt.Fprintf(a.log, "%s: space plays it from the cursor, esc goes to its rows, 1 to 6 correct it, c compresses it; ^S saves its patterns\n", rip)
+	case rip != "":
+		b := a.ripBack
+		a.view, a.rv, a.ripOpen, a.ripNew = b.view, b.rv, b.open, b.new
 	}
 }
 

@@ -183,6 +183,9 @@ func RunScript(s *Session, in io.Reader) error {
 	ln := 0
 	for sc.Scan() {
 		ln++
+		if err := s.stopped(); err != nil {
+			return stoppedAs("run", err, fmt.Sprintf("line %d and after not run, the lines before it stand", ln))
+		}
 		err := Execute(s, sc.Text())
 		if errors.Is(err, ErrQuit) {
 			return nil
@@ -317,9 +320,9 @@ var (
 	}}
 	helpGlobal = helpSection{"everywhere", []keyHelp{
 		{"tab", "the other place: Synth, where patterns, sounds and voices are written and mixed, and Rip, where a recording becomes patterns"},
-		{"esc", "back a level"},
+		{"esc", "back a level; while a verb runs, asks to stop it, and enter stops it at its next step"},
 		{"< >", "tempo down, up by 5 bpm"},
-		{":", "the command line, the log over it; it stays open, line after line, until esc; help lists the commands"},
+		{":", "the command line, the log over it; it stays open, line after line, until esc; help lists the commands; while a verb runs, the log alone, until : again"},
 		{"^O", "the files, Synth's last list: load or merge a document or a MIDI file, rip a recording or a score, save a document into a directory"},
 		{"? / ^S / ^Q", "these keys / save / quit, as ^C does"},
 		{"h j k l g G", "the arrows, Home and End, wherever those move; backspace is del, wherever that deletes"},

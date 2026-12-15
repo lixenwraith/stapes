@@ -495,6 +495,14 @@ does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
 
 What a host forces, the verbs and keys the same on each:
 
+- `Esc` over a long verb that can stop (`rip`, `live`, `run`, `fit`, `refine`,
+  `tune`) asks, and `Enter` stops it at its next step through the session's
+  stop: a search hands it to the genetic module's `Run`, which checks it once
+  a generation, a loop checks it between its steps, and a rip's hearing runs
+  apart from the verb, so the verb returns at once and the hearing runs out
+  unseen, its result dropped. The verb puts back what it changed (the lead, a
+  line's voice) and says what stands. `render`, `song`, `notes`, `compress`,
+  `fits`, `corpus` and `bench` run to their end.
 - One long verb runs at a time, behind the screen. The screen closes at once
   on `^Q` twice, a host's `EventClosed` or input that ends (`EventError`: a
   hung-up terminal over ssh or on a tty reads EOF), and a verb still running
@@ -511,5 +519,5 @@ What a host forces, the verbs and keys the same on each:
   FreeBSD; elsewhere a rip runs unchecked. A build with cgo off differs in
   nothing here.
 - On a raw tty the view's marks are glyphs a console's font holds: box
-  drawing, `▲ ↑ ↓ ·` and the working box's `-\|/`; its hits are the grid's
+  drawing, `▲ ↑ ↓ · ○ ●` and a running verb's `-\|/`; its hits are the grid's
   velocity blocks.

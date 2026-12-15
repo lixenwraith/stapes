@@ -3,7 +3,6 @@ package stapes
 import (
 	"bytes"
 	"cmp"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -155,7 +154,9 @@ func cmdFit(s *Session, a []string) error {
 	if rp.x == nil {
 		return errScore(rp)
 	}
-	s.fitVoices(rp, o)
+	if err := s.fitVoices(rp, o); err != nil {
+		return stoppedAs("fit", err, "the voices stay as they were")
+	}
 	for _, v := range rp.rip.Voices(a[0]) {
 		if _, err := s.eng.DefineVoice(v.Clone()); err != nil {
 			return fmt.Errorf("voice %q: %w", v.Name, err)
@@ -334,14 +335,29 @@ func (rp *ripped) heldWave(named string) string {
 // the voice the front end heard for it (heldTo) by the session's bars and on
 // the wave its kind holds it to (heldWave), and says the bars and how far the
 // fit came.
-func (s *Session) fitVoices(rp *ripped, o fitOptions) {
+func (s *Session) fitVoices(rp *ripped, o fitOptions) error {
 	o.wave = rp.heldWave(o.wave)
 	sc := s.ripScene(rp.x, rp.rate, rp.rip, o)
 	heard := rp.heldTo()
 	if slices.ContainsFunc(heard, func(v *audio.VoiceDef) bool { return v != nil }) {
 		fmt.Fprintf(s.out, "the lines held to the voices the models heard by %s\n", s.bars)
 	}
-	for reg, line := range ripLines(rp.rip) {
+	lines := ripLines(rp.rip)
+	was := make([]*audio.VoiceDef, len(lines))
+	for reg, line := range lines {
+		was[reg] = *line.voice
+	}
+	for reg := 0; ; reg++ {
+		if err := s.stopped(); err != nil { // stopped: each line's voice as it was
+			for reg, line := range lines {
+				*line.voice = was[reg]
+			}
+			return err
+		}
+		if reg == len(lines) {
+			return nil
+		}
+		line := lines[reg]
 		notes := sc.lines[reg].notes
 		if len(notes) == 0 {
 			continue
@@ -921,7 +937,7 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 	var mu sync.Mutex
 	fs.eval = genetic.Memoize(genomeKey, func(g []float64) float64 {
 		v := voiceFromGenome(g)
-		if audio.ValidateVoice(v) != nil {
+		if audio.ValidateVoice(v) != nil || s.stopped() != nil {
 			return math.Inf(-1)
 		}
 		d := -fitDistance(v, notes, targets, cents)
@@ -970,7 +986,7 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 		fmt.Fprintf(s.out, "generation %d: distance %.3f\n", gen, -p.Stats.BestScore)
 		return false
 	})
-	pool, err := e.Run(context.Background())
+	pool, err := e.Run(s.stopCtx())
 	if err != nil || len(pool.Members) == 0 {
 		return nil
 	}

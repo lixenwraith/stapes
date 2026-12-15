@@ -413,10 +413,10 @@ func (a *tuiApp) render() {
 	if len(a.cells) != w*h {
 		a.cells = make([]terminal.Cell, w*h)
 	}
-	// While a verb runs on its goroutine the session is its, so the last frame
-	// stays and the working box goes over it
+	// While a verb runs on its goroutine the session is its, so the frame it
+	// found stays and only what reads nothing of the session is drawn again
 	if a.busy != "" {
-		a.renderBusy(tui.NewRegion(a.cells, w, 0, 0, w, h))
+		a.drawBusy(w, h)
 		a.term.Flush(a.cells, w, h)
 		return
 	}
@@ -426,7 +426,7 @@ func (a *tuiApp) render() {
 }
 
 // drawNow lays the frame out as the session stands, before a long verb takes
-// the session over: the frame the working box goes over
+// the session over: the frame that stays while it runs
 func (a *tuiApp) drawNow() {
 	if a.w <= 0 || a.h <= 0 {
 		return
@@ -997,24 +997,85 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 	}
 }
 
-// renderBusy lays the working box over the last frame while a long verb runs on
-// its own goroutine: the line, how long it has run and a mark turning each
-// tick, the stage it last said and the lines before it
-func (a *tuiApp) renderBusy(root tui.Region) {
+// drawBusy lays the frame out while a verb runs, reading nothing of the
+// session, which is the verb's: the frame the verb found, the log over the body
+// while : shows it, and the bottom rows, which say what the verb last said, how
+// long it has run and the keys that work meanwhile
+func (a *tuiApp) drawBusy(w, h int) {
 	th := &a.theme
-	c := th.overlay(root, "working — ^Q quits", th.Warning, min(root.W-4, 90), min(9, max(root.H-2, 3)))
-	if c.W < 10 || c.H < 1 {
+	kept := len(a.busyFrame) == len(a.cells) // a screen that changed size is laid out again at the end
+	if kept {
+		copy(a.cells, a.busyFrame)
+	} else {
+		for i := range a.cells {
+			a.cells[i] = terminal.Cell{Rune: ' ', Fg: th.Fg, Bg: th.Bg}
+		}
+	}
+	root := tui.NewRegion(a.cells, w, 0, 0, w, h)
+	if a.tooSmall() {
+		a.renderTooSmall(root)
 		return
 	}
-	ran := time.Since(a.busySince)
-	turn := `-\|/`[int(ran/tickEvery)%4] // drawn by a console's font too
-	took := clock(ran.Seconds())
-	head := string(turn) + " " + took + "  "
-	c.Text(0, 0, head, th.Warning, th.Bg, terminal.AttrBold)
-	c.Text(tui.RuneLen(head), 0, tui.Truncate("> "+a.busy, max(c.W-tui.RuneLen(head), 0)), th.HintFg, th.Bg, terminal.AttrBold)
-	for i, l := range a.log.tail(max(c.H-2, 0)) {
-		c.Text(0, 2+i, tui.Truncate(l, c.W), a.logFg(l), th.Bg, terminal.AttrNone)
+	header, rest := tui.SplitVFixed(root, 1)
+	body, foot := tui.SplitVFixed(rest, rest.H-footH)
+	if !kept {
+		header.Fill(th.HeaderBg)
+		header.Text(1, 0, "stapes", th.HeaderFg, th.HeaderBg, terminal.AttrBold)
+		say := "the screen is laid out for its new size when " + splitArgs(a.busy)[0] + " ends"
+		body.Text(1, 1, tui.Truncate(say, max(body.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
 	}
+	if a.mode == modeCommand {
+		body.Fill(th.Bg)
+		a.renderConsole(body)
+	}
+	foot.Fill(th.Bg)
+	a.renderBusyFoot(foot)
+}
+
+// renderBusyFoot is the rows under the body while a verb runs: the log's last
+// line, which says what the verb last did, the verb with how long it has run
+// and a mark turning each tick, or Esc's question, and the keys
+func (a *tuiApp) renderBusyFoot(r tui.Region) {
+	th := &a.theme
+	verb := splitArgs(a.busy)[0]
+	if a.mode != modeCommand {
+		if t := a.log.tail(1); len(t) > 0 {
+			r.Text(1, 0, tui.Truncate(t[0], r.W-2), a.logFg(t[0]), th.Bg, terminal.AttrNone)
+		}
+	}
+	line := r.Sub(0, 1, r.W, 1)
+	line.Fill(th.FocusBg)
+	if a.stopAsk {
+		ask := fmt.Sprintf("stop %s? · enter stops it at its next step · esc lets it run on", verb)
+		line.Text(1, 0, fitParts(ask, max(line.W-2, 0)), th.Warning, th.FocusBg, terminal.AttrBold)
+	} else {
+		ran := time.Since(a.busySince)
+		head := fmt.Sprintf("%c %s  ", `-\|/`[int(ran/tickEvery)%4], clock(ran.Seconds())) // drawn by a console's font too
+		say := "> " + a.busy
+		if a.stopSent {
+			say = "stopping " + verb + " at its next step"
+		}
+		line.Text(1, 0, head, th.Warning, th.FocusBg, terminal.AttrBold)
+		line.Text(1+tui.RuneLen(head), 0, tui.Truncate(say, max(line.W-2-tui.RuneLen(head), 0)), th.Fg, th.FocusBg, terminal.AttrNone)
+	}
+	keys, exits := a.busyBar(verb)
+	a.renderBar(r.Sub(0, 2, r.W, 2), keys, exits)
+}
+
+// busyBar is the keys that work while a verb runs, and the way out
+func (a *tuiApp) busyBar(verb string) (keys, exits []keyHelp) {
+	log := keyHelp{":", "the log"}
+	if a.mode == modeCommand {
+		log.what = "the screen"
+	}
+	quit := []keyHelp{{"^Q", "quit"}}
+	switch {
+	case a.stopAsk:
+		return []keyHelp{{"enter", "stop " + verb}}, append([]keyHelp{{"esc", "let it run"}}, quit...)
+	case a.stopSent || !stopVerbs[verb]:
+		return []keyHelp{log}, quit
+	}
+	return []keyHelp{{"esc", "stop " + verb}, log}, quit
 }
 
 func (a *tuiApp) logFg(l string) color.RGB {
@@ -1078,9 +1139,14 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 		s, fg := a.enterLine()
 		line.Text(1, 0, fitParts(s, line.W-2), fg, th.FocusBg, terminal.AttrNone)
 	}
-	bar := r.Sub(0, 2, r.W, 2)
-	bar.Fill(th.HeaderBg)
 	keys, exits := a.barKeys()
+	a.renderBar(r.Sub(0, 2, r.W, 2), keys, exits)
+}
+
+// renderBar draws the two rows of keys
+func (a *tuiApp) renderBar(bar tui.Region, keys, exits []keyHelp) {
+	th := &a.theme
+	bar.Fill(th.HeaderBg)
 	width := func(k keyHelp) int { return tui.RuneLen(k.keys) + 1 + tui.RuneLen(k.what) }
 	put := func(x, y int, k keyHelp) int {
 		bar.Text(x, y, k.keys, th.HeaderFg, th.HeaderBg, terminal.AttrNone)

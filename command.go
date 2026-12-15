@@ -333,7 +333,9 @@ var (
 	}}
 	helpRip = helpSection{"rip", []keyHelp{
 		{"← →", "a cell; [ ] a bar, PgUp PgDn a screen, Home End the ends"},
-		{"↑ ↓", "a lane, a line's notes or a drum's hits; the lanes scroll under the cursor"},
+		{"↑ ↓", "a row of the stack: the sound, the grid, each decoder's stage that did something, the lines, the bars, the patterns, the song; in an opened row a lane of its"},
+		{"enter", "open the row into its lanes, the keys in them: the sound's level, what a stage did, the lines, the bars' notes and hits; on patterns the cursor's bar's pattern in Synth, on song the song in Synth's list"},
+		{"t", "turn every row between what it holds of the whole rip and at the cursor"},
 		{"= -", "zoom in, out: a cell a step, a beat or a bar"},
 		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the border says which"},
 		{"r s n", "hear from the cursor, and have space play it after: the recording, the song from the bar that holds it, the notes on the root's recorded notes; each stops what sounds first"},
@@ -345,7 +347,7 @@ var (
 		{"c p", "compress the rip into a song / play the song from its start"},
 		{"f F", "fit the voices to the recording / refine the song"},
 		{"x", "export the song, or the notes of a rip with none, to a file asked for"},
-		{"esc", "back to the row of rips; tab is Synth, its list on the rip's patterns after a rip"},
+		{"esc", "out of a row's lanes, then back to the row of rips; tab is Synth, its list on the rip's patterns after a rip"},
 	}}
 	helpFiles = helpSection{"files", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},

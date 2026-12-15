@@ -43,6 +43,7 @@
 23 TestLabelsWritesWhatTheExportWrote
 22 TestACorpusFromPutsARecordedKitsHitsOnItsSound
 22 TestATakesDriveAndRoomAreDrawnByTheSeed
+22 TestEnterOnARipsPatternsAndSongGoesToSynth
 21 TestTheRipViewWalksWhatRipHeard
 20 TestAStringIsGivenNoKeyUnderItsLowest
 17 TestAKitsLabelSaysWhatWasStruck

@@ -454,6 +454,15 @@ does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
   the rip's own beats (`axisOf`: a beat's sixteenths between `Rip.Beats`, the
   nearest beat's length outside them), so the cursor's step is a time
   (`ripAxis.at`) the keys hear from.
+- A rip is drawn as a stack of rows (`ripRows`) in the order a rip runs: the
+  sound, the grid, each stage of `Rip.Stages` that did something
+  (`stageLanes`, a lane a kind of change, a cell counting them), the lines, the
+  bars, the patterns and the song. A row has three depths: what it holds of the
+  whole rip (`ripRow.whole`), what it holds at the cursor's cell (`ripHere`,
+  `t`), and its lanes under it with the keys in them (`ripView.open`, `Enter`),
+  one row opened at a time. The session asks every rip for its stages
+  (`Ripper.Stages`). A finished rip keeps no frames, so the bands and what the
+  models heard have no row.
 - `hear` stops what sounds before it plays, the engine's buffers
   (`StopBuffers`) and the transport, so the recording, the song and the notes
   sound by turns, never mixed; a recording is the rip's own samples, 30 s of

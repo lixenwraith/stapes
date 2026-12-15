@@ -1,10 +1,10 @@
 package stapes
 
-// Rip, the second of the two places: the rips, and one open on what it heard on
-// its bars, a lane a line and a lane a drum, with a cursor to hear it from by
-// turns, keys that rip it again corrected, the verbs that go on from it, and the
-// line a rip is asked for on. Every key is a command line through Execute, as
-// everywhere in the TUI: hear, rip ... again, compress, fit, refine, song, notes.
+// Rip, the second of the two places: the rips, and one open as a stack of rows
+// from its sound to its song, a row a decoder's stage, each said whole or at
+// the cursor and opened into lanes; a cursor to hear it from, keys that rip it
+// again corrected, the verbs that go on from it, and the line a rip is asked
+// for on. Every key is a command line through Execute, as everywhere in the TUI.
 
 import (
 	"cmp"
@@ -37,22 +37,29 @@ type ripView struct {
 	zoom  int    // into ripZooms
 	src   string // what Space plays, the last of recording, song and notes heard; "" the rip's first
 	at    int    // the cursor's step, counted from the first bar's downbeat
-	lane  int    // the cursor's lane
+	row   string // the cursor's row of the stack, by its name
+	open  bool   // the cursor's row is opened: its lanes drawn, the keys in them
+	here  bool   // a row says what it holds at the cursor, not of the whole rip
+	lane  int    // the cursor's lane, of the opened row's
 	left  int    // the first cell shown
-	top   int    // the first lane shown
+	top   int    // the first line of the stack shown
 	pageW int    // the cells the last frame showed, a screen for PgUp and PgDn
 	armed string // a correction pressed once over hand edits, which the same key again runs
 	// the lanes of the rip they were laid out from, laid out again for another
 	lanesOf      *audio.Rip
 	lanes        []ripLane
+	rows         []ripRow
 	lo, hi       int // the steps the lanes span, hi exclusive
 	cursorPlaced bool
 }
 
-// ripLane is a row of the view: a line's notes or a drum's hits, on steps
+// ripLane is a lane of the view, on steps: a line's notes or a drum's hits, and
+// under a stage's row what it did, a cell showing how many, or the sound's level
 type ripLane struct {
 	name  string
 	drum  bool
+	tally bool      // what a stage did, a mark each
+	level bool      // the sound's peak a step
 	marks []ripMark // by their start
 }
 
@@ -60,9 +67,57 @@ type ripLane struct {
 type ripMark struct {
 	from, to int
 	vel      float64
-	note     string  // a note's name, "" for a hit
+	note     string  // a note's name, "" for a hit; what a stage did it to, and why
 	dur      float64 // a note's seconds
 }
+
+// ripRow is a row of the stack: a stage of the rip, what it holds of the whole
+// rip in a line, what a stage of the decoders did as a lane a kind, and the
+// lanes Enter draws under it, none where it draws nothing
+type ripRow struct {
+	name  string
+	whole string
+	did   []ripLane
+	lanes []ripLane
+}
+
+// The rows of no decoder's stage, by name; the bars' is the stage's own name
+const (
+	rowSound    = "sound"
+	rowGrid     = "grid"
+	rowLines    = "lines"
+	rowBars     = "bars"
+	rowPatterns = "patterns"
+	rowSong     = "song"
+)
+
+// ripDid names what a stage did to a note or a hit, by audio.RipChangeKind;
+// the bars lay a hit on a step where another stage moves a note's end
+var ripDid = [...]string{"made", "dropped", "moved", "refused"}
+
+const ripLaid = "laid"
+
+// ripStageSays is each row in a line, a decoder's stage as the library says it
+var ripStageSays = map[string]string{
+	rowSound:      "the recording's level, a step's peak a cell",
+	rowGrid:       "the beats and bars the notes are laid on, drawn as the ruler",
+	"strikes":     "a note a strike starts, to its end",
+	"glides":      "a sound followed across its cells, parted into the notes it rests on",
+	"path":        "a pitch track's note, or a bass note no strike answers",
+	"own pitch":   "a low note whose own pitch stands under its next partials",
+	"steady rise": "a low note that rises not over its pitch's steady level",
+	"settle":      "a note both registers heard, given to one line",
+	"accounting":  "the notes held to the recording, and the strikes it brings back",
+	"music start": "what starts before the music does",
+	"highest key": "a note over the highest key, not written",
+	rowLines:      "each line's notes as heard, before the bars",
+	"picks":       "a drum's hits picked off its strength",
+	rowBars:       "each line's notes and each drum's hits on their steps",
+}
+
+// ripLabW is the cells before the timeline: the cursor's mark, a row's name, or
+// under an opened row a lane's, indented
+const ripLabW = 14
 
 // ripAxis places a rip's seconds on its steps: the meter's sixteenths between
 // its beats, a time outside them at the nearest beat's length
@@ -158,11 +213,374 @@ func (rv *ripView) layout(rp *ripped) {
 	}
 	rv.lanesOf = rp.rip
 	rv.lanes, rv.lo, rv.hi = ripLanes(rp.rip, rp.seconds())
-	if !rv.cursorPlaced {
+	rv.rows = ripRows(rp, rv.name, rv.lanes, rv.lo, rv.hi)
+	if !rv.cursorPlaced { // a rip comes up on its bars, opened where it heard anything
 		rv.at, rv.cursorPlaced = 0, true
+		rv.row, rv.open = rowBars, len(rv.lanes) > 0
 	}
 	rv.at = min(max(rv.at, rv.lo), rv.hi-1)
-	rv.lane = min(rv.lane, max(len(rv.lanes)-1, 0))
+	rv.open = rv.open && len(rv.rows[rv.rowAt()].lanes) > 0
+	rv.lane = min(rv.lane, max(len(rv.curLanes())-1, 0))
+}
+
+// rowAt is the cursor's row among the stack's, the bars' where a rip ripped
+// again has none of its name
+func (rv *ripView) rowAt() int {
+	at := func(name string) int {
+		return slices.IndexFunc(rv.rows, func(r ripRow) bool { return r.name == name })
+	}
+	if i := at(rv.row); i >= 0 {
+		return i
+	}
+	return max(at(rowBars), 0)
+}
+
+// curLanes are the lanes the keys are in, the opened row's
+func (rv *ripView) curLanes() []ripLane {
+	if !rv.open || len(rv.rows) == 0 {
+		return nil
+	}
+	return rv.rows[rv.rowAt()].lanes
+}
+
+// ripRows lays a rip out as the stack, in the order a rip runs: the sound, the
+// grid, each of the notes' stages that did anything, the lines, the drums'
+// picks, the bars, and what they were written as, the patterns and the song.
+// A stage that changed nothing has no row, and a score has no sound.
+func ripRows(rp *ripped, name string, lanes []ripLane, lo, hi int) []ripRow {
+	r := rp.rip
+	x := axisOf(r)
+	var rows []ripRow
+	if rp.x != nil {
+		rows = append(rows, ripRow{name: rowSound, whole: soundLine(rp), lanes: []ripLane{levelLane(rp, x, lo, hi)}})
+	}
+	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r)})
+	stage := func(st audio.RipStage) {
+		if did := stageLanes(r, x, st); len(did) > 0 {
+			rows = append(rows, ripRow{name: st.String(), whole: stageLine(st, did), did: did, lanes: did})
+		}
+	}
+	for st := audio.StageStrikes; st <= audio.StageHighest; st++ {
+		stage(st)
+	}
+	var notes []ripLane
+	for _, l := range lanes {
+		if !l.drum {
+			notes = append(notes, l)
+		}
+	}
+	rows = append(rows, ripRow{name: rowLines, whole: linesLine(notes), lanes: notes})
+	stage(audio.StagePicks)
+	did := stageLanes(r, x, audio.StageBars)
+	return append(rows,
+		ripRow{name: rowBars, whole: barsLine(rp, lanes, did), did: did, lanes: lanes},
+		ripRow{name: rowPatterns, whole: patternsLine(rp, name)},
+		ripRow{name: rowSong})
+}
+
+// stageLanes is what a stage of the decoders did, a lane a kind in the order
+// made, dropped, moved and refused, a mark named for its note or hit and why.
+// A hit the bars laid on a step is marked where they laid it.
+func stageLanes(r *audio.Rip, x ripAxis, st audio.RipStage) []ripLane {
+	var by [len(ripDid)]ripLane
+	for _, c := range r.Stages {
+		if c.Stage != st || c.Kind < 0 || int(c.Kind) >= len(by) {
+			continue
+		}
+		name, t := noteName(c.MIDI), c.Start
+		if c.MIDI < 0 {
+			name = audio.InstrumentName(c.Drum)
+			if c.Kind == audio.RipMoved {
+				t = c.End
+			}
+		}
+		if c.Why != audio.WhyNone {
+			name += ": " + c.Why.String()
+		}
+		from := int(math.Round(x.step(t)))
+		by[c.Kind].marks = append(by[c.Kind].marks, ripMark{from: from, to: from + 1, note: name})
+	}
+	var out []ripLane
+	for k, l := range by {
+		if len(l.marks) == 0 {
+			continue
+		}
+		l.name, l.tally = ripDid[k], true
+		if st == audio.StageBars && audio.RipChangeKind(k) == audio.RipMoved {
+			l.name = ripLaid
+		}
+		slices.SortStableFunc(l.marks, func(a, b ripMark) int { return cmp.Compare(a.from, b.from) })
+		out = append(out, l)
+	}
+	return out
+}
+
+// stageLine is what a stage did of the whole rip: the drums' picks a count a
+// drum, any other how many it made, dropped, moved and refused
+func stageLine(st audio.RipStage, did []ripLane) string {
+	unit := "note"
+	if st >= audio.StagePicks {
+		unit = "hit"
+	}
+	var parts []string
+	for _, l := range did {
+		n := len(l.marks)
+		switch l.name {
+		case ripDid[audio.RipMade]:
+			if st != audio.StagePicks {
+				parts = append(parts, "made "+plural(n, unit))
+				continue
+			}
+			by := map[string]int{}
+			for _, m := range l.marks {
+				by[m.note]++
+			}
+			var each []string
+			for d := range audio.DrumCount {
+				if c := by[audio.InstrumentName(d)]; c > 0 {
+					each = append(each, fmt.Sprintf("%s %d", audio.InstrumentName(d), c))
+				}
+			}
+			parts = append(parts, "made "+plural(n, unit), strings.Join(each, ", "))
+		case ripDid[audio.RipDropped]:
+			parts = append(parts, "dropped "+plural(n, unit)+mostWhy(l.marks))
+		case ripDid[audio.RipMoved]:
+			parts = append(parts, "moved "+plural(n, "end"))
+		case ripDid[audio.RipRefused]:
+			parts = append(parts, "refused "+plural(n, "strike")+mostWhy(l.marks))
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// mostWhy says the reason most of a lane's marks carry, where any carries one
+func mostWhy(marks []ripMark) string {
+	by := map[string]int{}
+	for _, m := range marks {
+		if _, why, ok := strings.Cut(m.note, ": "); ok {
+			by[why]++
+		}
+	}
+	whys := slices.Sorted(maps.Keys(by))
+	if len(whys) == 0 {
+		return ""
+	}
+	most := slices.MaxFunc(whys, func(a, b string) int { return cmp.Compare(by[a], by[b]) })
+	if len(whys) == 1 {
+		return ", " + most
+	}
+	return ", most " + most
+}
+
+// soundLine is the recording a rip heard: how long, at what rate, and how many
+// channels heard as one
+func soundLine(rp *ripped) string {
+	ch := "one channel"
+	switch {
+	case rp.channels == 2:
+		ch = "two channels heard as one"
+	case rp.channels > 2:
+		ch = fmt.Sprintf("%d channels heard as one", rp.channels)
+	}
+	return fmt.Sprintf("%s · %s kHz · %s", clock(rp.seconds()), strconv.FormatFloat(float64(rp.rate)/1000, 'g', 4, 64), ch)
+}
+
+// levelLane is the sound's peak a step, what the sound's row draws; a step of
+// silence has no mark
+func levelLane(rp *ripped, x ripAxis, lo, hi int) ripLane {
+	lane := ripLane{name: "level", level: true}
+	at := func(s int) int { return min(max(int(x.at(float64(s))*float64(rp.rate)), 0), len(rp.x)) }
+	for s := lo; s < hi; s++ {
+		peak := 0.0
+		for _, v := range rp.x[at(s):max(at(s+1), at(s))] {
+			peak = max(peak, math.Abs(v))
+		}
+		if peak >= 1e-4 {
+			lane.marks = append(lane.marks, ripMark{from: s, to: s + 1, vel: min(peak, 1)})
+		}
+	}
+	return lane
+}
+
+// levelAt says a level lane's peak in a cell, in decibels under full scale
+func levelAt(lane ripLane, cs, cell int) string {
+	peak := 0.0
+	for _, m := range lane.marks {
+		if floorDiv(m.from, cs) == cell {
+			peak = max(peak, m.vel)
+		}
+	}
+	if peak == 0 {
+		return "silent"
+	}
+	return fmt.Sprintf("peak %.1f dB", 20*math.Log10(peak))
+}
+
+// gridLine is the grid a rip heard: its beats and how far apart they fall, and
+// the chords of its bars in the order they first sound
+func gridLine(r *audio.Rip) string {
+	var parts []string
+	if n := len(r.Beats) - 1; n < 1 {
+		parts = append(parts, "no beat heard: its tempo's beats from the downbeat")
+	} else {
+		lo, hi := math.Inf(1), 0.0
+		for i := range n {
+			d := r.Beats[i+1] - r.Beats[i]
+			lo, hi = min(lo, d), max(hi, d)
+		}
+		if hi-lo < 0.005 {
+			parts = append(parts, fmt.Sprintf("%s, %.2fs apart", plural(n, "beat"), (lo+hi)/2))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s, %.2f to %.2fs apart", plural(n, "beat"), lo, hi))
+		}
+	}
+	var chords []string
+	for b := range r.Progression {
+		if c := ripChordAt(r, b); !slices.Contains(chords, c) {
+			chords = append(chords, c)
+		}
+	}
+	switch len(chords) {
+	case 0:
+	case 1:
+		parts = append(parts, "one chord, "+chords[0])
+	default:
+		parts = append(parts, "chords "+strings.Join(chords, " "))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// ripChordAt names the chord of bar b, the degree of its key the rip heard there;
+// "" for a bar it heard none in
+func ripChordAt(r *audio.Rip, b int) string {
+	if b < 0 || b >= len(r.Progression) {
+		return ""
+	}
+	return pitchNames[((audio.StepPitch(r.Root, r.Scale, r.Progression[b], 0, 0)%12)+12)%12]
+}
+
+// linesLine counts each line's notes heard
+func linesLine(notes []ripLane) string {
+	var parts []string
+	n := 0
+	for _, l := range notes {
+		parts = append(parts, fmt.Sprintf("%s %d", l.name, len(l.marks)))
+		n += len(l.marks)
+	}
+	if n == 0 {
+		return "no note heard"
+	}
+	return plural(n, "note") + " · " + strings.Join(parts, ", ")
+}
+
+// barsLine is what the bars hold: how many, their notes and hits or what was
+// heard of neither, and the hits the bars dropped
+func barsLine(rp *ripped, lanes, did []ripLane) string {
+	notes, hits := 0, 0
+	for _, l := range lanes {
+		if l.drum {
+			hits += len(l.marks)
+		} else {
+			notes += len(l.marks)
+		}
+	}
+	parts := []string{plural(len(rp.rip.Bars), "bar")}
+	switch {
+	case notes == 0 && hits == 0 && rp.opts.nodrums: // what is missing before the bars it is missing from
+		return "no note heard · drums off (6 turns them on) · " + parts[0]
+	case notes == 0 && hits == 0:
+		return "nothing heard: no note and no drum hit · " + parts[0]
+	case notes == 0:
+		parts = append(parts, "no note heard")
+	default:
+		parts = append(parts, plural(notes, "note"))
+	}
+	switch {
+	case notes == 0 && hits == 0:
+	case rp.opts.nodrums:
+		parts = append(parts, "drums off (6 turns them on)")
+	case hits == 0:
+		parts = append(parts, "no drum hit heard")
+	default:
+		parts = append(parts, plural(hits, "hit"))
+	}
+	for _, l := range did {
+		switch {
+		case l.name != ripDid[audio.RipDropped]:
+		case hits > 0: // the hits are named just before
+			parts = append(parts, fmt.Sprintf("dropped %d%s", len(l.marks), mostWhy(l.marks)))
+		default:
+			parts = append(parts, "dropped "+plural(len(l.marks), "hit")+mostWhy(l.marks))
+		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// ripPatternBars is the bars a pattern the rip wrote holds at most
+func ripPatternBars(rp *ripped) int {
+	return min(max(rp.opts.patternBars(), 1), max(audio.MaxPatternLen/rp.rip.Meter.Steps(), 1))
+}
+
+// patternsLine counts the patterns a rip wrote, by part
+func patternsLine(rp *ripped, name string) string {
+	if len(rp.wrote) == 0 {
+		return "no pattern written"
+	}
+	var each []string
+	for _, part := range audio.RipPartNames {
+		n := 0
+		for w := range rp.wrote {
+			if strings.HasPrefix(w, name+"_"+part+"_") {
+				n++
+			}
+		}
+		if n > 0 {
+			each = append(each, fmt.Sprintf("%s %d", part, n))
+		}
+	}
+	return fmt.Sprintf("%s of up to %s · %s", plural(len(rp.wrote), "pattern"), plural(ripPatternBars(rp), "bar"), strings.Join(each, ", "))
+}
+
+// ripPatternsAt are the patterns a rip wrote that hold bar b, the melody's
+// before the beat's and the bass's
+func ripPatternsAt(rp *ripped, name string, b int) []string {
+	var out []string
+	for _, part := range [...]audio.RipPart{audio.RipMelody, audio.RipBeat, audio.RipBass} {
+		if n := fmt.Sprintf("%s_%s_%d", name, audio.RipPartNames[part], b/ripPatternBars(rp)+1); rp.wrote[n] != nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// barAt is the bar of the rip the cursor is in, the first for a pickup
+func (rv *ripView) barAt(r *audio.Rip) int {
+	return min(max(floorDiv(rv.at, r.Meter.Steps()), 0), max(len(r.Bars)-1, 0))
+}
+
+// listOf joins names as a cell holds them, a name that repeats counted, the
+// first few said and the rest counted
+func listOf(names []string, most int) string {
+	var order []string
+	n := map[string]int{}
+	for _, name := range names {
+		if n[name] == 0 {
+			order = append(order, name)
+		}
+		n[name]++
+	}
+	var out []string
+	for i, name := range order {
+		if i == most {
+			out = append(out, fmt.Sprintf("+%d", len(order)-most))
+			break
+		}
+		if n[name] > 1 {
+			name = fmt.Sprintf("%s ×%d", name, n[name])
+		}
+		out = append(out, name)
+	}
+	return strings.Join(out, ", ")
 }
 
 // showRip puts the row's cursor on the rip ripped under name, or on what an
@@ -292,6 +710,10 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	rp := a.s.rips[rv.name]
 	switch {
 	case ev.Key == terminal.KeyEscape:
+		if rp != nil && rv.open { // out of a row's lanes, then out of the rip
+			rv.open = false
+			return
+		}
 		a.ripOpen = false
 		return
 	case r == '0':
@@ -309,7 +731,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		return
 	}
 	if rp == nil {
-		if strings.ContainsRune("hl[]jkgG=+-rsn123456cfF", r) || ev.Key != terminal.KeyRune {
+		if strings.ContainsRune("hl[]jkgG=+-rsn123456cfFt", r) || ev.Key != terminal.KeyRune {
 			fmt.Fprintf(a.log, "%s was ripped in an earlier session: 0 rips it again, and then the keys work\n", rv.name)
 		}
 		return
@@ -317,7 +739,13 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	rv.layout(rp)
 	m := rp.rip.Meter
 	cs := rv.cellSteps(m)
+	ri := rv.rowAt()
 	switch {
+	case ev.Key == terminal.KeyEnter:
+		a.ripEnter(rp)
+		return
+	case r == 't':
+		rv.here = !rv.here
 	case ev.Key == terminal.KeyLeft || r == 'h':
 		rv.at -= cs
 	case ev.Key == terminal.KeyRight || r == 'l':
@@ -334,10 +762,14 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		rv.at = rv.lo
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		rv.at = rv.hi - 1
-	case ev.Key == terminal.KeyUp || r == 'k':
+	case (ev.Key == terminal.KeyUp || r == 'k') && rv.open:
 		rv.lane--
-	case ev.Key == terminal.KeyDown || r == 'j':
+	case (ev.Key == terminal.KeyDown || r == 'j') && rv.open:
 		rv.lane++
+	case ev.Key == terminal.KeyUp || r == 'k':
+		rv.row = rv.rows[max(ri-1, 0)].name
+	case ev.Key == terminal.KeyDown || r == 'j':
+		rv.row = rv.rows[min(ri+1, len(rv.rows)-1)].name
 	case r == '=' || r == '+':
 		rv.zoom = max(rv.zoom-1, 0)
 	case r == '-':
@@ -358,7 +790,40 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	}
 	cs = rv.cellSteps(m)
 	rv.at = max(floorDiv(min(max(rv.at, rv.lo), rv.hi-1), cs)*cs, rv.lo) // a pickup's cell from its first step
-	rv.lane = min(max(rv.lane, 0), max(len(rv.lanes)-1, 0))
+	rv.lane = min(max(rv.lane, 0), max(len(rv.curLanes())-1, 0))
+}
+
+// ripEnter is Enter on a row of the stack: its lanes drawn under it and the
+// keys in them, and where it draws none, the cursor's bar's pattern in hand in
+// Synth for the patterns, the song in Synth's list for the song
+func (a *tuiApp) ripEnter(rp *ripped) {
+	rv := &a.rv
+	row := &rv.rows[rv.rowAt()]
+	switch {
+	case rv.open:
+	case len(row.lanes) > 0:
+		rv.open, rv.lane = true, 0
+	case row.name == rowPatterns:
+		for _, n := range ripPatternsAt(rp, rv.name, rv.barAt(rp.rip)) {
+			if a.s.pats.has(n) {
+				a.files.open = false
+				a.openEditor(n, focusGrid)
+				return
+			}
+		}
+		fmt.Fprintf(a.log, "no pattern of %s holds bar %d\n", rv.name, rv.barAt(rp.rip)+1)
+	case row.name == rowSong:
+		a.kind, a.files.open = kindPattern, false
+		at := slices.IndexFunc(a.listRows(), func(r listRow) bool { return r.name == rv.name && r.song })
+		if at < 0 {
+			fmt.Fprintf(a.log, "%s has no song yet: c compresses the rip into one\n", rv.name)
+			return
+		}
+		if a.ed != nil {
+			a.closeEditor()
+		}
+		a.view, a.listCursor[a.kind] = viewList, at
+	}
 }
 
 // ripSource is what Space plays of a rip: the one of the recording, the song and
@@ -602,27 +1067,20 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
 	zoom := "space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom]
+	if rv.here {
+		zoom = "space " + ripSource(rp, rv.src) + " · here · " + ripZooms[rv.zoom]
+	}
 	room := frame.W - tui.RuneLen(zoom) - 4
 	frame.Text(1, 0, tui.Truncate(a.ripTitle(rp, max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
 	frame.Text(max(frame.W-tui.RuneLen(zoom)-1, 1), 0, zoom, th.HintFg, th.Bg, terminal.AttrNone)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
-	if c.W < 12 || c.H < 4 {
-		return
-	}
-	c.Text(0, 0, tui.Truncate(ripCounts(rv.lanes, rp), c.W), th.Fg, th.Bg, terminal.AttrNone)
-	if len(rv.lanes) == 0 {
-		c.TextCenter(c.H/2, tui.Truncate("0 rips it again, under other words asked for on the line", c.W), th.HintFg, th.Bg, terminal.AttrNone)
+	if c.W < ripLabW+8 || c.H < 4 {
 		return
 	}
 	m := rp.rip.Meter
 	cs := rv.cellSteps(m)
-	labW := 0
-	for _, l := range rv.lanes {
-		labW = max(labW, tui.RuneLen(l.name))
-	}
-	labW = min(max(labW, 4), 8) + 1
-	w := c.W - labW
-	rows := c.H - 3
+	w := c.W - ripLabW
+	rows := c.H - 2
 	rv.pageW = w
 	// the cursor's cell kept on screen, the screen kept on the rip
 	cc := floorDiv(rv.at, cs)
@@ -634,31 +1092,191 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 		rv.left = cc - w + 1
 	}
 	rv.left = max(min(rv.left, last-w+1), first)
-	if rv.lane < rv.top {
-		rv.top = rv.lane
-	}
-	if rv.lane >= rv.top+rows {
-		rv.top = rv.lane - rows + 1
-	}
-	rv.top = max(min(rv.top, len(rv.lanes)-rows), 0)
-	a.drawRipRuler(c.Sub(labW, 1, min(w, last-rv.left+1), 1), m, cs, cc)
-	for y := 0; y < rows && rv.top+y < len(rv.lanes); y++ {
-		i := rv.top + y
-		lane := rv.lanes[i]
-		lab, labFg, attr := lane.name, th.HintFg, terminal.AttrNone
-		if i == rv.lane {
-			labFg, attr = th.HeaderFg, terminal.AttrBold
+	// the stack as lines: a row, and under the cursor's while it is opened its
+	// lanes; the cursor's line kept on screen, an opened row's name over it
+	ri := rv.rowAt()
+	type line struct{ row, lane int }
+	var lines []line
+	hdr := 0
+	for i := range rv.rows {
+		if i == ri {
+			hdr = len(lines)
 		}
+		lines = append(lines, line{i, -1})
+		for l := range rv.curLanes() {
+			if i == ri {
+				lines = append(lines, line{i, l})
+			}
+		}
+	}
+	cur := hdr
+	if rv.open {
+		cur += 1 + rv.lane
+	}
+	if cur < rv.top {
+		rv.top = cur
+	}
+	if cur >= rv.top+rows {
+		rv.top = cur - rows + 1
+	}
+	if hdr < rv.top && cur-hdr < rows {
+		rv.top = hdr
+	}
+	// an opened row and its lanes whole where the rows hold them
+	if n := len(rv.curLanes()); rv.open && n < rows {
+		rv.top = max(rv.top, hdr+n-rows+1)
+	}
+	rv.top = max(min(rv.top, len(lines)-rows), 0)
+	c.Text(2, 0, "bar", th.HintFg, th.Bg, terminal.AttrNone)
+	a.drawRipRuler(c.Sub(ripLabW, 0, min(w, last-rv.left+1), 1), m, cs, cc)
+	for y := 0; y < rows && rv.top+y < len(lines); y++ {
+		ln := lines[rv.top+y]
+		row := &rv.rows[ln.row]
 		switch {
 		case y == 0 && rv.top > 0:
-			lab = tui.Truncate(lab, labW-2) + "↑"
-		case y == rows-1 && i < len(rv.lanes)-1:
-			lab = tui.Truncate(lab, labW-2) + "↓"
+			c.Cell(1, 1+y, '↑', th.HintFg, th.Bg, terminal.AttrNone)
+		case y == rows-1 && rv.top+y < len(lines)-1:
+			c.Cell(1, 1+y, '↓', th.HintFg, th.Bg, terminal.AttrNone)
 		}
-		c.Text(0, 2+y, tui.Truncate(lab, labW-1), labFg, th.Bg, attr)
-		a.drawRipLane(c.Sub(labW, 2+y, w, 1), lane, cs, cc, i == rv.lane)
+		fg, attr := th.HintFg, terminal.AttrNone
+		if ln.lane >= 0 {
+			lane := row.lanes[ln.lane]
+			if ln.lane == rv.lane {
+				fg, attr = th.HeaderFg, terminal.AttrBold
+			}
+			c.Text(4, 1+y, tui.Truncate(lane.name, ripLabW-5), fg, th.Bg, attr)
+			a.drawRipLane(c.Sub(ripLabW, 1+y, w, 1), lane, cs, cc, ln.lane == rv.lane)
+			continue
+		}
+		fg = th.Fg
+		if ln.row == ri {
+			fg, attr = th.HeaderFg, terminal.AttrBold
+			c.Cell(0, 1+y, '›', th.Selected, th.Bg, terminal.AttrBold)
+		}
+		c.Text(2, 1+y, tui.Truncate(row.name, ripLabW-3), fg, th.Bg, attr)
+		text, tfg := a.ripRowText(rp, row, cs)
+		c.Text(ripLabW, 1+y, fitParts(text, w), tfg, th.Bg, terminal.AttrNone)
 	}
-	a.drawRipCursor(c.Sub(0, 2+min(rows, len(rv.lanes)), c.W, 1), rp, labW, cc-rv.left)
+	a.drawRipCursor(c.Sub(0, 1+min(rows, len(lines)), c.W, 1), rp, ripLabW, cc-rv.left)
+}
+
+// ripRowText is a row's line: what it holds of the whole rip, or at the cursor
+func (a *tuiApp) ripRowText(rp *ripped, row *ripRow, cs int) (string, color.RGB) {
+	th := &a.theme
+	switch {
+	case row.name == rowSong:
+		return a.ripSongRow(rp)
+	case !a.rv.here:
+		return row.whole, th.Fg
+	}
+	if s := a.ripHere(rp, row, cs); s != "" {
+		return s, th.Fg
+	}
+	return "—", th.Unselected
+}
+
+// ripSongRow is the song's row: how the song of the rip stands, and at the
+// cursor the patterns the bar there plays
+func (a *tuiApp) ripSongRow(rp *ripped) (string, color.RGB) {
+	th := &a.theme
+	d, ok := a.s.songs.get(a.rv.name)
+	switch {
+	case !ok:
+		return "none yet: c compresses the rip into one", th.HintFg
+	case !rp.compress:
+		return "an earlier rip's: c compresses this one in its place", th.Warning
+	case len(d.Bars) == 0:
+		return "no bar", th.HintFg
+	}
+	pats := map[string]bool{}
+	for i := range d.Bars {
+		for _, p := range d.Patterns(i) {
+			if p != "" {
+				pats[p] = true
+			}
+		}
+	}
+	if !a.rv.here {
+		return fmt.Sprintf("%s in %s · %s", plural(len(d.Bars), "bar"), plural(len(pats), "pattern"), ripVoicesSay(rp)), th.Fg
+	}
+	bar := min(a.rv.barAt(rp.rip), len(d.Bars)-1)
+	var names []string
+	for _, p := range d.Patterns(bar) {
+		if p != "" {
+			names = append(names, p)
+		}
+	}
+	if len(names) == 0 {
+		return fmt.Sprintf("bar %d of %d · silent", bar+1, len(d.Bars)), th.Fg
+	}
+	return fmt.Sprintf("bar %d of %d · %s", bar+1, len(d.Bars), strings.Join(names, ", ")), th.Fg
+}
+
+// ripVoicesSay says what plays a rip's song, and the key that goes on from there
+func ripVoicesSay(rp *ripped) string {
+	if rp.x == nil {
+		return "voices the score's own"
+	}
+	return map[string]string{"": "voices as heard (f fits them to the recording)", "fitted": "voices fitted (F refines the song)", "refined": "voices refined"}[rp.voices]
+}
+
+// ripHere is what a row holds at the cursor's cell: where the cursor is in a
+// row of no stage, and what a stage did there, the hits the bars laid left to
+// their lanes; "" where it holds nothing there
+func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs int) string {
+	rv := &a.rv
+	r := rp.rip
+	cell, bar := floorDiv(rv.at, cs), rv.barAt(r)
+	var parts []string
+	switch row.name {
+	case rowSound:
+		return levelAt(row.lanes[0], cs, cell)
+	case rowGrid:
+		x, sub := axisOf(r), r.Meter.Beat()
+		beat := min(max(floorDiv(rv.at, sub), 0), max(len(x.beats)-2, 0))
+		parts = append(parts, fmt.Sprintf("beat %d of %d, %.2fs long", beat+1, len(x.beats)-1, x.beats[beat+1]-x.beats[beat]))
+		if c := ripChordAt(r, bar); c != "" {
+			parts = append(parts, "chord "+c)
+		}
+	case rowLines:
+		for _, l := range row.lanes {
+			for _, m := range l.marks {
+				if m.from <= rv.at && rv.at < m.to {
+					parts = append(parts, l.name+" "+m.note)
+					break
+				}
+			}
+		}
+	case rowBars:
+		parts = append(parts, fmt.Sprintf("bar %d of %d", bar+1, len(r.Bars)))
+		notes, hits := 0, 0
+		for _, l := range row.lanes {
+			for _, m := range l.marks {
+				switch {
+				case min(max(floorDiv(m.from, r.Meter.Steps()), 0), max(len(r.Bars)-1, 0)) != bar:
+				case l.drum:
+					hits++
+				default:
+					notes++
+				}
+			}
+		}
+		parts = append(parts, plural(notes, "note"), plural(hits, "hit"))
+	case rowPatterns:
+		parts = ripPatternsAt(rp, rv.name, bar)
+	}
+	for _, l := range row.did {
+		var names []string
+		for _, m := range l.marks {
+			if floorDiv(m.from, cs) == cell && l.name != ripLaid {
+				names = append(names, m.note)
+			}
+		}
+		if len(names) > 0 {
+			parts = append(parts, l.name+" "+listOf(names, 3))
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 // ripTitle is the line over a rip: the file, the tempo and meter, the key and
@@ -682,43 +1300,11 @@ func (a *tuiApp) ripTitle(rp *ripped, room int) string {
 	return fitParts(fmt.Sprintf("%s%s · %s %s · %s", file, tempo, pitchNames[((r.Root%12)+12)%12], scaleName(r.Scale), bars), room)
 }
 
-// ripCounts is the counts line: each line's notes heard, then each drum's hits,
-// or what was heard of neither
-func ripCounts(lanes []ripLane, rp *ripped) string {
-	var notes, hits []string
-	for _, l := range lanes {
-		w := fmt.Sprintf("%s %d", l.name, len(l.marks))
-		if l.drum {
-			hits = append(hits, w)
-		} else {
-			notes = append(notes, w)
-		}
-	}
-	switch {
-	case len(notes) == 0 && len(hits) == 0 && rp.opts.nodrums:
-		return "nothing heard: no note, and the drums are off (6 turns them on)"
-	case len(notes) == 0 && len(hits) == 0:
-		return "nothing heard: no note and no drum hit, as a silent or quiet recording rips"
-	case len(notes) == 0:
-		notes = []string{"no note heard"}
-	}
-	switch {
-	case rp.opts.nodrums:
-		hits = []string{"drums off (6 turns them on)"}
-	case len(hits) == 0:
-		hits = []string{"no drum hit heard"}
-	}
-	return "notes " + strings.Join(notes, " · ") + "  │  hits " + strings.Join(hits, " · ")
-}
-
 // ripSongLine says how the song of the rip stands and what its voices are
 func (a *tuiApp) ripSongLine(rp *ripped) (string, color.RGB) {
 	th := &a.theme
 	name := a.rv.name
-	voices := map[string]string{"": "voices as heard (f fits them to the recording)", "fitted": "voices fitted (F refines the song)", "refined": "voices refined"}[rp.voices]
-	if rp.x == nil {
-		voices = "voices the score's own"
-	}
+	voices := ripVoicesSay(rp)
 	d, ok := a.s.songs.get(name)
 	switch {
 	case !ok:
@@ -801,7 +1387,20 @@ func (a *tuiApp) drawRipLane(r tui.Region, lane ripLane, cs, cc int, cur bool) {
 			runes[i], fgs[i] = ch, fg
 		}
 	}
-	if lane.drum {
+	switch {
+	case lane.tally:
+		n := make([]int, w)
+		for _, m := range lane.marks {
+			if i := floorDiv(m.from, cs) - left; i >= 0 && i < w {
+				n[i]++
+			}
+		}
+		for i, c := range n {
+			if c > 0 {
+				put(left+i, eighths[min(2*c, 8)], th.HintFg)
+			}
+		}
+	case lane.drum || lane.level:
 		peak := make([]float64, w)
 		hit := make([]bool, w)
 		for _, m := range lane.marks {
@@ -814,7 +1413,7 @@ func (a *tuiApp) drawRipLane(r tui.Region, lane ripLane, cs, cc int, cur bool) {
 				put(left+i, velGlyph(peak[i]), th.HintFg)
 			}
 		}
-	} else {
+	default:
 		last := math.MinInt
 		for k, m := range lane.marks {
 			c0 := floorDiv(m.from, cs)
@@ -874,7 +1473,10 @@ func (a *tuiApp) drawRipCursor(r tui.Region, rp *ripped, labW, col int) {
 	m := rp.rip.Meter
 	t := axisOf(rp.rip).at(float64(rv.at))
 	pos := transportPos(int64(floorDiv(rv.at, m.Steps())), rv.at-floorDiv(rv.at, m.Steps())*m.Steps(), m)
-	text := pos + " · " + stamp(t) + " · " + rv.under(rv.cellSteps(m))
+	text := pos + " · " + stamp(t)
+	if u := rv.under(rv.cellSteps(m)); u != "" {
+		text += " · " + u
+	}
 	x := labW + col
 	r.Cell(x, 0, '▲', th.Selected, th.Bg, terminal.AttrBold)
 	if n := tui.RuneLen(text); x+2+n <= r.W || x-1-n < 0 {
@@ -887,13 +1489,28 @@ func (a *tuiApp) drawRipCursor(r tui.Region, rp *ripped, labW, col int) {
 // under says what the cursor's lane holds at the cursor: the note sounding
 // there, its name, length and velocity; the loudest hit in its cell
 func (rv *ripView) under(cs int) string {
-	if rv.lane >= len(rv.lanes) {
+	lanes := rv.curLanes()
+	if rv.lane >= len(lanes) {
 		return ""
 	}
-	lane := rv.lanes[rv.lane]
-	if lane.drum {
+	lane := lanes[rv.lane]
+	c := floorDiv(rv.at, cs)
+	switch {
+	case lane.level:
+		return "level, " + levelAt(lane, cs, c)
+	case lane.tally:
+		var names []string
+		for _, m := range lane.marks {
+			if floorDiv(m.from, cs) == c {
+				names = append(names, m.note)
+			}
+		}
+		if len(names) == 0 {
+			return lane.name + " —"
+		}
+		return lane.name + " " + listOf(names, 3)
+	case lane.drum:
 		peak, hit := 0.0, false
-		c := floorDiv(rv.at, cs)
 		for _, m := range lane.marks {
 			if floorDiv(m.from, cs) == c {
 				peak, hit = max(peak, m.vel), true
@@ -1035,8 +1652,8 @@ func (a *tuiApp) renderRipNew(r tui.Region) {
 	}
 }
 
-// ripLine is Rip's line above the keys: what Enter does on the row, or how the
-// song of the rip the keys are in stands
+// ripLine is Rip's line above the keys: what Enter does on the row of rips, or
+// in a rip on the cursor's row of the stack
 func (a *tuiApp) ripLine() (string, color.RGB) {
 	th := &a.theme
 	names, at := a.ripSel()
@@ -1049,12 +1666,50 @@ func (a *tuiApp) ripLine() (string, color.RGB) {
 	case !a.ripOpen:
 		return "enter goes into " + name + ", to hear it and correct it", th.Fg
 	case rp != nil:
-		return a.ripSongLine(rp)
+		return a.ripStackLine(rp)
 	}
 	if d, ok := a.s.songs.get(name); ok {
 		return fmt.Sprintf("song %s: %d bar(s), saved in the pattern document", name, len(d.Bars)), th.HintFg
 	}
 	return "no song: c compresses a rip of this session into one", th.HintFg
+}
+
+// ripStackLine is the line over the keys while they are in a rip: what Enter
+// does on the cursor's row and what the row is, and in a row's lanes what they
+// are, the bars' how the song stands, as the next thing a rip is for
+func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
+	th := &a.theme
+	rv := &a.rv
+	rv.layout(rp)
+	row := &rv.rows[rv.rowAt()]
+	bar := rv.barAt(rp.rip)
+	says := row.name + ": " + ripStageSays[row.name]
+	switch {
+	case rv.open && row.name == rowBars:
+		return a.ripSongLine(rp)
+	case rv.open:
+		return says + " · esc closes it", th.Fg
+	case row.name == rowPatterns:
+		for _, n := range ripPatternsAt(rp, rv.name, bar) {
+			if a.s.pats.has(n) {
+				return fmt.Sprintf("enter opens %s in Synth · the pattern bar %d is in", n, bar+1), th.Fg
+			}
+		}
+		return fmt.Sprintf("no pattern holds bar %d", bar+1), th.HintFg
+	case row.name == rowSong:
+		if _, ok := a.s.songs.get(rv.name); ok {
+			return "enter goes to the song " + rv.name + " in Synth's list", th.Fg
+		}
+		return "no song yet: c compresses the rip into one", th.HintFg
+	case row.name == rowGrid:
+		return says, th.HintFg
+	case len(row.lanes) == 0:
+		return "nothing heard, as a quiet recording rips · 0 rips it again under other words", th.HintFg
+	}
+	if s := "enter draws " + row.name + " · " + ripStageSays[row.name]; tui.RuneLen(s) <= a.w-2 {
+		return s, th.Fg
+	}
+	return says, th.Fg
 }
 
 func fileThere(p string) bool {
@@ -1081,11 +1736,36 @@ func (a *tuiApp) ripBar() []keyHelp {
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, space, {"^O", "files"}}
 	case rp == nil:
 		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
-	case rp.x == nil:
-		return []keyHelp{space, {"s n", "hear"}, {"6", "drums"}, {"c", "compress"}, {"p", "song"}, {"0", "again"}, {"x", "export"}, {"- =", "zoom"}}
 	}
-	return []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}, {"c", "compress"}, {"p", "song"}, {"f", "fit"}, {"F", "refine"},
-		{"0", "again"}, {"x", "export"}, {"- =", "zoom"}}
+	// the stack's keys: Enter where the cursor's row opens, and t, which turns
+	// every row between the whole rip and the cursor
+	depth := keyHelp{"t", "here"}
+	if a.rv.here {
+		depth.what = "whole"
+	}
+	stack := []keyHelp{{"↑↓", "rows"}, {"enter", "open"}, depth}
+	if a.rv.open {
+		stack = []keyHelp{{"↑↓", "lanes"}, depth}
+	}
+	keys := []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}}
+	if rp.x == nil {
+		keys = []keyHelp{space, {"s n", "hear"}, {"6", "drums"}}
+	}
+	again := keyHelp{"0", "again"}
+	if a.rv.layout(rp); len(a.rv.lanes) == 0 { // a rip that heard nothing: the way out first
+		keys = []keyHelp{space, again, keys[2], keys[1]}
+	}
+	keys = append(append(keys, stack...), keyHelp{"c", "compress"}, keyHelp{"- =", "zoom"})
+	if _, ok := a.s.songs.get(a.rv.name); ok {
+		keys = append(keys, keyHelp{"p", "song"})
+	}
+	if len(a.rv.lanes) > 0 {
+		keys = append(keys, again)
+	}
+	if rp.x != nil {
+		keys = append(keys, keyHelp{"f", "fit"}, keyHelp{"F", "refine"})
+	}
+	return append(keys, keyHelp{"x", "export"})
 }
 
 // --- a rip asked for ---

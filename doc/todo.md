@@ -948,12 +948,15 @@ stand. What remains:
 - Affected files: `tui_rip.go`, `tui_files.go`, `tui.go`, `cmd_doc.go`, and
   audio where a rip is to say how far each stage has come
 
-Rip is a row of rips over the rip its cursor is on, on an editor's keys as
-Synth is, and a rip is asked for on the line over the keys. What remains: a
-row a stage of a rip, filling while the rip runs, and the rip being made on the
-row of rips; `Esc` at a place's top asking to stop a running verb, which leaves
-the session standing, `^C` and `^Q` both quitting; and a listener's correction
-of a rip made on the view, with its undo, which `^Z` is to be in Rip too.
+Rip is a row of rips over the rip its cursor is on, a stack of rows from its
+sound to its song, on an editor's keys as Synth is, and a rip is asked for on
+the line over the keys. What remains: rows for what a finished rip does not
+keep, the bands and what the frame and notes models heard, which wait on the
+library keeping them or on a live rip; the rows filling while the rip runs, and
+the rip being made on the row of rips; `Esc` at a place's top asking to stop a
+running verb, which leaves the session standing, `^C` and `^Q` both quitting;
+and a listener's correction of a rip made on the view, with its undo, which
+`^Z` is to be in Rip too.
 
 ## Files and banks
 

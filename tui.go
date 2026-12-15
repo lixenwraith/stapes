@@ -643,7 +643,7 @@ func (a *tuiApp) finishBusy(err error) {
 			a.cursorTo(f[2] + "_beat_1")
 		}
 		a.openRip(f[2])
-		fmt.Fprintf(a.log, "%s: space plays it from the cursor, 1 to 6 correct it, c compresses it; tab goes to its patterns, ^S saves them\n", f[2])
+		fmt.Fprintf(a.log, "%s: space plays it from the cursor, esc goes to its rows, 1 to 6 correct it, c compresses it; ^S saves its patterns\n", f[2])
 	}
 }
 

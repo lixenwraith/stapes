@@ -1179,6 +1179,9 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 	case a.view == viewRip:
 		if keys = a.ripBar(); a.ripOpen {
 			back = "rips"
+			if a.rv.open && a.s.rips[a.rv.name] != nil {
+				back = "rows"
+			}
 		}
 	case a.view == viewEdit && a.focus == focusKeys:
 		keys, back = keysBar, "grid"

@@ -239,6 +239,12 @@ proves wrong or that a document now states, and link the document instead.
   (`synthRip`, a header-only WAV for a rip's line, `sparseWAV`), and a test of the
   long-verb machinery registers a verb it releases (`holdVerb`). A TUI test sets
   `Session.ticked`, or `s` holds the key until the song ends.
+- Rip's stack has a row for a decoder's stage only where `Rip.Stages` holds a
+  change of it, so a test of such a row sets `Stages` on a `synthRip`
+  (`stagedRip`). A hit the bars laid is a `RipMoved` whose `End` is where it was
+  laid: the bars' row leaves those to its lanes and says only what it dropped.
+  A rip comes up with its bars opened, so a test presses `Esc` twice to reach
+  the row of rips.
 - While a long verb runs the session is its alone: the screen draws the box over
   its last frame, the tick conducts nothing, a second `^Q` reads nothing, and a
   close says what was unwritten as the verb started (`busyUnkept`), since

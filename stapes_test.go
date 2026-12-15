@@ -658,7 +658,7 @@ undo
 	}
 }
 
-// TestUndoKeyTakesBackAKeysEdit: u in the browser and in the editor's grid undoes
+// TestUndoKeyTakesBackAKeysEdit: u in the list and in the editor's grid undoes
 // the last edit, every command one key ran at once
 func TestUndoKeyTakesBackAKeysEdit(t *testing.T) {
 	var out bytes.Buffer
@@ -684,7 +684,7 @@ func TestUndoKeyTakesBackAKeysEdit(t *testing.T) {
 	key('d')
 	key('u')
 	if !s.pats.has("g") {
-		t.Fatalf("u in the browser: want g back:\n%s", strings.Join(a.log.lines, "\n"))
+		t.Fatalf("u in the list: want g back:\n%s", strings.Join(a.log.lines, "\n"))
 	}
 }
 
@@ -769,9 +769,10 @@ binaural 220 10 0.1
 	}
 }
 
-// TestAutoSlotAssign pins the space-on-pattern flow: unassigned → auto-apply
-// + lowest empty slot + transport start; assigned → transport toggle.
-func TestAutoSlotAssign(t *testing.T) {
+// TestEnterPutsAPatternInTheMixAndTakesItOut: Enter on a pattern out of the mix
+// auto-applies it, puts it in its slot and starts the transport; Enter on it
+// again takes it out, and the transport stops once no slot plays.
+func TestEnterPutsAPatternInTheMixAndTakesItOut(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
@@ -780,22 +781,24 @@ func TestAutoSlotAssign(t *testing.T) {
 	runOrFatal(t, s, &out, "new pattern ap")
 	a.cursorTo("ap")
 
-	a.playPattern()
+	a.enterSel()
 	id := audio.PatternIDByName("ap")
 	if id == audio.PatternSilence {
-		t.Fatal("space must auto-apply the dirty pattern (registration is synchronous)")
+		t.Fatal("enter must auto-apply the dirty pattern (registration is synchronous)")
 	}
 	waitFor(t, func() bool { return s.eng.SlotPattern(0) == id },
-		"assigned pattern must publish into slot 0")
+		"the pattern must publish into slot 0")
 	waitFor(t, func() bool { return s.eng.IsMusicPlaying() },
-		"auto-assign must start the transport")
+		"a pattern put in the mix must start the transport")
 
-	a.playPattern() // now sounding: space is play/pause
+	a.enterSel()
+	waitFor(t, func() bool { return s.eng.SlotPattern(0) == audio.PatternSilence },
+		"enter again must take the pattern out of its slot")
 	waitFor(t, func() bool { return !s.eng.IsMusicPlaying() },
-		"second space must pause the transport (stop applies on the mixer tick)")
+		"the transport must stop once no slot plays (stop applies on the mixer tick)")
 }
 
-// TestDeleteKey pins browser 'd': first press arms and deletes nothing,
+// TestDeleteKey pins the list's 'd': first press arms and deletes nothing,
 // second same-name press deletes, and an intervening non-'d' key (simulated
 // via the handle()-level withdrawal contract) disarms.
 func TestDeleteKey(t *testing.T) {
@@ -862,7 +865,7 @@ func TestTooSmallTakesNoKeys(t *testing.T) {
 		a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyRune, Rune: r})
 	}
 	a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyNone})
-	if a.view != viewBrowse || a.mode != modeNormal || len(a.log.lines) != lines || a.dirty {
+	if a.view != viewList || a.mode != modeNormal || len(a.log.lines) != lines || a.dirty {
 		t.Fatalf("a hidden view acted: view %d mode %d dirty %v log %q", a.view, a.mode, a.dirty, a.log.lines)
 	}
 	a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyCtrlQ})
@@ -1330,75 +1333,261 @@ type frameTerm struct{ terminal.Terminal }
 
 func (frameTerm) Flush([]terminal.Cell, int, int) {}
 
-// TestTabWalksThePanesOnScreen: Tab moves the keys through the panes on screen in
-// every view, the editor's tabs among them, and Esc brings them back from a side
-// pane; a pane takes only its own keys, so a piano key on the mixer plays nothing.
-func TestTabWalksThePanesOnScreen(t *testing.T) {
-	var out bytes.Buffer
-	s := newTestSession(t, &out)
-	defer teardown(t, s)
-	a := newTUIApp(s, NewLogBuffer(50))
-	a.term, a.w, a.h = frameTerm{}, 100, 40
-	key := func(k terminal.Key, r rune) {
-		a.handle(terminal.Event{Type: terminal.EventKey, Key: k, Rune: r})
-		a.render()
+// TestTabIsTheOtherPlace: Tab goes from Synth to Rip and back, Synth as it was
+// left, the pattern in hand still under its keyboard; there i brings the keyboard
+// up over the grid, and Esc backs out a level, the keyboard to the grid and the
+// grid to the list.
+func TestTabIsTheOtherPlace(t *testing.T) {
+	a := newApp(t, 100, 40)
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewRip || a.ripOpen || !strings.Contains(screenOf(a), "tab synth") {
+		t.Fatalf("tab from the list: view %d, a rip open %v; want Rip on its list:\n%s", a.view, a.ripOpen, screenOf(a))
 	}
-	a.render()
-	var walk []focusArea
-	for range 3 {
-		key(terminal.KeyTab, 0)
-		walk = append(walk, a.focus)
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewList || a.focus != focusMain || !strings.Contains(screenOf(a), "tab rip") {
+		t.Fatalf("tab from Rip: view %d, focus %d; want the list:\n%s", a.view, a.focus, screenOf(a))
 	}
-	if want := []focusArea{focusMixer, focusLog, focusMain}; !slices.Equal(walk, want) {
-		t.Fatalf("browse walked %v, want %v", walk, want)
-	}
-	key(terminal.KeyRune, 'n')
-	key(terminal.KeyEnter, 0)
-	walk = walk[:0]
-	for _, k := range []terminal.Key{terminal.KeyTab, terminal.KeyTab, terminal.KeyTab} {
-		key(k, 0)
-		walk = append(walk, a.focus)
-	}
-	if want := []focusArea{focusGrid, focusMixer, focusKeys}; a.view != viewEdit || !slices.Equal(walk, want) {
-		t.Fatalf("the editor walked %v, want %v", walk, want)
-	}
-	key(terminal.KeyBacktab, 0)
-	key(terminal.KeyRune, 'z')
-	if a.focus != focusMixer || len(a.keys.lit) != 0 {
-		t.Fatalf("on the mixer: focus %d, %d key(s) lit; want none", a.focus, len(a.keys.lit))
-	}
-	key(terminal.KeyEscape, 0)
-	key(terminal.KeyRune, 'z')
+	press(a, terminal.KeyRune, 'n')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyRune, 'z')
 	if a.view != viewEdit || a.focus != focusKeys || len(a.keys.lit) != 1 {
-		t.Fatalf("after Esc: view %d, focus %d, %d key(s) lit; want the keys playing", a.view, a.focus, len(a.keys.lit))
+		t.Fatalf("n: view %d, focus %d, %d key(s) lit; want the new pattern under its keyboard, playing", a.view, a.focus, len(a.keys.lit))
+	}
+	press(a, terminal.KeyTab, 0)
+	press(a, terminal.KeyRune, 'x')
+	if a.view != viewRip || len(a.keys.lit) != 1 {
+		t.Fatalf("in Rip: view %d, %d key(s) lit; want Rip, and a piano key playing nothing there", a.view, len(a.keys.lit))
+	}
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewEdit || a.focus != focusKeys {
+		t.Fatalf("back in Synth: view %d, focus %d; want the pattern under its keyboard still", a.view, a.focus)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if a.view != viewEdit || a.focus != focusGrid {
+		t.Fatalf("esc on the keyboard: view %d, focus %d; want the grid", a.view, a.focus)
+	}
+	press(a, terminal.KeyRune, 'i')
+	if a.focus != focusKeys {
+		t.Fatalf("i in the grid: focus %d; want the keyboard", a.focus)
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEscape, 0)
+	if a.view != viewList || a.focus != focusMain || a.ed != nil {
+		t.Fatalf("esc twice: view %d, focus %d; want the list, no pattern in hand", a.view, a.focus)
 	}
 }
 
-// TestMixerStaysWhereItIsLeft: rows the mixer cannot show scroll under its cursor,
-// and stay as they are once the keys move to another pane.
-func TestMixerStaysWhereItIsLeft(t *testing.T) {
+// TestTheMixShowsTheSelectionsSlot: the mix takes no keys, and where its rows do
+// not all fit it starts at the slot's title that leaves whole the slot the
+// list's selection plays in.
+func TestTheMixShowsTheSelectionsSlot(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern one\nnew pattern big\n"+strings.Repeat("mix one big\n", 11)+"apply big\nslot 0 big\nslot 3 one")); err != nil {
+		t.Fatal(err)
+	}
+	big, one := audio.PatternIDByName("big"), audio.PatternIDByName("one")
+	waitFor(t, func() bool { return a.s.eng.SlotPattern(0) == big && a.s.eng.SlotPattern(3) == one }, "big and one must reach their slots")
+	a.cursorTo("big")
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "0 rhythm big") || strings.Count(scr, "  kick   ") != 12 {
+		t.Fatalf("on big: want the mix from slot 0, its twelve tracks whole:\n%s", scr)
+	}
+	a.cursorTo("one")
+	a.dirty = true
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); strings.Contains(scr, "0 rhythm big") || !strings.Contains(scr, "3 bass   one") || strings.Count(scr, "  kick   ") != 1 {
+		t.Fatalf("on one: want the mix from a later slot, slot 3 and its track whole:\n%s", scr)
+	}
+}
+
+// TestPlaySoundsAVoiceAndAPatternAlone: play of a voice's name plays middle C on
+// it; of a pattern's it plays the pattern by itself, a dirty one applied first,
+// while the transport waits and the slots keep what they hold, and the transport
+// starts again as it ends; a name of nothing is refused.
+func TestPlaySoundsAVoiceAndAPatternAlone(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	runOrFatal(t, s, &out, "new pattern one\nnew pattern big\n"+strings.Repeat("mix one big\n", 11)+"apply big\nslot 0 big")
-	id := audio.PatternIDByName("big")
-	waitFor(t, func() bool { return s.eng.SlotPattern(0) == id }, "big must reach slot 0")
-	a := newTUIApp(s, NewLogBuffer(50))
-	a.term, a.w, a.h = frameTerm{}, 100, 24
-	key := func(k terminal.Key, r rune) {
-		a.handle(terminal.Event{Type: terminal.EventKey, Key: k, Rune: r})
-		a.render()
+	s.ticked = true
+	runOrFatal(t, s, &out, "bpm 999\nnew pattern bg\nnew pattern solo\nslot 0 bg\nmusic start")
+	bg := audio.PatternIDByName("bg")
+	waitFor(t, func() bool { return s.eng.SlotPattern(0) == bg && s.eng.IsMusicPlaying() }, "bg must play in slot 0")
+	out.Reset()
+	runOrFatal(t, s, &out, "play bass")
+	if !strings.Contains(out.String(), `playing middle C on "bass"`) || s.alone != nil {
+		t.Fatalf("play of a voice:\n%s", out.String())
 	}
-	a.render()
-	key(terminal.KeyTab, 0)
-	key(terminal.KeyRune, 'G')
-	top := a.mixTop
-	if a.mixCur != (mixRow{3, -1}) || top == (mixRow{0, -1}) {
-		t.Fatalf("G on the mixer: cursor %v, first row %v; want the last slot, scrolled", a.mixCur, top)
+	out.Reset()
+	runOrFatal(t, s, &out, "play solo")
+	if got := out.String(); s.alone == nil || s.alone.name != "solo" || !strings.Contains(got, `auto-applied dirty pattern "solo"`) ||
+		!strings.Contains(got, `playing "solo" alone (`) || !strings.Contains(got, "the transport waits for it; hear stop ends it") {
+		t.Fatalf("play of a pattern:\n%s", got)
 	}
-	key(terminal.KeyTab, 0)
-	if a.focus != focusLog || a.mixTop != top {
-		t.Fatalf("leaving the mixer moved it from %v to %v", top, a.mixTop)
+	waitFor(t, func() bool { return !s.eng.IsMusicPlaying() }, "the transport must wait for the pattern")
+	if s.eng.SlotPattern(0) != bg {
+		t.Fatal("slot 0 must keep bg while solo plays alone")
+	}
+	waitFor(t, func() bool { s.conduct(); return s.alone == nil && s.eng.IsMusicPlaying() }, "the transport must start again as the pattern ends")
+	if err := Execute(s, "play nothing_here"); err == nil || !strings.Contains(err.Error(), "no such sound, voice or pattern") {
+		t.Errorf("play of no name: %v", err)
+	}
+}
+
+// TestAMusicVerbTakesTheTransportBackFromAPatternAlone: music stop while a
+// pattern plays alone ends it, and the transport it held stays stopped.
+func TestAMusicVerbTakesTheTransportBackFromAPatternAlone(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	s.ticked = true
+	runOrFatal(t, s, &out, "bpm 60\nnew pattern bg\nnew pattern solo\nslot 0 bg\nmusic start")
+	waitFor(t, func() bool { return s.eng.IsMusicPlaying() }, "the transport must play")
+	runOrFatal(t, s, &out, "play solo")
+	if s.alone == nil || !s.alone.resume {
+		t.Fatalf("solo must play alone, holding the transport:\n%s", out.String())
+	}
+	runOrFatal(t, s, &out, "music stop")
+	if s.alone != nil {
+		t.Fatal("music stop left solo sounding alone")
+	}
+	waitFor(t, func() bool { s.conduct(); return !s.eng.IsMusicPlaying() }, "the transport must stay stopped (stop applies on the mixer tick)")
+}
+
+// TestSpaceHearsAPatternAloneAndChangesNothing: Space on a pattern plays it by
+// itself while the mix waits, the slots and the document as they were, and the
+// mix says so; Space on it again ends that and the mix plays on.
+func TestSpaceHearsAPatternAloneAndChangesNothing(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("bpm 60\nnew pattern bg\nnew pattern solo\napply solo\nslot 0 bg\nmusic start")); err != nil {
+		t.Fatal(err)
+	}
+	e, bg := a.s.eng, audio.PatternIDByName("bg")
+	waitFor(t, func() bool { return e.SlotPattern(0) == bg && e.IsMusicPlaying() }, "bg must play in slot 0")
+	a.cursorTo("solo")
+	press(a, terminal.KeySpace, ' ')
+	waitFor(t, func() bool { return !e.IsMusicPlaying() }, "the mix must wait for solo")
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); a.s.alone == nil || a.s.alone.name != "solo" || e.SlotPattern(0) != bg || a.s.pats.isDirty("solo") ||
+		!strings.Contains(scr, "the mix · waits while solo plays alone") {
+		t.Fatalf("space on solo: slot 0 holds bg %v\n%s", e.SlotPattern(0) == bg, scr)
+	}
+	press(a, terminal.KeySpace, ' ')
+	if a.s.alone != nil {
+		t.Fatal("space again must end solo")
+	}
+	waitFor(t, func() bool { return e.IsMusicPlaying() && e.SlotPattern(0) == bg }, "space again must let the mix play on")
+}
+
+// TestASongIsAGroupInTheList: the patterns no song plays come first, then a song
+// as a row of its own; Enter on it shows its patterns under it and folds them
+// away, and Space plays the song through the slots.
+func TestASongIsAGroupInTheList(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern tune_a\nnew pattern free\nnew pattern tune_b\napply tune_a\napply tune_b")); err != nil {
+		t.Fatal(err)
+	}
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"tune_a", "", "", ""}, {"tune_b", "", "", ""}}}, true)
+	names := func() (out []string) {
+		for _, r := range a.listRows() {
+			out = append(out, r.name)
+		}
+		return out
+	}
+	if got := names(); !slices.Equal(got, []string{"free", "tune"}) {
+		t.Fatalf("the list holds %v, want free and then the song", got)
+	}
+	press(a, terminal.KeyRune, 'G')
+	press(a, terminal.KeyEnter, 0)
+	if got, scr := names(), screenOf(a); !slices.Equal(got, []string{"free", "tune", "tune_a", "tune_b"}) || !strings.Contains(scr, "▼ tune") || !strings.Contains(scr, "song · 2 bars") {
+		t.Fatalf("enter on the song: %v\n%s", got, scr)
+	}
+	press(a, terminal.KeySpace, ' ')
+	settle(t, a)
+	if a.s.song == nil || a.s.song.name != "tune" {
+		t.Fatalf("space on the song played no song:\n%s", logOf(a))
+	}
+	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyEnter, 0)
+	if got := names(); a.s.song != nil || !slices.Equal(got, []string{"free", "tune"}) || !strings.Contains(screenOf(a), "▶ tune") {
+		t.Fatalf("space and enter again: a song plays %v, the list holds %v", a.s.song != nil, got)
+	}
+}
+
+// TestTheCommandLineStaysOpen: : opens the command line under the log, Enter runs
+// a line and leaves the line open for the next, and Esc closes it.
+func TestTheCommandLineStaysOpen(t *testing.T) {
+	a := newApp(t, 100, 24)
+	press(a, terminal.KeyRune, ':')
+	typeIn(a, "new pattern typed")
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); a.mode != modeCommand || !a.s.pats.has("typed") || !strings.Contains(scr, "> new pattern typed") || !strings.Contains(scr, "esc close") {
+		t.Fatalf("enter on a line: mode %d\n%s", a.mode, scr)
+	}
+	typeIn(a, "bpm 90")
+	press(a, terminal.KeyEnter, 0)
+	if a.mode != modeCommand || a.s.bpm != 90 {
+		t.Fatalf("a second line: mode %d, bpm %v", a.mode, a.s.bpm)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if scr := screenOf(a); a.mode != modeNormal || !strings.Contains(scr, "the mix · ") || a.selName() != "typed" {
+		t.Fatalf("esc: mode %d on %q\n%s", a.mode, a.selName(), scr)
+	}
+}
+
+// TestFieldsOpenOverTheListAndEscClosesThem: Enter on a sound and f on a pattern
+// open the row's fields over the list, and Esc goes back to the list.
+func TestFieldsOpenOverTheListAndEscClosesThem(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("builtin sound\nnew pattern fp")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("fp")
+	press(a, terminal.KeyRune, 'f')
+	if scr := screenOf(a); a.focus != focusInspector || !strings.Contains(scr, "edit pattern fp") || !strings.Contains(scr, "esc list") {
+		t.Fatalf("f on a pattern: focus %d\n%s", a.focus, scr)
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyRune, 'l')
+	if a.focus != focusMain || a.kind != kindSound {
+		t.Fatalf("esc, then l: focus %d, kind %d", a.focus, a.kind)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); a.focus != focusInspector || !strings.Contains(scr, "edit sound "+a.selName()) {
+		t.Fatalf("enter on a sound: focus %d\n%s", a.focus, scr)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if a.focus != focusMain {
+		t.Fatalf("esc: focus %d", a.focus)
+	}
+}
+
+// TestTheRowsUnderAPlaceSayWhatItsKeysDo: on the smallest screen the row over
+// the keys says what Enter does where the cursor is, a pattern by its slot, and
+// a box that opens leaves that row and the keys under it in sight.
+func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
+	a := newApp(t, minW, minH)
+	if err := RunScript(a.s, strings.NewReader("new pattern ep")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("ep")
+	row := func(y int) string {
+		press(a, terminal.KeyNone, 0)
+		return strings.TrimSpace(strings.Split(screenOf(a), "\n")[y])
+	}
+	a.dirty = true
+	if got := row(minH - 3); got != "enter puts ep in the mix, slot 0 · space hears it alone" {
+		t.Fatalf("out of the mix the line reads %q", got)
+	}
+	press(a, terminal.KeyEnter, 0)
+	waitFor(t, func() bool { return a.s.eng.SlotPattern(0) == audio.PatternIDByName("ep") }, "ep must reach slot 0")
+	a.dirty = true
+	if got := row(minH - 3); got != "enter takes ep out of the mix · space hears it alone" {
+		t.Fatalf("in the mix the line reads %q", got)
+	}
+	press(a, terminal.KeyRune, '?')
+	if got, keys, quit := row(minH-3), row(minH-2), row(minH-1); got != "the keys where you are, then the ones that work everywhere" ||
+		keys != "j/k scroll  any other key closes" || quit != "^Q quit" || !strings.HasPrefix(row(minH-5), "╚") || strings.ContainsAny(row(minH-4), "║╚═") {
+		t.Fatalf("under the keys box:\n%s", screenOf(a))
 	}
 }
 
@@ -1413,7 +1602,7 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 	bg := audio.PatternIDByName("bg")
 	waitFor(t, func() bool { return s.eng.SlotPattern(0) == bg }, "bg must play in slot 0")
 	a := newTUIApp(s, NewLogBuffer(100))
-	a.promptNew(-1)
+	a.promptNew()
 	a.promptKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
 	d, ok := s.pats.get("new_1")
 	if !ok || len(d.Track) != 0 || a.view != viewEdit || a.focus != focusKeys || a.fresh != "new_1" {
@@ -1435,7 +1624,7 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 	for range 2 {
 		a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyCtrlD})
 	}
-	if s.pats.has("new_1") || a.view != viewBrowse {
+	if s.pats.has("new_1") || a.view != viewList {
 		t.Fatal("^D twice must delete new_1 and close the editor")
 	}
 	waitFor(t, func() bool { return s.eng.SlotPattern(1) == audio.PatternSilence }, "slot 1 must fall silent")
@@ -1444,7 +1633,7 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 // TestATrackMovesBetweenPatterns: cp and mix take tracks by their paths into a
 // new pattern or onto another's tracks, and del of several deletes what each
 // path named before any delete; in the editor y and Y yank tracks, p pastes them
-// into the pattern open, the browser's p makes a new pattern of them, and a
+// into the pattern open, the list's p makes a new pattern of them, and a
 // paste refuses a yanked track that has moved since.
 func TestATrackMovesBetweenPatterns(t *testing.T) {
 	var out bytes.Buffer
@@ -1496,7 +1685,7 @@ mix src.track.1 src.track.2 dst
 	}
 	a.promptKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
 	if got := instrs("two"); got != "32 lead pad" {
-		t.Fatalf("the browser's p: want a new pattern of the yanked lead and pad, got %q", got)
+		t.Fatalf("the list's p: want a new pattern of the yanked lead and pad, got %q", got)
 	}
 	runOrFatal(t, s, &out, "! del src.track.2 src.track.9\ndel src.track.1 src.track.2\n")
 	if got := instrs("src"); got != "32 kick" {
@@ -1704,33 +1893,46 @@ func TestAPatternsBarsAreItsMeters(t *testing.T) {
 	}
 }
 
-// TestMixerMutesTheCursorsSlot: space and m on the mixer mute the slot under its
-// cursor and let it sound again, through the command a script runs, which where
-// reports.
-func TestMixerMutesTheCursorsSlot(t *testing.T) {
-	var out bytes.Buffer
-	s := newTestSession(t, &out)
-	defer teardown(t, s)
-	a := newTUIApp(s, NewLogBuffer(50))
-	a.term, a.w, a.h = frameTerm{}, 100, 24
-	key := func(k terminal.Key, r rune) {
-		a.handle(terminal.Event{Type: terminal.EventKey, Key: k, Rune: r})
-		a.render()
+// TestMAndSMuteAndSoloTheSelectionsSlot: m on a pattern in the mix mutes the slot
+// it plays in and m again lets it sound; s leaves that slot sounding alone and s
+// again brings the others back; on a pattern in no slot both say so and mute
+// nothing.
+func TestMAndSMuteAndSoloTheSelectionsSlot(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern one\nnew pattern two\nnew pattern out\nslot 1 one\nslot 2 two")); err != nil {
+		t.Fatal(err)
 	}
-	a.render()
-	key(terminal.KeyTab, 0)
-	key(terminal.KeyDown, 0)
-	key(terminal.KeyRune, 'm')
-	if !s.eng.IsSlotMuted(1) || s.eng.IsSlotMuted(0) {
-		t.Fatal("m on slot 1's row must mute slot 1 alone")
+	e := a.s.eng
+	one, two := audio.PatternIDByName("one"), audio.PatternIDByName("two")
+	waitFor(t, func() bool { return e.SlotPattern(1) == one && e.SlotPattern(2) == two }, "one and two must reach their slots")
+	muted := func() (m [audio.MusicSlots]bool) {
+		for i := range m {
+			m[i] = e.IsSlotMuted(i)
+		}
+		return m
 	}
-	key(terminal.KeySpace, ' ')
-	if s.eng.IsSlotMuted(1) {
-		t.Fatal("space must let slot 1 sound again")
+	a.cursorTo("one")
+	press(a, terminal.KeyRune, 'm')
+	if got := muted(); got != [audio.MusicSlots]bool{1: true} {
+		t.Fatalf("m on one must mute slot 1 alone: %v", got)
 	}
-	runOrFatal(t, s, &out, "mute slot 3 on\nwhere")
-	if !strings.Contains(out.String(), "slot3=- (muted)") {
-		t.Fatalf("where must name the muted slot:\n%s", out.String())
+	press(a, terminal.KeyRune, 'm')
+	if got := muted(); got != [audio.MusicSlots]bool{} {
+		t.Fatalf("m again must let slot 1 sound: %v", got)
+	}
+	press(a, terminal.KeyRune, 's')
+	if got := muted(); got != [audio.MusicSlots]bool{0: true, 2: true, 3: true} {
+		t.Fatalf("s on one must leave slot 1 sounding alone: %v", got)
+	}
+	press(a, terminal.KeyRune, 's')
+	if got := muted(); got != [audio.MusicSlots]bool{} {
+		t.Fatalf("s again must bring the others back: %v", got)
+	}
+	a.cursorTo("out")
+	press(a, terminal.KeyRune, 'm')
+	press(a, terminal.KeyRune, 's')
+	if got := muted(); got != [audio.MusicSlots]bool{} || !strings.HasSuffix(logOf(a), "out is not in the mix — enter puts it in, then m mutes its slot and s solos it") {
+		t.Fatalf("m and s on a pattern in no slot: %v\n%s", got, logOf(a))
 	}
 }
 
@@ -1822,39 +2024,24 @@ func TestAResetKeepsTheSlotsAndTheirMutes(t *testing.T) {
 	}
 }
 
-// TestMixerAndGridMuteTheCursorsTrack: on a track row the mixer's m and space mute
-// the track and s solos it, and the grid's m mutes its cursor's track, through the
-// commands a script runs.
-func TestMixerAndGridMuteTheCursorsTrack(t *testing.T) {
-	var out bytes.Buffer
-	s := newTestSession(t, &out)
-	defer teardown(t, s)
-	runOrFatal(t, s, &out, trioScript)
-	waitFor(t, func() bool { return s.eng.SlotPattern(1) == audio.PatternIDByName("trio") }, "slot 1 never played trio")
-	a := newTUIApp(s, NewLogBuffer(50))
-	a.term, a.w, a.h = frameTerm{}, 100, 24
-	key := func(k terminal.Key, r rune) {
-		a.handle(terminal.Event{Type: terminal.EventKey, Key: k, Rune: r})
-		a.render()
+// TestGridMMutesTheCursorsTrack: the grid's m mutes its cursor's track in the
+// slot the pattern plays in, through the command a script runs.
+func TestGridMMutesTheCursorsTrack(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader(trioScript)); err != nil {
+		t.Fatal(err)
 	}
-	a.render()
-	key(terminal.KeyTab, 0)
-	for range 3 { // slot 0's title, slot 1's, its tracks 0 and 1
-		key(terminal.KeyDown, 0)
+	waitFor(t, func() bool { return a.s.eng.SlotPattern(1) == audio.PatternIDByName("trio") }, "slot 1 never played trio")
+	a.cursorTo("trio")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'j')
+	press(a, terminal.KeyRune, 'm')
+	if a.s.eng.IsSlotMuted(1) || a.s.tracks[1] != (trackMutes{muted: 1 << 1}) {
+		t.Fatalf("m on track 1 in trio's grid left %+v", a.s.tracks[1])
 	}
-	key(terminal.KeyRune, 'm')
-	key(terminal.KeyRune, 's')
-	if s.eng.IsSlotMuted(1) || s.tracks[1] != (trackMutes{muted: 1 << 1, soloed: 1 << 1}) {
-		t.Fatalf("m and s on track 1's row left %+v", s.tracks[1])
-	}
-	key(terminal.KeySpace, ' ')
-	if s.tracks[1].muted != 0 {
-		t.Fatal("space must let track 1 sound again")
-	}
-	key(terminal.KeyRune, 'e')
-	key(terminal.KeyRune, 'm')
-	if s.tracks[1].muted != 1 {
-		t.Fatalf("m in trio's grid left mutes %b", s.tracks[1].muted)
+	press(a, terminal.KeyRune, 'm')
+	if a.s.tracks[1].muted != 0 {
+		t.Fatal("m again must let track 1 sound")
 	}
 }
 
@@ -2476,7 +2663,7 @@ func TestRipPlaysAScoreOnItsProgramsVoices(t *testing.T) {
 }
 
 // TestFilesOverlayMergesAMIDIFile: m on a .mid asks a name, its file's offered,
-// merges its patterns and song under it and lands the browser on them
+// merges its patterns and song under it and lands the list on them
 func TestFilesOverlayMergesAMIDIFile(t *testing.T) {
 	dir := t.TempDir()
 	doc := filepath.Join(dir, "doc.toml")
@@ -5473,8 +5660,8 @@ func TestSplitArgsKeepsAQuotedPath(t *testing.T) {
 // TestFilesOverlayLoadsRipsAndSavesHere: ^O lists a directory, its directories
 // first and its files newest first; enter on a pattern document loads it by its
 // tables and closes the overlay on the patterns; enter on a recording asks what
-// to rip it as and rips it; s asks a name and saves the tab's document into the
-// directory, which then shows it first.
+// to rip it as and rips it, tab from the rip the list on its patterns; s asks a
+// name and saves the list's document into the directory, which shows it first.
 func TestFilesOverlayLoadsRipsAndSavesHere(t *testing.T) {
 	dir := t.TempDir()
 	pat := "[[pattern]]\nname = \"from_file\"\nsteps = 16\n[[pattern.track]]\ninstr = \"kick\"\nevent = [{ pos = 0, vel = 1.0 }]\n"
@@ -5540,11 +5727,11 @@ func TestFilesOverlayLoadsRipsAndSavesHere(t *testing.T) {
 	}
 	waitFor(t, func() bool { key(terminal.KeyNone, 0); return a.busy == "" }, "the rip never ended")
 	if !s.pats.has("loop_beat_1") || a.view != viewRip || a.rv.name != "loop" || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {
-		t.Fatalf("the recording was not ripped, or the rip view and the browser are not on it (view %d, %q):\n%s", a.view, a.selName(), out.String())
+		t.Fatalf("the recording was not ripped, or the rip view and the list are not on it (view %d, %q):\n%s", a.view, a.selName(), out.String())
 	}
-	key(terminal.KeyEscape, 0)
-	if a.view != viewBrowse {
-		t.Fatalf("esc left the rip view on view %d", a.view)
+	key(terminal.KeyTab, 0)
+	if a.view != viewList {
+		t.Fatalf("tab left the rip view on view %d", a.view)
 	}
 	key(terminal.KeyCtrlO, 0)
 	key(terminal.KeyRune, 's')

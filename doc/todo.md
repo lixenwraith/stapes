@@ -920,6 +920,41 @@ mutes: a slot or a track muted in the session is in the file. What remains: the
 choice between a render of what is heard and one of what is slotted, and for
 the first `RenderMusic` taking each slot's mute and each pattern's track mask.
 
+## The TUI
+
+### Finish Synth
+
+- Priority: P1
+- Affected files: `tui.go`, `tui_panes.go`, `tui_editor.go`, `tui_keys.go`,
+  `tui_files.go`, `command.go`
+
+Synth's list, the mix and the four rows under a place stand. What remains:
+
+- The pattern in hand opens as it did, on its grid or under its keyboard. It is
+  to read by pitch name, Enter placing a note or taking it out and Space
+  playing it with the mix.
+- The files, a row's fields, the rip form and the keys still open as boxes over
+  a place. Each is to be a list or a page of a place.
+- On 60 columns the two rows of keys hold the first of the list's, and `?` the
+  rest.
+- No key stops the whole mix or resets the transport (`music stop`, `music
+  reset`), mutes a track from the list or solos one (`mute track`, `solo
+  track`), or edits what a slot plays and makes a pattern in a chosen one.
+
+### Rebuild Rip in its place
+
+- Priority: P1
+- Affected files: `tui_rip.go`, `tui_files.go`, `tui.go`, `cmd_doc.go`, and
+  audio where a rip is to say how far each stage has come
+
+Rip is a list of rips over the rip view as it was. What remains: a rip started
+from the list, its words asked on the line over the keys in place of the form;
+a row a stage of a rip, filling while the rip runs; a key that stops a running
+verb and leaves the session standing, `^C` and `^Q` both quitting; and a
+listener's correction of a rip made on the view, with its undo. Before Rip
+takes its keys, both places' are to be weighed against those of the audio and
+video editors people know.
+
 ## Files and banks
 
 ### Search more than one folder
@@ -1039,8 +1074,8 @@ On [stapes mobile](#build-stapes-mobile) the view turns taps and drags into
 `terminal.Event`s, but the TUI reads keys alone (`handle`). What remains here:
 
 - Touch: a tap hit-tests what was drawn: a key of the keyboard plays its note, a
-  step toggles, a tab or a pane takes the keys, a mixer row mutes its slot, a
-  browser row selects. A strip of buttons stands for the keys a phone lacks
+  step toggles, a place's name on the first row takes the keys, a row of the
+  list selects. A strip of buttons stands for the keys a phone lacks
   (record, play, delete, save, new, edit, tempo, Tab, Esc, the keyboard).
 - Size: the views need 60×16 cells. A phone held landscape fits at the default
   cell; held portrait it needs the pinch zoom out, or a keyboard of fewer keys.

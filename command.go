@@ -84,7 +84,7 @@ func init() {
 		"revert":   {"revert [name|all]", "restore from registry; bare/all = dirty entries only", 0, 1, cmdRevert},
 		"undo":     {"undo [n]", "step back over the last n (1) edits, a command that changed a document each (a TUI key's commands one): the entries it changed as they were, their marks and order; not the registry or the transport", 0, 1, cmdUndo},
 
-		"play": {"play <name|file.wav> [vol]", "audition document state (canonical take), falling back to the registry; a .wav file plays as it is", 1, 2, cmdPlay},
+		"play": {"play <name|file.wav> [vol]", "audition document state, falling back to the registry: a sound's canonical take, middle C on a voice, or a pattern alone, once through at the transport's tempo and key while the transport waits for it (a dirty pattern auto-applies; hear stop ends it); a .wav file plays as it is", 1, 2, cmdPlay},
 		"hit":  {"hit kick|snare|hihat|clap [vol]", "audition a drum", 1, 2, cmdHit},
 		"note": {"note <midi> [vel] [steps] [voice]", "tonal audition via the melody slot (needs music running); a dirty voice auto-applies", 1, 4, cmdNote},
 		"slot": {"slot <0|1|2|3> <pattern|-> [fade_ms] [q]", "assign a pattern (0 rhythm, 1 melody, 2 fill, 3 bass); dirty patterns auto-apply; - = silence", 2, 4, cmdSlot},
@@ -253,38 +253,38 @@ func scanArgs(line string) (out []string, end int) {
 // keyHelp is one line of the TUI's key reference: the keys and what they do
 type keyHelp struct{ keys, what string }
 
-// helpSection is the key reference of one view; the ? overlay shows the view's
-// own and the global keys, `help keys` all of them
+// helpSection is the key reference of one screen; the ? overlay shows the one the
+// keys are in and the keys that work everywhere, `help keys` all of them
 type helpSection struct {
 	title string
 	lines []keyHelp
 }
 
 var (
-	helpBrowse = helpSection{"browser", []keyHelp{
+	helpList = helpSection{"list", []keyHelp{
 		{"j k PgUp PgDn", "move; g G the ends; / finds the next name containing a term"},
 		{"h l", "patterns, sounds, voices"},
-		{"space", "play a sound or a voice's note; put a pattern in its role's slot, or play and pause"},
+		{"space", "hear the row, and change nothing: a pattern alone, once through, while the mix waits for it; a sound; middle C on a voice; a song, which takes the slots. Again stops it"},
+		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; a sound's or a voice's fields; a song's patterns, shown under it or folded away"},
 		{"0-3", "put the pattern in that slot, or take it out"},
-		{"n", "new: a pattern opens in the editor, empty, playing along in a free slot; a sound in the inspector"},
-		{"e", "edit: a pattern in the editor's grid, a sound in the inspector"},
-		{"enter", "inspect: j k move, h l fold, H L all, enter edit, a add, x delete"},
+		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back"},
+		{"e", "write: a pattern as its grid, a sound in its fields"},
+		{"n", "new: a pattern opens under the keyboard, empty, playing along in a free slot; a sound in its fields"},
+		{"f", "the row's fields: j k move, h l fold, H L all, enter edit, a add, x delete"},
 		{"a v r", "apply, validate, revert"},
 		{"u", "undo the last edit"},
-		{"c w", "clone, write one to a file"},
+		{"c w", "copy under a new name, write one to a file"},
 		{"+ / d d", "mix into another / delete"},
-		{"p", "a new pattern of the tracks yanked in the editor"},
-		{"m", "the music back to its first bar"},
-		{"R", "the rip view of the pattern's rip, or of the last rip shown"},
+		{"p", "a new pattern of the tracks yanked in the grid"},
 	}}
-	helpEditor = helpSection{"editor", []keyHelp{
-		{"tab ⇧tab", "the keys, the grid, then the mixer"},
+	helpEditor = helpSection{"pattern", []keyHelp{
+		{"i", "the keyboard, where the letters are notes; esc puts it away"},
 		{"enter", "apply, and play it in its slot"},
 		{"^R", "record a take over the pattern's length; again writes it in, a track a voice"},
 		{"^D ^D", "delete the pattern, out of its slot too"},
-		{"esc", "close; the pattern stays, ^S saves it"},
+		{"esc", "back a level, the keyboard to the grid and the grid to the list; the pattern stays, ^S saves it"},
 	}}
-	helpKeys = helpSection{"keys", []keyHelp{
+	helpKeys = helpSection{"keyboard", []keyHelp{
 		{"z s x … m", "play the first octave from C, q 2 w … u the second"},
 		{"i 9 o 0 p", "the third's C to E; , l . ; / the second's again"},
 		{"• ●", "a note of the key, its root"},
@@ -312,20 +312,18 @@ var (
 		{"u", "undo the last edit"},
 		{"r", "piano roll of a tonal track, and back"},
 	}}
-	helpMixer = helpSection{"mixer", []keyHelp{
-		{"j k ↑ ↓", "the slots' titles and tracks; PgUp PgDn a page, g G the ends"},
-		{"", "the rows stay where the cursor leaves them"},
-		{"space m", "mute the cursor's slot or track, or let it sound; it plays on in time"},
-		{"s", "solo the cursor's track: the slot's soloed tracks sound alone"},
-		{"e / n", "edit what the cursor's slot plays / a new pattern in it"},
-	}}
 	helpGlobal = helpSection{"everywhere", []keyHelp{
-		{"tab ⇧tab", "next, previous pane: the browser, mixer and log, or the editor's tabs and the mixer"},
-		{"esc", "from the mixer or the log back to the view's own pane"},
+		{"tab", "the other place: Synth, where patterns, sounds and voices are written and mixed, and Rip, where a recording becomes patterns"},
+		{"esc", "back a level"},
 		{"< >", "tempo down, up by 5 bpm"},
-		{":", "command line; help lists the commands"},
-		{"^O", "files: load or merge a document or a MIDI file, rip a recording or a score, save the tab's document into a directory"},
+		{":", "the command line, the log over it; it stays open, line after line, until esc; help lists the commands"},
+		{"^O", "files: load or merge a document or a MIDI file, rip a recording or a score, save the list's document into a directory"},
 		{"? / ^S / ^Q", "these keys / save / quit"},
+	}}
+	helpRips = helpSection{"rips", []keyHelp{
+		{"j k", "move; g G the ends"},
+		{"enter", "open the rip: what it heard, on its bars"},
+		{"^O", "files: enter on a recording or a score there rips it"},
 	}}
 	helpRip = helpSection{"rip", []keyHelp{
 		{"h l ← →", "a cell; [ ] a bar, PgUp PgDn a screen, g G the ends"},
@@ -341,7 +339,7 @@ var (
 		{"c p", "compress the rip into a song / play the song"},
 		{"f F", "fit the voices to the recording / refine the song"},
 		{"x", "export the song, or the notes of a rip with none, to a file asked for"},
-		{"esc", "back, the browser on the rip's patterns"},
+		{"esc", "back to the rips; tab is Synth, its list on the rip's patterns after a rip"},
 	}}
 	helpRipForm = helpSection{"rip form", []keyHelp{
 		{"tab ↓ ⇧tab ↑", "next, previous field"},
@@ -353,27 +351,27 @@ var (
 		{"j k PgUp PgDn", "move; g G the ends"},
 		{"enter l →", "open the directory; load the document (sounds or patterns by its tables); the rip form on a recording or a MIDI file"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
-		{"s", "save the tab's document, patterns or sounds, into this directory under a name asked for"},
+		{"s", "save the list's document, patterns or sounds, into this directory under a name asked for"},
 		{"h ← ⌫", "up a directory"},
 		{"esc ^O", "close"},
 	}}
 )
 
-// helpFor is the key reference of where the keys are: the browser, or the editor
-// and the tab it shows
+// helpFor is the key reference of where the keys are: Synth's list, the pattern
+// in hand with its grid or its keyboard, or Rip's list or the rip open in it
 func (a *tuiApp) helpFor() []helpSection {
 	switch {
 	case a.form.open:
 		return []helpSection{helpRipForm}
 	case a.files.open:
 		return []helpSection{helpFiles}
+	case a.view == viewRip && !a.ripOpen:
+		return []helpSection{helpRips}
 	case a.view == viewRip:
 		return []helpSection{helpRip}
-	}
-	if a.view != viewEdit || a.ed == nil {
-		return []helpSection{helpBrowse}
-	}
-	if a.ed.tab == focusKeys {
+	case a.view != viewEdit || a.ed == nil:
+		return []helpSection{helpList}
+	case a.focus == focusKeys:
 		return []helpSection{helpEditor, helpKeys}
 	}
 	return []helpSection{helpEditor, helpGrid}
@@ -381,7 +379,7 @@ func (a *tuiApp) helpFor() []helpSection {
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpBrowse, helpEditor, helpKeys, helpGrid, helpMixer, helpFiles, helpRip, helpRipForm, helpGlobal} {
+		for _, sec := range []helpSection{helpList, helpEditor, helpKeys, helpGrid, helpFiles, helpRips, helpRip, helpRipForm, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)
@@ -404,7 +402,7 @@ func cmdHelp(s *Session, a []string) error {
 	return nil
 }
 
-// The kinds a document entry is of, in the order the browser's tabs stand
+// The kinds a document entry is of, in the order Synth's lists stand
 const (
 	kindPattern = iota
 	kindSound

@@ -238,6 +238,18 @@ proves wrong or that a document now states, and link the document instead.
 - A rip's heap at its peak, through the tests' harness, is 1.7 to 1.8 MB a
   second of a 44.1 kHz stereo recording (64 s ripped in 2.75 s): `roomFor`
   asks 4 MB a second heard of what the system says is free.
+- A pattern alone (`playAlone`) is a buffer over a stopped transport, which
+  `conduct` starts again as the buffer ends: a host that does not tick waits
+  inside `play`, and a TUI test sets `Session.ticked`. `stopHearing` and the
+  `music` verbs clear `alone`, or the stop they made is undone as the pattern
+  ends.
+- The TUI's four rows under a place are drawn after the boxes over it (`draw`):
+  the line that says what Enter does reads the fields box's nodes, which the box
+  builds as it draws. A box draws inside the body, not the root, or it covers
+  those rows on a 60×16 screen.
+- The command line stays open after Enter, so a key test that runs a line and
+  goes on presses Esc first; `song` is a long verb, so a test settles after
+  Space on a song's row.
 
 ## The rip and its truths
 

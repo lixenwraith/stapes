@@ -38,7 +38,7 @@ func cmdPlay(s *Session, a []string) error {
 	}
 	d, ok := s.resolveSoundDef(a[0])
 	if !ok {
-		return fmt.Errorf("%q: no such sound in document or registry", a[0])
+		return s.playTonal(a[0], vol)
 	}
 	// RenderPreview is the per-keystroke path: one canonical take, validated
 	// first, so an in-editor mutation that would produce non-finite samples
@@ -52,6 +52,102 @@ func cmdPlay(s *Session, a []string) error {
 	}
 	fmt.Fprintf(s.out, "playing %q (%.0fms)\n", a[0], float64(len(buf))*1000/audio.AudioSampleRate)
 	return nil
+}
+
+// alonePlay is a pattern sounding by itself: a buffer the mixer plays while the
+// transport waits, started again as the buffer ends when it ran as it began
+type alonePlay struct {
+	name   string
+	until  time.Time
+	resume bool
+}
+
+// playTonal is play of a name no sound has: middle C on a voice, over what
+// sounds, or a pattern alone, the document's state before the registry's
+func (s *Session) playTonal(name string, vol float64) error {
+	v, ok := s.voices.get(name)
+	if !ok {
+		v = audio.VoiceDefByName(name)
+	}
+	switch {
+	case v != nil:
+		if err := audio.ValidateVoice(v); err != nil {
+			return err
+		}
+		buf := audio.RenderNoteAt(v, audio.MIDINote(audio.NoteC, 4), s.tuning, 0.8, 0.5, 1.5)
+		if !s.eng.PlayBuffer(buf, vol) {
+			return fmt.Errorf("play %q: dropped (silent mode, muted, paused, or queue full)", name)
+		}
+		fmt.Fprintf(s.out, "playing middle C on %q (%.0fms)\n", name, float64(len(buf))*1000/audio.AudioSampleRate)
+		return nil
+	case s.pats.has(name) || audio.PatternIDByName(name) != audio.PatternSilence:
+		return s.playAlone(name, vol)
+	}
+	return fmt.Errorf("%q: no such sound, voice or pattern in document or registry", name)
+}
+
+// playAlone plays a pattern by itself, once through in its own meter at the
+// transport's tempo and key, in the slot its role plays in. It is rendered
+// offline and played as a buffer while the transport waits, so the slots keep
+// what they hold; a host that does not tick waits here for the transport.
+func (s *Session) playAlone(name string, vol float64) error {
+	id, err := s.registered(name)
+	if err != nil {
+		return err
+	}
+	p := audio.GetPattern(id)
+	if p == nil || p.Steps <= 0 {
+		return fmt.Errorf("%q: no steps to play", name)
+	}
+	if s.startErr != nil {
+		return fmt.Errorf("no audio device to play %s on: %v", name, s.startErr)
+	}
+	var slots [audio.MusicSlots]audio.PatternID
+	slots[max(int(p.Role)-1, 0)] = id
+	buf, err := s.eng.RenderMusic(slots, s.bpm, p.Meter, barsOf(p.Steps, p.Meter.Steps()), s.root, s.scale, s.prog, 1)
+	if err != nil {
+		return err
+	}
+	resume := s.song == nil && (s.eng.IsMusicPlaying() || s.alone != nil && s.alone.resume)
+	s.stopHearing()
+	if !s.eng.PlayBuffer(buf, vol) {
+		if resume {
+			s.eng.StartMusic()
+		}
+		return fmt.Errorf("play %q: dropped (silent mode, muted, paused, or queue full)", name)
+	}
+	length := time.Duration(float64(len(buf)) / audio.AudioSampleRate * float64(time.Second))
+	s.alone = &alonePlay{name: name, until: time.Now().Add(length), resume: resume}
+	held := ""
+	if resume {
+		held = "; the transport waits for it"
+	}
+	fmt.Fprintf(s.out, "playing %q alone (%.1fs)%s; hear stop ends it\n", name, length.Seconds(), held)
+	for !s.ticked && resume && s.alone != nil {
+		time.Sleep(20 * time.Millisecond)
+		s.conduct()
+	}
+	return nil
+}
+
+// registered is the id a pattern plays as, a dirty one applied first with its
+// voices, and said so: a stale registration playing as it would go unseen
+func (s *Session) registered(name string) (audio.PatternID, error) {
+	if pd, ok := s.pats.get(name); ok && s.pats.isDirty(name) {
+		err := s.applyVoicesOf(pd)
+		if err == nil {
+			err = s.applyName(name)
+		}
+		if err != nil {
+			return audio.PatternSilence, fmt.Errorf("auto-apply %q: %w", name, err)
+		}
+		fmt.Fprintf(s.out, "auto-applied dirty pattern %q\n", name)
+	}
+	id := audio.PatternIDByName(name)
+	if id == audio.PatternSilence {
+		return id, fmt.Errorf("%q: not a registered pattern (apply it, or check spelling)", name)
+	}
+	return id, nil
 }
 
 func cmdHit(s *Session, a []string) error {
@@ -130,20 +226,8 @@ func cmdSlot(s *Session, a []string) error {
 
 	id := audio.PatternSilence
 	if a[1] != "-" {
-		// Silently playing a stale registration is worse than an implicit
-		// apply the user can see.
-		if pd, ok := s.pats.get(a[1]); ok && s.pats.isDirty(a[1]) {
-			err := s.applyVoicesOf(pd)
-			if err == nil {
-				err = s.applyName(a[1])
-			}
-			if err != nil {
-				return fmt.Errorf("auto-apply %q: %w", a[1], err)
-			}
-			fmt.Fprintf(s.out, "auto-applied dirty pattern %q\n", a[1])
-		}
-		if id = audio.PatternIDByName(a[1]); id == audio.PatternSilence {
-			return fmt.Errorf("%q: not a registered pattern (apply it, or check spelling)", a[1])
+		if id, err = s.registered(a[1]); err != nil {
+			return err
 		}
 	}
 	s.setSlot(slot, id, fadeMS*audio.AudioSampleRate/1000, quantize)
@@ -162,6 +246,12 @@ func (s *Session) setSlot(slot int, id audio.PatternID, fade int, quantize bool)
 }
 
 func cmdMusic(s *Session, a []string) error {
+	// The transport is the caller's from here: a pattern sounding alone ends, and
+	// no longer starts it again
+	if s.alone != nil {
+		s.eng.StopBuffers()
+		s.alone = nil
+	}
 	switch a[0] {
 	case "start":
 		s.eng.StartMusic()
@@ -627,7 +717,7 @@ func cmdHear(s *Session, a []string) error {
 func (s *Session) stopHearing() {
 	s.eng.StopBuffers()
 	s.eng.StopMusic()
-	s.song = nil
+	s.song, s.alone = nil, nil
 }
 
 func (s *Session) hearRecording(name string, rp *ripped, from float64) error {

@@ -1,9 +1,10 @@
 package stapes
 
-// The editor's keys tab: the tonal voices on a tracker keyboard, drawn as a piano
-// with the key's scale marked. Notes go through Execute("note ...") like
-// everything else, echoed quietly. A take records what was played over the
-// pattern's length, quantized to the sixteenth, and goes into it through take.
+// The keyboard of the pattern in hand: the tonal voices on a tracker keyboard,
+// drawn as a piano with the key's scale marked. Notes go through
+// Execute("note ...") like everything else, echoed quietly. A take records what
+// was played over the pattern's length, quantized to the sixteenth, and goes
+// into it through take.
 
 import (
 	"fmt"
@@ -46,7 +47,7 @@ func blackKey(semi int) bool {
 	return false
 }
 
-// keysState is the keys tab: what a key plays and the take being recorded
+// keysState is the keyboard: what a key plays and the take being recorded
 type keysState struct {
 	oct   int // octave of the keyboard's first C
 	vel   float64
@@ -239,9 +240,9 @@ func cmpInts(pairs ...int) int {
 	return 0
 }
 
-func (a *tuiApp) keysHint() string {
-	return "z…p play  ↑↓ voice  ←→ octave  - = velocity  [ ] length  ^R record  \\ bars  ⌫ undo  enter play  tab grid  esc close  ? keys"
-}
+// keysBar is the keyboard's keys as the frame shows them
+var keysBar = []keyHelp{{"z…p", "play"}, {"↑↓", "voice"}, {"←→", "octave"}, {"- =", "velocity"}, {"[ ]", "length"}, {"^R", "record"},
+	{"\\", "bars"}, {"⌫", "undo"}, {"enter", "play"}}
 
 // whiteKeys counts the keyboard's white keys
 var whiteKeys = func() int {
@@ -279,7 +280,7 @@ func takeLayout(w, bars, bar int) (cw, perRow, rows int) {
 
 const takeLabel = "take "
 
-// keysViewH is the height the keys tab wants at width w: the frame, two rows of
+// keysViewH is the height the keyboard wants at width w: the frame, two rows of
 // settings and a gap, the keyboard with its names, a gap and the take
 func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) int {
 	_, kh := keysLayout(w - 2)
@@ -288,7 +289,7 @@ func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) int {
 	return 2 + 3 + kh + 1 + 1 + rows
 }
 
-// renderKeys draws the keys tab: the voice and velocity, the key, the range and
+// renderKeys draws the keyboard: the voice and velocity, the key, the range and
 // what ^R records into, the keyboard, and the take over the pattern's length
 func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	k := &a.keys

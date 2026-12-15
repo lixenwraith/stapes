@@ -1,7 +1,7 @@
 package stapes
 
 // The files overlay (^O): a directory's entries, newest first, to load or merge
-// a document, rip a recording, or save the tab's document into it under a name.
+// a document, rip a recording, or save the list's document into it under a name.
 // Each action is a command line through Execute, as every key's is, a path with
 // a space quoted.
 
@@ -98,7 +98,7 @@ func (a *tuiApp) openFiles() {
 }
 
 // filesKey moves through the directory, opens what the cursor is on, merges a
-// document, saves the tab's document here, goes up, or closes
+// document, saves the list's document here, goes up, or closes
 func (a *tuiApp) filesKey(ev terminal.Event) {
 	b := &a.files
 	r := rune(0)
@@ -183,9 +183,9 @@ func (a *tuiApp) filesEnter(merge bool) {
 		if kind == "sound" {
 			a.kind = kindSound
 		}
-		a.brCursor[a.kind] = 0
+		a.listCursor[a.kind] = 0
 	case ".slab":
-		if a.exec("run "+quotePath(path)) == nil { // runs behind the screen; its loads land in the browser
+		if a.exec("run "+quotePath(path)) == nil { // runs behind the screen; its loads land in the list
 			a.files.open = false
 		}
 	default:
@@ -194,7 +194,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 }
 
 // promptMergeMIDI asks the name a MIDI file's patterns and song join the
-// document under, the file's own offered, and lands the browser on them
+// document under, the file's own offered, and lands the list on them
 func (a *tuiApp) promptMergeMIDI(path string) {
 	a.openPrompt("merge "+filepath.Base(path)+" as: ", wordOf(path), func(name string) {
 		if a.exec("merge "+quotePath(path)+" "+name) != nil {
@@ -210,7 +210,7 @@ func (a *tuiApp) promptMergeMIDI(path string) {
 	})
 }
 
-// promptSaveHere asks for the name the tab's document, patterns or sounds, is
+// promptSaveHere asks for the name the list's document, patterns or sounds, is
 // saved under in the directory shown, the document's own name offered
 func (a *tuiApp) promptSaveHere() {
 	kind, src := "pattern", a.s.pats.src
@@ -239,14 +239,38 @@ func quotePath(p string) string {
 	return p
 }
 
-// renderFiles lays the directory over the panes: a row an entry, directories
+// filesBar is the files' keys as the frame shows them
+var filesBar = []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"m", "merge"}, {"s", "save here"}, {"h", "up"}}
+
+// filesLine says what Enter does to the entry the files' cursor is on
+func (a *tuiApp) filesLine() string {
+	row, ok := a.files.selected()
+	switch ext := strings.ToLower(filepath.Ext(row.name)); {
+	case !ok:
+		return "nothing here · h goes up a directory"
+	case row.up:
+		return "enter goes up a directory"
+	case row.dir:
+		return "enter opens " + row.name + "/"
+	case ext == ".wav":
+		return "enter rips " + row.name + ", its name and words asked for first"
+	case ext == ".mid" || ext == ".midi":
+		return "enter rips " + row.name + " · m merges its patterns and song in"
+	case ext == ".toml":
+		return "enter loads " + row.name + " in the document's place · m merges it in"
+	case ext == ".slab":
+		return "enter runs " + row.name
+	}
+	return row.name + " is not a document, a recording, a score or a script"
+}
+
+// renderFiles lays the directory over the place: a row an entry, directories
 // first, the size and the time beside a file, the selection's name or the read
 // error on the last row with what s would save
 func (a *tuiApp) renderFiles(root tui.Region) {
 	b := &a.files
 	th := &a.theme
-	c := th.overlay(root, "files "+tui.TruncateLeft(b.dir, max(12, root.W/2))+" — enter open  m merge  s save here  esc close",
-		th.Selected, min(root.W*8/10, 100), min(root.H*8/10, 40))
+	c := th.overlay(root, "files "+tui.TruncateLeft(b.dir, max(12, root.W/2)), th.Selected, min(root.W*8/10, 100), min(root.H, 40))
 	if c.W < 24 || c.H < 2 {
 		return
 	}

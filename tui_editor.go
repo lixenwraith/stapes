@@ -1,9 +1,10 @@
 package stapes
 
-// The pattern editor: one pattern, new or edited, on two tabs. Keys plays the
-// tonal voices and records takes into it; grid lays its tracks on a step grid, or
-// one tonal track as a piano roll. Every edit issues a command line through
-// Execute (set/add/del/take), so a script can make it and dirty tracking is free.
+// The pattern in hand: one pattern, new or edited, as a grid or under a keyboard.
+// The grid lays its tracks on a step grid, or one tonal track as a piano roll; i
+// brings the keyboard up, which plays the tonal voices and records takes into it,
+// and Esc puts it away. Every edit issues a command line through Execute
+// (set/add/del/take), so a script can make it and dirty tracking is free.
 
 import (
 	"fmt"
@@ -22,11 +23,10 @@ const gridDefaultVel = 0.8
 // chances are the probabilities c walks, 1 being always
 var chances = []float64{1, 0.75, 0.5, 0.25}
 
-// editState is the pattern editor: the pattern, the tab shown, and the grid's
-// cursor over it
+// editState is the pattern in hand and the grid's cursor over it; the focus says
+// whether the grid or the keyboard has the keys
 type editState struct {
 	name      string
-	tab       focusArea // focusKeys or focusGrid, the one shown while the mixer has the keys
 	trk, step int
 	roll      bool // the cursor's tonal track as a piano roll
 	pitch     int  // the roll's cursor: octave*len(scale) + degree
@@ -39,8 +39,8 @@ type editState struct {
 	deg, oct, dur int
 }
 
-// openEditor edits the document's pattern n on a tab, the keys or the grid,
-// closing the pattern in hand first
+// openEditor takes the document's pattern n in hand, under the keyboard or as
+// the grid, closing the one in hand first
 func (a *tuiApp) openEditor(n string, tab focusArea) {
 	d, ok := a.s.pats.get(n)
 	if !ok {
@@ -53,18 +53,18 @@ func (a *tuiApp) openEditor(n string, tab focusArea) {
 	if a.ed != nil {
 		a.closeEditor()
 	}
-	a.ed = &editState{name: n, tab: tab, oct: 2, dur: 2}
+	a.ed = &editState{name: n, oct: 2, dur: 2}
 	a.view, a.focus, a.kind = viewEdit, tab, kindPattern
 	a.cursorTo(n)
 }
 
-// closeEditor goes back to the browser, on the pattern, writing a take being
+// closeEditor goes back to the list, on the pattern, writing a take being
 // recorded into it first
 func (a *tuiApp) closeEditor() {
 	if a.keys.rec {
 		a.finishRecording()
 	}
-	a.view, a.focus, a.ed, a.fresh = viewBrowse, focusMain, nil, ""
+	a.view, a.focus, a.ed, a.fresh = viewList, focusMain, nil, ""
 }
 
 // editDelete deletes the pattern on a second ^D and takes it out of its slot
@@ -105,8 +105,9 @@ func (a *tuiApp) homeSlot(n string) int {
 	return 2
 }
 
-// editorKey takes the editor's own keys, then hands the rest to the tab or the
-// mixer that has them
+// editorKey takes the keys of the pattern in hand: its own, then the keyboard's
+// or the grid's. Esc backs out a level, the keyboard to the grid, a take being
+// recorded written first, and the grid to the list.
 func (a *tuiApp) editorKey(ev terminal.Event) {
 	d := a.edPat()
 	if d == nil { // deleted out from under the editor via :del
@@ -121,6 +122,11 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 		a.ed.delArmed = false
 	}
 	switch {
+	case ev.Key == terminal.KeyEscape && a.focus == focusKeys:
+		if a.keys.rec {
+			a.finishRecording()
+		}
+		a.focus = focusGrid
 	case ev.Key == terminal.KeyEscape:
 		a.closeEditor()
 	case ev.Key == terminal.KeyEnter:
@@ -128,12 +134,12 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 	case ev.Key == terminal.KeyCtrlD:
 		a.editDelete()
 	case ev.Key == terminal.KeyCtrlR:
-		a.focus, a.ed.tab = focusKeys, focusKeys
+		a.focus = focusKeys
 		a.toggleRecord(d)
-	case a.focus == focusMixer:
-		a.mixerKey(ev, r)
 	case a.focus == focusKeys:
 		a.keysKey(ev)
+	case r == 'i':
+		a.focus = focusKeys
 	default:
 		a.gridKey(ev, d, r)
 	}
@@ -323,7 +329,7 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 			t.Event = slices.Clone(t.Event)
 			a.yank = append(a.yank, yanked{b.name, b.trk, t})
 		}
-		fmt.Fprintf(a.log, "the yank holds %d track(s): p pastes them into a pattern open here, p in the browser makes a new one of them\n", len(a.yank))
+		fmt.Fprintf(a.log, "the yank holds %d track(s): p pastes them into a pattern open here, p in the list makes a new one of them\n", len(a.yank))
 	case r == 'p':
 		if src, ok := a.yankPaths(); ok {
 			a.exec(fmt.Sprintf("mix %s %s", src, b.name))
@@ -565,11 +571,15 @@ func (a *tuiApp) editPlay() {
 	a.placeInSlot(slot, n)
 }
 
-func (a *tuiApp) gridHint() string {
+// gridBar is the grid's keys as the frame shows them, the roll's when a tonal
+// track is one
+func (a *tuiApp) gridBar() []keyHelp {
 	if a.ed != nil && a.ed.roll {
-		return "←→ step  ↑↓ pitch  space note  1-0 vel  [ ] length  , . degree  c chance  r grid  enter play  tab mixer  ⇧tab keys  esc close  ? keys"
+		return []keyHelp{{"←→", "step"}, {"↑↓", "pitch"}, {"space", "note"}, {"1-0", "vel"}, {"[ ]", "length"}, {", .", "degree"},
+			{"c", "chance"}, {"r", "grid"}, {"enter", "play"}, {"i", "keyboard"}}
 	}
-	return "hjkl move  space hit  1-0 vel  [ ] length  , . degree  t/T voice  a/x J/K track  y/p yank/paste  r roll  s steps  enter play  tab mixer  ⇧tab keys  esc close  ? keys"
+	return []keyHelp{{"hjkl", "move"}, {"space", "hit"}, {"1-0", "vel"}, {"[ ]", "length"}, {", .", "degree"}, {"t/T", "voice"},
+		{"a/x J/K", "track"}, {"y/p", "yank/paste"}, {"r", "roll"}, {"s", "steps"}, {"m", "mute"}, {"enter", "play"}, {"i", "keyboard"}}
 }
 
 // gridFit is how a pattern's steps lie across a width: cw cells a step and a
@@ -632,24 +642,20 @@ func (a *tuiApp) pitchSpan(d *audio.PatternDef) (lo, hi int) {
 	return lo, hi
 }
 
-// gridViewH is the height the grid tab wants: the frame, the family and ruler,
+// gridViewH is the height the grid wants: the frame, the family and ruler,
 // the grid or roll, and two rows of detail
 func (a *tuiApp) gridViewH(d *audio.PatternDef) int { return 2 + 2 + a.gridRows(d)*a.ed.rh + 2 }
 
-// renderEditor frames the pattern under its tabs and draws the tab shown, the
-// mixer beneath where it fits; both tabs are a Tab away
+// renderEditor frames the pattern in hand and draws it as the grid, or under the
+// keyboard, the mix beneath where it fits
 func (a *tuiApp) renderEditor(r tui.Region) {
 	b, d := a.ed, a.edPat()
 	if b == nil || d == nil { // deleted out from under the editor via :del
 		a.closeEditor()
-		a.renderBrowse(r)
+		a.renderSynth(r)
 		return
 	}
-	a.panes = append(a.panes, focusKeys, focusGrid)
-	if a.focus == focusKeys || a.focus == focusGrid {
-		b.tab = a.focus
-	}
-	if b.tab == focusKeys {
+	if a.focus == focusKeys {
 		a.renderKeys(a.editFrame(a.stackBelow(r, a.keysViewH(r.W, d)), d), d)
 		return
 	}
@@ -663,23 +669,19 @@ func (a *tuiApp) renderEditor(r tui.Region) {
 	a.renderGrid(a.editFrame(a.stackBelow(r, a.gridViewH(d)), d), d, g)
 }
 
-// editFrame frames the editor in the focus color while a tab has the keys: the
-// tabs on its top border, the one shown lit, then whether the pattern is new or
-// edited, and what it is
+// editFrame frames the pattern in hand: on its top border the keyboard and the
+// grid, the one shown lit, then whether the pattern is new or edited, and what
+// it is
 func (a *tuiApp) editFrame(r tui.Region, d *audio.PatternDef) tui.Region {
 	th := &a.theme
-	border := th.Border
-	if a.focus == focusKeys || a.focus == focusGrid {
-		border = th.Selected
-	}
-	c := r.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: border, Bg: th.Bg})
+	c := r.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: th.Selected, Bg: th.Bg})
 	x := 2
 	for _, t := range []struct {
 		f    focusArea
 		name string
 	}{{focusKeys, "keys"}, {focusGrid, "grid"}} {
 		fg, attr := th.HintFg, terminal.AttrNone
-		if t.f == a.ed.tab {
+		if t.f == a.focus {
 			fg, attr = th.HeaderFg, terminal.AttrBold
 		}
 		r.Text(x, 0, " "+t.name+" ", fg, th.Bg, attr)
@@ -695,7 +697,7 @@ func (a *tuiApp) editFrame(r tui.Region, d *audio.PatternDef) tui.Region {
 	return c
 }
 
-// renderGrid draws the grid tab, kept to the grid's width and centered: the
+// renderGrid draws the grid, kept to the grid's width and centered: the
 // cursor track's voice family, the ruler, the grid or roll, and two rows of detail
 func (a *tuiApp) renderGrid(frame tui.Region, d *audio.PatternDef, g gridFit) {
 	b, th := a.ed, &a.theme

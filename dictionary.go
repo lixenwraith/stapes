@@ -712,8 +712,15 @@ func (s *Session) playSong(d *audio.SongDef, from int) error {
 // conduct moves a playing song on: once the transport is seen at its first bar,
 // each bar's patterns are scheduled while the bar before plays, to land on the
 // bar line, and the transport stops after the last bar, or when the song has
-// run three seconds past its length
+// run three seconds past its length. A pattern sounding alone ends here too, the
+// transport it held started again.
 func (s *Session) conduct() {
+	if al := s.alone; al != nil && time.Now().After(al.until) {
+		s.alone = nil
+		if al.resume && s.song == nil {
+			s.eng.StartMusic()
+		}
+	}
 	p := s.song
 	if p == nil {
 		return

@@ -16,11 +16,13 @@ command, the flags and the REPL, and a host with its own screen and speakers
 runs the package in-process, handing `NewSession` the speakers. It offers:
 
 - a command REPL;
-- a full-screen TUI: a browser of patterns, sounds and voices beside a mixer that
-  draws every slot on one timeline, mutes a slot or a track and solos a track, a
-  structural inspector, and the pattern editor, new or on an existing pattern: a
-  drawn keyboard that records takes onto the key's degrees, and a step grid with a
-  piano roll; and the rip view, where a recording becomes a song (§5);
+- a full-screen TUI of two places, a Tab apart. Synth is a list of patterns,
+  sounds and voices beside the mix, every slot on one timeline: Enter puts a
+  pattern in the mix or takes it out, Space hears a row alone, and the list's
+  keys mute a slot and leave it sounding alone; a row's fields open over the
+  list, and the pattern editor, new or on an existing pattern, is a drawn
+  keyboard that records takes onto the key's degrees and a step grid with a
+  piano roll. Rip is where a recording becomes a song (§5);
 - headless `.slab` script execution;
 - validation, live registry apply/revert, audition, sequencer slot assignment,
   TOML save, WAV export, and MIDI both ways: a pattern or a song written as a
@@ -433,8 +435,11 @@ refines voices and patterns against that score.
 
 ## 5. The rip view
 
-The TUI's place where a recording becomes a song (`tui_rip.go`, the
-[README](../README.md#tui) its keys). Every key is a command line through
+Rip, the TUI's place where a recording becomes a song (`tui_rip.go`, the
+[README](../README.md#tui) its keys): Tab from Synth lands on the rip the
+list's selection is of, else on the list of rips (`ripNames`), this session's
+and an earlier one's whose patterns the documents hold, and Tab from Rip on
+Synth as it was left. Every key is a command line through
 `Execute`, so a script does what a key does: `hear` for `r s n`, `rip ...
 again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
 `notes` for the rest.

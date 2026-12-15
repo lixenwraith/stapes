@@ -485,7 +485,7 @@ func TestAnEmptyRipShowsAsEmpty(t *testing.T) {
 	if scr := screenOf(a); !strings.Contains(scr, "nothing heard: no note and no drum hit, as a silent or quiet recording rips") || !strings.Contains(scr, "0 opens the rip's form") {
 		t.Errorf("an empty rip's view:\n%s", scr)
 	}
-	typeIn(a, "lhj][gGzzz")
+	typeIn(a, "lhj][gG-=-")
 	was := a.s.rips["quiet"]
 	press(a, terminal.KeyRune, '6')
 	settle(t, a)
@@ -825,11 +825,67 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 	}
 }
 
+// TestSpacePlaysARipFromTheCursorAndStopsIt: Space on a rip plays it from the
+// cursor, its recording until r s n hear something else, which Space plays
+// after, and Space while it sounds stops it; the rip's border and the keys say
+// which. On the list of rips Space plays the row's from its start.
+func TestSpacePlaysARipFromTheCursorAndStopsIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	s := a.s
+	s.rips["wide"] = &ripped{rip: synthRip(4, []string{"melody"}), x: make([]float64, 8*22050), rate: 22050, channels: 2, file: "wide.wav"}
+	s.songs.put(&audio.SongDef{Name: "wide", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"", "", "", ""}, {"", "", "", ""}}}, true)
+	s.rips["wide"].compress = true
+	press(a, terminal.KeyTab, 0) // on the rip's song the list opens on, so into the rip
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeySpace, 0)
+	if scr := screenOf(a); a.ripOpen || !s.sounding() || !strings.Contains(logOf(a), "hearing wide's recording from 0.0s") || !strings.Contains(scr, "space stop") {
+		t.Fatalf("space on the row: sounding %v\n%s", s.sounding(), scr)
+	}
+	press(a, terminal.KeySpace, 0)
+	if scr := screenOf(a); s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") || !strings.Contains(scr, "space play") {
+		t.Fatalf("space while it sounds: sounding %v\n%s", s.sounding(), scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	typeIn(a, "]")
+	if scr := screenOf(a); !strings.Contains(scr, " space recording · step ") {
+		t.Fatalf("the rip's border must say what space plays:\n%s", scr)
+	}
+	from := fmt.Sprintf("from %.1fs", axisOf(s.rips["wide"].rip).at(float64(a.rv.at)))
+	press(a, terminal.KeySpace, 0)
+	if !s.sounding() || !strings.Contains(logOf(a), "hearing wide's recording "+from) {
+		t.Fatalf("space in the rip: want the recording %s, sounding %v:\n%s", from, s.sounding(), logOf(a))
+	}
+	press(a, terminal.KeySpace, 0)
+	if s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") {
+		t.Fatalf("space while the recording sounds: sounding %v:\n%s", s.sounding(), logOf(a))
+	}
+	press(a, terminal.KeyRune, 's')
+	if scr := screenOf(a); s.song == nil || !strings.Contains(scr, " space song · step ") || !strings.Contains(scr, "space stop") {
+		t.Fatalf("s: want the song playing and space named for it:\n%s", scr)
+	}
+	press(a, terminal.KeySpace, 0)
+	if s.song != nil || s.sounding() {
+		t.Fatalf("space while the song plays: sounding %v:\n%s", s.sounding(), logOf(a))
+	}
+	press(a, terminal.KeySpace, 0)
+	if s.song == nil || !strings.Contains(logOf(a), "playing wide from bar 2: ") {
+		t.Fatalf("space after s: want the song from the cursor's bar:\n%s", logOf(a))
+	}
+	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, 'r')
+	heard := strings.Count(logOf(a), "hearing wide's recording ")
+	s.heardTo = time.Now().Add(-time.Second) // the span has run out
+	press(a, terminal.KeySpace, 0)
+	if !s.sounding() || strings.Count(logOf(a), "hearing wide's recording ") != heard+1 {
+		t.Fatalf("space once the span has run out must play it again:\n%s", logOf(a))
+	}
+}
+
 // TestTheRipViewWalksWhatRipHeard: a rip opens on its view, a lane a line and a
 // drum under a bar ruler; the cursor moves by cells, bars and the ends at each
-// zoom, and r s n hear by turns from its time through hear; esc goes back to
-// the rips and enter in again, tab to the rip's patterns and back, and ? gives
-// the view's keys.
+// zoom, which - widens and = narrows as far as each goes, and r s n hear by
+// turns from its time through hear; esc goes back to the rips and enter in
+// again, tab to the rip's patterns and back, and ? gives the view's keys.
 func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 	wav := filepath.Join(t.TempDir(), "loop.wav")
 	writeWAV(t, wav, thumpLoop())
@@ -843,21 +899,30 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 		t.Errorf("tab again: view %d", a.view)
 	}
 	ripIn(t, a, wav, "loop")
-	if scr := screenOf(a); !strings.Contains(scr, "loop.wav · 120 bpm 4/4") || !strings.Contains(scr, "notes ") || !strings.Contains(scr, "▲ 1.1.1 · ") || !strings.Contains(scr, " step ") {
+	if scr := screenOf(a); !strings.Contains(scr, "loop.wav · 120 bpm 4/4") || !strings.Contains(scr, "notes ") || !strings.Contains(scr, "▲ 1.1.1 · ") || !strings.Contains(scr, " space recording · step ") {
 		t.Errorf("the rip's view:\n%s", scr)
 	}
 	lo, hi := a.rv.lo, a.rv.hi
 	for _, c := range []struct {
 		keys string
+		zoom string
 		at   int
 	}{
-		{"l", 1}, {"]", 16}, {"h", 15}, {"[", 0}, {"z", 0}, {"l", 4}, {"z", 0}, {"l", 16}, {"G", (hi - 1) / 16 * 16}, {"g", lo}, {"z", lo},
+		{"l", "step", 1}, {"]", "step", 16}, {"h", "step", 15}, {"[", "step", 0}, {"=", "step", 0}, {"-", "beat", 0}, {"l", "beat", 4},
+		{"-", "bar", 0}, {"l", "bar", 16}, {"-", "bar", 16}, {"G", "bar", (hi - 1) / 16 * 16}, {"g", "bar", lo}, {"=", "beat", lo}, {"+", "step", lo},
 	} {
 		typeIn(a, c.keys)
-		if a.rv.at != c.at {
-			t.Errorf("%s at %s: the cursor at %d, want %d", c.keys, ripZooms[a.rv.zoom], a.rv.at, c.at)
+		if a.rv.at != c.at || ripZooms[a.rv.zoom] != c.zoom {
+			t.Errorf("%s: the cursor at %d by the %s, want %d by the %s", c.keys, a.rv.at, ripZooms[a.rv.zoom], c.at, c.zoom)
 		}
 	}
+	press(a, terminal.KeyRight, 0)
+	press(a, terminal.KeyEnd, 0)
+	press(a, terminal.KeyLeft, 0)
+	if want := hi - 2; a.rv.at != want {
+		t.Errorf("→ End ←: the cursor at %d, want %d", a.rv.at, want)
+	}
+	press(a, terminal.KeyHome, 0)
 	typeIn(a, "]l")
 	from := fmt.Sprintf("from %.1fs", axisOf(a.s.rips["loop"].rip).at(float64(a.rv.at)))
 	press(a, terminal.KeyRune, 'r')

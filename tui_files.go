@@ -255,8 +255,8 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"⌫", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
-	{"h/l", "lists"}, {"^S", "save"}}
+var filesBar = []keyHelp{{"↑↓", "move"}, {"enter", "open"}, {"⌫", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+	{"←→", "lists"}, {"^S", "save"}, {"^Z", "undo"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on
 func (a *tuiApp) filesLine() string {

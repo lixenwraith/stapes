@@ -23,7 +23,9 @@ runs the package in-process, handing `NewSession` the speakers. It offers:
   list, the files are its last list, and the pattern in hand takes the list's
   place: a step grid that names its notes, with a piano roll, and a drawn
   keyboard that records takes onto the key's degrees. Rip is where a recording
-  becomes a song (§5);
+  becomes a song (§5). The keys are an editor's in both: the arrows move, Space
+  plays and stops, Delete deletes, asking first over what holds work, and in
+  Synth ^Z undoes an edit and ^Y makes it again;
 - headless `.slab` script execution;
 - validation, live registry apply/revert, audition, sequencer slot assignment,
   TOML save, WAV export, and MIDI both ways: a pattern or a song written as a
@@ -441,7 +443,7 @@ Rip, the TUI's place where a recording becomes a song (`tui_rip.go`, the
 list's selection is of, else on the list of rips (`ripNames`), this session's
 and an earlier one's whose patterns the documents hold, and Tab from Rip on
 Synth as it was left. Every key is a command line through
-`Execute`, so a script does what a key does: `hear` for `r s n`, `rip ...
+`Execute`, so a script does what a key does: `hear` for Space and `r s n`, `rip ...
 again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
 `notes` for the rest.
 
@@ -454,6 +456,10 @@ again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
   (`StopBuffers`) and the transport, so the recording, the song and the notes
   sound by turns, never mixed; a recording is the rip's own samples, 30 s of
   them, and the notes `sampledSpan`'s render of the transcript's span.
+- Space plays from the cursor what `r s n` heard last (`ripView.src`), the
+  recording before any, and stops what sounds. The engine does not say whether
+  a buffer still plays, so the session keeps when the span it handed over ends
+  (`heardTo`, `sounding`): one that has run out is played again, not stopped.
 - `rip ... again` rips in the place of its name's rip (`takeRip`): the new
   rip's voices validated before the earlier patterns, voices and rip give way,
   so one that fails or hears nothing leaves the earlier standing and says so.

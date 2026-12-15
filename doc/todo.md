@@ -948,13 +948,12 @@ stand. What remains:
 - Affected files: `tui_rip.go`, `tui_files.go`, `tui.go`, `cmd_doc.go`, and
   audio where a rip is to say how far each stage has come
 
-Rip is a list of rips over the rip view as it was. What remains: a rip started
-from the list, its words asked on the line over the keys in place of the form;
-a row a stage of a rip, filling while the rip runs; a key that stops a running
-verb and leaves the session standing, `^C` and `^Q` both quitting; and a
-listener's correction of a rip made on the view, with its undo. Before Rip
-takes its keys, both places' are to be weighed against those of the audio and
-video editors people know.
+Rip is a list of rips over the rip view as it was, on an editor's keys as Synth
+is. What remains: a rip started from the list, its words asked on the line
+over the keys in place of the form; a row a stage of a rip, filling while the
+rip runs; `Esc` at a place's top asking to stop a running verb, which leaves
+the session standing, `^C` and `^Q` both quitting; and a listener's correction
+of a rip made on the view, with its undo, which `^Z` is to be in Rip too.
 
 ## Files and banks
 

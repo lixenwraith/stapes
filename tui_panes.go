@@ -1167,7 +1167,7 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 	back := ""
 	switch {
 	case a.help:
-		keys, out = []keyHelp{{"j/k", "scroll"}, {"any other key", "closes"}}, out[2:]
+		keys, out = []keyHelp{{"↑↓", "scroll"}, {"any other key", "closes"}}, out[2:]
 	case a.mode == modeCommand:
 		keys, back, out = []keyHelp{{"enter", "run"}, {"↑↓", "earlier lines"}, {"PgUp/PgDn", "the log"}}, "close", out[2:]
 	case a.mode == modeEdit:
@@ -1187,13 +1187,15 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 	case a.view == viewEdit:
 		keys, back = a.gridBar(), "list"
 	case a.focus == focusFields:
-		keys, back = []keyHelp{{"j/k", "move"}, {"h/l", "fold"}, {"enter", "edit"}, {"a", "add"}, {"x", "del"}, {"space", "hear"}}, "list"
+		keys, back = []keyHelp{{"↑↓", "move"}, {"←→", "fold"}, {"enter", "edit"}, {"a", "add"}, {"del", "delete"}, {"space", "hear"},
+			{"^Z", "undo"}, {"^Y", "redo"}}, "list"
 	case a.kind == kindPattern:
-		keys = []keyHelp{{"j/k", "move"}, {"h/l", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"m", "mute"},
-			{"0-3", "a slot"}, {"s", "solo"}, {"d d", "delete"}, {"/", "find"}, {"^S", "save"}, {"f", "fields"}, {"c", "copy"}, {"u", "undo"}}
+		keys = []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"m", "mute"},
+			{"0-3", "a slot"}, {"s", "solo"}, {"del del", "delete"}, {"^Z", "undo"}, {"^S", "save"}, {"f", "fields"}, {"^D", "duplicate"},
+			{"/", "find"}, {"^Y", "redo"}}
 	default:
-		keys = []keyHelp{{"j/k", "move"}, {"h/l", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"c", "copy"},
-			{"d d", "delete"}, {"u", "undo"}, {"/", "find"}, {"^S", "save"}}
+		keys = []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"^D", "duplicate"},
+			{"del del", "delete"}, {"^Z", "undo"}, {"/", "find"}, {"^S", "save"}, {"^Y", "redo"}}
 	}
 	if back != "" {
 		return keys, append([]keyHelp{{"esc", back}}, out...)

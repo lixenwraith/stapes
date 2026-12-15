@@ -149,6 +149,15 @@ proves wrong or that a document now states, and link the document instead.
   shadow before they change it, since a command mutates an entry in place and
   marks it after. A write to `byName` or `order` that skips them is one undo
   cannot see, and it then restores a stale order.
+- **An undo records its own inverse.** `docEdit.undo` opens an edit on its
+  document, touches what it restores and settles it before it returns: the edit
+  it gives back is the one `redo` undoes, and `closeEdit` finds nothing open to
+  push. An edit `closeEdit` pushes clears `redos`; `cmdRedo` pushes through
+  `history.push`, which does not.
+- **One arm asks for every delete in the TUI.** `armDelete` holds one thing, by
+  a name its kind prefixes (`entry:`, `field:`, `track:`, `pattern:`), and
+  `handle` withdraws it on any key but Delete or Backspace (`isDelete`), so a
+  second press deletes only what the first asked for.
 - **A save's source is the file at the document's provenance, read at the
   save** (`authored`): never the target, so `save <kind> <other>` carries the
   macros and comments there, and never kept from the load, so undo restores a

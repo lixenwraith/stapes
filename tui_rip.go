@@ -35,6 +35,7 @@ var ripZooms = [...]string{"step", "beat", "bar"}
 type ripView struct {
 	name  string // the rip shown, by the name it was ripped under
 	zoom  int    // into ripZooms
+	src   string // what Space plays, the last of recording, song and notes heard; "" the rip's first
 	at    int    // the cursor's step, counted from the first bar's downbeat
 	lane  int    // the cursor's lane
 	left  int    // the first cell shown
@@ -193,11 +194,21 @@ func (a *tuiApp) ripNames() []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// ripsKey takes the keys of Rip's list of rips: the cursor, and Enter, which
-// opens the rip it is on
+// ripsKey takes the keys of Rip's list of rips: the cursor, Space, which plays
+// the rip it is on from its start and stops what sounds, and Enter, which opens
+// that rip
 func (a *tuiApp) ripsKey(ev terminal.Event, r rune) {
 	names := a.ripNames()
 	switch {
+	case (ev.Key == terminal.KeySpace || r == ' ') && a.s.sounding():
+		a.exec("hear stop")
+	case (ev.Key == terminal.KeySpace || r == ' ') && len(names) > 0:
+		n := names[min(a.ripCur, len(names)-1)]
+		if rp := a.s.rips[n]; rp != nil {
+			a.exec("hear " + n + " " + ripSource(rp, ""))
+		} else {
+			fmt.Fprintf(a.log, "%s was ripped in an earlier session: enter opens it, and 0 there rips it again\n", n)
+		}
 	case ev.Key == terminal.KeyDown || r == 'j':
 		a.ripCur++
 	case ev.Key == terminal.KeyUp || r == 'k':
@@ -261,7 +272,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		a.ripForm()
 		return
 	case ev.Key == terminal.KeySpace || r == ' ':
-		a.exec("hear stop")
+		a.ripSpace(rp)
 		return
 	case r == 'p':
 		a.exec("hear stop")
@@ -272,7 +283,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		return
 	}
 	if rp == nil {
-		if strings.ContainsRune("hl[]jkgGzrsn123456cfF", r) || ev.Key != terminal.KeyRune {
+		if strings.ContainsRune("hl[]jkgG=+-rsn123456cfF", r) || ev.Key != terminal.KeyRune {
 			fmt.Fprintf(a.log, "%s was ripped in an earlier session: 0 rips it again, and then the keys work\n", rv.name)
 		}
 		return
@@ -301,8 +312,10 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		rv.lane--
 	case ev.Key == terminal.KeyDown || r == 'j':
 		rv.lane++
-	case r == 'z':
-		rv.zoom = (rv.zoom + 1) % len(ripZooms)
+	case r == '=' || r == '+':
+		rv.zoom = max(rv.zoom-1, 0)
+	case r == '-':
+		rv.zoom = min(rv.zoom+1, len(ripZooms)-1)
 	case r == 'r' || r == 's' || r == 'n':
 		a.ripHear(rp, map[rune]string{'r': "recording", 's': "song", 'n': "notes"}[r])
 	case r >= '1' && r <= '6':
@@ -322,12 +335,39 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	rv.lane = min(max(rv.lane, 0), max(len(rv.lanes)-1, 0))
 }
 
-// ripHear hears the rip from the cursor's time, by turns
+// ripSource is what Space plays of a rip: the one of the recording, the song and
+// the notes heard last, and before any the recording, or a score's song
+func ripSource(rp *ripped, last string) string {
+	switch {
+	case last != "":
+		return last
+	case rp.x == nil:
+		return "song"
+	}
+	return "recording"
+}
+
+// ripSpace is Space on the open rip: what sounds stops, and with nothing
+// sounding the rip plays from the cursor
+func (a *tuiApp) ripSpace(rp *ripped) {
+	switch {
+	case a.s.sounding():
+		a.exec("hear stop")
+	case rp == nil:
+		fmt.Fprintf(a.log, "%s was ripped in an earlier session: 0 rips it again, and then space plays it\n", a.rv.name)
+	default:
+		a.ripHear(rp, ripSource(rp, a.rv.src))
+	}
+}
+
+// ripHear hears the rip from the cursor's time, and makes what it heard the one
+// Space plays
 func (a *tuiApp) ripHear(rp *ripped, what string) {
 	if what == "recording" && rp.x == nil {
 		fmt.Fprintf(a.log, "%s is a score: no recording to hear; s plays the song, n the notes\n", a.rv.name)
 		return
 	}
+	a.rv.src = what
 	t := max(axisOf(rp.rip).at(float64(a.rv.at)), 0)
 	a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64)))
 }
@@ -502,8 +542,8 @@ func (a *tuiApp) promptExport() {
 }
 
 // renderRip lays Rip out in the body: the rips, or the open one, the frame titled
-// with what the rip heard, its zoom on the border, and in it the counts, the bar
-// ruler, a lane a line and a drum and the cursor's line
+// with what the rip heard, what Space plays and the zoom on the border, and in it
+// the counts, the bar ruler, a lane a line and a drum and the cursor's line
 func (a *tuiApp) renderRip(frame tui.Region) {
 	if !a.ripOpen {
 		a.renderRips(frame)
@@ -518,7 +558,7 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 	rv.layout(rp)
 	th := &a.theme
 	c := frame.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: th.Selected, Bg: th.Bg})
-	zoom := " " + ripZooms[rv.zoom] + " "
+	zoom := " space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom] + " "
 	room := frame.W - tui.RuneLen(zoom) - 6
 	frame.Text(2, 0, " "+tui.Truncate(a.ripTitle(rp, max(room-2, 8)), max(room-2, 1))+" ", th.HeaderFg, th.Bg, terminal.AttrBold)
 	frame.Text(max(frame.W-tui.RuneLen(zoom)-2, 2), 0, zoom, th.HintFg, th.Bg, terminal.AttrNone)
@@ -943,16 +983,20 @@ func fileThere(p string) bool {
 // a recording's, a score's, or an earlier session's rip's
 func (a *tuiApp) ripBar() []keyHelp {
 	rp := a.s.rips[a.rv.name]
+	space := keyHelp{"space", "play"}
+	if a.s.sounding() {
+		space.what = "stop"
+	}
 	switch {
 	case !a.ripOpen:
-		return []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"^O", "files"}}
+		return []keyHelp{{"↑↓", "move"}, {"enter", "open"}, space, {"^O", "files"}}
 	case rp == nil:
 		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
 	case rp.x == nil:
-		return []keyHelp{{"s n", "hear"}, {"space", "stop"}, {"6", "drums"}, {"c", "compress"}, {"p", "play"}, {"0", "form"}, {"x", "export"}, {"z", "zoom"}}
+		return []keyHelp{space, {"s n", "hear"}, {"6", "drums"}, {"c", "compress"}, {"p", "song"}, {"0", "form"}, {"x", "export"}, {"- =", "zoom"}}
 	}
-	return []keyHelp{{"r s n", "hear"}, {"space", "stop"}, {"1-6", "correct"}, {"c", "compress"}, {"p", "play"}, {"f", "fit"}, {"F", "refine"},
-		{"0", "form"}, {"x", "export"}, {"z", "zoom"}}
+	return []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}, {"c", "compress"}, {"p", "song"}, {"f", "fit"}, {"F", "refine"},
+		{"0", "form"}, {"x", "export"}, {"- =", "zoom"}}
 }
 
 // --- the form ---

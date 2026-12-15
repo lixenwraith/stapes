@@ -69,3 +69,4 @@
 6 TestRipReadsAMIDIFileAsAScore
 6 TestSpaceInAPatternHearsItAndEditsNothing
 5 TestANoteRingsNoLongerThanItsVoiceLetsIt
+5 TestSpacePlaysARipFromTheCursorAndStopsIt

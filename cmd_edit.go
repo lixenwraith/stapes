@@ -758,6 +758,22 @@ func (s *Session) has(name string) bool {
 	return s.sounds.has(name) || s.voices.has(name) || s.pats.has(name) || s.songs.has(name)
 }
 
+// freeName is the first of base_2, base_3 … that no entry holds, counted on from
+// the number base ends on: what a duplicate is offered as
+func (s *Session) freeName(base string) string {
+	stem, i := base, 2
+	if at := strings.LastIndexByte(base, '_'); at > 0 {
+		if n, err := strconv.Atoi(base[at+1:]); err == nil && n > 0 {
+			stem, i = base[:at], n+1
+		}
+	}
+	for ; ; i++ {
+		if n := stem + "_" + strconv.Itoa(i); !s.has(n) {
+			return n
+		}
+	}
+}
+
 // cmdTake adds a track of one tonal voice playing the notes of a take, each at its
 // step on the degree of the mirrored key nearest its pitch with an accidental for
 // the rest, the later of two on one step and pitch kept: what the keys write when

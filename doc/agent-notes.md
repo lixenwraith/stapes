@@ -149,6 +149,15 @@ proves wrong or that a document now states, and link the document instead.
   shadow before they change it, since a command mutates an entry in place and
   marks it after. A write to `byName` or `order` that skips them is one undo
   cannot see, and it then restores a stale order.
+- **An undo records its own inverse.** `docEdit.undo` opens an edit on its
+  document, touches what it restores and settles it before it returns: the edit
+  it gives back is the one `redo` undoes, and `closeEdit` finds nothing open to
+  push. An edit `closeEdit` pushes clears `redos`; `cmdRedo` pushes through
+  `history.push`, which does not.
+- **One arm asks for every delete in the TUI.** `armDelete` holds one thing, by
+  a name its kind prefixes (`entry:`, `field:`, `track:`, `pattern:`), and
+  `handle` withdraws it on any key but Delete or Backspace (`isDelete`), so a
+  second press deletes only what the first asked for.
 - **A save's source is the file at the document's provenance, read at the
   save** (`authored`): never the target, so `save <kind> <other>` carries the
   macros and comments there, and never kept from the load, so undo restores a
@@ -202,10 +211,25 @@ proves wrong or that a document now states, and link the document instead.
   `music reset` slots the session's patterns again.
 - A verb that takes seconds freezes the TUI if it runs in the event loop: the
   first rip from the TUI's files read as a crash. `longVerbs` run on a
-  goroutine behind a working box; while one runs the screen draws the last frame
-  and the log's tail only, so nothing reads the session the goroutine owns, and
-  `LogBuffer` takes a lock because both sides write and read it. A test of such
-  a verb ticks (`KeyNone`) until `busy` clears.
+  goroutine; while one runs the screen draws the frame it found (`busyFrame`),
+  the log and the rows under the body only (`drawBusy`), so nothing reads the
+  session the goroutine owns, and `LogBuffer` takes a lock because both sides
+  write and read it. A test of such a verb ticks (`KeyNone`) until `busy`
+  clears; a test that reads the frame a rip found reads it right after `exec`,
+  which draws it before the verb starts.
+- A verb stops through the session's stop (`armStop`, `askStop`, `stopped`,
+  `stopCtx`): a search passes it to `Run`, a loop checks it between its steps,
+  and a call into another module that takes minutes runs `apart`, so a stop
+  returns at once and the call runs out unseen. A stopped verb wraps
+  `errStopped` with what stands (`stoppedAs`), and puts back what it changed.
+- A live rip reaches the screen as layouts the verb makes on its goroutine
+  (`liveShow`), each a copy no one writes again, through an atomic pointer
+  (`Session.live`), so the screen still reads nothing the verb owns; a layout's
+  level reuses the last one's marks up to the frozen bars' end, whose beats are
+  frozen too. Only a screen sets `liveWanted`, so a script's `live` lays nothing
+  out. A test of it ticks and loads the pointer until a layout it wants comes
+  (`liveUntil`), on `TestLiveKeepsTheRipRipMakes`'s loop, whose bars freeze
+  before it ends: some 2.4 s each plain and 30 s raced.
 - **A song's track tells its line by the voice it names, not by its place.**
   `compress` lays a bar's melody pattern as a track a line over the bass, each
   only where the bar has notes of it, so a bar of the second line's notes alone
@@ -227,11 +251,17 @@ proves wrong or that a document now states, and link the document instead.
   posts a signal's `EventClosed` until the loop ends.
 - A test of the rip view rips for real only where the rip is the rule: a rip of
   eight seconds costs some 5 s raced. Others register a `ripped` of their own
-  (`synthRip`, a header-only WAV for the form, `sparseWAV`), and a test of the
+  (`synthRip`, a header-only WAV for a rip's line, `sparseWAV`), and a test of the
   long-verb machinery registers a verb it releases (`holdVerb`). A TUI test sets
   `Session.ticked`, or `s` holds the key until the song ends.
-- While a long verb runs the session is its alone: the screen draws the box over
-  its last frame, the tick conducts nothing, a second `^Q` reads nothing, and a
+- Rip's stack has a row for a decoder's stage only where `Rip.Stages` holds a
+  change of it, so a test of such a row sets `Stages` on a `synthRip`
+  (`stagedRip`). A hit the bars laid is a `RipMoved` whose `End` is where it was
+  laid: the bars' row leaves those to its lanes and says only what it dropped.
+  A rip comes up with its bars opened, so a test presses `Esc` twice to reach
+  the row of rips.
+- While a long verb runs the session is its alone: the screen draws the frame
+  it found, the tick conducts nothing, a second `^Q` reads nothing, and a
   close says what was unwritten as the verb started (`busyUnkept`), since
   `Unkept` ranges over `rips` as a rip writes them. A test reads the session
   before the key or after `settle`: CI's race run fails it otherwise.
@@ -245,8 +275,12 @@ proves wrong or that a document now states, and link the document instead.
   ends.
 - The TUI's four rows under a place are drawn after the place (`draw`): the
   line that says what Enter does reads the fields' nodes and how many rows of
-  the keys page are left, which each sets as it draws. The rip form draws
-  inside the body, not the root, or it covers those rows on a 60×16 screen.
+  the keys page are left, which each sets as it draws.
+- The row over a prompt is the log's last line, or what the prompt takes
+  (`promptHint`), which `openPrompt` clears: a caller sets it after the prompt
+  opens. A refusal opens the prompt again with no hint, so its line shows. A
+  test that opens a prompt itself draws (`render`) before it reads the screen,
+  as `press` does.
 - A TUI line joined of parts by ` · ` is fitted with `fitParts`, which drops
   whole parts from its end: the part a reader can least lose goes first.
 - The command line stays open after Enter, so a key test that runs a line and

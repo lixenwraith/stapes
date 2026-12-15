@@ -258,6 +258,7 @@ func cmdRip(s *Session, a []string) error {
 	if err != nil {
 		return err
 	}
+	lead := s.lead
 	if o.lead != nil {
 		s.lead = *o.lead
 	}
@@ -282,6 +283,10 @@ func cmdRip(s *Session, a []string) error {
 		rp.opts = o
 		err = s.takeRip(file, name, rp, o.patternBars(), o.nodrums)
 	}
+	if errors.Is(err, errStopped) { // a stopped rip leaves the session as it found it
+		s.lead = lead
+		err = stoppedAs("rip", err, "nothing of it kept, and its hearing runs out unseen")
+	}
 	if err != nil && earlier {
 		return fmt.Errorf("%w; %s's earlier rip stands", err, name)
 	}
@@ -299,7 +304,8 @@ type ripOpts struct {
 	again   bool
 }
 
-// readRipWords reads a rip's words from its last back, then its bars
+// readRipWords reads a rip's words from its last back, then its bars; a word left
+// over is refused, where a rip of minutes would else run without it
 func readRipWords(file string, a []string) (ripOpts, error) {
 	var o ripOpts
 	for {
@@ -337,6 +343,9 @@ func readRipWords(file string, a []string) (ripOpts, error) {
 		}
 		break
 	}
+	if len(a) > 1 {
+		return o, fmt.Errorf("rip: %q is none of its words: bars first, then nodrums, bpm <n>, meter <n/d>, lead <rule>, again", a[len(a)-1])
+	}
 	if len(a) > 0 {
 		n, err := ripBars(a[0], o.meter)
 		if err != nil {
@@ -347,8 +356,8 @@ func readRipWords(file string, a []string) (ripOpts, error) {
 	return o, nil
 }
 
-// ripBPM, ripLead and ripBars read a rip's words as rip does, the form's
-// fields refused by the same words
+// ripBPM, ripLead and ripBars read a rip's words as rip does, a correction's
+// asked for refused by the same words
 func ripBPM(w string) (int, error) {
 	v, err := strconv.Atoi(w)
 	if err != nil || v < audio.MinBPM || v > audio.MaxBPM {
@@ -622,7 +631,7 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 		ear = &heardOnce{fe: ripper.FrontEnd}
 		ripper.FrontEnd = ear
 	}
-	r, err := ripper.Samples(x, rate)
+	r, err := apart(s, func() (*audio.Rip, error) { return ripper.Samples(x, rate) })
 	if err != nil {
 		return nil, err
 	}
@@ -633,7 +642,7 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 		k, nodrums = readKind(r, ear.f)
 		if p, ok := s.kinds[k]; ok && p != ripper.Params {
 			ripper.Params = p
-			if r, err = ripper.Samples(x, rate); err != nil {
+			if r, err = apart(s, func() (*audio.Rip, error) { return ripper.Samples(x, rate) }); err != nil {
 				return nil, err
 			}
 			fmt.Fprintf(s.out, "%s is read as %s and ripped under %s\n", file, k, filepath.Base(kindFile("", k)))
@@ -692,7 +701,7 @@ func (s *Session) roomFor(file string) error {
 	if !ok {
 		return nil
 	}
-	rate, _, sec, err := wavHead(s.path(file))
+	rate, sec, err := wavHead(s.path(file))
 	info, serr := os.Stat(s.path(file))
 	if err != nil || serr != nil {
 		return nil // the reader says what it is
@@ -794,26 +803,51 @@ func cmdLive(s *Session, a []string) error {
 		}
 		told = len(r.Bars)
 	}
+	// a screen that asked is handed the rip as heard each block, laid out again
+	// at each bar frozen, here on the verb's goroutine, where the stream is read
+	var shown *liveShow
+	show := func(r *audio.Rip, fed int, closing bool) {
+		if !s.liveWanted {
+			return
+		}
+		ls := &liveShow{name: name, file: a[0], pace: pace, total: sec(len(x))}
+		if shown != nil {
+			*ls = *shown
+		}
+		ls.heard, ls.closing = sec(fed), closing
+		if r != nil && (ls.rp == nil || len(r.Bars) != len(ls.rp.rip.Bars) || closing) {
+			ls.lay(r, x[:fed], rate, len(st.Open()))
+		}
+		shown = ls
+		s.live.Store(ls)
+	}
+	show(nil, 0, false)
 	for at, n := 0, max(rate*block/1000, 1); at < len(x); at += n {
 		end := min(at+n, len(x))
 		if pace { // a block is in once its last sample has sounded
 			time.Sleep(time.Until(began.Add(time.Duration(sec(end) * float64(time.Second)))))
 		}
+		if err := s.stopped(); err != nil {
+			return stoppedAs("live", err, "nothing of it kept")
+		}
 		if err := st.Write(x[at:end], rate); err != nil {
 			return err
 		}
-		say(st.Bars(), now(end))
+		r := st.Bars()
+		say(r, now(end))
+		show(r, end, false)
 	}
-	heard, err := st.Close()
+	heard, err := apart(s, st.Close)
 	if err != nil {
-		return err
+		return stoppedAs("live", err, "nothing of it kept")
 	}
 	say(heard, now(len(x)))
+	show(heard, len(x), true)
 	streamCPU := cpuTime() - cpu
 	cpu = cpuTime()
-	final, err := st.Final()
+	final, err := apart(s, st.Final)
 	if err != nil {
-		return err
+		return stoppedAs("live", err, "nothing of it kept")
 	}
 	offlineCPU := cpuTime() - cpu
 	if err := s.takeRip(a[0], name, &ripped{rip: final, x: x, rate: rate, file: a[0]}, audio.MaxPatternLen/audio.StepsPerBar, false); err != nil {

@@ -90,6 +90,7 @@ type engineSig struct {
 	silent     bool
 	musicMuted bool
 	alone      string // the pattern sounding by itself, the mix waiting
+	sounding   bool   // a span or a song a key started still plays: Rip's Space stops it
 }
 
 // tuiApp is the TUI shell over the dispatch table the REPL uses. Every mutation
@@ -132,6 +133,7 @@ type tuiApp struct {
 
 	promptLabel  string
 	promptCommit func(string) // one-shot; consumed by promptKey
+	promptHint   string       // what the row over a prompt says it takes; "" leaves the row to the log
 
 	logScroll int // lines the log is scrolled back by while the command line is open
 
@@ -139,11 +141,10 @@ type tuiApp struct {
 	ed    *editState
 	files fileBrowser // the files, Synth's last list
 	rv    ripView     // the rip Rip shows, or last showed
-	// ripOpen is Rip showing that rip, where it otherwise lists the rips, the
-	// cursor of the list on ripCur
+	// ripOpen is the keys in that rip, where they are otherwise on the row of
+	// rips over it; ripNew is the row's cursor on its plus, past the rips
 	ripOpen bool
-	ripCur  int
-	form    ripForm // the form a rip starts from, over the files or the rip
+	ripNew  bool
 	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
 	fresh string
@@ -156,9 +157,18 @@ type tuiApp struct {
 	busyDone   chan error
 	busyTold   bool
 	busyUnkept string
+	// stopAsk is Esc's question over a running verb, on the line until Enter
+	// answers it or Esc lets the verb run on; stopSent is that Enter answered it
+	stopAsk, stopSent bool
+	// busyFrame is the frame as the verb found it, which stays while it runs;
+	// busyRip the rip it makes, on the row of rips meanwhile, and ripBack where
+	// the keys were as it started, where a rip that keeps nothing goes back to
+	busyFrame []terminal.Cell
+	busyRip   string
+	ripBack   ripPlace
 
 	quitArmed  bool     // one warning issued for unsaved-on-quit
-	delArmed   string   // the list's d pressed once for this name; a second press deletes
+	delArmed   string   // what Delete was pressed on once; a second press there deletes it
 	yank       []yanked // the tracks y and Y took in the pattern editor, which p pastes
 	hintedFill bool     // slot-2 auto-fill hint shown once
 	help       bool     // the keys are shown in the place's stead; any key but j/k takes them down
@@ -252,10 +262,21 @@ func (a *tuiApp) exec(line string) error {
 }
 
 // longVerbs take seconds or minutes: a search, a render, a rip, a script. They
-// run on a goroutine of their own behind a working box, so the screen stays
-// alive and a key other than quit waits for them.
+// run on a goroutine of their own, so the screen stays alive under the frame
+// they found, and keys wait for them but Esc, : and quit.
 var longVerbs = map[string]bool{"rip": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
 	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true}
+
+// stopVerbs end at their next step when Esc asks and Enter answers, the session
+// as they found it or as far as they say; the other long verbs run to their end
+var stopVerbs = map[string]bool{"rip": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true}
+
+// ripPlace is where the keys were as a rip started
+type ripPlace struct {
+	view      view
+	rv        ripView
+	open, new bool
+}
 
 // isLong is whether a command line runs behind the screen: a long verb, or hear
 // of a transcript, which renders it on recorded notes first
@@ -276,9 +297,26 @@ func (a *tuiApp) execQ(line string) error {
 		return err
 	}
 	if isLong(f) {
-		a.drawNow() // the screen as the key left it, under the working box
 		a.busy, a.busySince, a.busyDone, a.busyTold = line, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.s.Unkept() // what a close says, the session the verb's from here
+		// Rip shows a rip being made, where it comes up when it ends
+		if (f[0] == "rip" || f[0] == "live") && len(f) > 2 {
+			a.ripBack, a.busyRip = ripPlace{a.view, a.rv, a.ripOpen, a.ripNew}, f[2]
+			a.showRip(f[2])
+			a.view, a.ripOpen = viewRip, false
+			if f[0] == "live" { // its rows fill as it is heard, the keys in them
+				a.ripOpen, a.rv.follow = true, true
+				a.s.live.Store(nil)
+				a.s.liveWanted = true
+			}
+		}
+		mode := a.mode
+		if mode == modeCommand {
+			a.mode = modeNormal // the frame under the log, which : takes away
+		}
+		a.drawNow() // the screen as the key left it, which stays while the verb runs
+		a.mode, a.busyFrame = mode, slices.Clone(a.cells)
+		a.s.armStop()
 		done := a.busyDone
 		go func() {
 			// a verb that fails inside says so in words, and the screen stays
@@ -446,10 +484,8 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		return
 	}
 	if a.busy != "" {
-		if !a.busyTold {
-			a.busyTold = true
-			fmt.Fprintf(a.log, "%s is running; keys wait for it (^Q quits)\n", splitArgs(a.busy)[0])
-		}
+		a.busyKey(ev)
+		a.dirty = true
 		return
 	}
 	if a.tooSmall() {
@@ -469,17 +505,13 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		return
 	}
 
-	// Any other real key withdraws pending destructive confirms; 'd' must
-	// survive this to be its own second press (the grid keeps its own 'x').
+	// Any other real key withdraws a pending confirm; Delete must survive this
+	// to be its own second press
 	a.quitArmed = false
-	if ev.Key != terminal.KeyRune || ev.Rune != 'd' {
+	if !isDelete(ev) {
 		a.delArmed = ""
 	}
 
-	if a.form.open && a.mode == modeNormal {
-		a.ripFormKey(ev)
-		return
-	}
 	switch a.mode {
 	case modeCommand:
 		a.commandKey(ev)
@@ -488,7 +520,7 @@ func (a *tuiApp) handle(ev terminal.Event) {
 	case modePrompt:
 		a.promptKey(ev)
 	default:
-		if a.globalKey(ev) {
+		if a.globalKey(ev) || a.view != viewRip && a.undoKey(ev) {
 			return
 		}
 		switch a.view {
@@ -534,6 +566,47 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 	return true
 }
 
+// undoKey is ^Z and ^Y, wherever Synth's keys are: the last edit taken back, and
+// the last one taken made again. The pattern in hand and the cursors are fitted
+// to what is left, which may lack what they stood on.
+func (a *tuiApp) undoKey(ev terminal.Event) bool {
+	on := a.selName()
+	switch ev.Key {
+	case terminal.KeyCtrlZ:
+		a.exec("undo")
+	case terminal.KeyCtrlY:
+		a.exec("redo")
+	default:
+		return false
+	}
+	a.editClamp()
+	c := &a.listCursor[a.kind]
+	*c = min(max(*c, 0), max(len(a.listRows())-1, 0))
+	// the fields stay on their entry, which the list may have moved under the
+	// cursor, and the keys leave the fields of one that is gone
+	if a.focus == focusFields && a.selName() != on && !a.cursorTo(on) {
+		a.focus, a.fresh = focusMain, ""
+	}
+	return true
+}
+
+// isDelete: Delete, and Backspace as its equal, the key a laptop has in its place
+func isDelete(ev terminal.Event) bool {
+	return ev.Key == terminal.KeyDelete || ev.Key == terminal.KeyBackspace || ev.Key == terminal.KeyCtrlH
+}
+
+// armDelete is Delete on what holds work: the first press on a thing asks, in
+// the log, and the second, with no other key between, is true
+func (a *tuiApp) armDelete(what, ask string) bool {
+	if a.delArmed != what {
+		a.delArmed = what
+		fmt.Fprintln(a.log, ask)
+		return false
+	}
+	a.delArmed = ""
+	return true
+}
+
 // swapPlace is Tab: the other of the two places. Rip opens on the rip the list's
 // selection is of, else, and from the files, as it was left; Synth comes back
 // as it was left, the pattern in hand still open.
@@ -561,7 +634,7 @@ func (a *tuiApp) tick() {
 			a.finishBusy(err)
 		default:
 		}
-		a.dirty = true // the box counts the seconds
+		a.dirty = true // the line counts the seconds
 		return
 	}
 	a.s.conduct()
@@ -575,7 +648,7 @@ func (a *tuiApp) tick() {
 
 func (a *tuiApp) engineSig() engineSig {
 	e := a.s.eng
-	g := engineSig{backend: e.BackendName(), silent: e.IsSilent(), musicMuted: e.IsMusicMuted()}
+	g := engineSig{backend: e.BackendName(), silent: e.IsSilent(), musicMuted: e.IsMusicMuted(), sounding: a.s.sounding()}
 	if a.s.alone != nil {
 		g.alone = a.s.alone.name
 	}
@@ -587,25 +660,73 @@ func (a *tuiApp) engineSig() engineSig {
 	return g
 }
 
-// finishBusy takes a long verb's end: its error to the log, and after a rip Rip
-// on what it heard, Synth's list behind it on its patterns
+// busyKey takes a key while a verb runs, the session its: Esc asks to stop a
+// verb that can stop part way and Enter answers, Esc again letting it run on;
+// : shows the log over the body and hides it, PgUp and PgDn scroll it; any
+// other key says once that it waits
+func (a *tuiApp) busyKey(ev terminal.Event) {
+	verb := splitArgs(a.busy)[0]
+	page := max(a.h-6, 1)
+	esc := ev.Key == terminal.KeyEscape
+	switch {
+	case a.stopAsk && ev.Key == terminal.KeyEnter:
+		a.stopAsk, a.stopSent = false, true
+		a.s.askStop()
+	case a.stopAsk && esc:
+		a.stopAsk = false
+	case a.mode != modeCommand && a.liveKey(ev):
+	case esc && stopVerbs[verb] && !a.stopSent:
+		a.stopAsk = true
+	case esc && !stopVerbs[verb]:
+		fmt.Fprintf(a.log, "%s can't stop part way: it runs to its end (^Q quits)\n", verb)
+	case ev.Key == terminal.KeyRune && ev.Rune == ':':
+		if a.mode == modeCommand {
+			a.mode = modeNormal
+		} else {
+			a.openCommand()
+		}
+	case a.mode == modeCommand && ev.Key == terminal.KeyPageUp:
+		a.logScroll += page // clamped to the top at render
+	case a.mode == modeCommand && ev.Key == terminal.KeyPageDown:
+		a.logScroll = max(a.logScroll-page, 0)
+	case !a.busyTold && !a.stopAsk && !esc:
+		a.busyTold = true
+		fmt.Fprintf(a.log, "%s is running, and other keys wait for it\n", verb)
+	}
+}
+
+// finishBusy takes a long verb's end: its error to the log, a stop said as what
+// it is, and after a rip Rip on what it heard, Synth's list behind it on its
+// patterns, or where the keys were as it started where it keeps nothing
 func (a *tuiApp) finishBusy(err error) {
-	line := a.busy
+	line, asked, rip := a.busy, a.stopSent, a.busyRip
 	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
+	a.stopAsk, a.stopSent, a.busyRip, a.busyFrame = false, false, "", nil
+	a.s.dropStop()
+	a.s.liveWanted, a.rv.follow = false, false
+	a.s.live.Store(nil)
 	f := splitArgs(line)
 	switch {
 	case errors.Is(err, ErrQuit):
 		a.requestQuit()
+	case errors.Is(err, errStopped):
+		fmt.Fprintln(a.log, err) // asked for: not an error
 	case err != nil:
 		fmt.Fprintf(a.log, "error: %v\n", err)
+	case asked:
+		fmt.Fprintf(a.log, "%s ended before the stop reached it: what it made stands\n", f[0])
 	}
-	if len(f) > 2 && f[0] == "rip" && err == nil {
+	switch {
+	case rip != "" && err == nil && a.s.rips[rip] != nil:
 		a.kind = kindPattern
-		if !a.cursorTo(f[2] + "_melody_1") {
-			a.cursorTo(f[2] + "_beat_1")
+		if !a.cursorTo(rip + "_melody_1") {
+			a.cursorTo(rip + "_beat_1")
 		}
-		a.openRip(f[2])
-		fmt.Fprintf(a.log, "%s: r s n hear it from the cursor, 1 to 6 correct it, c compresses it; tab goes to its patterns, ^S saves them\n", f[2])
+		a.openRip(rip)
+		fmt.Fprintf(a.log, "%s: space plays it from the cursor, esc goes to its rows, 1 to 6 correct it, c compresses it; ^S saves its patterns\n", rip)
+	case rip != "":
+		b := a.ripBack
+		a.view, a.rv, a.ripOpen, a.ripNew = b.view, b.rv, b.open, b.new
 	}
 }
 
@@ -655,25 +776,23 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 		a.enterSel()
 	case ev.Key == terminal.KeySpace || r == ' ':
 		a.hearSel()
-	case r == '/':
+	case r == '/' || ev.Key == terminal.KeyCtrlF:
 		a.promptSearch()
 	case r == 'n':
 		a.promptNew()
-	case r == 'u':
-		a.exec("undo")
-	case r == 'd':
+	case isDelete(ev):
 		a.deleteSel()
 	case r == 'p' && a.kind == kindPattern:
 		a.promptPasteNew()
 	case row.song:
-		if r != 0 && strings.ContainsRune("0123msefcw+=avr", r) {
-			fmt.Fprintf(a.log, "%s is a song: enter shows its patterns, space plays it, d d deletes it\n", row.name)
+		if r != 0 && strings.ContainsRune("0123msefw+=avr", r) || ev.Key == terminal.KeyCtrlD {
+			fmt.Fprintf(a.log, "%s is a song: enter shows its patterns, space plays it, del del deletes it\n", row.name)
 		}
 	case r == 'e':
 		a.editSel()
 	case r == 'f' && row.name != "":
 		a.focus = focusFields
-	case r == 'c':
+	case ev.Key == terminal.KeyCtrlD:
 		a.promptClone()
 	case r == 'w':
 		a.promptWrite()
@@ -729,31 +848,27 @@ func (a *tuiApp) enterSel() {
 	}
 }
 
-// deleteSel arms-then-deletes the selection, quitArmed-style. The arm message
-// states what survives: del is document-level, so an applied entry keeps its
-// registry copy; one never applied or saved exists only here.
+// deleteSel is Delete on the list's selection, asked for twice. The ask states
+// what survives: del is document-level, so an applied entry keeps its registry
+// copy; one never applied or saved exists only here.
 func (a *tuiApp) deleteSel() {
 	n, ok := a.addressableSel()
 	if !ok {
 		return
 	}
-	if a.delArmed != n {
-		a.delArmed = n
-		where := "unapplied and unsaved — u undoes the discard"
-		row, _ := a.selRow()
-		switch {
-		case row.song:
-			where = "a song; its patterns stay in the list"
-		case (a.kind == kindSound && audio.SoundDefByName(n) != nil) ||
-			(a.kind == kindVoice && audio.VoiceDefByName(n) != nil) ||
-			(a.kind == kindPattern && audio.PatternIDByName(n) != audio.PatternSilence):
-			where = "registry keeps the applied copy (load/builtin to re-import)"
-		}
-		fmt.Fprintf(a.log, "delete %q from document? %s — d again to confirm\n", n, where)
-		return
+	where := "unapplied and unsaved — ^Z undoes the discard"
+	row, _ := a.selRow()
+	switch {
+	case row.song:
+		where = "a song; its patterns stay in the list"
+	case (a.kind == kindSound && audio.SoundDefByName(n) != nil) ||
+		(a.kind == kindVoice && audio.VoiceDefByName(n) != nil) ||
+		(a.kind == kindPattern && audio.PatternIDByName(n) != audio.PatternSilence):
+		where = "registry keeps the applied copy (load/builtin to re-import)"
 	}
-	a.delArmed = ""
-	a.exec("del " + n)
+	if a.armDelete("entry:"+n, fmt.Sprintf("delete %q from document? %s — del again to confirm", n, where)) {
+		a.exec("del " + n)
+	}
 }
 
 // hearSel is Space, in the list and over an entry's fields: the selection sounds
@@ -937,9 +1052,9 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 		a.tree.MoveCursor(1, total)
 	case ev.Key == terminal.KeyUp || r == 'k':
 		a.tree.MoveCursor(-1, total)
-	case r == 'g':
+	case r == 'g' || ev.Key == terminal.KeyHome:
 		a.tree.JumpStart()
-	case r == 'G':
+	case r == 'G' || ev.Key == terminal.KeyEnd:
 		a.tree.JumpEnd(total)
 	case ev.Key == terminal.KeyRight || r == 'l':
 		if m != nil && a.curExpandable() {
@@ -957,8 +1072,10 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 		a.fieldsEnter(m, full)
 	case r == 'a':
 		a.fieldsAdd(m)
-	case r == 'x':
-		if m != nil && m.elem {
+	case isDelete(ev):
+		// a track or a layer holds work and is asked for twice; what one holds goes at once
+		if m != nil && m.elem && (strings.Count(full, ".") > 2 ||
+			a.armDelete("field:"+full, fmt.Sprintf("delete %s? del again deletes it, ^Z brings it back", full))) {
 			a.exec("del " + full)
 		}
 	case ev.Key == terminal.KeySpace || r == ' ':
@@ -1122,7 +1239,7 @@ func (a *tuiApp) editKey(ev terminal.Event) {
 // invoked with the trimmed value on Enter. Reuses editField — prompt and
 // edit modes are mutually exclusive by construction.
 func (a *tuiApp) openPrompt(label, prefill string, commit func(string)) {
-	a.promptLabel = label
+	a.promptLabel, a.promptHint = label, ""
 	a.promptCommit = commit
 	a.editField.SetValue(prefill)
 	a.mode = modePrompt
@@ -1194,7 +1311,7 @@ func (a *tuiApp) promptNew() {
 		a.fresh = name
 		slot := a.homeSlot(name)
 		a.placeInSlot(slot, name)
-		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — enter adds a track and places notes, ^D ^D deletes it\n", name, slot)
+		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — enter adds a track and places notes, del del deletes it\n", name, slot)
 	})
 }
 
@@ -1211,15 +1328,15 @@ func (a *tuiApp) editSel() {
 	}
 }
 
-// promptClone: 'c' in the list, prefilled with the source name — the
-// common case is a suffix edit. Commit lands the cursor on the copy and
-// puts the keys in its fields with the primary list pre-expanded.
+// promptClone: ^D in the list, a duplicate under a name asked for, prefilled
+// with the next free one. Commit lands the cursor on the copy and puts the
+// keys in its fields with the primary list pre-expanded.
 func (a *tuiApp) promptClone() {
 	src, ok := a.addressableSel()
 	if !ok {
 		return
 	}
-	a.openPrompt("cp "+src+" -> ", src, func(dst string) {
+	a.openPrompt("duplicate "+src+" as: ", a.s.freeName(src), func(dst string) {
 		a.exec("cp " + src + " " + dst)
 		if !a.cursorTo(dst) {
 			return // cp failed (exists / bad name); error already logged

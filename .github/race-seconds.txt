@@ -36,6 +36,10 @@
 34 TestARedrawMovesWhatItsVoicePlays
 31 TestCompressPlaysTheRecordingsDrums
 31 TestTuneTruthReadsKeptFramesBack
+30 TestALiveRipsCursorFollowsWhatItsRowShowsUntilMoved
+30 TestALiveRipsLevelLaidAsItIsHeardIsTheLevelLaidWhole
+30 TestALiveRipsRowsFillAsItsBarsFreeze
+30 TestEscClosesALiveRowBeforeItAsksToStopTheRip
 29 TestEachWordDrawsWhatItNamesAlone
 28 TestRipPinsTheMeterItsSongRipsBackIn
 25 TestAGlidingCorpusLabelsWhereEachMovingNoteSits
@@ -43,6 +47,7 @@
 23 TestLabelsWritesWhatTheExportWrote
 22 TestACorpusFromPutsARecordedKitsHitsOnItsSound
 22 TestATakesDriveAndRoomAreDrawnByTheSeed
+22 TestEnterOnARipsPatternsAndSongGoesToSynth
 21 TestTheRipViewWalksWhatRipHeard
 20 TestAStringIsGivenNoKeyUnderItsLowest
 17 TestAKitsLabelSaysWhatWasStruck
@@ -51,6 +56,7 @@
 13 TestACorpusGoesOnWhereItStopped
 13 TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace
 12 TestACorrectionKeepsTheRipUntilTheNewOneStands
+12 TestAStoppedFitLeavesTheVoicesAsTheyWere
 11 TestACorpusFromLeavesOutAKitsHitsThatDrawNoSound
 11 TestAPiecesBandIsWhereItsStrikeRisesMost
 11 TestEveryMeasuredLevelIsFinite
@@ -59,6 +65,7 @@
 9 TestAVoicesLevelIsStraightInItsVelocityWhereItsToneIsNot
 8 TestFilesLoadRipAndSaveHere
 8 TestPlaySoundsAVoiceAndAPatternAlone
+7 TestARipBeingMadeShowsOnTheRowOfRips
 7 TestAnEmptyRipShowsAsEmpty
 7 TestSpaceHearsAPatternAloneAndChangesNothing
 6 TestACorpusFromListOfMeasuredVelocitiesLabelsThemAsHeard
@@ -69,3 +76,4 @@
 6 TestRipReadsAMIDIFileAsAScore
 6 TestSpaceInAPatternHearsItAndEditsNothing
 5 TestANoteRingsNoLongerThanItsVoiceLetsIt
+5 TestSpacePlaysARipFromTheCursorAndStopsIt

@@ -294,9 +294,14 @@ type restored struct {
 }
 
 // undo puts each touched entry back with its mark, which an apply since may have
-// made stale: the registry then holds what the edit wrote, so the entry is dirty
-func (e *docEdit[T]) undo() restored {
+// made stale: the registry then holds what the edit wrote, so the entry is dirty.
+// What it takes away it records as an edit of its own, the one redo undoes.
+func (e *docEdit[T]) undo() (restored, undoer) {
 	d := e.d
+	d.begin().srcSet = e.srcSet
+	for _, n := range e.names {
+		d.touch(n)
+	}
 	r := restored{word: d.word}
 	for _, n := range e.names {
 		p := e.old[n]
@@ -322,16 +327,17 @@ func (e *docEdit[T]) undo() restored {
 		d.src, d.include, d.bank = e.src, e.include, e.bank
 	}
 	d.modified = true
-	return r
+	return r, d.settle()
 }
 
-type undoer interface{ undo() restored }
+type undoer interface{ undo() (restored, undoer) }
 
 // history is the undo stack over the documents. An edit is one command line that
 // changed a document, a nested script's lines folded into it, or every line one
 // TUI key ran; press counts the keys.
 type history struct {
 	edits            []edit
+	redos            []edit // the edits undo took, until an edit is made
 	depth            int
 	verbs            []string // the verbs of the edit in progress
 	open             bool     // the documents' edits in progress are lines'
@@ -394,23 +400,31 @@ func (s *Session) closeEdit(keep bool) {
 	switch {
 	case len(docs) == 0:
 	case !keep:
-		h.edits = nil
+		h.edits, h.redos = nil, nil
 	default:
-		if len(h.edits) == undoDepth {
-			h.edits = slices.Delete(h.edits, 0, 1)
-		}
-		h.edits = append(h.edits, edit{slices.Clone(h.verbs), docs})
+		h.push(edit{slices.Clone(h.verbs), docs})
+		h.redos = nil
 	}
 }
 
+func (h *history) push(e edit) {
+	if len(h.edits) == undoDepth {
+		h.edits = slices.Delete(h.edits, 0, 1)
+	}
+	h.edits = append(h.edits, e)
+}
+
 // undo restores the documents as they were before the edit and says what it put
-// back: each entry, or a count per kind when more than undoListed
-func (e edit) undo() string {
+// back: each entry, or a count per kind when more than undoListed. The edit it
+// gives back undoes it in turn.
+func (e edit) undo(did string) (string, edit) {
 	var rs []restored
+	back := edit{verbs: e.verbs}
 	total := 0
 	for _, u := range e.docs {
-		r := u.undo()
+		r, inv := u.undo()
 		rs = append(rs, r)
+		back.docs = append(back.docs, inv)
 		total += len(r.back) + len(r.gone)
 	}
 	var parts []string
@@ -432,16 +446,13 @@ func (e edit) undo() string {
 	if len(parts) == 0 {
 		parts = []string{"nothing left to restore"}
 	}
-	return "undid " + strings.Join(e.verbs, ", ") + ": " + strings.Join(parts, ", ")
+	return did + " " + strings.Join(e.verbs, ", ") + ": " + strings.Join(parts, ", "), back
 }
 
 func cmdUndo(s *Session, a []string) error {
-	n := 1
-	if len(a) == 1 {
-		var err error
-		if n, err = strconv.Atoi(a[0]); err != nil || n < 1 {
-			return fmt.Errorf("undo: want a count of 1 or more, got %q", a[0])
-		}
+	n, err := editCount("undo", a)
+	if err != nil {
+		return err
 	}
 	s.closeEdit(true) // a nested script's lines so far are an edit of their own
 	h := &s.hist
@@ -450,12 +461,49 @@ func cmdUndo(s *Session, a []string) error {
 	}
 	k := min(n, len(h.edits))
 	for range k {
-		e := h.edits[len(h.edits)-1]
+		said, back := h.edits[len(h.edits)-1].undo("undid")
 		h.edits = h.edits[:len(h.edits)-1]
-		fmt.Fprintln(s.out, e.undo())
+		h.redos = append(h.redos, back)
+		fmt.Fprintln(s.out, said)
 	}
 	if k < n {
 		fmt.Fprintf(s.out, "the history held %s\n", plural(k, "edit"))
 	}
 	return nil
+}
+
+// cmdRedo makes again the last n edits undo took, the last taken first. An edit
+// made since has dropped them: redo goes forward only along what was undone.
+func cmdRedo(s *Session, a []string) error {
+	n, err := editCount("redo", a)
+	if err != nil {
+		return err
+	}
+	s.closeEdit(true)
+	h := &s.hist
+	if len(h.redos) == 0 {
+		return errors.New("nothing to redo")
+	}
+	k := min(n, len(h.redos))
+	for range k {
+		said, back := h.redos[len(h.redos)-1].undo("redid")
+		h.redos = h.redos[:len(h.redos)-1]
+		h.push(back)
+		fmt.Fprintln(s.out, said)
+	}
+	if k < n {
+		fmt.Fprintf(s.out, "undo had taken %s\n", plural(k, "edit"))
+	}
+	return nil
+}
+
+func editCount(verb string, a []string) (int, error) {
+	if len(a) == 0 {
+		return 1, nil
+	}
+	n, err := strconv.Atoi(a[0])
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("%s: want a count of 1 or more, got %q", verb, a[0])
+	}
+	return n, nil
 }

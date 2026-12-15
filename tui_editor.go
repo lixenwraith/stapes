@@ -32,8 +32,6 @@ type editState struct {
 	pitch     int  // the roll's cursor: octave*len(scale) + degree
 	top       int  // the first track row shown, or the roll's highest pitch
 	left      int  // the first step shown when the pattern is wider than the view
-	xArmed    bool // x pressed once on this track
-	delArmed  bool // ^D pressed once
 	rh        int  // rows a track takes, more on a tall screen
 	// what the next note placed takes, carried from the last one touched
 	deg, oct, dur int
@@ -67,12 +65,11 @@ func (a *tuiApp) closeEditor() {
 	a.view, a.focus, a.ed, a.fresh = viewList, focusMain, nil, ""
 }
 
-// editDelete deletes the pattern on a second ^D and takes it out of its slot
+// editDelete deletes the pattern in hand, asked for twice, and takes it out of
+// its slot
 func (a *tuiApp) editDelete() {
 	ed := a.ed
-	if !ed.delArmed {
-		ed.delArmed = true
-		fmt.Fprintf(a.log, "delete %q? ^D again deletes it, out of its slot too\n", ed.name)
+	if !a.armDelete("pattern:"+ed.name, fmt.Sprintf("delete %q? del again deletes it, out of its slot too", ed.name)) {
 		return
 	}
 	if id := audio.PatternIDByName(ed.name); id != audio.PatternSilence {
@@ -119,9 +116,6 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 	if ev.Key == terminal.KeyRune {
 		r = ev.Rune
 	}
-	if ev.Key != terminal.KeyCtrlD {
-		a.ed.delArmed = false
-	}
 	switch {
 	case ev.Key == terminal.KeyEscape && a.focus == focusKeys:
 		if a.keys.rec {
@@ -132,10 +126,10 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 		a.closeEditor()
 	case ev.Key == terminal.KeySpace || r == ' ':
 		a.editHear()
-	case ev.Key == terminal.KeyCtrlD:
-		a.editDelete()
 	case ev.Key == terminal.KeyEnter && a.focus == focusKeys:
 		a.toggleRecord(d)
+	case ev.Key == terminal.KeyDelete && a.focus == focusKeys:
+		a.editDelete() // no track is under a cursor here: Delete is the pattern's, Backspace the take's
 	case a.focus == focusKeys:
 		a.keysKey(ev)
 	case ev.Key == terminal.KeyEnter:
@@ -217,6 +211,34 @@ func (a *tuiApp) splitPitch(p int) (oct, deg int) {
 	return oct, deg
 }
 
+// gridRemove takes away the notes or the hit under the cursor, and says whether
+// any was there
+func (a *tuiApp) gridRemove(d *audio.PatternDef) bool {
+	idx := a.targets(d)
+	for i := len(idx) - 1; i >= 0; i-- { // highest first: a delete shifts the rest
+		a.exec(fmt.Sprintf("del %s.track.%d.event.%d", a.ed.name, a.ed.trk, idx[i]))
+	}
+	return len(idx) > 0
+}
+
+// gridDelete is Delete in the grid: the note or the hit under the cursor goes at
+// once. On a step with none it is the track that is asked for, and in a pattern
+// with no track the pattern, each deleted by a second press.
+func (a *tuiApp) gridDelete(d *audio.PatternDef) {
+	b := a.ed
+	switch {
+	case len(d.Track) == 0:
+		a.editDelete()
+	case a.gridRemove(d):
+	default:
+		tr := &d.Track[b.trk]
+		if a.armDelete(fmt.Sprintf("track:%s.%d", b.name, b.trk),
+			fmt.Sprintf("delete track %d (%s, %d events)? del again deletes it", b.trk+1, tr.Instr, len(tr.Event))) {
+			a.exec(fmt.Sprintf("del %s.track.%d", b.name, b.trk))
+		}
+	}
+}
+
 // targets are the events the cursor edits: every one starting at its step on its
 // track, or in the roll the one at its pitch
 func (a *tuiApp) targets(d *audio.PatternDef) []int {
@@ -243,9 +265,6 @@ func (a *tuiApp) tonalTrack(d *audio.PatternDef) bool {
 
 func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 	b := a.ed
-	if r != 'x' {
-		b.xArmed = false
-	}
 	switch {
 	case ev.Key == terminal.KeyLeft || r == 'h':
 		b.step--
@@ -357,21 +376,16 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 				b.trk = len(d2.Track) - 1
 			}
 		}
-	case r == 'x':
-		if len(d.Track) == 0 {
-			break
+	case isDelete(ev):
+		a.gridDelete(d)
+	case ev.Key == terminal.KeyCtrlD:
+		if len(d.Track) > 0 && a.exec(fmt.Sprintf("mix %s.track.%d %s", b.name, b.trk, b.name)) == nil {
+			if d2 := a.edPat(); d2 != nil {
+				b.trk = len(d2.Track) - 1 // the copy, which mix adds last
+			}
 		}
-		if !b.xArmed {
-			b.xArmed = true
-			fmt.Fprintf(a.log, "delete track %d (%s, %d events)? x again to confirm\n", b.trk+1, d.Track[b.trk].Instr, len(d.Track[b.trk].Event))
-			break
-		}
-		b.xArmed = false
-		a.exec(fmt.Sprintf("del %s.track.%d", b.name, b.trk))
 	case r == 's':
 		a.promptSteps(d)
-	case r == 'u':
-		a.exec("undo")
 	case r == 'm' && len(d.Track) > 0:
 		if id := audio.PatternIDByName(b.name); id != audio.PatternSilence && a.slotOf(id) >= 0 {
 			a.toggleTrack(a.slotOf(id), b.trk, false)
@@ -457,10 +471,7 @@ func (a *tuiApp) gridToggle(d *audio.PatternDef) {
 		a.addTrack(d)
 		return
 	}
-	if idx := a.targets(d); len(idx) > 0 {
-		for i := len(idx) - 1; i >= 0; i-- { // highest first: a delete shifts the rest
-			a.exec(fmt.Sprintf("del %s.track.%d.event.%d", b.name, b.trk, idx[i]))
-		}
+	if a.gridRemove(d) {
 		return
 	}
 	tonal, next := a.tonalTrack(d), a.nextNote(d)
@@ -625,12 +636,12 @@ func (a *tuiApp) editPlay() {
 // track is one
 func (a *tuiApp) gridBar() []keyHelp {
 	if a.ed != nil && a.ed.roll {
-		return []keyHelp{{"h/l", "step"}, {"j/k", "pitch"}, {"enter", "place"}, {"space", "hear"}, {", .", "shift"}, {"i", "keyboard"},
-			{"u", "undo"}, {"- =", "velocity"}, {"[ ]", "length"}, {"r", "grid"}, {"c", "chance"}}
+		return []keyHelp{{"←→", "step"}, {"↑↓", "pitch"}, {"enter", "place"}, {"space", "hear"}, {", .", "shift"}, {"i", "keyboard"},
+			{"^Z", "undo"}, {"del", "delete"}, {"- =", "velocity"}, {"[ ]", "length"}, {"r", "grid"}, {"c", "chance"}, {"^Y", "redo"}}
 	}
-	return []keyHelp{{"j/k", "track"}, {"h/l", "step"}, {"enter", "place"}, {"space", "hear"}, {", .", "pitch"}, {"i", "keyboard"},
-		{"u", "undo"}, {"- =", "velocity"}, {"[ ]", "length"}, {"t", "voice"}, {"a", "track"}, {"r", "roll"}, {"s", "steps"},
-		{"m", "mute"}, {"y/p", "yank/paste"}, {"c", "chance"}}
+	return []keyHelp{{"↑↓", "track"}, {"←→", "step"}, {"enter", "place"}, {"space", "hear"}, {", .", "pitch"}, {"i", "keyboard"},
+		{"^Z", "undo"}, {"del", "delete"}, {"- =", "velocity"}, {"[ ]", "length"}, {"t", "voice"}, {"a", "track"}, {"r", "roll"},
+		{"s", "steps"}, {"m", "mute"}, {"^D", "duplicate"}, {"y/p", "yank/paste"}, {"c", "chance"}, {"^Y", "redo"}}
 }
 
 // gridFit is how a pattern's steps lie across a width: cw cells a step and a

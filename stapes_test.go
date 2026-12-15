@@ -658,33 +658,105 @@ undo
 	}
 }
 
-// TestUndoKeyTakesBackAKeysEdit: u in the list and in the editor's grid undoes
-// the last edit, every command one key ran at once
-func TestUndoKeyTakesBackAKeysEdit(t *testing.T) {
+// TestRedoMakesAgainWhatUndoTook: redo [n] makes again the last n edits undo took,
+// the last taken first, a deleted entry gone again and a removed one back with
+// its mark; an edit made since drops them, and undo takes a redo back.
+func TestRedoMakesAgainWhatUndoTook(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	runOrFatal(t, s, &out, "new pattern g")
-	a := newTUIApp(s, NewLogBuffer(50))
-	a.w, a.h = 100, 24
-	key := func(r rune) { a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyRune, Rune: r}) }
-	a.openEditor("g", focusGrid)
+	runOrFatal(t, s, &out, "new pattern a\nset a.steps 32\ntake a lead 0:60\nundo 2\nredo")
+	if got := patternSteps(s, "a"); got != "32: kick 0" || !strings.HasSuffix(out.String(), "redid set: a back to 1 track\n") {
+		t.Fatalf("redo after undo 2: want the set made again and the take not, got %q:\n%s", got, out.String())
+	}
+	runOrFatal(t, s, &out, "redo 5\n! redo")
+	if got := patternSteps(s, "a"); got != "32: kick 0 lead 0" || !strings.Contains(out.String(), "redid take: a back to 2 tracks\nundo had taken 1 edit\n") {
+		t.Fatalf("redo 5 over one undone edit: want the take back and the shortfall said, got %q:\n%s", got, out.String())
+	}
+	runOrFatal(t, s, &out, "undo\nset a.steps 8\n! redo\n! redo 0")
+	if got := patternSteps(s, "a"); got != "8: kick 0" {
+		t.Fatalf("an edit after an undo must drop what undo took, got %q:\n%s", got, out.String())
+	}
+	runOrFatal(t, s, &out, "apply a\nnew pattern b\ndel a\nundo 2\nredo 2")
+	if s.has("a") || !s.has("b") || !s.pats.isDirty("b") || !strings.HasSuffix(out.String(), "redid new: b back to 1 track\nredid del: a removed\n") {
+		t.Fatalf("redo 2: want b made again, unapplied, and a deleted again:\n%s", out.String())
+	}
+	runOrFatal(t, s, &out, "undo")
+	if got := strings.Join(s.pats.order, " "); got != "a b" || s.pats.isDirty("a") || patternSteps(s, "a") != "8: kick 0" {
+		t.Fatalf("undo of a redo: want a back as applied, before b, got %q, dirty %v", got, s.pats.dirtyNames())
+	}
+}
+
+// TestCtrlZAndCtrlYUndoAndRedoAKeysEdit: ^Z in a pattern, the list and the fields
+// takes back the last edit, every command one key ran at once, and ^Y makes it
+// again; the keys leave the fields of an entry ^Z took away.
+func TestCtrlZAndCtrlYUndoAndRedoAKeysEdit(t *testing.T) {
+	a := newApp(t, 100, 24)
+	s := a.s
+	press(a, terminal.KeyRune, 'n')
+	press(a, terminal.KeyEnter, 0)
+	if !s.pats.has("new_1") || a.ed == nil {
+		t.Fatalf("n: want new_1 open in the grid:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEnter, 0)
 	a.ed.step = 4
-	a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
-	if got := patternSteps(s, "g"); got != "16: kick 0,4" {
-		t.Fatalf("enter: want a hit at step 4, got %q", got)
+	press(a, terminal.KeyEnter, 0)
+	if got := patternSteps(s, "new_1"); got != "16: kick 0,4" {
+		t.Fatalf("enter: want a first track and a hit at step 4, got %q", got)
 	}
-	key('u')
-	if got := patternSteps(s, "g"); got != "16: kick 0" {
-		t.Fatalf("u in the grid: want the hit's add and sets undone at once, got %q:\n%s", got, strings.Join(a.log.lines, "\n"))
+	press(a, terminal.KeyCtrlZ, 0)
+	if got := patternSteps(s, "new_1"); got != "16: kick 0" {
+		t.Fatalf("^Z in the grid: want the hit's add and sets undone at once, got %q:\n%s", got, logOf(a))
 	}
-	a.closeEditor()
-	a.cursorTo("g")
-	key('d')
-	key('d')
-	key('u')
-	if !s.pats.has("g") {
-		t.Fatalf("u in the list: want g back:\n%s", strings.Join(a.log.lines, "\n"))
+	press(a, terminal.KeyCtrlY, 0)
+	if got := patternSteps(s, "new_1"); got != "16: kick 0,4" {
+		t.Fatalf("^Y in the grid: want the hit back, got %q:\n%s", got, logOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	a.cursorTo("new_1")
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if s.pats.has("new_1") {
+		t.Fatalf("delete twice left new_1:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if !s.pats.has("new_1") || a.selName() != "new_1" {
+		t.Fatalf("^Z in the list: want new_1 back under the cursor, on %q:\n%s", a.selName(), logOf(a))
+	}
+	press(a, terminal.KeyCtrlY, 0)
+	if s.pats.has("new_1") {
+		t.Fatalf("^Y in the list: want new_1 deleted again:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	press(a, terminal.KeyRune, 'f')
+	if a.focus != focusFields {
+		t.Fatalf("f: focus %d", a.focus)
+	}
+	for s.pats.has("new_1") && len(s.hist.edits) > 0 {
+		press(a, terminal.KeyCtrlZ, 0)
+	}
+	if scr := screenOf(a); s.pats.has("new_1") || a.focus != focusMain || strings.Contains(scr, "fields · ") {
+		t.Fatalf("^Z over the fields of a pattern it took away: focus %d\n%s", a.focus, scr)
+	}
+	press(a, terminal.KeyCtrlY, 0)
+	if !s.pats.has("new_1") {
+		t.Fatalf("^Y: want new_1 made again:\n%s", logOf(a))
+	}
+	// a row ^Z brings back over the cursor leaves the fields on their entry
+	press(a, terminal.KeyRune, 'n')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEscape, 0)
+	a.cursorTo("new_1")
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyRune, 'f')
+	if a.selName() != "new_2" || a.focus != focusFields {
+		t.Fatalf("f after the delete: on %q, focus %d", a.selName(), a.focus)
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if !s.pats.has("new_1") || a.selName() != "new_2" || a.focus != focusFields {
+		t.Fatalf("^Z bringing new_1 back over the cursor: on %q, focus %d", a.selName(), a.focus)
 	}
 }
 
@@ -798,30 +870,138 @@ func TestEnterPutsAPatternInTheMixAndTakesItOut(t *testing.T) {
 		"the transport must stop once no slot plays (stop applies on the mixer tick)")
 }
 
-// TestDeleteKey pins the list's 'd': first press arms and deletes nothing,
-// second same-name press deletes, and an intervening non-'d' key (simulated
-// via the handle()-level withdrawal contract) disarms.
-func TestDeleteKey(t *testing.T) {
-	var out bytes.Buffer
-	s := newTestSession(t, &out)
-	defer teardown(t, s)
-
-	a := newTUIApp(s, NewLogBuffer(50))
-	runOrFatal(t, s, &out, "new pattern dp")
+// TestDeleteAsksTwiceForWhatHoldsWork: Delete on a list's row asks and deletes
+// nothing, any other key withdraws the question, and Delete on the row again
+// deletes it; Backspace is Delete's equal.
+func TestDeleteAsksTwiceForWhatHoldsWork(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern dp\nnew pattern dq")); err != nil {
+		t.Fatal(err)
+	}
 	a.cursorTo("dp")
+	press(a, terminal.KeyDelete, 0)
+	if !a.s.pats.has("dp") || !strings.Contains(logOf(a), `delete "dp" from document?`) || !strings.HasSuffix(logOf(a), "del again to confirm") {
+		t.Fatalf("the first Delete must ask and delete nothing:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyDown, 0)
+	press(a, terminal.KeyUp, 0)
+	press(a, terminal.KeyDelete, 0)
+	if !a.s.pats.has("dp") {
+		t.Fatal("a key between must withdraw the question")
+	}
+	press(a, terminal.KeyDelete, 0)
+	if a.s.pats.has("dp") {
+		t.Fatalf("Delete twice must delete dp:\n%s", logOf(a))
+	}
+	a.cursorTo("dq")
+	press(a, terminal.KeyBackspace, 0)
+	press(a, terminal.KeyBackspace, 0)
+	if a.s.pats.has("dq") {
+		t.Fatalf("Backspace twice must delete dq as Delete does:\n%s", logOf(a))
+	}
+}
 
-	a.deleteSel()
-	if !s.pats.has("dp") {
-		t.Fatal("first d must arm, not delete")
+// TestDeleteInAPatternTakesTheNoteThenTheTrack: in a pattern Delete takes the hit
+// under the cursor at once; on a step with none it asks for the track, and in a
+// pattern with no track for the pattern, each deleted by the second press.
+func TestDeleteInAPatternTakesTheNoteThenTheTrack(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern gd")); err != nil {
+		t.Fatal(err)
 	}
-	a.delArmed = "" // what handle() does on any intervening non-'d' key
-	a.deleteSel()
-	if !s.pats.has("dp") {
-		t.Fatal("withdrawn arm must not carry into the next press")
+	a.cursorTo("gd")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyDelete, 0)
+	if got := patternSteps(a.s, "gd"); got != "16: kick " {
+		t.Fatalf("Delete on a hit must take it at once, got %q:\n%s", got, logOf(a))
 	}
-	a.deleteSel()
-	if s.pats.has("dp") {
-		t.Fatal("second same-name d must delete")
+	press(a, terminal.KeyDelete, 0)
+	if d, _ := a.s.pats.get("gd"); len(d.Track) != 1 || !strings.HasSuffix(logOf(a), "delete track 1 (kick, 0 events)? del again deletes it") {
+		t.Fatalf("Delete on an empty step must ask for the track:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyDelete, 0)
+	if d, _ := a.s.pats.get("gd"); len(d.Track) != 0 {
+		t.Fatalf("the second Delete must delete the track:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyDelete, 0)
+	if !a.s.pats.has("gd") || !strings.HasSuffix(logOf(a), `delete "gd"? del again deletes it, out of its slot too`) {
+		t.Fatalf("Delete with no track must ask for the pattern:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyDelete, 0)
+	if a.s.pats.has("gd") || a.ed != nil || a.view != viewList {
+		t.Fatalf("the second Delete must delete gd and go back to the list: view %d\n%s", a.view, logOf(a))
+	}
+}
+
+// TestDeleteInTheFieldsAsksForATrackOrALayer: over an entry's fields Delete asks
+// twice for an element that holds work, a track or a layer, and takes one of
+// what those hold, a note, at once.
+func TestDeleteInTheFieldsAsksForATrackOrALayer(t *testing.T) {
+	a := newApp(t, 100, 30)
+	if err := RunScript(a.s, strings.NewReader("new pattern fd\ntake fd lead 0:60 4:62")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("fd")
+	press(a, terminal.KeyRune, 'f')
+	at := func(key string) {
+		t.Helper()
+		press(a, terminal.KeyRune, 'L')
+		for i := range a.nodes {
+			if a.nodes[i].Key == key {
+				a.tree.Cursor = i
+				return
+			}
+		}
+		t.Fatalf("no field %s:\n%s", key, screenOf(a))
+	}
+	at("fd.track.1.event.1")
+	press(a, terminal.KeyDelete, 0)
+	if got := patternSteps(a.s, "fd"); got != "16: kick 0 lead 0" {
+		t.Fatalf("Delete on a note must take it at once, got %q:\n%s", got, logOf(a))
+	}
+	at("fd.track.1")
+	press(a, terminal.KeyDelete, 0)
+	if got := patternSteps(a.s, "fd"); got != "16: kick 0 lead 0" || !strings.HasSuffix(logOf(a), "delete fd.track.1? del again deletes it, ^Z brings it back") {
+		t.Fatalf("Delete on a track must ask, got %q:\n%s", got, logOf(a))
+	}
+	press(a, terminal.KeyDelete, 0)
+	if got := patternSteps(a.s, "fd"); got != "16: kick 0" {
+		t.Fatalf("the second Delete must delete the track, got %q:\n%s", got, logOf(a))
+	}
+}
+
+// TestCtrlDDuplicatesARowAndATrack: ^D in the list asks what the copy is called,
+// offering the first free name, and in a pattern copies the cursor's track and
+// goes to the copy.
+func TestCtrlDDuplicatesARowAndATrack(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern dd\nnew pattern dd_2")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("dd")
+	press(a, terminal.KeyCtrlD, 0)
+	if a.mode != modePrompt || a.promptLabel != "duplicate dd as: " || a.editField.Value() != "dd_3" {
+		t.Fatalf("^D in the list: mode %d asking %q with %q", a.mode, a.promptLabel, a.editField.Value())
+	}
+	press(a, terminal.KeyEnter, 0)
+	if !a.s.pats.has("dd_3") || a.selName() != "dd_3" {
+		t.Fatalf("enter: want dd_3 under the cursor, on %q:\n%s", a.selName(), logOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyCtrlD, 0)
+	if a.editField.Value() != "dd_4" {
+		t.Fatalf("^D on dd_3 offers %q, want the name counted on", a.editField.Value())
+	}
+	press(a, terminal.KeyEscape, 0)
+	a.cursorTo("dd")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyCtrlD, 0)
+	if got := patternSteps(a.s, "dd"); got != "16: kick 0 kick 0" || a.ed == nil || a.ed.trk != 1 {
+		t.Fatalf("^D in a pattern: want the track copied and the cursor on the copy, got %q:\n%s", got, logOf(a))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if got := patternSteps(a.s, "dd"); got != "16: kick 0" || a.ed.trk != 0 {
+		t.Fatalf("^Z: want the copy gone and the cursor on a track, got %q at track %d", got, a.ed.trk)
 	}
 }
 
@@ -1687,13 +1867,13 @@ func TestTheBarsFirstKeysAreWhatAPlaceIsFor(t *testing.T) {
 		press(a, terminal.KeyNone, 0)
 		return strings.Join(strings.Split(screenOf(a), "\n")[minH-2:minH], "\n")
 	}
-	for _, k := range []string{"h/l lists", "space hear", "enter mix", "e write", "n new", "? keys", "^Q quit"} {
+	for _, k := range []string{"←→ lists", "space hear", "enter mix", "e write", "n new", "? keys", "^Q quit"} {
 		if got := bar(); !strings.Contains(got, k) {
 			t.Fatalf("the list's keys lack %q:\n%s", k, got)
 		}
 	}
 	press(a, terminal.KeyRune, 'e')
-	for _, k := range []string{"enter place", "space hear", "i keyboard", "u undo", "esc list", "? keys", "^Q quit"} {
+	for _, k := range []string{"enter place", "space hear", "i keyboard", "^Z undo", "esc list", "? keys", "^Q quit"} {
 		if got := bar(); !strings.Contains(got, k) {
 			t.Fatalf("a pattern's keys lack %q:\n%s", k, got)
 		}
@@ -1785,7 +1965,7 @@ func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
 	}
 	press(a, terminal.KeyRune, '?')
 	if got, keys, quit := row(minH-3), row(minH-2), row(minH-1); !strings.HasPrefix(got, "the keys here, then the ones everywhere · ") ||
-		!strings.HasSuffix(got, " rows more") || keys != "j/k scroll  any other key closes" || quit != "^Q quit" || row(1) != "list" ||
+		!strings.HasSuffix(got, " rows more") || keys != "↑↓ scroll  any other key closes" || quit != "^Q quit" || row(1) != "list" ||
 		strings.ContainsAny(screenOf(a), "╔║╚═") {
 		t.Fatalf("under the keys:\n%s", screenOf(a))
 	}
@@ -1793,8 +1973,8 @@ func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
 
 // TestNewPatternPlaysAlongAndGoes: n makes an empty pattern, new to the editor's
 // grid and playing in a silent slot beside what plays; a take at the keyboard goes
-// into it as a track on enter and is applied, and ^D twice deletes it and takes it
-// out of its slot.
+// into it as a track on enter and is applied, and Delete twice at the keyboard
+// deletes it and takes it out of its slot.
 func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -1827,11 +2007,13 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 		t.Fatalf("enter at the keyboard: want the take in new_1 as one applied track, the keys clean:\n%s", strings.Join(a.log.lines, "\n"))
 	}
 
-	for range 2 {
-		a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyCtrlD})
+	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyDelete})
+	if !s.pats.has("new_1") || a.view != viewEdit || !strings.HasSuffix(strings.Join(a.log.lines, "\n"), "out of its slot too") {
+		t.Fatal("the first Delete must ask and leave new_1 open")
 	}
+	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyDelete})
 	if s.pats.has("new_1") || a.view != viewList {
-		t.Fatal("^D twice must delete new_1 and close the editor")
+		t.Fatal("Delete twice must delete new_1 and close the editor")
 	}
 	waitFor(t, func() bool { return s.eng.SlotPattern(1) == audio.PatternSilence }, "slot 1 must fall silent")
 }
@@ -6062,12 +6244,12 @@ func TestFilesLoadRipAndSaveHere(t *testing.T) {
 	key(terminal.KeyCtrlO, 0)
 	a.files.cur = slices.Index(names(), "loop.wav")
 	key(terminal.KeyEnter, 0)
-	if !a.form.open || a.form.field[formName].Value() != "loop" || a.form.field[formFile].Value() != filepath.Join(dir, "loop.wav") {
-		t.Fatalf("enter on a recording: form %v, name %q", a.form.open, a.form.field[formName].Value())
+	if a.mode != modePrompt || !strings.HasPrefix(a.promptLabel, "rip loop.wav (") || a.editField.Value() != "loop" {
+		t.Fatalf("enter on a recording asked %q on %q", a.promptLabel, a.editField.Value())
 	}
 	key(terminal.KeyEnter, 0)
-	if a.files.open || a.form.open || a.busy == "" {
-		t.Fatalf("the rip did not start behind the screen: files %v, form %v, busy %q", a.files.open, a.form.open, a.busy)
+	if a.files.open || a.mode != modeNormal || !strings.HasPrefix(a.busy, "rip "+filepath.Join(dir, "loop.wav")+" loop") {
+		t.Fatalf("the rip did not start behind the screen: files %v, mode %d, busy %q", a.files.open, a.mode, a.busy)
 	}
 	waitFor(t, func() bool { key(terminal.KeyNone, 0); return a.busy == "" }, "the rip never ended")
 	if !s.pats.has("loop_beat_1") || a.view != viewRip || a.rv.name != "loop" || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {
@@ -7285,8 +7467,8 @@ func TestRunScriptVerb(t *testing.T) {
 }
 
 // TestLongVerbsRunBehindTheScreen: a long verb typed in the TUI, here a script
-// that waits, runs on its own goroutine under a working box, keys wait for it,
-// and its output and its end reach the log and the screen
+// that waits, runs on its own goroutine under the frame it found, other keys
+// wait for it, and its output and its end reach the log and the screen
 func TestLongVerbsRunBehindTheScreen(t *testing.T) {
 	slab := filepath.Join(t.TempDir(), "slow.slab")
 	writeFile(t, slab, "wait 300\nnew pattern behind\n")
@@ -7312,7 +7494,7 @@ func TestLongVerbsRunBehindTheScreen(t *testing.T) {
 		return a.busy == ""
 	}, "the script never ended")
 	lines := strings.Join(lb.Lines(), "\n")
-	if !strings.Contains(lines, `created pattern "behind"`) || !strings.Contains(lines, "keys wait") {
+	if !strings.Contains(lines, `created pattern "behind"`) || !strings.Contains(lines, "other keys wait") {
 		t.Errorf("the log after:\n%s", lines)
 	}
 }

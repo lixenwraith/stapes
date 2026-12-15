@@ -23,7 +23,9 @@ runs the package in-process, handing `NewSession` the speakers. It offers:
   list, the files are its last list, and the pattern in hand takes the list's
   place: a step grid that names its notes, with a piano roll, and a drawn
   keyboard that records takes onto the key's degrees. Rip is where a recording
-  becomes a song (§5);
+  becomes a song (§5). The keys are an editor's in both: the arrows move, Space
+  plays and stops, Delete deletes, asking first over what holds work, and in
+  Synth ^Z undoes an edit and ^Y makes it again;
 - headless `.slab` script execution;
 - validation, live registry apply/revert, audition, sequencer slot assignment,
   TOML save, WAV export, and MIDI both ways: a pattern or a song written as a
@@ -438,11 +440,13 @@ refines voices and patterns against that score.
 
 Rip, the TUI's place where a recording becomes a song (`tui_rip.go`, the
 [README](../README.md#tui) its keys): Tab from Synth lands on the rip the
-list's selection is of, else on the list of rips (`ripNames`), this session's
+list's selection is of, else on the row of rips (`ripNames`), this session's
 and an earlier one's whose patterns the documents hold, and Tab from Rip on
-Synth as it was left. Every key is a command line through
-`Execute`, so a script does what a key does: `hear` for `r s n`, `rip ...
-again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
+Synth as it was left. The row's cursor is no state of its own: it is on the rip
+the view shows, or on the plus (`ripSel`), so a rip that goes takes it along.
+Every key is a command line through `Execute`, so a script does what a key
+does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
+`rip ... again` for a correction, `compress`, `fit`, `refine`, `song` and
 `notes` for the rest.
 
 - The view lays a rip of the session out (`ripLanes`): `Rip.Notes` a lane a
@@ -450,31 +454,65 @@ again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
   the rip's own beats (`axisOf`: a beat's sixteenths between `Rip.Beats`, the
   nearest beat's length outside them), so the cursor's step is a time
   (`ripAxis.at`) the keys hear from.
+- A rip is drawn as a stack of rows (`ripRows`) in the order a rip runs: the
+  sound, the grid, each stage of `Rip.Stages` that did something
+  (`stageLanes`, a lane a kind of change, a cell counting them), the lines, the
+  bars, the patterns and the song. A row has three depths: what it holds of the
+  whole rip (`ripRow.whole`), what it holds at the cursor's cell (`ripHere`,
+  `t`), and its lanes under it with the keys in them (`ripView.open`, `Enter`),
+  one row opened at a time. The session asks every rip for its stages
+  (`Ripper.Stages`). A finished rip keeps no frames, so the bands and what the
+  models heard have no row, and a live one draws none of the stream's own reads
+  (`Frames`, `Open`).
+- A live rip's stack fills as it is heard. Where a screen asked
+  (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
+  a bar freezes (`liveShow.lay`), reading the level only of the sound after the
+  frozen bars, and hands the screen a copy without the notes the stream still
+  revises (`Session.live`, loaded each tick). The screen draws it with a rip's
+  rows (`drawStack`) and moves about it with a rip's keys (`liveKey`,
+  `ripView.move`); the patterns and the song wait for the whole recording. The
+  cursor follows the newest frozen bar's end, or in the sound's row the sound
+  heard last, until a key moves it (`ripView.follow`), and `G` follows again.
 - `hear` stops what sounds before it plays, the engine's buffers
   (`StopBuffers`) and the transport, so the recording, the song and the notes
   sound by turns, never mixed; a recording is the rip's own samples, 30 s of
   them, and the notes `sampledSpan`'s render of the transcript's span.
+- Space plays from the cursor what `r s n` heard last (`ripView.src`), the
+  recording before any, and stops what sounds. The engine does not say whether
+  a buffer still plays, so the session keeps when the span it handed over ends
+  (`heardTo`, `sounding`): one that has run out is played again, not stopped.
 - `rip ... again` rips in the place of its name's rip (`takeRip`): the new
   rip's voices validated before the earlier patterns, voices and rip give way,
   so one that fails or hears nothing leaves the earlier standing and says so.
   A correction asks its key again over a pattern edited since the rip, a
   difference from what it wrote (`ripped.wrote`).
-- The form (`ripForm`) reads a WAV's header alone (`wavHead`) and the words as
-  `rip` reads them (`ripBars`, `ripBPM`, `ParseMeter`, `ripLead`), so what
-  `rip` would refuse after minutes is refused in its field at once. `rip`
-  refuses before reading a recording whose rip would hold more memory than the
-  system has free (`roomFor`: 4 MB a second heard, twice the heap's peak
-  measured, beside the file and its samples), and a long verb that panics says
-  so in words while the session goes on.
+- The line a rip is asked for on (`promptRip`) reads a WAV's header alone
+  (`ripAbout`, `wavHead`), before it opens and again at Enter, and what is
+  typed as `rip` reads it (`ripLineOf`, `readRipWords`), so what `rip` would
+  refuse after minutes is refused over the line at once, the line open again on
+  what was typed. `rip` refuses a word that is none of its own, where a rip of
+  minutes would else run without it, and refuses before reading a recording
+  whose rip would hold more memory than the system has free (`roomFor`: 4 MB a
+  second heard, twice the heap's peak measured, beside the file and its
+  samples); a long verb that panics says so in words while the session goes
+  on.
 - After a restart, a rip's patterns and song are in the documents, its
   transcript and recording gone with the session: the view says so, and `0`
-  opens the form on the recording `compress` named in the song's `desc`
-  (`ripDesc`).
+  asks the line for the recording `compress` named in the song's `desc`
+  (`ripDesc`, `ripFrom`).
 
 ### Hosts
 
 What a host forces, the verbs and keys the same on each:
 
+- `Esc` over a long verb that can stop (`rip`, `live`, `run`, `fit`, `refine`,
+  `tune`) asks, and `Enter` stops it at its next step through the session's
+  stop: a search hands it to the genetic module's `Run`, which checks it once
+  a generation, a loop checks it between its steps, and a rip's hearing runs
+  apart from the verb, so the verb returns at once and the hearing runs out
+  unseen, its result dropped. The verb puts back what it changed (the lead, a
+  line's voice) and says what stands. `render`, `song`, `notes`, `compress`,
+  `fits`, `corpus` and `bench` run to their end.
 - One long verb runs at a time, behind the screen. The screen closes at once
   on `^Q` twice, a host's `EventClosed` or input that ends (`EventError`: a
   hung-up terminal over ssh or on a tty reads EOF), and a verb still running
@@ -491,5 +529,5 @@ What a host forces, the verbs and keys the same on each:
   FreeBSD; elsewhere a rip runs unchecked. A build with cgo off differs in
   nothing here.
 - On a raw tty the view's marks are glyphs a console's font holds: box
-  drawing, `▲ ↑ ↓ ·` and the working box's `-\|/`; its hits are the grid's
+  drawing, `▲ ↑ ↓ · ○ ●` and a running verb's `-\|/`; its hits are the grid's
   velocity blocks.

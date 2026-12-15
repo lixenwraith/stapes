@@ -717,7 +717,19 @@ func cmdHear(s *Session, a []string) error {
 func (s *Session) stopHearing() {
 	s.eng.StopBuffers()
 	s.eng.StopMusic()
-	s.song, s.alone = nil, nil
+	s.song, s.alone, s.heardTo = nil, nil, time.Time{}
+}
+
+// hearingFor notes how long the span just handed to the engine sounds, which the
+// engine does not tell
+func (s *Session) hearingFor(samples int) {
+	s.heardTo = time.Now().Add(time.Duration(float64(samples) / audio.AudioSampleRate * float64(time.Second)))
+}
+
+// sounding says whether something a key started still plays to its end: a span
+// of a recording or of its notes, a song, or a pattern alone
+func (s *Session) sounding() bool {
+	return s.song != nil || s.alone != nil || time.Now().Before(s.heardTo)
 }
 
 func (s *Session) hearRecording(name string, rp *ripped, from float64) error {
@@ -737,6 +749,7 @@ func (s *Session) hearRecording(name string, rp *ripped, from float64) error {
 	if !s.eng.PlayBuffer(buf, 1) {
 		return fmt.Errorf("hear %s: dropped (silent mode, muted, paused, or queue full)", name)
 	}
+	s.hearingFor(len(buf))
 	if !rp.toldForm && (rp.rate != audio.AudioSampleRate || rp.channels > 1) {
 		rp.toldForm = true
 		fmt.Fprintf(s.out, "%s is %d channel(s) at %d Hz: it plays as one channel at %d Hz, the channels mixed as rip hears them\n", rp.file, max(rp.channels, 1), rp.rate, audio.AudioSampleRate)
@@ -784,6 +797,7 @@ func (s *Session) hearNotes(name string, rp *ripped, from float64, dir string) e
 	if !s.eng.PlayBuffer(buf, 1) {
 		return fmt.Errorf("hear %s: dropped (silent mode, muted, paused, or queue full)", name)
 	}
+	s.hearingFor(len(buf))
 	fmt.Fprintf(s.out, "hearing %s's notes from %s to %s on the recorded notes in %s; hear stop ends it\n", name, clock(from), clock(to), dir)
 	return nil
 }

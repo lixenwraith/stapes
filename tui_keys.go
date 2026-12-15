@@ -242,7 +242,7 @@ func cmpInts(pairs ...int) int {
 
 // keysBar is the keyboard's keys as the frame shows them
 var keysBar = []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
-	{"[ ]", "length"}, {"⌫", "drop a note"}, {"\\", "bars"}}
+	{"[ ]", "length"}, {"⌫", "drop a note"}, {"\\", "bars"}, {"^Z", "undo"}, {"del del", "delete"}}
 
 // whiteKeys counts the keyboard's white keys
 var whiteKeys = func() int {

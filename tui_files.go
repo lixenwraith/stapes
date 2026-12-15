@@ -166,20 +166,16 @@ func (a *tuiApp) filesEnter(merge bool) {
 	switch strings.ToLower(filepath.Ext(row.name)) {
 	case ".wav":
 		if merge {
-			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter opens the rip form")
+			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter asks its rip's name")
 			return
 		}
-		if err := a.s.ripRefusal(); err != nil {
-			fmt.Fprintf(a.log, "error: %v\n", err)
-			return
-		}
-		a.openRipForm(path, "", ripOpts{}, "")
+		a.promptRip(path, "", "")
 	case ".mid", ".midi":
 		if merge {
 			a.promptMergeMIDI(path)
 			return
 		}
-		a.openRipForm(path, "", ripOpts{}, "")
+		a.promptRip(path, "", "")
 	case ".toml":
 		kind, err := sniffDocument(path)
 		if err != nil {
@@ -255,8 +251,8 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"⌫", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
-	{"h/l", "lists"}, {"^S", "save"}}
+var filesBar = []keyHelp{{"↑↓", "move"}, {"enter", "open"}, {"⌫", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+	{"←→", "lists"}, {"^S", "save"}, {"^Z", "undo"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on
 func (a *tuiApp) filesLine() string {

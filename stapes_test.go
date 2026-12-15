@@ -386,7 +386,7 @@ show rs.duration
 }
 
 // TestEditOpensWhatIsSelected: e opens a pattern in the editor's grid and a sound
-// in the inspector, neither as new; space in the grid takes a hit off and puts one
+// in the inspector, neither as new; enter in the grid takes a hit off and puts one
 // on, and a clone lands in the inspector with its tracks open.
 func TestEditOpensWhatIsSelected(t *testing.T) {
 	var out bytes.Buffer
@@ -408,14 +408,14 @@ func TestEditOpensWhatIsSelected(t *testing.T) {
 	if a.view != viewEdit || a.focus != focusGrid || a.ed.name != "bp1" || a.fresh != "" {
 		t.Fatalf("e on a pattern: view %d, focus %d; want its grid, editing", a.view, a.focus)
 	}
-	key(terminal.KeySpace, 0) // the seed's hit at step 0
+	key(terminal.KeyEnter, 0) // the seed's hit at step 0
 	if d, _ := s.pats.get("bp1"); eventAt(d, 0, 0) != -1 {
-		t.Fatal("space on a hit must take it off")
+		t.Fatal("enter on a hit must take it off")
 	}
 	key(terminal.KeyRune, 'l')
-	key(terminal.KeySpace, 0)
+	key(terminal.KeyEnter, 0)
 	if d, _ := s.pats.get("bp1"); eventAt(d, 0, 1) < 0 || d.Track[0].Event[eventAt(d, 0, 1)].Vel != gridDefaultVel {
-		t.Fatalf("space on an empty step must put a hit there at %g", gridDefaultVel)
+		t.Fatalf("enter on an empty step must put a hit there at %g", gridDefaultVel)
 	}
 	key(terminal.KeyEscape, 0)
 
@@ -670,9 +670,9 @@ func TestUndoKeyTakesBackAKeysEdit(t *testing.T) {
 	key := func(r rune) { a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyRune, Rune: r}) }
 	a.openEditor("g", focusGrid)
 	a.ed.step = 4
-	key(' ')
+	a.handle(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
 	if got := patternSteps(s, "g"); got != "16: kick 0,4" {
-		t.Fatalf("space: want a hit at step 4, got %q", got)
+		t.Fatalf("enter: want a hit at step 4, got %q", got)
 	}
 	key('u')
 	if got := patternSteps(s, "g"); got != "16: kick 0" {
@@ -888,7 +888,7 @@ func TestRollPlacesANoteOnItsPitch(t *testing.T) {
 	for range 6 {
 		key('k')
 	}
-	key(' ')
+	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
 	key('.')
 	d, _ := s.pats.get("rl")
 	if evs := d.Track[0].Event; len(evs) != 1 || evs[0].Pos != 0 || evs[0].Deg != 0 || evs[0].Oct != 3 {
@@ -1334,9 +1334,9 @@ type frameTerm struct{ terminal.Terminal }
 func (frameTerm) Flush([]terminal.Cell, int, int) {}
 
 // TestTabIsTheOtherPlace: Tab goes from Synth to Rip and back, Synth as it was
-// left, the pattern in hand still under its keyboard; there i brings the keyboard
-// up over the grid, and Esc backs out a level, the keyboard to the grid and the
-// grid to the list.
+// left, the pattern in hand still under its keyboard; i brings the keyboard up
+// in the grid's place, and Esc backs out a level, the keyboard to the grid and
+// the grid to the list.
 func TestTabIsTheOtherPlace(t *testing.T) {
 	a := newApp(t, 100, 40)
 	press(a, terminal.KeyTab, 0)
@@ -1349,9 +1349,9 @@ func TestTabIsTheOtherPlace(t *testing.T) {
 	}
 	press(a, terminal.KeyRune, 'n')
 	press(a, terminal.KeyEnter, 0)
-	press(a, terminal.KeyRune, 'z')
+	typeIn(a, "iz")
 	if a.view != viewEdit || a.focus != focusKeys || len(a.keys.lit) != 1 {
-		t.Fatalf("n: view %d, focus %d, %d key(s) lit; want the new pattern under its keyboard, playing", a.view, a.focus, len(a.keys.lit))
+		t.Fatalf("n and i: view %d, focus %d, %d key(s) lit; want the new pattern under its keyboard, playing", a.view, a.focus, len(a.keys.lit))
 	}
 	press(a, terminal.KeyTab, 0)
 	press(a, terminal.KeyRune, 'x')
@@ -1591,9 +1591,10 @@ func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
 	}
 }
 
-// TestNewPatternPlaysAlongAndGoes: n makes an empty pattern, new to the editor and
-// playing in a silent slot beside what plays; a take goes into it as a track and is
-// applied, and ^D twice deletes it and takes it out of its slot.
+// TestNewPatternPlaysAlongAndGoes: n makes an empty pattern, new to the editor's
+// grid and playing in a silent slot beside what plays; a take at the keyboard goes
+// into it as a track on enter and is applied, and ^D twice deletes it and takes it
+// out of its slot.
 func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -1605,20 +1606,25 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 	a.promptNew()
 	a.promptKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
 	d, ok := s.pats.get("new_1")
-	if !ok || len(d.Track) != 0 || a.view != viewEdit || a.focus != focusKeys || a.fresh != "new_1" {
-		t.Fatalf("n: want new_1 empty and new in the editor's keys:\n%s", strings.Join(a.log.lines, "\n"))
+	if !ok || len(d.Track) != 0 || a.view != viewEdit || a.focus != focusGrid || a.fresh != "new_1" {
+		t.Fatalf("n: want new_1 empty and new in the editor's grid:\n%s", strings.Join(a.log.lines, "\n"))
 	}
 	id := audio.PatternIDByName("new_1")
 	waitFor(t, func() bool { return s.eng.SlotPattern(1) == id && s.eng.SlotPattern(0) == bg }, "new_1 must play in slot 1, beside bg")
 
-	a.keys.rec = true
+	for _, k := range []terminal.Event{{Type: terminal.EventKey, Key: terminal.KeyRune, Rune: 'i'}, {Type: terminal.EventKey, Key: terminal.KeyEnter}} {
+		a.editorKey(k)
+	}
+	if a.focus != focusKeys || !a.keys.rec {
+		t.Fatalf("i and enter: want a take recording at the keyboard:\n%s", strings.Join(a.log.lines, "\n"))
+	}
 	for _, n := range []takeNote{{pos: 0, midi: 52}, {pos: 4, midi: 55}, {pos: 8, midi: 59}} {
 		n.vel, n.dur, n.instr = 0.8, 2, audio.InstrPiano
 		a.keys.take = append(a.keys.take, n)
 	}
-	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyCtrlR})
+	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
 	if d, _ := s.pats.get("new_1"); len(d.Track) != 1 || len(d.Track[0].Event) != 3 || s.pats.isDirty("new_1") || len(a.keys.take) != 0 {
-		t.Fatalf("^R: want the take in new_1 as one applied track, the keys clean:\n%s", strings.Join(a.log.lines, "\n"))
+		t.Fatalf("enter at the keyboard: want the take in new_1 as one applied track, the keys clean:\n%s", strings.Join(a.log.lines, "\n"))
 	}
 
 	for range 2 {
@@ -1628,6 +1634,138 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 		t.Fatal("^D twice must delete new_1 and close the editor")
 	}
 	waitFor(t, func() bool { return s.eng.SlotPattern(1) == audio.PatternSilence }, "slot 1 must fall silent")
+}
+
+// TestEnterPlacesANoteAndRemovesIt: in a pattern Enter adds the first track to
+// one with none, places a hit or a note at the cursor and removes the one there,
+// and the line above the keys says which; a note goes on from the last one
+// before it, at its pitch, length and velocity.
+func TestEnterPlacesANoteAndRemovesIt(t *testing.T) {
+	a := newApp(t, 100, 24)
+	press(a, terminal.KeyRune, 'n')
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "enter adds the first track") {
+		t.Fatalf("a pattern with no track:\n%s", scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); patternSteps(a.s, "new_1") != "16: kick " || !strings.Contains(scr, "enter places a hit") {
+		t.Fatalf("enter with no track: want a kick track, got %q\n%s", patternSteps(a.s, "new_1"), scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); patternSteps(a.s, "new_1") != "16: kick 0" || !strings.Contains(scr, "enter removes the hit") {
+		t.Fatalf("enter on an empty step: want a hit, got %q\n%s", patternSteps(a.s, "new_1"), scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if got := patternSteps(a.s, "new_1"); got != "16: kick " {
+		t.Fatalf("enter on the hit: want it gone, got %q", got)
+	}
+
+	press(a, terminal.KeyRune, 'T') // the track to the tonal voices
+	press(a, terminal.KeyEnter, 0)
+	typeIn(a, ".]-llll")
+	d, _ := a.s.pats.get("new_1")
+	first := d.Track[0].Event[0]
+	want := fmt.Sprintf("enter places %s, 3 steps", noteName(a.s.pitch(first.Deg, first.Oct)))
+	if scr := screenOf(a); first.Dur != 3 || !strings.Contains(scr, want) {
+		t.Fatalf("after a note a degree up, a step longer: it holds %d steps, and the line must say %q:\n%s", first.Dur, want, scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	d, _ = a.s.pats.get("new_1")
+	if evs := d.Track[0].Event; len(evs) != 2 || evs[1].Pos != 4 || evs[1].Deg != first.Deg || evs[1].Oct != first.Oct || evs[1].Dur != 3 || evs[1].Vel != first.Vel || first.Vel >= gridDefaultVel {
+		t.Fatalf("the next note must go on from the last, its pitch, length and velocity: %+v", evs)
+	}
+}
+
+// TestTheGridNamesItsNotes: the grid names a note by its pitch, cut to the room
+// its step and the ones it holds leave, its octave first and then a sharp to its
+// letter small; a track that follows the chord shows degrees, the chord setting
+// its pitch.
+func TestTheGridNamesItsNotes(t *testing.T) {
+	for _, c := range []struct {
+		midi, room int
+		want       string
+	}{{61, 3, "C#4"}, {61, 2, "C#"}, {61, 1, "c"}, {62, 2, "D4"}, {62, 1, "D"}} {
+		if got := noteLabel(c.midi, c.room); got != c.want {
+			t.Errorf("note %d in %d cell(s) is %q, want %q", c.midi, c.room, got, c.want)
+		}
+	}
+	a := newApp(t, 60, 16)
+	if err := RunScript(a.s, strings.NewReader("new pattern w\nset w.steps 32\ntake w lead 0:64 2:67\ntake w piano 4:61:8")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("w")
+	press(a, terminal.KeyRune, 'e')
+	if scr := screenOf(a); !strings.Contains(scr, "E·G·") || !strings.Contains(scr, "C#4─") {
+		t.Fatalf("two bars at a cell a step: want lead's E and G, and piano's C#4 over the steps it holds:\n%s", scr)
+	}
+	if err := RunScript(a.s, strings.NewReader("set w.track.1.follow_chord true")); err != nil {
+		t.Fatal(err)
+	}
+	press(a, terminal.KeyRune, 'j')
+	if scr := screenOf(a); !strings.Contains(scr, "0·2·") || !strings.Contains(scr, "enter removes degree 0, octave 2") {
+		t.Fatalf("a track that follows the chord shows degrees:\n%s", scr)
+	}
+}
+
+// TestSpaceInAPatternHearsItAndEditsNothing: Space in a pattern places nothing.
+// Out of the mix the pattern sounds alone; in the mix an edit is applied and
+// heard with the mix, and with none to apply Space stops the mix and starts it.
+func TestSpaceInAPatternHearsItAndEditsNothing(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("bpm 60\nnew pattern bg\nnew pattern w\napply w\nslot 0 bg\nmusic start")); err != nil {
+		t.Fatal(err)
+	}
+	e, bg, w := a.s.eng, audio.PatternIDByName("bg"), audio.PatternIDByName("w")
+	waitFor(t, func() bool { return e.SlotPattern(0) == bg && e.IsMusicPlaying() }, "bg must play in slot 0")
+	a.cursorTo("w")
+	typeIn(a, "el")
+	press(a, terminal.KeySpace, ' ')
+	if got := patternSteps(a.s, "w"); got != "16: kick 0" || a.s.alone == nil || a.s.alone.name != "w" {
+		t.Fatalf("space out of the mix: want w alone and no hit placed, got %q:\n%s", got, logOf(a))
+	}
+	press(a, terminal.KeySpace, ' ')
+	waitFor(t, func() bool { return e.IsMusicPlaying() }, "space again must let the mix play on")
+
+	if err := RunScript(a.s, strings.NewReader("slot 1 w")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return e.SlotPattern(1) == w }, "w must reach slot 1")
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); !a.s.pats.isDirty("w") || !strings.Contains(scr, "space plays the edit") {
+		t.Fatalf("a hit placed in the mix waits to be applied, and the line must say space plays it:\n%s", scr)
+	}
+	press(a, terminal.KeySpace, ' ')
+	if got := patternSteps(a.s, "w"); got != "16: kick 0,1" || a.s.pats.isDirty("w") || !e.IsMusicPlaying() || !strings.Contains(screenOf(a), "space stops the mix") {
+		t.Fatalf("space on an edit in the mix: want it applied, the mix playing on and nothing placed, got %q:\n%s", got, screenOf(a))
+	}
+	press(a, terminal.KeySpace, ' ')
+	waitFor(t, func() bool { return !e.IsMusicPlaying() }, "space with nothing to apply must stop the mix")
+	press(a, terminal.KeySpace, ' ')
+	waitFor(t, func() bool { return e.IsMusicPlaying() }, "space on the stopped mix must start it")
+}
+
+// TestTheLineOverAPatternSaysWhereItSounds: the line over a pattern in hand
+// names it and its length, says the slot it plays in or that it is out of the
+// mix, and marks an edit the registry lacks.
+func TestTheLineOverAPatternSaysWhereItSounds(t *testing.T) {
+	a := newApp(t, 100, 24)
+	if err := RunScript(a.s, strings.NewReader("new pattern w\napply w")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("w")
+	press(a, terminal.KeyRune, 'e')
+	if scr := screenOf(a); !strings.Contains(scr, "w · 1 bar · not in the mix") || strings.Contains(scr, "not applied") {
+		t.Fatalf("a pattern out of the mix, applied:\n%s", scr)
+	}
+	if err := RunScript(a.s, strings.NewReader("slot 2 w")); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return a.s.eng.SlotPattern(2) == audio.PatternIDByName("w") }, "w must reach slot 2")
+	press(a, terminal.KeyRune, 'l')
+	press(a, terminal.KeyEnter, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "w · 1 bar · in the mix, slot 2") || !strings.Contains(scr, "● not applied") {
+		t.Fatalf("a pattern in slot 2 with a hit placed:\n%s", scr)
+	}
 }
 
 // TestATrackMovesBetweenPatterns: cp and mix take tracks by their paths into a
@@ -1865,8 +2003,8 @@ cp b.bar.2 b.bar.0 b.bar.2 loop
 }
 
 // TestAPatternsBarsAreItsMeters: a pattern's bars are its meter's, in what cp
-// slices and in the editor, which names them in its title, numbers them on its
-// ruler, dots the beats they are felt in and pages a bar at a time
+// slices and in the editor, which names them on the line over it, numbers them on
+// its ruler, dots the beats they are felt in and pages a bar at a time
 func TestAPatternsBarsAreItsMeters(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -1884,7 +2022,13 @@ func TestAPatternsBarsAreItsMeters(t *testing.T) {
 	g := fitGrid(d.Steps, 200, 0, 0, d.Signature())
 	cells := make([]terminal.Cell, 200)
 	a.drawRuler(tui.NewRegion(cells, 200, 0, 0, 200, 1), g, -1)
-	if title := a.editTitle(d); a.ed.step != 16 || !strings.Contains(title, "2 bars of 3/4") || cells[g.x(12)].Rune != '2' || cells[g.x(4)].Rune != '·' || cells[g.x(2)].Rune != ' ' {
+	rule := make([]terminal.Cell, 200)
+	a.editRule(tui.NewRegion(rule, 200, 0, 0, 200, 1), d)
+	var over strings.Builder
+	for _, c := range rule {
+		over.WriteRune(c.Rune)
+	}
+	if title := over.String(); a.ed.step != 16 || !strings.Contains(title, "2 bars of 3/4") || cells[g.x(12)].Rune != '2' || cells[g.x(4)].Rune != '·' || cells[g.x(2)].Rune != ' ' {
 		t.Errorf("a bar and a beat on from 0 reached step %d, want 16; title %q; ruler at 12, 4, 2: %q %q %q",
 			a.ed.step, title, cells[g.x(12)].Rune, cells[g.x(4)].Rune, cells[g.x(2)].Rune)
 	}

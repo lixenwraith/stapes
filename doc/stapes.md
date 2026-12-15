@@ -20,9 +20,9 @@ runs the package in-process, handing `NewSession` the speakers. It offers:
   sounds and voices beside the mix, every slot on one timeline: Enter puts a
   pattern in the mix or takes it out, Space hears a row alone, and the list's
   keys mute a slot and leave it sounding alone; a row's fields open over the
-  list, and the pattern editor, new or on an existing pattern, is a drawn
-  keyboard that records takes onto the key's degrees and a step grid with a
-  piano roll. Rip is where a recording becomes a song (§5);
+  list, and the pattern in hand takes the list's place: a step grid that names
+  its notes, with a piano roll, and a drawn keyboard that records takes onto
+  the key's degrees. Rip is where a recording becomes a song (§5);
 - headless `.slab` script execution;
 - validation, live registry apply/revert, audition, sequencer slot assignment,
   TOML save, WAV export, and MIDI both ways: a pattern or a song written as a

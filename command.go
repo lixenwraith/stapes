@@ -268,8 +268,8 @@ var (
 		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; a sound's or a voice's fields; a song's patterns, shown under it or folded away"},
 		{"0-3", "put the pattern in that slot, or take it out"},
 		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back"},
-		{"e", "write: a pattern as its grid, a sound in its fields"},
-		{"n", "new: a pattern opens under the keyboard, empty, playing along in a free slot; a sound in its fields"},
+		{"e", "write: a pattern as its grid, in the list's place; a sound in its fields"},
+		{"n", "new: a pattern opens as its grid, empty, in the mix in a free slot; a sound in its fields"},
 		{"f", "the row's fields: j k move, h l fold, H L all, enter edit, a add, x delete"},
 		{"a v r", "apply, validate, revert"},
 		{"u", "undo the last edit"},
@@ -278,13 +278,14 @@ var (
 		{"p", "a new pattern of the tracks yanked in the grid"},
 	}}
 	helpEditor = helpSection{"pattern", []keyHelp{
-		{"i", "the keyboard, where the letters are notes; esc puts it away"},
-		{"enter", "apply, and play it in its slot"},
-		{"^R", "record a take over the pattern's length; again writes it in, a track a voice"},
+		{"enter", "place a note or a hit at the cursor, or remove the one there; the line above the keys says which"},
+		{"space", "hear it, and change no note: in the mix, with the mix, an edit applied first, and again stops the mix; out of it, alone"},
+		{"i", "the keyboard, where the letters are notes and enter records a take; esc puts it away"},
 		{"^D ^D", "delete the pattern, out of its slot too"},
 		{"esc", "back a level, the keyboard to the grid and the grid to the list; the pattern stays, ^S saves it"},
 	}}
 	helpKeys = helpSection{"keyboard", []keyHelp{
+		{"enter", "record a take over the pattern's length; again writes it in, a track a voice"},
 		{"z s x … m", "play the first octave from C, q 2 w … u the second"},
 		{"i 9 o 0 p", "the third's C to E; , l . ; / the second's again"},
 		{"• ●", "a note of the key, its root"},
@@ -298,10 +299,10 @@ var (
 	helpGrid = helpSection{"grid", []keyHelp{
 		{"h l ← →", "step; H L a beat, PgUp PgDn a bar, g G the ends"},
 		{"j k ↑ ↓", "track; in the roll, pitch (PgUp PgDn an octave)"},
-		{"space", "hit or note on and off"},
-		{"1-9 0 + -", "velocity, .1 to 1; nudge it"},
+		{"E4 C# c", "a note's name: whole, without its octave, or a sharp as its letter small, as its room allows; a track that follows the chord shows degrees"},
+		{"- = 1-9 0", "velocity: nudge it; .1 to 1"},
 		{"c", "chance: 1, .75, .5, .25"},
-		{"[ ] , . { }", "length, degree, octave of a note"},
+		{"[ ] , . { }", "a note's length, its pitch a degree down or up, an octave"},
 		{"t T", "next voice of the family, the other family"},
 		{"f", "follow the chord"},
 		{"m", "mute the track in the slot the pattern plays in, or let it sound"},

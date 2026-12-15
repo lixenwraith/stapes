@@ -757,6 +757,12 @@ func (a *tuiApp) hearSel() {
 		}
 		return
 	}
+	a.hearAlone(n)
+}
+
+// hearAlone plays a sound, a voice's note or a pattern by itself; a pattern
+// sounding alone stops instead, and the mix it held goes on
+func (a *tuiApp) hearAlone(n string) {
 	if al := a.s.alone; al != nil && al.name == n {
 		a.exec("hear stop")
 		if al.resume {
@@ -1168,11 +1174,11 @@ func (a *tuiApp) promptNew() {
 			return
 		}
 		a.exec(fmt.Sprintf("del %s.track.0", name)) // its seed hit; a new pattern starts empty
-		a.openEditor(name, focusKeys)
+		a.openEditor(name, focusGrid)
 		a.fresh = name
 		slot := a.homeSlot(name)
 		a.placeInSlot(slot, name)
-		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — ^R records into it, ^D ^D deletes it\n", name, slot)
+		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — enter adds a track and places notes, ^D ^D deletes it\n", name, slot)
 	})
 }
 

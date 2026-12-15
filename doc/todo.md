@@ -928,18 +928,19 @@ the first `RenderMusic` taking each slot's mute and each pattern's track mask.
 - Affected files: `tui.go`, `tui_panes.go`, `tui_editor.go`, `tui_keys.go`,
   `tui_files.go`, `command.go`
 
-Synth's list, the mix and the four rows under a place stand. What remains:
+Synth's list, the mix, the pattern in hand and the four rows under a place
+stand. What remains:
 
-- The pattern in hand opens as it did, on its grid or under its keyboard. It is
-  to read by pitch name, Enter placing a note or taking it out and Space
-  playing it with the mix.
+- The keyboard takes the grid's place. It is to stand under the grid where both
+  fit, and no key in a pattern puts it in the mix or takes it out.
 - The files, a row's fields, the rip form and the keys still open as boxes over
   a place. Each is to be a list or a page of a place.
 - On 60 columns the two rows of keys hold the first of the list's, and `?` the
   rest.
-- No key stops the whole mix or resets the transport (`music stop`, `music
-  reset`), mutes a track from the list or solos one (`mute track`, `solo
-  track`), or edits what a slot plays and makes a pattern in a chosen one.
+- From the list no key stops the whole mix, and none resets the transport
+  (`music stop`, `music reset`), mutes a track from the list or solos one
+  (`mute track`, `solo track`), or edits what a slot plays and makes a pattern
+  in a chosen one.
 
 ### Rebuild Rip in its place
 

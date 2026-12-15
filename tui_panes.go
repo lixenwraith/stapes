@@ -1071,6 +1071,52 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 	}
 }
 
+// editLine says what Enter does on the pattern in hand, and Space: in the grid the
+// note or hit Enter places or removes, at the keyboard the take it starts or writes
+func (a *tuiApp) editLine() string {
+	b, d := a.ed, a.edPat()
+	if d == nil {
+		return ""
+	}
+	if a.focus == focusKeys {
+		if a.keys.rec {
+			return fmt.Sprintf("enter writes the take into %s, %s · esc too, and leaves", d.Name, plural(len(a.keys.take), "note"))
+		}
+		return "enter records a take into " + d.Name + " · the letters are notes until esc"
+	}
+	if len(d.Track) == 0 {
+		return "enter adds the first track · i brings the keyboard"
+	}
+	tr := &d.Track[b.trk]
+	enter := "enter places a hit"
+	switch idx, tonal := a.targets(d), a.tonalTrack(d); {
+	case len(idx) > 0 && tonal:
+		enter = "enter removes " + a.pitchWord(tr, tr.Event[idx[0]])
+	case len(idx) > 0:
+		enter = "enter removes the hit"
+	case tonal:
+		next := a.nextNote(d)
+		enter = fmt.Sprintf("enter places %s, %s", a.pitchWord(tr, next), stepsWord(max(next.Dur, 1)))
+	}
+	return enter + " · " + a.hearWords(d.Name)
+}
+
+// hearWords says what Space does on the pattern in hand, as editHear does it
+func (a *tuiApp) hearWords(n string) string {
+	al := a.s.alone
+	switch playing := a.s.eng.IsMusicPlaying(); {
+	case !a.inMix(n) && al != nil && al.name == n:
+		return "space stops it"
+	case !a.inMix(n):
+		return "space hears " + n + " alone"
+	case playing && a.s.pats.isDirty(n):
+		return "space plays the edit"
+	case playing:
+		return "space stops the mix"
+	}
+	return "space plays " + n + " with the mix"
+}
+
 // barKeys are the keys the frame shows where the keyboard is, in the order it
 // packs them, and the ways out its last row ends on: Esc where it backs out a
 // level, Tab, ? and ^Q
@@ -1130,7 +1176,7 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 	case a.view == viewRip:
 		return a.ripLine()
 	case a.view == viewEdit && a.ed != nil:
-		return fmt.Sprintf("enter applies %s and plays it in slot %d", a.ed.name, a.homeSlot(a.ed.name)), th.Fg
+		return a.editLine(), th.Fg
 	case a.focus == focusInspector:
 		m, full := a.curMeta()
 		switch {

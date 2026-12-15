@@ -67,4 +67,5 @@
 6 TestAPitchTrackPlacesARecordingsNotes
 6 TestASongIsAGroupInTheList
 6 TestRipReadsAMIDIFileAsAScore
+6 TestSpaceInAPatternHearsItAndEditsNothing
 5 TestANoteRingsNoLongerThanItsVoiceLetsIt

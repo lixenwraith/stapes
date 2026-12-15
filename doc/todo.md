@@ -933,8 +933,8 @@ stand. What remains:
 
 - The keyboard takes the grid's place. It is to stand under the grid where both
   fit, and no key in a pattern puts it in the mix or takes it out.
-- Under 80 columns the list stands beside a mix or a column of fields too
-  narrow to read. They are to take turns.
+- Under 80 columns the mix shows only beneath a list of patterns that leaves
+  it three rows, or beneath the pattern in hand. No key brings it up there.
 - On 60 columns the two rows of keys hold the first of the list's, and `?` the
   rest.
 - From the list no key stops the whole mix, and none resets the transport

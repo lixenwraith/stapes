@@ -1584,6 +1584,122 @@ func TestOnANarrowScreenFieldsHaveTheWidth(t *testing.T) {
 	}
 }
 
+// TestUnderEightyColumnsTheListHasTheWidth: on a narrow screen nothing stands
+// beside Synth's list, which keeps its last column. The mix is under a list
+// short enough to leave it rows and gone under a longer one, and a sound's
+// fields wait for Enter.
+func TestUnderEightyColumnsTheListHasTheWidth(t *testing.T) {
+	a := newApp(t, minW, minH)
+	if err := RunScript(a.s, strings.NewReader("builtin sound\nnew pattern np")); err != nil {
+		t.Fatal(err)
+	}
+	screen := func() string {
+		a.dirty = true
+		press(a, terminal.KeyNone, 0)
+		return screenOf(a)
+	}
+	if scr := screen(); !strings.Contains(scr, "role steps trk\n") || !strings.Contains(scr, "\n the mix · stopped") {
+		t.Fatalf("a short list at %d columns:\n%s", minW, scr)
+	}
+	var more strings.Builder
+	for i := range 6 {
+		fmt.Fprintf(&more, "new pattern np%d\n", i)
+	}
+	if err := RunScript(a.s, strings.NewReader(more.String())); err != nil {
+		t.Fatal(err)
+	}
+	if scr := screen(); !strings.Contains(scr, "role steps trk\n") || !strings.Contains(scr, "np5") || strings.Contains(scr, "the mix · ") {
+		t.Fatalf("a list with no rows to spare:\n%s", scr)
+	}
+	press(a, terminal.KeyRune, 'l')
+	if scr := screen(); !strings.Contains(scr, "role layer  secs\n") || strings.Contains(scr, "fields · ") {
+		t.Fatalf("the sounds:\n%s", scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if scr := screen(); !strings.Contains(scr, "fields · sound "+a.selName()) || strings.Contains(scr, "role layer") {
+		t.Fatalf("enter on a sound:\n%s", scr)
+	}
+}
+
+// TestALineOfPartsDropsWholeParts: a line of parts too long for its row loses
+// parts from its end and no part is cut short, on the row that says what Enter
+// does as anywhere; text that is one part is cut as it was.
+func TestALineOfPartsDropsWholeParts(t *testing.T) {
+	for _, c := range []struct {
+		s    string
+		w    int
+		want string
+	}{
+		{"a · bb · ccc", 12, "a · bb · ccc"},
+		{"a · bb · ccc", 11, "a · bb"},
+		{"a · bb · ccc", 5, "a"},
+		{" · a · bb", 3, ""},
+	} {
+		if got := fitParts(c.s, c.w); got != c.want {
+			t.Fatalf("fitParts(%q, %d) = %q, want %q", c.s, c.w, got, c.want)
+		}
+	}
+	if got := fitParts("abcdef", 4); got == "abcdef" || len([]rune(got)) > 4 {
+		t.Fatalf("a lone part of six cells in four: %q", got)
+	}
+	a := newApp(t, minW, minH)
+	const name = "a_rather_long_pattern_name"
+	if err := RunScript(a.s, strings.NewReader("new pattern "+name)); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo(name)
+	a.dirty = true
+	press(a, terminal.KeyNone, 0)
+	if got := strings.TrimSpace(strings.Split(screenOf(a), "\n")[minH-3]); got != "enter puts "+name+" in the mix, slot 0" {
+		t.Fatalf("the line over the keys reads %q", got)
+	}
+}
+
+// TestTheHeaderKeepsTheKeyBeforeTheBackend: a header too narrow for both drops
+// the backend's name and keeps the key the session is in; a wider one has both.
+func TestTheHeaderKeepsTheKeyBeforeTheBackend(t *testing.T) {
+	a := newApp(t, minW, minH)
+	for _, w := range []int{minW, wideW} {
+		a.w = w
+		a.render()
+		be := a.sig.backend
+		if a.sig.silent || be == "" {
+			be = "silent"
+		}
+		head := strings.SplitN(screenOf(a), "\n", 2)[0]
+		if !strings.Contains(head, a.s.keyName()) || strings.HasSuffix(strings.TrimSpace(head), be) != (w == wideW) {
+			t.Fatalf("at %d columns the header reads %q", w, head)
+		}
+	}
+}
+
+// TestTheBarsFirstKeysAreWhatAPlaceIsFor: on the smallest screen the two rows of
+// keys still name what the place is for: in the list the other lists, hearing,
+// writing and a new entry, in a pattern hearing, the keyboard and undo.
+func TestTheBarsFirstKeysAreWhatAPlaceIsFor(t *testing.T) {
+	a := newApp(t, minW, minH)
+	if err := RunScript(a.s, strings.NewReader("new pattern bp")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("bp")
+	bar := func() string {
+		a.dirty = true
+		press(a, terminal.KeyNone, 0)
+		return strings.Join(strings.Split(screenOf(a), "\n")[minH-2:minH], "\n")
+	}
+	for _, k := range []string{"h/l lists", "space hear", "enter mix", "e write", "n new", "? keys", "^Q quit"} {
+		if got := bar(); !strings.Contains(got, k) {
+			t.Fatalf("the list's keys lack %q:\n%s", k, got)
+		}
+	}
+	press(a, terminal.KeyRune, 'e')
+	for _, k := range []string{"enter place", "space hear", "i keyboard", "u undo", "esc list", "? keys", "^Q quit"} {
+		if got := bar(); !strings.Contains(got, k) {
+			t.Fatalf("a pattern's keys lack %q:\n%s", k, got)
+		}
+	}
+}
+
 // TestTheFilesAreSynthsLastList: h from the patterns and l from the voices show
 // the files where the lists stand, with no box; the keys that work everywhere
 // work in them, S saves the sounds into the directory, they are still the list

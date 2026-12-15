@@ -625,12 +625,12 @@ func (a *tuiApp) editPlay() {
 // track is one
 func (a *tuiApp) gridBar() []keyHelp {
 	if a.ed != nil && a.ed.roll {
-		return []keyHelp{{"h/l", "step"}, {"j/k", "pitch"}, {"enter", "place or remove"}, {"- =", "velocity"}, {"[ ]", "length"},
-			{", .", "shift"}, {"r", "grid"}, {"i", "keyboard"}, {"u", "undo"}, {"space", "hear"}, {"c", "chance"}}
+		return []keyHelp{{"h/l", "step"}, {"j/k", "pitch"}, {"enter", "place"}, {"space", "hear"}, {", .", "shift"}, {"i", "keyboard"},
+			{"u", "undo"}, {"- =", "velocity"}, {"[ ]", "length"}, {"r", "grid"}, {"c", "chance"}}
 	}
-	return []keyHelp{{"j/k", "track"}, {"h/l", "step"}, {"enter", "place or remove"}, {"- =", "velocity"}, {"[ ]", "length"},
-		{", .", "pitch"}, {"t", "voice"}, {"a", "track"}, {"i", "keyboard"}, {"u", "undo"}, {"space", "hear"}, {"r", "roll"},
-		{"s", "steps"}, {"m", "mute"}, {"y/p", "yank/paste"}, {"c", "chance"}}
+	return []keyHelp{{"j/k", "track"}, {"h/l", "step"}, {"enter", "place"}, {"space", "hear"}, {", .", "pitch"}, {"i", "keyboard"},
+		{"u", "undo"}, {"- =", "velocity"}, {"[ ]", "length"}, {"t", "voice"}, {"a", "track"}, {"r", "roll"}, {"s", "steps"},
+		{"m", "mute"}, {"y/p", "yank/paste"}, {"c", "chance"}}
 }
 
 // gridFit is how a pattern's steps lie across a width: cw cells a step and a
@@ -765,7 +765,7 @@ func (a *tuiApp) editRule(r tui.Region, d *audio.PatternDef) {
 	name := tui.Truncate(d.Name, w)
 	r.Text(0, 0, name, th.HeaderFg, th.Bg, terminal.AttrBold)
 	x := tui.RuneLen(name)
-	r.Text(x, 0, tui.Truncate(" · "+strings.Join(parts, " · "), max(w-x, 0)), th.HintFg, th.Bg, terminal.AttrNone)
+	r.Text(x, 0, fitParts(" · "+strings.Join(parts, " · "), max(w-x, 0)), th.HintFg, th.Bg, terminal.AttrNone)
 }
 
 // renderGrid draws the grid: the ruler, the tracks or the roll of one, named
@@ -1126,7 +1126,7 @@ func (a *tuiApp) drawCursorLine(r tui.Region, d *audio.PatternDef) {
 	if tr.Humanize > 0 {
 		parts = append(parts, "humanize "+fmtF(tr.Humanize))
 	}
-	r.Text(2, 0, tui.Truncate(strings.Join(parts, " · "), r.W-2), th.Fg, th.Bg, terminal.AttrNone)
+	r.Text(2, 0, fitParts(strings.Join(parts, " · "), r.W-2), th.Fg, th.Bg, terminal.AttrNone)
 }
 
 // pitchWord names a note of a track: its pitch, or its degree and octave on a

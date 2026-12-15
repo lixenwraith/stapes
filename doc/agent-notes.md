@@ -247,6 +247,8 @@ proves wrong or that a document now states, and link the document instead.
   line that says what Enter does reads the fields' nodes and how many rows of
   the keys page are left, which each sets as it draws. The rip form draws
   inside the body, not the root, or it covers those rows on a 60×16 screen.
+- A TUI line joined of parts by ` · ` is fitted with `fitParts`, which drops
+  whole parts from its end: the part a reader can least lose goes first.
 - The command line stays open after Enter, so a key test that runs a line and
   goes on presses Esc first; `song` is a long verb, so a test settles after
   Space on a song's row.

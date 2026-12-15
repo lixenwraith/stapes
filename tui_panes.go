@@ -539,7 +539,7 @@ func (a *tuiApp) renderHeader(r tui.Region) {
 	if g.silent || be == "" {
 		be = "silent"
 	}
-	secs = append(secs, tui.BarSection{Value: be, ValueStyle: lab, Priority: 2})
+	secs = append(secs, tui.BarSection{Value: be, ValueStyle: lab, Priority: 1})
 	r.Sub(tw, 0, r.W-tw, 1).StatusBar(0, secs, tui.BarOpts{Bg: th.HeaderBg, Align: tui.BarAlignRight,
 		SepStyle: tui.Style{Fg: th.Border}})
 }
@@ -552,15 +552,16 @@ func transportPos(bar int64, step int, m audio.Meter) string {
 	return fmt.Sprintf("%d.%d.%d", bar+1, in/per+1, in%per+1)
 }
 
-// wideW is the width from which a row's fields stand beside the list; under it
-// they have the width to themselves while the keys are in them
+// wideW is the width from which the mix, or a row's fields, stand beside the
+// list. Under it one thing has the width: the list, the mix on the rows its
+// entries leave, or the fields while the keys are in them.
 const wideW = 80
 
 // renderSynth lays Synth out with no frame around anything: the lists named on
 // the first row, the one shown lit, and on the last row what is unsaved, when
 // something is. Beside a list of entries stands the mix, or the fields of the
 // row: a sound's and a voice's all along, a pattern's while the keys are in
-// them. The files have the width.
+// them. The files have the width, and under wideW so does whatever is shown.
 func (a *tuiApp) renderSynth(r tui.Region) {
 	th := &a.theme
 	x := 1
@@ -601,6 +602,12 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 		return
 	case in && r.W < wideW:
 		a.renderFields(rest.Sub(1, 0, rest.W-2, rest.H))
+		return
+	case r.W < wideW:
+		if a.kind == kindPattern { // the heads, the entries or the word that there are none, a blank row
+			rest = a.stackBelow(rest, max(len(a.listRows()), 2)+2)
+		}
+		a.renderList(rest)
 		return
 	}
 	listR, sideR := tui.SplitHFixed(rest, min(max(r.W*2/5, 30), 52)-2)
@@ -1020,8 +1027,9 @@ func (a *tuiApp) logFg(l string) color.RGB {
 	return a.theme.Fg
 }
 
-// stackBelow gives the pattern in hand the rows it wants and the rest of the body
-// to the mix, on a screen with rows to spare for it. It returns the pattern's.
+// stackBelow gives what stands over the mix, the pattern in hand or a narrow
+// screen's list, the rows it wants and the rest of the body to the mix, on a
+// screen with rows to spare for it. It returns the rows above the mix.
 func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
 	if r.H-want < 3 { // the mix's line and a slot with a track
 		return r
@@ -1029,6 +1037,20 @@ func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
 	top, mix := tui.SplitVFixed(r, want)
 	a.renderMix(mix.Sub(1, 0, mix.W-2, mix.H), a.mixFrom())
 	return top
+}
+
+// fitParts fits a line of parts joined by " · " into w cells by dropping whole
+// parts from its end, so that what stays reads whole. A first part too long is
+// cut as any text is.
+func fitParts(s string, w int) string {
+	for tui.RuneLen(s) > w {
+		i := strings.LastIndex(s, " · ")
+		if i < 0 {
+			return tui.Truncate(s, w)
+		}
+		s = s[:i]
+	}
+	return s
 }
 
 // footH is the frame's rows under the body: the log's last line, the line that
@@ -1054,7 +1076,7 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 	default:
 		line.Fill(th.FocusBg)
 		s, fg := a.enterLine()
-		line.Text(1, 0, tui.Truncate(s, line.W-2), fg, th.FocusBg, terminal.AttrNone)
+		line.Text(1, 0, fitParts(s, line.W-2), fg, th.FocusBg, terminal.AttrNone)
 	}
 	bar := r.Sub(0, 2, r.W, 2)
 	bar.Fill(th.HeaderBg)
@@ -1167,11 +1189,11 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 	case a.focus == focusFields:
 		keys, back = []keyHelp{{"j/k", "move"}, {"h/l", "fold"}, {"enter", "edit"}, {"a", "add"}, {"x", "del"}, {"space", "hear"}}, "list"
 	case a.kind == kindPattern:
-		keys = []keyHelp{{"j/k", "move"}, {"space", "hear"}, {"enter", "in or out of the mix"}, {"0-3", "a slot"}, {"m", "mute"}, {"e", "write"},
-			{"n", "new"}, {"d d", "delete"}, {"/", "find"}, {"h/l", "lists"}, {"^S", "save"}, {"s", "solo"}, {"f", "fields"}, {"c", "copy"}, {"u", "undo"}}
+		keys = []keyHelp{{"j/k", "move"}, {"h/l", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"m", "mute"},
+			{"0-3", "a slot"}, {"s", "solo"}, {"d d", "delete"}, {"/", "find"}, {"^S", "save"}, {"f", "fields"}, {"c", "copy"}, {"u", "undo"}}
 	default:
-		keys = []keyHelp{{"j/k", "move"}, {"space", "hear"}, {"enter", "its fields"}, {"n", "new"}, {"c", "copy"}, {"d d", "delete"},
-			{"u", "undo"}, {"/", "find"}, {"h/l", "lists"}, {"^S", "save"}}
+		keys = []keyHelp{{"j/k", "move"}, {"h/l", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"c", "copy"},
+			{"d d", "delete"}, {"u", "undo"}, {"/", "find"}, {"^S", "save"}}
 	}
 	if back != "" {
 		return keys, append([]keyHelp{{"esc", back}}, out...)

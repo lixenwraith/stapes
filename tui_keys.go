@@ -241,8 +241,8 @@ func cmpInts(pairs ...int) int {
 }
 
 // keysBar is the keyboard's keys as the frame shows them
-var keysBar = []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"↑↓", "voice"}, {"←→", "octave"}, {"- =", "velocity"}, {"[ ]", "length"},
-	{"space", "hear"}, {"\\", "bars"}, {"⌫", "drop a note"}}
+var keysBar = []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
+	{"[ ]", "length"}, {"⌫", "drop a note"}, {"\\", "bars"}}
 
 // whiteKeys counts the keyboard's white keys
 var whiteKeys = func() int {
@@ -301,7 +301,7 @@ func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	}
 	lo := audio.MIDINote(audio.NoteC, k.oct)
 	info := fmt.Sprintf("%s · %s–%s · note %s", a.s.keyName(), noteName(lo), noteName(lo+len(keyCaps)-1), stepsWord(k.dur))
-	c.Text(0, 1, tui.Truncate(info, c.W), th.Fg, th.Bg, terminal.AttrNone)
+	c.Text(0, 1, fitParts(info, c.W), th.Fg, th.Bg, terminal.AttrNone)
 	if k.rec {
 		take := fmt.Sprintf("● recording · %s", plural(len(k.take), "note"))
 		if tx := c.W - tui.RuneLen(take); tx > tui.RuneLen(info)+1 {

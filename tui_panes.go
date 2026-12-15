@@ -32,6 +32,7 @@ type LogBuffer struct {
 	lines []string
 	part  string
 	max   int
+	at    time.Time // when the newest line came
 }
 
 func NewLogBuffer(max int) *LogBuffer { return &LogBuffer{max: max} }
@@ -41,6 +42,16 @@ func (l *LogBuffer) Lines() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return slices.Clone(l.lines)
+}
+
+// newest is the newest line and when it came, ok false while the buffer is empty
+func (l *LogBuffer) newest() (line string, at time.Time, ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.lines) == 0 {
+		return "", time.Time{}, false
+	}
+	return l.lines[len(l.lines)-1], l.at, true
 }
 
 // tail is the last n lines, fewer when the buffer holds fewer
@@ -66,7 +77,7 @@ func (l *LogBuffer) Write(p []byte) (int, error) {
 }
 
 func (l *LogBuffer) push(s string) {
-	l.lines = append(l.lines, s)
+	l.lines, l.at = append(l.lines, s), time.Now()
 	if n := len(l.lines) - l.max; n > 0 {
 		l.lines = slices.Delete(l.lines, 0, n)
 	}
@@ -839,7 +850,7 @@ func (a *tuiApp) mixRows() []mixRow {
 
 // mixLabW is the mix's column of slot numbers and roles, and under them the
 // tracks' instruments
-const mixLabW = 9
+const mixLabW = 14
 
 // timeline is a window of the sequencer's four-bar cycle: bars of meter m, of cw
 // cells a step, a gap between the beats the bar is felt in
@@ -875,7 +886,7 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 	g, th := a.sig, &a.theme
 	pat := audio.GetPattern(g.slots[row.slot])
 	if row.trk < 0 {
-		r.Text(0, 0, fmt.Sprintf("%d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, th.Bg, terminal.AttrBold)
+		r.Text(0, 0, fmt.Sprintf("slot %d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, th.Bg, terminal.AttrBold)
 		x := mixLabW
 		put := func(s string, fg color.RGB, attr terminal.Attr) {
 			s = tui.Truncate(s, r.W-x)
@@ -922,7 +933,7 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 	case g.tracks[row.slot].soloed&(1<<row.trk) != 0:
 		labFg = th.Selected
 	}
-	r.Text(2, 0, tui.Truncate(audio.InstrumentName(tr.Instr), mixLabW-3), labFg, th.Bg, terminal.AttrNone)
+	r.Text(2, 0, tui.Truncate(fmt.Sprintf("%d %s", row.trk, audio.InstrumentName(tr.Instr)), mixLabW-3), labFg, th.Bg, terminal.AttrNone)
 	bar := tl.m.Steps()
 	_, per := tl.m.Felt()
 	span := tl.bars * bar
@@ -992,10 +1003,27 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 		r.Text(1, 0, fitParts(a.promptHint, r.W-2), a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		return
 	}
-	if t := a.log.tail(1); len(t) > 0 {
-		r.Text(1, 0, tui.Truncate(t[0], r.W-2), a.logFg(t[0]), a.theme.Bg, terminal.AttrNone)
+	line, at, ok := a.log.newest()
+	if !ok {
+		return
 	}
+	until := at.Add(noteShows)
+	if a.logFg(line) == a.theme.Error {
+		until = at.Add(errorShows)
+	}
+	if !time.Now().Before(until) {
+		return // gone from the line; : shows the log
+	}
+	a.msgUntil = until
+	r.Text(1, 0, tui.Truncate(line, r.W-2), a.logFg(line), a.theme.Bg, terminal.AttrNone)
 }
+
+// noteShows and errorShows are how long the line over the keys shows what the
+// session said last, an error for longer; : shows all of it
+const (
+	noteShows  = 6 * time.Second
+	errorShows = 15 * time.Second
+)
 
 // drawBusy lays the frame out while a verb runs, reading nothing of the
 // session, which is the verb's: the frame the verb found, the log over the body
@@ -1209,6 +1237,9 @@ func (a *tuiApp) editLine() string {
 		return "enter adds the first track · i brings the keyboard"
 	}
 	tr := &d.Track[b.trk]
+	if b.onName {
+		return fmt.Sprintf("the name of track %d · → goes to its steps · %s", b.trk, a.hearWords(d.Name))
+	}
 	enter := "enter places a hit"
 	switch idx, tonal := a.targets(d), a.tonalTrack(d); {
 	case len(idx) > 0 && tonal:
@@ -1266,7 +1297,7 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 			}
 		}
 	case a.view == viewEdit && a.focus == focusKeys:
-		keys, back = keysBar, "grid"
+		keys, back = a.keysBar(), "grid"
 	case a.view == viewEdit:
 		keys, back = a.gridBar(), "list"
 	case a.focus == focusFields:

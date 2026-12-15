@@ -93,10 +93,6 @@ func (a *tuiApp) keysKey(ev terminal.Event) {
 		k.oct = max(k.oct-1, 0)
 	case terminal.KeyRight:
 		k.oct = min(k.oct+1, 7)
-	case terminal.KeyBackspace, terminal.KeyCtrlH:
-		if n := len(k.take); n > 0 {
-			k.take = k.take[:n-1]
-		}
 	case terminal.KeyRune:
 		a.keysRune(ev.Rune)
 	}
@@ -136,6 +132,22 @@ func (a *tuiApp) keysRune(r rune) {
 		if k.rec {
 			a.captureNote(midi)
 		}
+	}
+}
+
+// dropTakeNote is Delete, or Backspace, at the keyboard: the take's last note
+// goes, and the line over the keys says which, or why there was none to drop
+func (a *tuiApp) dropTakeNote() {
+	k := &a.keys
+	switch n := len(k.take); {
+	case n > 0:
+		last := k.take[n-1]
+		k.take = k.take[:n-1]
+		fmt.Fprintf(a.log, "dropped %s from the take, %s left\n", noteName(last.midi), plural(n-1, "note"))
+	case k.rec:
+		fmt.Fprintln(a.log, "the take holds no note yet: del drops its last note")
+	default:
+		fmt.Fprintln(a.log, "no take is recorded: enter starts one · in the grid, esc away, del deletes a note or a track")
 	}
 }
 
@@ -240,9 +252,16 @@ func cmpInts(pairs ...int) int {
 	return 0
 }
 
-// keysBar is the keyboard's keys as the frame shows them
-var keysBar = []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
-	{"[ ]", "length"}, {"⌫", "drop a note"}, {"\\", "bars"}, {"^Z", "undo"}, {"del del", "delete"}}
+// keysBar is the keyboard's keys as the frame shows them; del drops a take's
+// last note, so it shows while a take is recorded
+func (a *tuiApp) keysBar() []keyHelp {
+	keys := []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
+		{"[ ]", "length"}}
+	if a.keys.rec {
+		keys = append(keys, keyHelp{"del", "drop last note"})
+	}
+	return append(keys, keyHelp{"\\", "bars"}, keyHelp{"^Z", "undo"})
+}
 
 // whiteKeys counts the keyboard's white keys
 var whiteKeys = func() int {

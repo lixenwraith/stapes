@@ -112,10 +112,13 @@ type engineSig struct {
 // and every audition goes through Execute, the keys assembling command lines, so
 // nothing the TUI can do is unreachable from a script.
 type tuiApp struct {
-	s     *Session
-	term  terminal.Terminal
-	log   *LogBuffer
-	theme palette
+	s    *Session
+	term terminal.Terminal
+	log  *LogBuffer
+	// msgUntil is when the line over the keys stops showing what the session said
+	// last; a tick past it lays the frame out again without it
+	msgUntil time.Time
+	theme    palette
 
 	w, h  int
 	quit  bool
@@ -658,6 +661,9 @@ func (a *tuiApp) tick() {
 	}
 	if a.keys.decay() || a.engineSig() != a.sig {
 		a.dirty = true
+	}
+	if !a.msgUntil.IsZero() && !time.Now().Before(a.msgUntil) {
+		a.msgUntil, a.dirty = time.Time{}, true
 	}
 }
 

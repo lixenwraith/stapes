@@ -33,6 +33,7 @@ type editState struct {
 	top       int  // the first track row shown, or the roll's highest pitch
 	left      int  // the first step shown when the pattern is wider than the view
 	rh        int  // rows a track takes, more on a tall screen
+	onName    bool // the cursor is on its track's name, left of the steps
 	// what the next note placed takes, carried from the last one touched
 	deg, oct, dur int
 }
@@ -128,8 +129,8 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 		a.editHear()
 	case ev.Key == terminal.KeyEnter && a.focus == focusKeys:
 		a.toggleRecord(d)
-	case ev.Key == terminal.KeyDelete && a.focus == focusKeys:
-		a.editDelete() // no track is under a cursor here: Delete is the pattern's, Backspace the take's
+	case isDelete(ev) && a.focus == focusKeys:
+		a.dropTakeNote() // the take's, the only thing at the keyboard a delete can mean
 	case a.focus == focusKeys:
 		a.keysKey(ev)
 	case ev.Key == terminal.KeyEnter:
@@ -233,17 +234,29 @@ func (a *tuiApp) gridDelete(d *audio.PatternDef) {
 	default:
 		tr := &d.Track[b.trk]
 		if a.armDelete(fmt.Sprintf("track:%s.%d", b.name, b.trk),
-			fmt.Sprintf("delete track %d (%s, %d events)? del again deletes it", b.trk+1, tr.Instr, len(tr.Event))) {
+			fmt.Sprintf("delete track %d, %s with %s? del again deletes it", b.trk, tr.Instr, a.trackHolds(tr))) {
 			a.exec(fmt.Sprintf("del %s.track.%d", b.name, b.trk))
 		}
 	}
 }
 
+// trackHolds says what a track holds, hits for a drum, notes for a voice
+func (a *tuiApp) trackHolds(tr *audio.TrackDef) string {
+	if in, ok := audio.InstrumentByName(tr.Instr); ok && in.IsDrum() {
+		return plural(len(tr.Event), "hit")
+	}
+	return plural(len(tr.Event), "note")
+}
+
+// trackName is how the screen names a track: its number, from 0 as in a
+// command's path and as the slots count, and its voice
+func trackName(i int, tr *audio.TrackDef) string { return fmt.Sprintf("track %d %s", i, tr.Instr) }
+
 // targets are the events the cursor edits: every one starting at its step on its
 // track, or in the roll the one at its pitch
 func (a *tuiApp) targets(d *audio.PatternDef) []int {
 	b := a.ed
-	if b.trk < 0 || b.trk >= len(d.Track) {
+	if b.onName || b.trk < 0 || b.trk >= len(d.Track) {
 		return nil
 	}
 	var out []int
@@ -265,9 +278,23 @@ func (a *tuiApp) tonalTrack(d *audio.PatternDef) bool {
 
 func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 	b := a.ed
+	// Left of a track's first step is its name, where del deletes the track; any
+	// move along the steps leaves it, up and down keep to the names
+	wasOn := b.onName
 	switch {
+	case ev.Key == terminal.KeyUp || r == 'k' || ev.Key == terminal.KeyDown || r == 'j':
+	case ev.Key == terminal.KeyLeft || r == 'h' || ev.Key == terminal.KeyRight || r == 'l', isDelete(ev):
+	case strings.ContainsRune("mtTJKyYf", r) && r != 0, ev.Key == terminal.KeyCtrlD: // the track's own keys
+	default:
+		b.onName = false
+	}
+	switch {
+	case (ev.Key == terminal.KeyLeft || r == 'h') && b.step == 0 && !b.roll && len(d.Track) > 0:
+		b.onName = true
 	case ev.Key == terminal.KeyLeft || r == 'h':
 		b.step--
+	case (ev.Key == terminal.KeyRight || r == 'l') && wasOn:
+		b.onName = false
 	case ev.Key == terminal.KeyRight || r == 'l':
 		b.step++
 	case r == 'H':
@@ -424,6 +451,9 @@ func (a *tuiApp) editClamp() {
 	if b.roll && !a.tonalTrack(d) {
 		b.roll = false
 	}
+	if b.roll || len(d.Track) == 0 {
+		b.onName = false
+	}
 }
 
 // rollStart is the pitch the roll opens on: the cursor step's note, else the
@@ -469,6 +499,10 @@ func (a *tuiApp) gridToggle(d *audio.PatternDef) {
 	b := a.ed
 	if len(d.Track) == 0 {
 		a.addTrack(d)
+		return
+	}
+	if b.onName {
+		fmt.Fprintf(a.log, "enter places a note on a step: → goes to track %d's steps\n", b.trk)
 		return
 	}
 	if a.gridRemove(d) {
@@ -639,8 +673,12 @@ func (a *tuiApp) gridBar() []keyHelp {
 		return []keyHelp{{"←→", "step"}, {"↑↓", "pitch"}, {"enter", "place"}, {"space", "hear"}, {", .", "shift"}, {"i", "keyboard"},
 			{"^Z", "undo"}, {"del", "delete"}, {"- =", "velocity"}, {"[ ]", "length"}, {"r", "grid"}, {"c", "chance"}, {"^Y", "redo"}}
 	}
+	del := keyHelp{"del", "delete"}
+	if a.ed != nil && a.ed.onName {
+		del.what = "delete track"
+	}
 	return []keyHelp{{"↑↓", "track"}, {"←→", "step"}, {"enter", "place"}, {"space", "hear"}, {", .", "pitch"}, {"i", "keyboard"},
-		{"^Z", "undo"}, {"del", "delete"}, {"- =", "velocity"}, {"[ ]", "length"}, {"t", "voice"}, {"a", "track"}, {"r", "roll"},
+		{"^Z", "undo"}, del, {"- =", "velocity"}, {"[ ]", "length"}, {"t", "voice"}, {"a", "track"}, {"r", "roll"},
 		{"s", "steps"}, {"m", "mute"}, {"^D", "duplicate"}, {"y/p", "yank/paste"}, {"c", "chance"}, {"^Y", "redo"}}
 }
 
@@ -789,7 +827,9 @@ func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit) {
 		play = a.sig.step % d.Steps
 	}
 	if b.roll {
-		c.Text(2, 0, tui.Truncate(d.Track[b.trk].Instr, gridLabW-3), th.HeaderFg, th.Bg, terminal.AttrBold)
+		c.Text(2, 0, tui.Truncate(fmt.Sprintf("%d %s", b.trk, d.Track[b.trk].Instr), gridLabW-3), th.HeaderFg, th.Bg, terminal.AttrBold)
+	} else if len(d.Track) > 0 {
+		c.Text(2, 0, "tracks", th.HintFg, th.Bg, terminal.AttrNone)
 	}
 	a.drawRuler(c.Sub(gridLabW, 0, c.W-gridLabW, 1), g, play)
 	rows := min(a.gridRows(d)*b.rh, max(c.H-2, 0))
@@ -878,7 +918,8 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		y := row * rh
 		tr := &d.Track[ti]
 		instr, _ := audio.InstrumentByName(tr.Instr)
-		lab := "  " + tui.Truncate(tr.Instr, labW-4)
+		num := strconv.Itoa(ti) + " "
+		lab := "  " + num + tui.Truncate(tr.Instr, labW-4-len(num))
 		if tr.FollowChord {
 			lab += "~"
 		}
@@ -889,10 +930,14 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		case ti == b.trk:
 			labFg = th.HeaderFg
 		}
+		labBg := th.Bg
 		if ti == b.trk {
 			lab = "›" + lab[1:]
+			if b.onName {
+				labBg, lab = th.CursorBg, tui.PadRight(lab, labW-1)
+			}
 		}
-		r.Text(0, y+mid, lab, labFg, th.Bg, terminal.AttrNone)
+		r.Text(0, y+mid, lab, labFg, labBg, terminal.AttrNone)
 
 		held := make([]int, d.Steps) // steps a note started earlier still sounds
 		starts := make([]bool, d.Steps)
@@ -1108,20 +1153,23 @@ func (a *tuiApp) drawCursorLine(r tui.Region, d *audio.PatternDef) {
 	}
 	tr := &d.Track[b.trk]
 	m := d.Signature()
-	parts := []string{fmt.Sprintf("step %d/%d (%s)", b.step+1, d.Steps, transportPos(int64(b.step/m.Steps()), b.step, m))}
+	if b.onName {
+		r.Text(2, 0, fitParts(fmt.Sprintf("%s · %s · del deletes it · ^D duplicates it · m mutes it · J K move it", trackName(b.trk, tr), a.trackHolds(tr)), r.W-2),
+			th.Fg, th.Bg, terminal.AttrNone)
+		return
+	}
+	parts := []string{trackName(b.trk, tr), fmt.Sprintf("step %d/%d (%s)", b.step+1, d.Steps, transportPos(int64(b.step/m.Steps()), b.step, m))}
 	idx := a.targets(d)
 	switch {
 	case len(idx) == 0 && b.roll:
 		oct, deg := a.splitPitch(b.pitch)
-		parts = append(parts, tr.Instr+" "+a.pitchWord(tr, audio.StepDef{Deg: deg, Oct: oct}), "empty")
+		parts = append(parts, a.pitchWord(tr, audio.StepDef{Deg: deg, Oct: oct}), "empty")
 	case len(idx) == 0:
-		parts = append(parts, tr.Instr, "empty")
+		parts = append(parts, "empty", fmt.Sprintf("del asks to delete track %d", b.trk))
 	default:
 		e := tr.Event[idx[0]]
 		if a.tonalTrack(d) {
-			parts = append(parts, tr.Instr+" "+a.pitchWord(tr, e), stepsWord(max(e.Dur, 1)))
-		} else {
-			parts = append(parts, tr.Instr)
+			parts = append(parts, a.pitchWord(tr, e), stepsWord(max(e.Dur, 1)))
 		}
 		parts = append(parts, "vel "+fmtF(e.Vel))
 		if c := cmpF(e.Prob, 1); c < 1 {

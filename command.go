@@ -288,6 +288,16 @@ var (
 		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},
 		{"esc", "back a level, the keyboard to the grid and the grid to the list; the pattern stays, ^S saves it"},
 	}}
+	helpNames = helpSection{"the parts, by name", []keyHelp{
+		{"pattern", "what a slot plays: its tracks over its steps, named on the top line"},
+		{"track", "a row of the pattern, one voice, counted from 0 as a command's path counts it: track 2 is new_1.track.2"},
+		{"track's name", "the start of a row, the number and the voice; ← on the first step goes there, and del there deletes the track"},
+		{"step", "a column, a sixteenth note; the ruler numbers the bars and dots the beats, counted from 1 as music is"},
+		{"hit, note", "what a step of a drum's track holds, and of a voice's"},
+		{"take", "notes played on the keyboard while recording, written in as a new track"},
+		{"mix", "the four slots playing together, under the pattern"},
+		{"slot", "one place in the mix, 0 to 3, named for the part it plays: rhythm, melody, fill, bass"},
+	}}
 	helpKeys = helpSection{"keyboard", []keyHelp{
 		{"enter", "record a take over the pattern's length; again writes it in, a track a voice"},
 		{"z s x … m", "play the first octave from C, q 2 w … u the second"},
@@ -298,13 +308,12 @@ var (
 		{"- =", "velocity"},
 		{"[ ]", "note length"},
 		{"\\", "the pattern's length: 1, 2 or 4 bars"},
-		{"⌫", "drop the take's last note"},
-		{"del del", "delete the pattern, out of its slot too, on the second press"},
+		{"del", "drop the take's last note while one is recorded; Backspace does the same"},
 	}}
 	helpGrid = helpSection{"grid", []keyHelp{
-		{"← →", "step; H L a beat, PgUp PgDn a bar, Home End the ends"},
+		{"← →", "step; H L a beat, PgUp PgDn a bar, Home End the ends; ← on the first step goes to the track's name, → back"},
 		{"↑ ↓", "track; in the roll, pitch (PgUp PgDn an octave)"},
-		{"del", "remove the note or the hit at the cursor. On a step with none, delete the track, and in a pattern with no track the pattern, out of its slot too, each on the second press"},
+		{"del", "remove the note or the hit at the cursor. On the track's name, or a step with none, delete the track, and in a pattern with no track the pattern, out of its slot too, each on the second press; Backspace does the same"},
 		{"E4 C# c", "a note's name: whole, without its octave, or a sharp as its letter small, as its room allows; a track that follows the chord shows degrees"},
 		{"- = 1-9 0", "velocity: nudge it; .1 to 1"},
 		{"c", "chance: 1, .75, .5, .25"},
@@ -356,7 +365,7 @@ var (
 	helpFiles = helpSection{"files", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},
 		{"enter", "open the directory; load the document (sounds or patterns by its tables); on a recording or a MIDI file, ask on the line for its rip: " + ripSpec + ", a refusal said over the line, which stays open"},
-		{"⌫", "up a directory"},
+		{"bksp", "up a directory"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
 		{"s S", "save the patterns, the sounds into this directory under a name asked for"},
 		{"← →", "the list before, after: the voices, the patterns"},
@@ -377,14 +386,14 @@ func (a *tuiApp) helpFor() []helpSection {
 	case a.view != viewEdit || a.ed == nil:
 		return []helpSection{helpList}
 	case a.focus == focusKeys:
-		return []helpSection{helpEditor, helpKeys}
+		return []helpSection{helpEditor, helpNames, helpKeys}
 	}
-	return []helpSection{helpEditor, helpGrid}
+	return []helpSection{helpEditor, helpNames, helpGrid}
 }
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpList, helpEditor, helpKeys, helpGrid, helpFiles, helpRips, helpRip, helpGlobal} {
+		for _, sec := range []helpSection{helpList, helpEditor, helpKeys, helpGrid, helpNames, helpFiles, helpRips, helpRip, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)

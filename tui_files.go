@@ -251,7 +251,7 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"↑↓", "move"}, {"enter", "open"}, {"⌫", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+var filesBar = []keyHelp{{"↑↓", "move"}, {"enter", "open"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
 	{"←→", "lists"}, {"^S", "save"}, {"^Z", "undo"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on
@@ -259,7 +259,7 @@ func (a *tuiApp) filesLine() string {
 	row, ok := a.files.selected()
 	switch ext := strings.ToLower(filepath.Ext(row.name)); {
 	case !ok:
-		return "nothing here · ⌫ goes up a directory"
+		return "nothing here · bksp goes up a directory"
 	case row.up:
 		return "enter goes up a directory"
 	case row.dir:

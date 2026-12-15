@@ -193,9 +193,14 @@ func cmdNote(s *Session, a []string) error {
 		instr = i
 	}
 	s.eng.TriggerMelodyNote(midi, vel, steps*audio.SamplesPerStep(s.bpm), instr)
-	// Tonal voices live in the sequencer and only sound while Generate runs.
-	if !s.eng.IsMusicPlaying() {
-		fmt.Fprintln(s.out, "note queued, but the transport is stopped — `music start` to hear tonal voices")
+	// Tonal voices live in the sequencer and only sound while Generate runs. A
+	// start just asked for is on the audio thread ahead of the note, which sounds.
+	switch {
+	case s.eng.IsMusicPlaying(), time.Since(s.startAsked) < startTakes:
+	case s.eng.IsMusicMuted():
+		fmt.Fprintln(s.out, "the note is silent: music is muted — `mute none` to hear tonal voices")
+	default:
+		fmt.Fprintln(s.out, "the note is silent: the transport is stopped — `music start` to hear tonal voices")
 	}
 	return nil
 }
@@ -245,6 +250,10 @@ func (s *Session) setSlot(slot int, id audio.PatternID, fade int, quantize bool)
 	s.slots[slot] = id
 }
 
+// startTakes is how long the audio thread may take to set the transport running
+// after music start: a note asked for meanwhile is not called silent
+const startTakes = time.Second
+
 func cmdMusic(s *Session, a []string) error {
 	// The transport is the caller's from here: a pattern sounding alone ends, and
 	// no longer starts it again
@@ -254,13 +263,18 @@ func cmdMusic(s *Session, a []string) error {
 	}
 	switch a[0] {
 	case "start":
+		if s.eng.IsMusicMuted() {
+			fmt.Fprintln(s.out, "music is muted — `mute none` to hear it, then start it again")
+			return nil
+		}
 		s.eng.StartMusic()
+		s.startAsked = time.Now()
 	case "stop":
 		s.eng.StopMusic()
-		s.song = nil // a song being conducted ends with the transport
+		s.song, s.startAsked = nil, time.Time{} // a song being conducted ends with the transport
 	case "reset":
 		s.eng.ResetMusic()
-		s.song = nil
+		s.song, s.startAsked = nil, time.Time{}
 		// the reset empties the sequencer's slots: they take the session's again,
 		// each pattern under the track mask the engine holds for it
 		for slot, id := range s.slots {

@@ -916,7 +916,7 @@ func TestDeleteInAPatternTakesTheNoteThenTheTrack(t *testing.T) {
 		t.Fatalf("Delete on a hit must take it at once, got %q:\n%s", got, logOf(a))
 	}
 	press(a, terminal.KeyDelete, 0)
-	if d, _ := a.s.pats.get("gd"); len(d.Track) != 1 || !strings.HasSuffix(logOf(a), "delete track 1 (kick, 0 events)? del again deletes it") {
+	if d, _ := a.s.pats.get("gd"); len(d.Track) != 1 || !strings.HasSuffix(logOf(a), "delete track 0, kick with 0 hits? del again deletes it") {
 		t.Fatalf("Delete on an empty step must ask for the track:\n%s", logOf(a))
 	}
 	press(a, terminal.KeyDelete, 0)
@@ -1569,13 +1569,14 @@ func TestTheMixShowsTheSelectionsSlot(t *testing.T) {
 	waitFor(t, func() bool { return a.s.eng.SlotPattern(0) == big && a.s.eng.SlotPattern(3) == one }, "big and one must reach their slots")
 	a.cursorTo("big")
 	press(a, terminal.KeyNone, 0)
-	if scr := screenOf(a); !strings.Contains(scr, "0 rhythm big") || strings.Count(scr, "  kick   ") != 12 {
+	kicks := regexp.MustCompile(`\b\d{1,2} kick `)
+	if scr := screenOf(a); !strings.Contains(scr, "slot 0 rhythm big") || len(kicks.FindAllString(scr, -1)) != 12 {
 		t.Fatalf("on big: want the mix from slot 0, its twelve tracks whole:\n%s", scr)
 	}
 	a.cursorTo("one")
 	a.dirty = true
 	press(a, terminal.KeyNone, 0)
-	if scr := screenOf(a); strings.Contains(scr, "0 rhythm big") || !strings.Contains(scr, "3 bass   one") || strings.Count(scr, "  kick   ") != 1 {
+	if scr := screenOf(a); strings.Contains(scr, "slot 0 rhythm big") || !strings.Contains(scr, "slot 3 bass   one") || len(kicks.FindAllString(scr, -1)) != 1 {
 		t.Fatalf("on one: want the mix from a later slot, slot 3 and its track whole:\n%s", scr)
 	}
 }
@@ -2008,8 +2009,18 @@ func TestNewPatternPlaysAlongAndGoes(t *testing.T) {
 	}
 
 	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyDelete})
+	if !s.pats.has("new_1") || a.focus != focusKeys {
+		t.Fatal("Delete at the keyboard is the take's, never the pattern's")
+	}
+	// In the grid, on the track's name, del del deletes the track, and then the
+	// pattern, with no track left
+	for _, k := range []terminal.Event{{Type: terminal.EventKey, Key: terminal.KeyEscape}, {Type: terminal.EventKey, Key: terminal.KeyLeft},
+		{Type: terminal.EventKey, Key: terminal.KeyDelete}, {Type: terminal.EventKey, Key: terminal.KeyDelete}} {
+		a.editorKey(k)
+	}
+	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyDelete})
 	if !s.pats.has("new_1") || a.view != viewEdit || !strings.HasSuffix(strings.Join(a.log.lines, "\n"), "out of its slot too") {
-		t.Fatal("the first Delete must ask and leave new_1 open")
+		t.Fatal("the first Delete on a pattern with no track must ask and leave new_1 open")
 	}
 	a.editorKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyDelete})
 	if s.pats.has("new_1") || a.view != viewList {
@@ -9156,4 +9167,162 @@ func fft(x []float64) []complex128 {
 		out[k], out[k+n/2] = e[k]+t, e[k]-t
 	}
 	return out
+}
+
+// A note played just after music start sounds once the audio thread has the
+// start, so it is not called silent; one with the transport stopped, or the
+// music muted, says which and what to type
+func TestANoteJustAfterMusicStartIsNotCalledSilent(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	runOrFatal(t, s, &out, "music start\nnote 52 0.8 4 bass")
+	if o := out.String(); strings.Contains(o, "silent") {
+		t.Fatalf("a note right after music start was called silent:\n%s", o)
+	}
+	out.Reset()
+	runOrFatal(t, s, &out, "music stop\nnote 52 0.8 4 bass")
+	if o := out.String(); !s.eng.IsMusicPlaying() && !strings.Contains(o, "the transport is stopped — `music start`") {
+		t.Fatalf("a note with the transport stopped must say so:\n%s", o)
+	}
+	out.Reset()
+	runOrFatal(t, s, &out, "mute music\nmusic start\nnote 52 0.8 4 bass")
+	if o := out.String(); !strings.Contains(o, "music is muted — `mute none` to hear it, then start it again") ||
+		!strings.Contains(o, "the note is silent: music is muted — `mute none`") {
+		t.Fatalf("muted, music start and a note must each say the music is muted:\n%s", o)
+	}
+}
+
+// The line over the keys shows what the session said last for a few seconds,
+// an error for longer, and then clears; : still shows the log
+func TestTheLineOverTheKeysClearsItself(t *testing.T) {
+	a := newApp(t, 80, 24)
+	fmt.Fprintln(a.log, "a passing note")
+	a.dirty = true
+	a.render()
+	if !strings.Contains(screenOf(a), "a passing note") {
+		t.Fatalf("a new line must show over the keys:\n%s", screenOf(a))
+	}
+	age := func(d time.Duration) {
+		a.log.mu.Lock()
+		at := a.log.at
+		a.log.at = at.Add(-d)
+		a.log.mu.Unlock()
+		if !a.msgUntil.IsZero() { // as d passing would leave it
+			a.msgUntil = a.msgUntil.Add(-d)
+		}
+		a.tick()
+		a.render()
+	}
+	age(noteShows + time.Second)
+	if scr := screenOf(a); strings.Contains(scr, "a passing note") || !a.msgUntil.IsZero() {
+		t.Fatalf("a note must clear after %v:\n%s", noteShows, scr)
+	}
+	if !strings.Contains(logOf(a), "a passing note") {
+		t.Fatal("a cleared line must stay in the log")
+	}
+	fmt.Fprintln(a.log, "error: a thing went wrong")
+	age(noteShows + time.Second)
+	if !strings.Contains(screenOf(a), "error: a thing went wrong") {
+		t.Fatalf("an error must outlast a note:\n%s", screenOf(a))
+	}
+	age(errorShows + time.Second)
+	if strings.Contains(screenOf(a), "error: a thing went wrong") {
+		t.Fatalf("an error must clear after %v:\n%s", errorShows, screenOf(a))
+	}
+}
+
+// At the keyboard Delete and Backspace drop the take's last note and say which;
+// with no take they say how one starts, and the pattern is never deleted there
+func TestDeleteAtTheKeyboardDropsATakesLastNote(t *testing.T) {
+	a := newApp(t, 80, 24)
+	if err := Execute(a.s, "new pattern kb"); err != nil {
+		t.Fatal(err)
+	}
+	a.openEditor("kb", focusKeys)
+	press(a, terminal.KeyDelete, 0)
+	if _, ok := a.s.pats.get("kb"); !ok || !strings.Contains(logOf(a), "no take is recorded: enter starts one") {
+		t.Fatalf("Delete with no take must keep the pattern and say how a take starts:\n%s", logOf(a))
+	}
+	a.keys.rec = true
+	a.keys.take = []takeNote{{pos: 0, midi: 52, dur: 2, vel: 0.8}, {pos: 4, midi: 55, dur: 2, vel: 0.8}}
+	press(a, terminal.KeyBackspace, 0)
+	if len(a.keys.take) != 1 || !strings.Contains(logOf(a), "dropped "+noteName(55)+" from the take, 1 note left") {
+		t.Fatalf("Backspace must drop the take's last note: %d left\n%s", len(a.keys.take), logOf(a))
+	}
+	if !strings.Contains(screenOf(a), "del drop last note") {
+		t.Fatalf("while a take is recorded the keys must show del:\n%s", screenOf(a))
+	}
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if len(a.keys.take) != 0 || !strings.Contains(logOf(a), "the take holds no note yet") {
+		t.Fatalf("Delete must drop the rest, then say the take is empty: %d left\n%s", len(a.keys.take), logOf(a))
+	}
+	if _, ok := a.s.pats.get("kb"); !ok {
+		t.Fatal("Delete at the keyboard deleted the pattern")
+	}
+}
+
+// Left of a track's first step is its name: del there deletes the track on the
+// second press, enter places nothing, and the cursor line says what is there
+func TestLeftOfTheFirstStepIsTheTracksName(t *testing.T) {
+	a := newApp(t, 80, 24)
+	for _, l := range []string{"new pattern tn", "take tn bass 0:40:2 4:43:2"} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.openEditor("tn", focusGrid)
+	press(a, terminal.KeyDown, 0)
+	press(a, terminal.KeyLeft, 0)
+	scr := screenOf(a)
+	if !a.ed.onName || !strings.Contains(scr, "track 1 bass · 2 notes · del deletes it") || !strings.Contains(scr, "del delete track") {
+		t.Fatalf("← on the first step must go to the track's name and say so:\n%s", scr)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if d, _ := a.s.pats.get("tn"); len(d.Track[1].Event) != 2 {
+		t.Fatalf("enter on a track's name must place nothing: %d events", len(d.Track[1].Event))
+	}
+	press(a, terminal.KeyDelete, 0)
+	if d, _ := a.s.pats.get("tn"); len(d.Track) != 2 || !strings.Contains(logOf(a), "delete track 1, bass with 2 notes? del again deletes it") {
+		t.Fatalf("the first del on a track's name must ask:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyDelete, 0)
+	if d, _ := a.s.pats.get("tn"); len(d.Track) != 1 || d.Track[0].Instr != "kick" {
+		t.Fatalf("the second del on a track's name must delete the track: %+v", d.Track)
+	}
+	press(a, terminal.KeyRight, 0)
+	if a.ed.onName || a.ed.step != 0 {
+		t.Fatalf("→ from the name must go back to step 1: on name %v, step %d", a.ed.onName, a.ed.step)
+	}
+}
+
+// Every part of the pattern view has one name on screen, the one the help gives
+// it and a command's path counts by: the tracks from 0, the mix's slots
+func TestThePatternsPartsAreNamedOnScreen(t *testing.T) {
+	a := newApp(t, 80, 24)
+	for _, l := range []string{"new pattern pn", "take pn bass 0:40:2"} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.openEditor("pn", focusGrid)
+	press(a, terminal.KeyNone, 0)
+	a.tick()
+	a.dirty = true
+	a.render()
+	scr := screenOf(a)
+	for _, want := range []string{"tracks  1", "› 0 kick", "  1 bass", "track 0 kick · step 1/16", "slot 0 rhythm", "slot 3 bass"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("the screen must name %q:\n%s", want, scr)
+		}
+	}
+	var out bytes.Buffer
+	a.s.SetOut(&out)
+	if err := Execute(a.s, "help keys"); err != nil {
+		t.Fatal(err)
+	}
+	if o := out.String(); !strings.Contains(o, "the parts, by name") || !strings.Contains(o, "track 2 is new_1.track.2") || strings.ContainsRune(o, '⌫') {
+		t.Fatalf("the keys' help must name the parts, and draw no ⌫:\n%s", o)
+	}
 }

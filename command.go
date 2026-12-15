@@ -253,8 +253,8 @@ func scanArgs(line string) (out []string, end int) {
 // keyHelp is one line of the TUI's key reference: the keys and what they do
 type keyHelp struct{ keys, what string }
 
-// helpSection is the key reference of one screen; the ? overlay shows the one the
-// keys are in and the keys that work everywhere, `help keys` all of them
+// helpSection is the key reference of one screen; ? shows the one the keys are
+// in and the keys that work everywhere, `help keys` all of them
 type helpSection struct {
 	title string
 	lines []keyHelp
@@ -263,14 +263,14 @@ type helpSection struct {
 var (
 	helpList = helpSection{"list", []keyHelp{
 		{"j k PgUp PgDn", "move; g G the ends; / finds the next name containing a term"},
-		{"h l", "patterns, sounds, voices"},
+		{"h l", "the list before, after: patterns, sounds, voices, files"},
 		{"space", "hear the row, and change nothing: a pattern alone, once through, while the mix waits for it; a sound; middle C on a voice; a song, which takes the slots. Again stops it"},
-		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; a sound's or a voice's fields; a song's patterns, shown under it or folded away"},
+		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; into a sound's or a voice's fields, which stand beside the list; a song's patterns, shown under it or folded away"},
 		{"0-3", "put the pattern in that slot, or take it out"},
 		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back"},
 		{"e", "write: a pattern as its grid, in the list's place; a sound in its fields"},
 		{"n", "new: a pattern opens as its grid, empty, in the mix in a free slot; a sound in its fields"},
-		{"f", "the row's fields: j k move, h l fold, H L all, enter edit, a add, x delete"},
+		{"f", "into the row's fields, beside the list: j k move, h l fold, H L all, enter edit, a add, x delete, esc back"},
 		{"a v r", "apply, validate, revert"},
 		{"u", "undo the last edit"},
 		{"c w", "copy under a new name, write one to a file"},
@@ -318,13 +318,13 @@ var (
 		{"esc", "back a level"},
 		{"< >", "tempo down, up by 5 bpm"},
 		{":", "the command line, the log over it; it stays open, line after line, until esc; help lists the commands"},
-		{"^O", "files: load or merge a document or a MIDI file, rip a recording or a score, save the list's document into a directory"},
+		{"^O", "the files, Synth's last list: load or merge a document or a MIDI file, rip a recording or a score, save a document into a directory"},
 		{"? / ^S / ^Q", "these keys / save / quit"},
 	}}
 	helpRips = helpSection{"rips", []keyHelp{
 		{"j k", "move; g G the ends"},
 		{"enter", "open the rip: what it heard, on its bars"},
-		{"^O", "files: enter on a recording or a score there rips it"},
+		{"^O", "the files, in Synth: enter on a recording or a score there rips it"},
 	}}
 	helpRip = helpSection{"rip", []keyHelp{
 		{"h l ← →", "a cell; [ ] a bar, PgUp PgDn a screen, g G the ends"},
@@ -350,11 +350,11 @@ var (
 	}}
 	helpFiles = helpSection{"files", []keyHelp{
 		{"j k PgUp PgDn", "move; g G the ends"},
-		{"enter l →", "open the directory; load the document (sounds or patterns by its tables); the rip form on a recording or a MIDI file"},
+		{"enter", "open the directory; load the document (sounds or patterns by its tables); the rip form on a recording or a MIDI file"},
+		{"⌫", "up a directory"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
-		{"s", "save the list's document, patterns or sounds, into this directory under a name asked for"},
-		{"h ← ⌫", "up a directory"},
-		{"esc ^O", "close"},
+		{"s S", "save the patterns, the sounds into this directory under a name asked for"},
+		{"h l ← →", "the list before, after: the voices, the patterns"},
 	}}
 )
 
@@ -364,7 +364,7 @@ func (a *tuiApp) helpFor() []helpSection {
 	switch {
 	case a.form.open:
 		return []helpSection{helpRipForm}
-	case a.files.open:
+	case a.inFiles():
 		return []helpSection{helpFiles}
 	case a.view == viewRip && !a.ripOpen:
 		return []helpSection{helpRips}

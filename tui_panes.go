@@ -1,8 +1,8 @@
 package stapes
 
 // Data and render side of the TUI: log capture, Synth's list and the mix, the
-// reflection-built inspector tree, and the frame every screen stands in, the
-// places on its first row and the keys on its last. The inspector walks the
+// reflection-built tree of a row's fields, and the frame every screen stands
+// in, the places on its first row and the keys on its last. The tree walks the
 // same toml key space path.go addresses, so what it shows is exactly what
 // set/add/del/unset can reach.
 
@@ -201,7 +201,7 @@ func (a *tuiApp) cursorTo(name string) bool {
 	return true
 }
 
-// --- inspector tree ---
+// --- fields tree ---
 
 // nodeMeta rides TreeNode.Data so key handlers know what is legal at the
 // cursor without re-walking the spec.
@@ -239,7 +239,7 @@ func (a *tuiApp) buildNodes(name string) {
 
 // walkStruct emits one node per toml key, recursing into expanded
 // composites. keysOf is alphabetical, matching MarshalSounds' key order, so
-// the inspector and a saved file read the same way. omitempty is read here:
+// the fields and a saved file read the same way. omitempty is read here:
 // it is the exact serialization rule that makes a zero value mean "default".
 func (a *tuiApp) walkStruct(name string, sv reflect.Value, segs []string, depth int, unset bool) {
 	t := sv.Type()
@@ -455,6 +455,8 @@ func (a *tuiApp) draw(w, h int) {
 	body, foot := tui.SplitVFixed(rest, rest.H-footH)
 	a.renderHeader(header)
 	switch {
+	case a.help:
+		a.renderHelp(body)
 	case a.mode == modeCommand:
 		a.renderConsole(body)
 	case a.view == viewEdit:
@@ -464,18 +466,9 @@ func (a *tuiApp) draw(w, h int) {
 	default:
 		a.renderSynth(body)
 	}
-	// The boxes keep to the body, and the rows under it say what their keys do
-	if a.view == viewList && a.focus == focusInspector && a.mode != modeCommand {
-		a.renderInspector(body)
-	}
-	if a.files.open {
-		a.renderFiles(body)
-	}
-	if a.form.open {
+	// The form keeps to the body, and the rows under it say what its keys do
+	if a.form.open && !a.help {
 		a.renderRipForm(body)
-	}
-	if a.help {
-		a.renderHelp(body)
 	}
 	a.renderFoot(foot)
 }
@@ -559,20 +552,30 @@ func transportPos(bar int64, step int, m audio.Meter) string {
 	return fmt.Sprintf("%d.%d.%d", bar+1, in/per+1, in%per+1)
 }
 
-// renderSynth lays Synth's list out beside the mix, with no frame around either:
-// the lists named on the first row, the one shown lit, and on the last row what
-// is unsaved, when something is
+// wideW is the width from which a row's fields stand beside the list; under it
+// they have the width to themselves while the keys are in them
+const wideW = 80
+
+// renderSynth lays Synth out with no frame around anything: the lists named on
+// the first row, the one shown lit, and on the last row what is unsaved, when
+// something is. Beside a list of entries stands the mix, or the fields of the
+// row: a sound's and a voice's all along, a pattern's while the keys are in
+// them. The files have the width.
 func (a *tuiApp) renderSynth(r tui.Region) {
 	th := &a.theme
 	x := 1
-	for k, n := range [kindCount]int{len(a.s.pats.order), len(a.s.sounds.order), len(a.s.voices.order)} {
+	counts := [kindCount]int{len(a.s.pats.order), len(a.s.sounds.order), len(a.s.voices.order)}
+	for k := 0; k <= kindCount; k++ {
 		if k > 0 {
 			r.Text(x, 0, " · ", th.Border, th.Bg, terminal.AttrNone)
 			x += 3
 		}
-		tab := fmt.Sprintf("%ss %d", kindWord(k), n)
+		tab, lit := "files", a.files.open
+		if k < kindCount {
+			tab, lit = fmt.Sprintf("%ss %d", kindWord(k), counts[k]), k == a.kind && !a.files.open
+		}
 		fg, attr := th.HintFg, terminal.AttrNone
-		if k == a.kind {
+		if lit {
 			fg, attr = th.HeaderFg, terminal.AttrBold
 		}
 		r.Text(x, 0, tab, fg, th.Bg, attr)
@@ -591,9 +594,23 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 		rest, last = tui.SplitVFixed(rest, rest.H-1)
 		last.Text(1, 0, tui.Truncate("● unsaved "+strings.Join(docs, " and ")+" · ^S saves", last.W-2), th.Warning, th.Bg, terminal.AttrNone)
 	}
-	listR, mixR := tui.SplitHFixed(rest, min(max(r.W*2/5, 30), 52)-2)
+	in := a.focus == focusFields
+	switch {
+	case a.files.open:
+		a.renderFiles(rest)
+		return
+	case in && r.W < wideW:
+		a.renderFields(rest.Sub(1, 0, rest.W-2, rest.H))
+		return
+	}
+	listR, sideR := tui.SplitHFixed(rest, min(max(r.W*2/5, 30), 52)-2)
 	a.renderList(listR)
-	a.renderMix(mixR.Sub(1, 0, mixR.W-1, mixR.H), a.mixFrom())
+	side := sideR.Sub(1, 0, sideR.W-1, sideR.H)
+	if in || a.kind != kindPattern && a.selName() != "" {
+		a.renderFields(side)
+		return
+	}
+	a.renderMix(side, a.mixFrom())
 }
 
 // column is one fixed-width field of a list row after the name
@@ -1137,8 +1154,8 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		keys, back, out = []keyHelp{{"enter", "go on"}}, "leave it", out[2:]
 	case a.form.open:
 		keys, back, out = formBar, "close", out[1:]
-	case a.files.open:
-		keys, back, out = filesBar, "close", out[1:]
+	case a.inFiles():
+		keys = filesBar
 	case a.view == viewRip:
 		if keys = a.ripBar(); a.ripOpen {
 			back = "rips"
@@ -1147,7 +1164,7 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		keys, back = keysBar, "grid"
 	case a.view == viewEdit:
 		keys, back = a.gridBar(), "list"
-	case a.focus == focusInspector:
+	case a.focus == focusFields:
 		keys, back = []keyHelp{{"j/k", "move"}, {"h/l", "fold"}, {"enter", "edit"}, {"a", "add"}, {"x", "del"}, {"space", "hear"}}, "list"
 	case a.kind == kindPattern:
 		keys = []keyHelp{{"j/k", "move"}, {"space", "hear"}, {"enter", "in or out of the mix"}, {"0-3", "a slot"}, {"m", "mute"}, {"e", "write"},
@@ -1167,17 +1184,19 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 func (a *tuiApp) enterLine() (string, color.RGB) {
 	th := &a.theme
 	switch {
+	case a.help && a.helpMore > 0:
+		return fmt.Sprintf("the keys here, then the ones everywhere · %s more", plural(a.helpMore, "row")), th.HintFg
 	case a.help:
 		return "the keys where you are, then the ones that work everywhere", th.HintFg
 	case a.form.open:
 		return a.formLine(), th.Fg
-	case a.files.open:
+	case a.inFiles():
 		return a.filesLine(), th.Fg
 	case a.view == viewRip:
 		return a.ripLine()
 	case a.view == viewEdit && a.ed != nil:
 		return a.editLine(), th.Fg
-	case a.focus == focusInspector:
+	case a.focus == focusFields:
 		m, full := a.curMeta()
 		switch {
 		case m == nil:
@@ -1204,9 +1223,9 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 		}
 		return fmt.Sprintf("enter %s · space plays %s, taking the slots · song of %s", fold, n, plural(len(d.Bars), "bar")), th.Fg
 	case a.kind == kindSound:
-		return "enter opens the fields of " + n + " · space plays it", th.Fg
+		return "enter moves into the fields of " + n + " · space plays it", th.Fg
 	case a.kind == kindVoice:
-		return "enter opens the fields of " + n + " · space plays middle C on it", th.Fg
+		return "enter moves into the fields of " + n + " · space plays middle C on it", th.Fg
 	}
 	slot := a.homeSlot(n)
 	id := audio.PatternIDByName(n)
@@ -1221,9 +1240,9 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 }
 
 // renderHelp lays the key reference of where the keys are, then the keys that
-// work everywhere, over everything: keys in a column, what they do wrapped
-// beside them
-func (a *tuiApp) renderHelp(root tui.Region) {
+// work everywhere, out in the place's stead: keys in a column, what they do
+// wrapped beside them
+func (a *tuiApp) renderHelp(r tui.Region) {
 	th := &a.theme
 	secs := append(a.helpFor(), helpGlobal)
 	keyW := 0
@@ -1232,8 +1251,8 @@ func (a *tuiApp) renderHelp(root tui.Region) {
 			keyW = max(keyW, tui.RuneLen(l.keys))
 		}
 	}
-	w := min(root.W-2, 96)
-	whatW := max(w-4-keyW-3, 10)
+	c := r.Sub(1, 0, r.W-2, r.H)
+	whatW := max(min(c.W, 96)-keyW-3, 10)
 	type row struct {
 		keys, what string
 		title      bool
@@ -1251,36 +1270,47 @@ func (a *tuiApp) renderHelp(root tui.Region) {
 			}
 		}
 	}
-	content := th.overlay(root, "keys", th.Selected, w, len(rows)+2)
-	a.helpTop = min(a.helpTop, max(len(rows)-content.H, 0))
-	for y := 0; y < content.H && a.helpTop+y < len(rows); y++ {
+	a.helpTop = min(a.helpTop, max(len(rows)-c.H, 0))
+	a.helpMore = max(len(rows)-a.helpTop-c.H, 0)
+	for y := 0; y < c.H && a.helpTop+y < len(rows); y++ {
 		r := rows[a.helpTop+y]
 		if r.title {
-			content.Text(1, y, r.keys, th.HeaderFg, th.Bg, terminal.AttrBold)
+			c.Text(0, y, r.keys, th.HeaderFg, th.Bg, terminal.AttrBold)
 			continue
 		}
-		content.Text(2, y, r.keys, th.Selected, th.Bg, terminal.AttrNone)
-		content.Text(3+keyW, y, r.what, th.Fg, th.Bg, terminal.AttrNone)
+		c.Text(1, y, r.keys, th.Selected, th.Bg, terminal.AttrNone)
+		c.Text(3+keyW, y, r.what, th.Fg, th.Bg, terminal.AttrNone)
 	}
 }
 
-// renderInspector lays the selection's tree over the list until Esc
-func (a *tuiApp) renderInspector(root tui.Region) {
-	name := a.selName()
-	title := "inspector"
-	if name != "" {
-		state := "edit"
-		if a.fresh == name {
-			state = "new"
-		}
-		title = state + " " + kindWord(a.kind) + " " + name
+// renderFields lays the selection's fields out beside the list, or in its stead
+// on a narrow screen, under a line that names the entry. The cursor is in them
+// while the keys are, from Enter or f until Esc.
+func (a *tuiApp) renderFields(r tui.Region) {
+	th := &a.theme
+	if r.H < 2 {
+		return
 	}
-	content := a.theme.overlay(root, title, a.theme.Selected, min(root.W*8/10, 120), min(root.H, 48))
+	name := a.selName()
+	in := a.focus == focusFields
+	fg, attr := th.HintFg, terminal.AttrNone
+	if in {
+		fg, attr = th.HeaderFg, terminal.AttrBold
+	}
+	r.Text(0, 0, "fields", fg, th.Bg, attr)
+	what := "· " + kindWord(a.kind) + " " + name
+	switch {
+	case name == "":
+		what = "· nothing is selected in the list"
+	case a.fresh == name:
+		what += " · new"
+	}
+	r.Text(7, 0, tui.Truncate(what, r.W-7), th.HintFg, th.Bg, terminal.AttrNone)
 	if name == "" {
-		content.Text(0, 0, "esc goes back to the list: nothing is selected there", a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		a.nodes = a.nodes[:0]
 		return
 	}
+	content := r.Sub(0, 1, r.W, r.H-1)
 	// Rebuild every frame: specs are bounded small (MaxSoundLayers etc.) and
 	// a fresh walk is what keeps the tree honest after any Execute mutation.
 	if key := fmt.Sprintf("%d/%s", a.kind, name); key != a.selKey {
@@ -1293,7 +1323,9 @@ func (a *tuiApp) renderInspector(root tui.Region) {
 		a.tree.JumpEnd(len(a.nodes))
 	}
 	a.tree.AdjustScroll(len(a.nodes))
-	content.Tree(a.nodes, a.tree.Cursor, a.tree.Scroll, tui.TreeOpts{
-		CursorBg: a.theme.CursorBg, DefaultBg: a.theme.Bg, LineMode: tui.TreeLinesNone,
-	})
+	cur := -1
+	if in {
+		cur = a.tree.Cursor
+	}
+	content.Tree(a.nodes, cur, a.tree.Scroll, tui.TreeOpts{CursorBg: th.CursorBg, DefaultBg: th.Bg, LineMode: tui.TreeLinesNone})
 }

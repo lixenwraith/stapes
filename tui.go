@@ -14,15 +14,15 @@ import (
 	"github.com/lixenwraith/terminal/tui"
 )
 
-// focusArea is where Synth's keys go: its list, the fields of an entry over the
-// list, or the grid or the keyboard of the pattern in hand
+// focusArea is where Synth's keys go: its list, the fields of an entry beside
+// the list, or the grid or the keyboard of the pattern in hand
 type focusArea int
 
 const (
-	focusMain      focusArea = iota // the list
-	focusKeys                       // the keyboard of the pattern in hand
-	focusGrid                       // its grid
-	focusInspector                  // a row's fields over the list: Enter or f opens them, Esc closes
+	focusMain   focusArea = iota // the list
+	focusKeys                    // the keyboard of the pattern in hand
+	focusGrid                    // its grid
+	focusFields                  // a row's fields beside the list: Enter or f puts the keys there, Esc back
 )
 
 // view is what the body shows. Two places hold everything, a Tab apart: Synth,
@@ -137,14 +137,14 @@ type tuiApp struct {
 
 	keys  keysState
 	ed    *editState
-	files fileBrowser // the ^O overlay
+	files fileBrowser // the files, Synth's last list
 	rv    ripView     // the rip Rip shows, or last showed
 	// ripOpen is Rip showing that rip, where it otherwise lists the rips, the
 	// cursor of the list on ripCur
 	ripOpen bool
 	ripCur  int
-	form    ripForm // the form a rip starts from, over the files overlay or the rip view
-	// fresh is the entry n made, new to the editor or inspector that has it until
+	form    ripForm // the form a rip starts from, over the files or the rip
+	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
 	fresh string
 
@@ -161,8 +161,9 @@ type tuiApp struct {
 	delArmed   string   // the list's d pressed once for this name; a second press deletes
 	yank       []yanked // the tracks y and Y took in the pattern editor, which p pastes
 	hintedFill bool     // slot-2 auto-fill hint shown once
-	help       bool     // the key overlay is up; any key but j/k takes it down
-	helpTop    int      // the overlay's first row shown
+	help       bool     // the keys are shown in the place's stead; any key but j/k takes them down
+	helpTop    int      // their first row shown
+	helpMore   int      // their rows under the last one shown
 }
 
 func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
@@ -479,10 +480,6 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.ripFormKey(ev)
 		return
 	}
-	if a.files.open && a.mode == modeNormal {
-		a.filesKey(ev)
-		return
-	}
 	switch a.mode {
 	case modeCommand:
 		a.commandKey(ev)
@@ -502,13 +499,17 @@ func (a *tuiApp) handle(ev terminal.Event) {
 			a.ripKey(ev)
 			return
 		}
+		if a.files.open {
+			a.filesKey(ev)
+			return
+		}
 		a.normalKey(ev)
 	}
 }
 
 // globalKey takes the keys that mean one thing in both places: Tab is the other
 // place, ? shows the keys, : opens the command line over the log, ^S saves, ^O
-// opens the files and < > step the tempo
+// is the files, Synth's last list, and < > step the tempo
 func (a *tuiApp) globalKey(ev terminal.Event) bool {
 	switch {
 	case ev.Key == terminal.KeyTab:
@@ -534,8 +535,8 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 }
 
 // swapPlace is Tab: the other of the two places. Rip opens on the rip the list's
-// selection is of, else as it was left; Synth comes back as it was left, the
-// pattern in hand still open.
+// selection is of, else, and from the files, as it was left; Synth comes back
+// as it was left, the pattern in hand still open.
 func (a *tuiApp) swapPlace() {
 	if a.view == viewRip {
 		a.view = viewList
@@ -544,7 +545,7 @@ func (a *tuiApp) swapPlace() {
 		}
 		return
 	}
-	if n := a.s.ripOf(a.selName()); n != "" {
+	if n := a.s.ripOf(a.selName()); n != "" && !a.files.open {
 		a.openRip(n)
 		return
 	}
@@ -620,8 +621,8 @@ func (a *tuiApp) normalKey(ev terminal.Event) {
 	if ev.Key == terminal.KeyRune {
 		r = ev.Rune
 	}
-	if a.focus == focusInspector {
-		a.inspectorKey(ev, r)
+	if a.focus == focusFields {
+		a.fieldsKey(ev, r)
 		return
 	}
 	a.listKey(ev, r)
@@ -647,9 +648,9 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		*c = len(a.listRows()) - 1
 	case ev.Key == terminal.KeyLeft || r == 'h':
-		a.kind = (a.kind + kindCount - 1) % kindCount
+		a.stepList(-1)
 	case ev.Key == terminal.KeyRight || r == 'l':
-		a.kind = (a.kind + 1) % kindCount
+		a.stepList(1)
 	case ev.Key == terminal.KeyEnter:
 		a.enterSel()
 	case ev.Key == terminal.KeySpace || r == ' ':
@@ -671,7 +672,7 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 	case r == 'e':
 		a.editSel()
 	case r == 'f' && row.name != "":
-		a.focus = focusInspector
+		a.focus = focusFields
 	case r == 'c':
 		a.promptClone()
 	case r == 'w':
@@ -695,6 +696,21 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 	*c = min(max(*c, 0), max(len(a.listRows())-1, 0))
 }
 
+// stepList is h and l: the list before or after the one shown, of the patterns,
+// the sounds, the voices and the files
+func (a *tuiApp) stepList(d int) {
+	i := a.kind
+	if a.files.open {
+		i = kindCount
+	}
+	i = (i + d + kindCount + 1) % (kindCount + 1)
+	if i == kindCount {
+		a.openFiles()
+		return
+	}
+	a.kind, a.files.open = i, false
+}
+
 // enterSel is Enter in the list, the row's main thing: a pattern goes into the
 // mix or comes out of it, a sound or a voice opens its fields, a song shows its
 // patterns under it or folds them away
@@ -705,7 +721,7 @@ func (a *tuiApp) enterSel() {
 	case row.song:
 		a.songOpen[row.name] = !a.songOpen[row.name]
 	case a.kind != kindPattern:
-		a.focus = focusInspector
+		a.focus = focusFields
 	default:
 		if n, ok := a.addressableSel(); ok {
 			a.placeInSlot(a.homeSlot(n), n)
@@ -913,7 +929,7 @@ func (a *tuiApp) nameCmd(verb string) {
 	}
 }
 
-func (a *tuiApp) inspectorKey(ev terminal.Event, r rune) {
+func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 	total := len(a.nodes)
 	m, full := a.curMeta()
 	switch {
@@ -938,9 +954,9 @@ func (a *tuiApp) inspectorKey(ev terminal.Event, r rune) {
 	case r == 'H':
 		a.collapseAll()
 	case ev.Key == terminal.KeyEnter:
-		a.inspectorEnter(m, full)
+		a.fieldsEnter(m, full)
 	case r == 'a':
-		a.inspectorAdd(m)
+		a.fieldsAdd(m)
 	case r == 'x':
 		if m != nil && m.elem {
 			a.exec("del " + full)
@@ -985,7 +1001,7 @@ func (a *tuiApp) collapseAll() {
 	a.tree.JumpStart()
 }
 
-func (a *tuiApp) inspectorEnter(m *nodeMeta, full string) {
+func (a *tuiApp) fieldsEnter(m *nodeMeta, full string) {
 	switch {
 	case m == nil:
 	case m.ro:
@@ -993,13 +1009,13 @@ func (a *tuiApp) inspectorEnter(m *nodeMeta, full string) {
 	case m.leaf:
 		a.startEdit(m)
 	case m.slice && !a.curExpandable(): // empty list: Enter appends
-		a.inspectorAdd(m)
+		a.fieldsAdd(m)
 	default:
 		a.exp.Toggle(full)
 	}
 }
 
-func (a *tuiApp) inspectorAdd(m *nodeMeta) {
+func (a *tuiApp) fieldsAdd(m *nodeMeta) {
 	if m == nil {
 		return
 	}
@@ -1170,7 +1186,7 @@ func (a *tuiApp) promptNew() {
 		}
 		a.cursorTo(name)
 		if kind != "pattern" {
-			a.focus, a.fresh = focusInspector, name
+			a.focus, a.fresh = focusFields, name
 			return
 		}
 		a.exec(fmt.Sprintf("del %s.track.0", name)) // its seed hit; a new pattern starts empty
@@ -1189,7 +1205,7 @@ func (a *tuiApp) editSel() {
 	switch {
 	case !ok:
 	case a.kind != kindPattern:
-		a.focus = focusInspector
+		a.focus = focusFields
 	default:
 		a.openEditor(n, focusGrid)
 	}
@@ -1197,7 +1213,7 @@ func (a *tuiApp) editSel() {
 
 // promptClone: 'c' in the list, prefilled with the source name — the
 // common case is a suffix edit. Commit lands the cursor on the copy and
-// opens it in the inspector with the primary list pre-expanded.
+// puts the keys in its fields with the primary list pre-expanded.
 func (a *tuiApp) promptClone() {
 	src, ok := a.addressableSel()
 	if !ok {
@@ -1208,7 +1224,7 @@ func (a *tuiApp) promptClone() {
 		if !a.cursorTo(dst) {
 			return // cp failed (exists / bad name); error already logged
 		}
-		a.focus = focusInspector
+		a.focus = focusFields
 		switch a.kind {
 		case kindPattern:
 			a.exp.Expand(dst + ".track")

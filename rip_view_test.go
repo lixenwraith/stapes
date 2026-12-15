@@ -175,7 +175,7 @@ func synthRip(bars int, lines []string) *audio.Rip {
 }
 
 // TestARipThatCannotRunIsSaidBeforeAFileIsPicked: with no model, or a bundle
-// that refuses, the files overlay says a recording cannot be ripped before one
+// that refuses, the files say a recording cannot be ripped before one
 // is picked, enter on one says why and opens no form, and rip refuses before
 // it reads the file.
 func TestARipThatCannotRunIsSaidBeforeAFileIsPicked(t *testing.T) {
@@ -211,7 +211,7 @@ func TestARipThatCannotRunIsSaidBeforeAFileIsPicked(t *testing.T) {
 		a.files.dir = dir
 		press(a, terminal.KeyCtrlO, 0)
 		if !strings.Contains(screenOf(a), "a recording cannot be ripped: no models loaded") {
-			t.Errorf("the overlay says nothing of the rip that cannot run:\n%s", screenOf(a))
+			t.Errorf("the files say nothing of the rip that cannot run:\n%s", screenOf(a))
 		}
 		a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == "loop.wav" })
 		press(a, terminal.KeyEnter, 0)

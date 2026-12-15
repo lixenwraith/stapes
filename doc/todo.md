@@ -933,8 +933,8 @@ stand. What remains:
 
 - The keyboard takes the grid's place. It is to stand under the grid where both
   fit, and no key in a pattern puts it in the mix or takes it out.
-- The files, a row's fields, the rip form and the keys still open as boxes over
-  a place. Each is to be a list or a page of a place.
+- Under 80 columns the list stands beside a mix or a column of fields too
+  narrow to read. They are to take turns.
 - On 60 columns the two rows of keys hold the first of the list's, and `?` the
   rest.
 - From the list no key stops the whole mix, and none resets the transport
@@ -966,10 +966,10 @@ video editors people know.
 The search path is one folder, vif's audio folder, and `stapes.toml` holds the
 mixer period alone ([Stapes §2](stapes.md#2-its-files)). What remains: flags and
 `stapes.toml` keys that set the search path's folders in order and remember the
-last folder the files overlay showed; every document listed across the path's
+last folder the TUI's files showed; every document listed across the path's
 folders, not only the first that holds a name; and the UI to show them, the
-files overlay naming each file and a status bar at the foot of the screen giving
-the full path of the one selected, as a file manager or a browser shows a link.
+TUI's files naming each file and a line under them giving the full path of the
+one selected, as a file manager or a browser shows a link.
 
 ### Keep a bundle for each older build
 

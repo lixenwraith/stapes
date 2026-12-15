@@ -391,8 +391,8 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   cache and a categorical operator for them. Standard library only.
 - `lixenwraith/stapes`, this module: the verbs that drive it all (`rip`, `fit`,
   `compress`, `song`, `render`, `corpus`, `tune`, `truth` with its bars and
-  every-part rows), the documents the results land in, and the files overlay
-  (`^O`) that loads, rips and saves them. `live` drives the live rip over a
+  every-part rows), the documents the results land in, and the TUI's files
+  (`^O`) that load, rip and save them. `live` drives the live rip over a
   file; its host to come is stapes mobile, stapes' own Android app, over the
   phone's microphone ([todo](todo.md#rip-live-on-android)).
 - `tool/rip-train`: the trainer, Python, beside the Go module.

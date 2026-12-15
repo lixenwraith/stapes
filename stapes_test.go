@@ -385,9 +385,9 @@ show rs.duration
 	}
 }
 
-// TestEditOpensWhatIsSelected: e opens a pattern in the editor's grid and a sound
-// in the inspector, neither as new; enter in the grid takes a hit off and puts one
-// on, and a clone lands in the inspector with its tracks open.
+// TestEditOpensWhatIsSelected: e opens a pattern in the editor's grid and puts
+// the keys in a sound's fields, neither as new; enter in the grid takes a hit off
+// and puts one on, and a clone lands in its fields with its tracks open.
 func TestEditOpensWhatIsSelected(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
@@ -399,8 +399,8 @@ func TestEditOpensWhatIsSelected(t *testing.T) {
 	a.kind = kindSound
 	a.cursorTo("bs1")
 	a.editSel()
-	if a.focus != focusInspector || a.fresh != "" {
-		t.Fatalf("e on a sound: focus %d, fresh %q; want the inspector, editing", a.focus, a.fresh)
+	if a.focus != focusFields || a.fresh != "" {
+		t.Fatalf("e on a sound: focus %d, fresh %q; want its fields, editing", a.focus, a.fresh)
 	}
 	a.focus, a.kind = focusMain, kindPattern
 	a.cursorTo("bp1")
@@ -422,8 +422,8 @@ func TestEditOpensWhatIsSelected(t *testing.T) {
 	a.promptClone()
 	a.editField.SetValue("bp2")
 	a.promptKey(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyEnter})
-	if !s.pats.has("bp2") || a.selName() != "bp2" || a.focus != focusInspector || !a.exp.IsExpanded("bp2.track") {
-		t.Fatalf("a clone must land in the inspector, its tracks open: at %q, focus %d", a.selName(), a.focus)
+	if !s.pats.has("bp2") || a.selName() != "bp2" || a.focus != focusFields || !a.exp.IsExpanded("bp2.track") {
+		t.Fatalf("a clone must land in its fields, its tracks open: at %q, focus %d", a.selName(), a.focus)
 	}
 }
 
@@ -1534,26 +1534,31 @@ func TestTheCommandLineStaysOpen(t *testing.T) {
 	}
 }
 
-// TestFieldsOpenOverTheListAndEscClosesThem: Enter on a sound and f on a pattern
-// open the row's fields over the list, and Esc goes back to the list.
-func TestFieldsOpenOverTheListAndEscClosesThem(t *testing.T) {
+// TestFieldsStandBesideTheList: f on a pattern puts the keys in its fields, which
+// take the mix's place beside the list until Esc; a sound's stand beside its list
+// all along, and Enter puts the keys in them.
+func TestFieldsStandBesideTheList(t *testing.T) {
 	a := newApp(t, 100, 24)
 	if err := RunScript(a.s, strings.NewReader("builtin sound\nnew pattern fp")); err != nil {
 		t.Fatal(err)
 	}
 	a.cursorTo("fp")
 	press(a, terminal.KeyRune, 'f')
-	if scr := screenOf(a); a.focus != focusInspector || !strings.Contains(scr, "edit pattern fp") || !strings.Contains(scr, "esc list") {
+	if scr := screenOf(a); a.focus != focusFields || !strings.Contains(scr, "fields · pattern fp") || strings.Contains(scr, "the mix · ") ||
+		!strings.Contains(scr, "›* fp") || !strings.Contains(scr, "esc list") || strings.ContainsAny(scr, "╔║╚") {
 		t.Fatalf("f on a pattern: focus %d\n%s", a.focus, scr)
 	}
 	press(a, terminal.KeyEscape, 0)
+	if scr := screenOf(a); a.focus != focusMain || !strings.Contains(scr, "the mix · ") || strings.Contains(scr, "fields · ") {
+		t.Fatalf("esc: focus %d\n%s", a.focus, scr)
+	}
 	press(a, terminal.KeyRune, 'l')
-	if a.focus != focusMain || a.kind != kindSound {
-		t.Fatalf("esc, then l: focus %d, kind %d", a.focus, a.kind)
+	if scr := screenOf(a); a.focus != focusMain || a.kind != kindSound || !strings.Contains(scr, "fields · sound "+a.selName()) {
+		t.Fatalf("l: focus %d, kind %d\n%s", a.focus, a.kind, scr)
 	}
 	press(a, terminal.KeyEnter, 0)
-	if scr := screenOf(a); a.focus != focusInspector || !strings.Contains(scr, "edit sound "+a.selName()) {
-		t.Fatalf("enter on a sound: focus %d\n%s", a.focus, scr)
+	if a.focus != focusFields {
+		t.Fatalf("enter on a sound: focus %d", a.focus)
 	}
 	press(a, terminal.KeyEscape, 0)
 	if a.focus != focusMain {
@@ -1561,9 +1566,87 @@ func TestFieldsOpenOverTheListAndEscClosesThem(t *testing.T) {
 	}
 }
 
+// TestOnANarrowScreenFieldsHaveTheWidth: under 80 columns the fields take the
+// list's place while the keys are in them, and Esc brings the list back.
+func TestOnANarrowScreenFieldsHaveTheWidth(t *testing.T) {
+	a := newApp(t, minW, minH)
+	if err := RunScript(a.s, strings.NewReader("new pattern np")); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("np")
+	press(a, terminal.KeyRune, 'f')
+	if scr := screenOf(a); !strings.Contains(scr, "fields · pattern np") || strings.Contains(scr, "›* np") {
+		t.Fatalf("f at %d columns:\n%s", minW, scr)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "›* np") || strings.Contains(scr, "fields · ") {
+		t.Fatalf("esc:\n%s", scr)
+	}
+}
+
+// TestTheFilesAreSynthsLastList: h from the patterns and l from the voices show
+// the files where the lists stand, with no box; the keys that work everywhere
+// work in them, S saves the sounds into the directory, they are still the list
+// after Rip and back, and ^O from a pattern in hand closes it for them.
+func TestTheFilesAreSynthsLastList(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.toml"), []byte("[[pattern]]\nname = \"x\"\nsteps = 16\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(t, 80, 24)
+	if err := RunScript(a.s, strings.NewReader("builtin sound\nnew pattern lp")); err != nil {
+		t.Fatal(err)
+	}
+	a.files.dir = dir
+	press(a, terminal.KeyRune, 'h')
+	if scr := screenOf(a); !a.files.open || !strings.Contains(scr, "› ../") || !strings.Contains(scr, "a.toml") || !strings.Contains(scr, filepath.Base(dir)) ||
+		strings.Contains(scr, "the mix · ") || strings.ContainsAny(scr, "╔║╚") {
+		t.Fatalf("h from the patterns: files %v\n%s", a.files.open, scr)
+	}
+	press(a, terminal.KeyRune, 'l')
+	if a.files.open || a.kind != kindPattern {
+		t.Fatalf("l from the files: files %v, kind %d", a.files.open, a.kind)
+	}
+	typeIn(a, "hh")
+	if a.files.open || a.kind != kindVoice {
+		t.Fatalf("h from the files: files %v, kind %d", a.files.open, a.kind)
+	}
+	press(a, terminal.KeyRune, 'l')
+	press(a, terminal.KeyRune, '?')
+	if scr := screenOf(a); !a.files.open || !strings.Contains(scr, "up a directory") {
+		t.Fatalf("? in the files: files %v\n%s", a.files.open, scr)
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyRune, 'S')
+	if a.mode != modePrompt {
+		t.Fatal("S asked no name")
+	}
+	a.editField.SetValue("snd.toml")
+	press(a, terminal.KeyEnter, 0)
+	if kind, err := sniffDocument(filepath.Join(dir, "snd.toml")); kind != "sound" || err != nil {
+		t.Fatalf("S saved a document that sniffs as %q, %v:\n%s", kind, err, logOf(a))
+	}
+	press(a, terminal.KeyTab, 0)
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewList || !a.files.open {
+		t.Fatalf("Rip and back: view %d, files %v", a.view, a.files.open)
+	}
+	press(a, terminal.KeyRune, 'l')
+	a.cursorTo("lp")
+	press(a, terminal.KeyRune, 'e')
+	if a.view != viewEdit {
+		t.Fatalf("e: view %d", a.view)
+	}
+	press(a, terminal.KeyCtrlO, 0)
+	if a.view != viewList || a.ed != nil || !a.files.open {
+		t.Fatalf("^O from a pattern: view %d, in hand %v, files %v", a.view, a.ed != nil, a.files.open)
+	}
+}
+
 // TestTheRowsUnderAPlaceSayWhatItsKeysDo: on the smallest screen the row over
 // the keys says what Enter does where the cursor is, a pattern by its slot, and
-// a box that opens leaves that row and the keys under it in sight.
+// the keys, shown in the place's stead with no box, leave that row and the bar
+// under it in sight, the row saying how many of them are under the last shown.
 func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
 	a := newApp(t, minW, minH)
 	if err := RunScript(a.s, strings.NewReader("new pattern ep")); err != nil {
@@ -1585,9 +1668,10 @@ func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
 		t.Fatalf("in the mix the line reads %q", got)
 	}
 	press(a, terminal.KeyRune, '?')
-	if got, keys, quit := row(minH-3), row(minH-2), row(minH-1); got != "the keys where you are, then the ones that work everywhere" ||
-		keys != "j/k scroll  any other key closes" || quit != "^Q quit" || !strings.HasPrefix(row(minH-5), "╚") || strings.ContainsAny(row(minH-4), "║╚═") {
-		t.Fatalf("under the keys box:\n%s", screenOf(a))
+	if got, keys, quit := row(minH-3), row(minH-2), row(minH-1); !strings.HasPrefix(got, "the keys here, then the ones everywhere · ") ||
+		!strings.HasSuffix(got, " rows more") || keys != "j/k scroll  any other key closes" || quit != "^Q quit" || row(1) != "list" ||
+		strings.ContainsAny(screenOf(a), "╔║╚═") {
+		t.Fatalf("under the keys:\n%s", screenOf(a))
 	}
 }
 
@@ -5801,12 +5885,12 @@ func TestSplitArgsKeepsAQuotedPath(t *testing.T) {
 	}
 }
 
-// TestFilesOverlayLoadsRipsAndSavesHere: ^O lists a directory, its directories
-// first and its files newest first; enter on a pattern document loads it by its
-// tables and closes the overlay on the patterns; enter on a recording asks what
-// to rip it as and rips it, tab from the rip the list on its patterns; s asks a
-// name and saves the list's document into the directory, which shows it first.
-func TestFilesOverlayLoadsRipsAndSavesHere(t *testing.T) {
+// TestFilesLoadRipAndSaveHere: ^O lists a directory, its directories first and
+// its files newest first; enter on a pattern document loads it by its tables and
+// leaves the files for the patterns; enter on a recording asks what to rip it as
+// and rips it, tab from the rip the list on its patterns; s asks a name and saves
+// the patterns into the directory, which shows the file first.
+func TestFilesLoadRipAndSaveHere(t *testing.T) {
 	dir := t.TempDir()
 	pat := "[[pattern]]\nname = \"from_file\"\nsteps = 16\n[[pattern.track]]\ninstr = \"kick\"\nevent = [{ pos = 0, vel = 1.0 }]\n"
 	if err := os.WriteFile(filepath.Join(dir, "pats.toml"), []byte(pat), 0o644); err != nil {
@@ -5888,11 +5972,7 @@ func TestFilesOverlayLoadsRipsAndSavesHere(t *testing.T) {
 		t.Fatalf("save here: %v\n%s", err, out.String())
 	}
 	if ns := names(); !a.files.open || ns[2] != "saved.toml" {
-		t.Errorf("after the save the overlay shows %v, want the saved file first", ns)
-	}
-	key(terminal.KeyEscape, 0)
-	if a.files.open {
-		t.Error("esc left the overlay open")
+		t.Errorf("after the save the files show %v, want the saved file first", ns)
 	}
 	if kind, err := sniffDocument(filepath.Join(dir, "saved.toml")); kind != "pattern" || err != nil {
 		t.Errorf("the saved document sniffs as %q, %v", kind, err)

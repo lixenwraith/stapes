@@ -1,9 +1,9 @@
 package stapes
 
-// The files overlay (^O): a directory's entries, newest first, to load or merge
-// a document, rip a recording, or save the list's document into it under a name.
-// Each action is a command line through Execute, as every key's is, a path with
-// a space quoted.
+// The files, Synth's last list (^O from anywhere): a directory's entries, newest
+// first, to load or merge a document, rip a recording, or save a document into it
+// under a name. Each action is a command line through Execute, as every key's is,
+// a path with a space quoted.
 
 import (
 	"fmt"
@@ -18,7 +18,7 @@ import (
 	"github.com/lixenwraith/terminal/tui"
 )
 
-// fileRow is one entry of the files overlay
+// fileRow is one entry of the files
 type fileRow struct {
 	name  string
 	dir   bool
@@ -27,7 +27,8 @@ type fileRow struct {
 	mtime time.Time
 }
 
-// fileBrowser is the overlay's state: the directory shown, its rows and the cursor
+// fileBrowser is the files' state: whether Synth's list is them, the directory
+// shown, its rows and the cursor
 type fileBrowser struct {
 	open   bool
 	dir    string
@@ -83,9 +84,14 @@ func (b *fileBrowser) selected() (fileRow, bool) {
 	return b.rows[b.cur], true
 }
 
-// openFiles shows the overlay on the directory it last showed, else the pattern
-// document's, else the working directory
+// openFiles makes the files the list Synth shows, on the directory they last
+// showed, else the pattern document's, else the working directory. A pattern in
+// hand closes for them.
 func (a *tuiApp) openFiles() {
+	if a.ed != nil {
+		a.closeEditor()
+	}
+	a.view, a.focus, a.fresh = viewList, focusMain, ""
 	dir := a.files.dir
 	if dir == "" {
 		dir = "."
@@ -97,8 +103,13 @@ func (a *tuiApp) openFiles() {
 	a.files.open = true
 }
 
-// filesKey moves through the directory, opens what the cursor is on, merges a
-// document, saves the list's document here, goes up, or closes
+// inFiles is whether the keys are in the files: they are Synth's list, and
+// Synth the place
+func (a *tuiApp) inFiles() bool { return a.files.open && a.view == viewList }
+
+// filesKey takes the keys of the files, a list as Synth's others are: it moves
+// through the directory, opens what the cursor is on, merges a document, saves
+// a document here, goes up a directory, or steps to the list before or after
 func (a *tuiApp) filesKey(ev terminal.Event) {
 	b := &a.files
 	r := rune(0)
@@ -118,16 +129,20 @@ func (a *tuiApp) filesKey(ev terminal.Event) {
 		b.cur = 0
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		b.cur = len(b.rows) - 1
-	case ev.Key == terminal.KeyEscape || ev.Key == terminal.KeyCtrlO:
-		b.open = false
-	case ev.Key == terminal.KeyLeft || r == 'h' || ev.Key == terminal.KeyBackspace || ev.Key == terminal.KeyCtrlH:
+	case ev.Key == terminal.KeyLeft || r == 'h':
+		a.stepList(-1)
+	case ev.Key == terminal.KeyRight || r == 'l':
+		a.stepList(1)
+	case ev.Key == terminal.KeyBackspace || ev.Key == terminal.KeyCtrlH:
 		b.load(filepath.Dir(b.dir))
-	case ev.Key == terminal.KeyEnter || ev.Key == terminal.KeyRight || r == 'l':
+	case ev.Key == terminal.KeyEnter:
 		a.filesEnter(false)
 	case r == 'm':
 		a.filesEnter(true)
 	case r == 's':
-		a.promptSaveHere()
+		a.promptSaveHere("pattern")
+	case r == 'S':
+		a.promptSaveHere("sound")
 	}
 	b.cur = min(max(b.cur, 0), max(len(b.rows)-1, 0))
 }
@@ -210,12 +225,12 @@ func (a *tuiApp) promptMergeMIDI(path string) {
 	})
 }
 
-// promptSaveHere asks for the name the list's document, patterns or sounds, is
+// promptSaveHere asks for the name a document, the patterns or the sounds, is
 // saved under in the directory shown, the document's own name offered
-func (a *tuiApp) promptSaveHere() {
-	kind, src := "pattern", a.s.pats.src
-	if a.kind != kindPattern {
-		kind, src = "sound", a.s.sounds.src
+func (a *tuiApp) promptSaveHere(kind string) {
+	src := a.s.pats.src
+	if kind == "sound" {
+		src = a.s.sounds.src
 	}
 	name := kind + "s.toml"
 	if src != "" {
@@ -240,14 +255,15 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"m", "merge"}, {"s", "save here"}, {"h", "up"}}
+var filesBar = []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"⌫", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+	{"h/l", "lists"}, {"^S", "save"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on
 func (a *tuiApp) filesLine() string {
 	row, ok := a.files.selected()
 	switch ext := strings.ToLower(filepath.Ext(row.name)); {
 	case !ok:
-		return "nothing here · h goes up a directory"
+		return "nothing here · ⌫ goes up a directory"
 	case row.up:
 		return "enter goes up a directory"
 	case row.dir:
@@ -264,31 +280,31 @@ func (a *tuiApp) filesLine() string {
 	return row.name + " is not a document, a recording, a score or a script"
 }
 
-// renderFiles lays the directory over the place: a row an entry, directories
-// first, the size and the time beside a file, the selection's name or the read
-// error on the last row with what s would save
-func (a *tuiApp) renderFiles(root tui.Region) {
+// renderFiles lays the directory out where Synth's lists stand, the width its
+// own: the directory on the first row, what would stop a rip or a read under it,
+// then a row an entry, directories first, the size and the time beside a file
+func (a *tuiApp) renderFiles(r tui.Region) {
 	b := &a.files
 	th := &a.theme
-	c := th.overlay(root, "files "+tui.TruncateLeft(b.dir, max(12, root.W/2)), th.Selected, min(root.W*8/10, 100), min(root.H, 40))
+	c := r.Sub(1, 0, r.W-2, r.H)
 	if c.W < 24 || c.H < 2 {
 		return
 	}
-	// a rip that cannot run is said before a recording is picked
-	if err := a.s.ripRefusal(); err != nil && c.H > 3 {
-		c.Text(0, 0, tui.Truncate("a recording cannot be ripped: "+err.Error(), c.W), th.Warning, th.Bg, terminal.AttrNone)
+	c.Text(0, 0, tui.TruncateLeft(b.dir, c.W), th.HintFg, th.Bg, terminal.AttrNone)
+	c = c.Sub(0, 1, c.W, c.H-1)
+	warn := b.err
+	if err := a.s.ripRefusal(); warn == "" && err != nil {
+		warn = "a recording cannot be ripped: " + err.Error()
+	}
+	if warn != "" && c.H > 3 {
+		c.Text(0, 0, tui.Truncate(warn, c.W), th.Warning, th.Bg, terminal.AttrNone)
 		c = c.Sub(0, 1, c.W, c.H-1)
 	}
-	b.pageH = c.H - 1
+	b.pageH = c.H
 	b.cur = min(max(b.cur, 0), max(len(b.rows)-1, 0))
-	if b.cur < b.scroll {
-		b.scroll = b.cur
-	}
-	if b.cur >= b.scroll+b.pageH {
-		b.scroll = b.cur - b.pageH + 1
-	}
-	const sizeW, timeW = 7, 16
-	nameW := max(8, c.W-sizeW-timeW-2)
+	b.scroll = tui.AdjustScroll(b.cur, b.scroll, b.pageH, len(b.rows))
+	const markW, sizeW, timeW = 2, 7, 16
+	nameW := max(8, c.W-markW-sizeW-timeW-2)
 	for y := 0; y < b.pageH; y++ {
 		i := b.scroll + y
 		if i >= len(b.rows) {
@@ -298,37 +314,20 @@ func (a *tuiApp) renderFiles(root tui.Region) {
 		bg := th.Bg
 		if i == b.cur {
 			bg = th.CursorBg
-		}
-		for x := 0; x < c.W; x++ {
-			c.Cell(x, y, ' ', th.Fg, bg, terminal.AttrNone)
+			c.Sub(0, y, c.W, 1).Fill(bg)
+			c.Cell(0, y, '›', th.Selected, bg, terminal.AttrBold)
 		}
 		name, fg, attr := row.name, th.Fg, terminal.AttrNone
 		if row.dir {
 			name, fg, attr = name+"/", th.HintFg, terminal.AttrBold
 		}
-		c.Text(0, y, tui.Truncate(name, nameW), fg, bg, attr)
+		c.Text(markW, y, tui.Truncate(name, nameW), fg, bg, attr)
 		if !row.dir {
-			c.Text(nameW+1, y, tui.PadLeft(humanSize(row.size), sizeW), th.Fg, bg, terminal.AttrNone)
+			c.Text(markW+nameW+1, y, tui.PadLeft(humanSize(row.size), sizeW), th.Fg, bg, terminal.AttrNone)
 		}
 		if !row.up {
-			c.Text(nameW+sizeW+2, y, row.mtime.Format("2006-01-02 15:04"), th.Unselected, bg, terminal.AttrDim)
+			c.Text(markW+nameW+sizeW+2, y, row.mtime.Format("2006-01-02 15:04"), th.Unselected, bg, terminal.AttrDim)
 		}
-	}
-	status := b.err
-	if status == "" {
-		status = b.dir
-		if row, ok := b.selected(); ok {
-			status = row.name
-		}
-	}
-	kind := "pattern"
-	if a.kind != kindPattern {
-		kind = "sound"
-	}
-	c.Text(0, c.H-1, tui.Truncate(status, c.W), th.HintFg, th.Bg, terminal.AttrNone)
-	tail := "s saves the " + kind + " document here"
-	if x := c.W - tui.RuneLen(tail); x > tui.RuneLen(status)+2 {
-		c.Text(x, c.H-1, tail, th.Unselected, th.Bg, terminal.AttrNone)
 	}
 }
 

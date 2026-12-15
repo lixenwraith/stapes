@@ -304,6 +304,11 @@ func (a *tuiApp) execQ(line string) error {
 			a.ripBack, a.busyRip = ripPlace{a.view, a.rv, a.ripOpen, a.ripNew}, f[2]
 			a.showRip(f[2])
 			a.view, a.ripOpen = viewRip, false
+			if f[0] == "live" { // its rows fill as it is heard, the keys in them
+				a.ripOpen, a.rv.follow = true, true
+				a.s.live.Store(nil)
+				a.s.liveWanted = true
+			}
 		}
 		mode := a.mode
 		if mode == modeCommand {
@@ -669,6 +674,7 @@ func (a *tuiApp) busyKey(ev terminal.Event) {
 		a.s.askStop()
 	case a.stopAsk && esc:
 		a.stopAsk = false
+	case a.mode != modeCommand && a.liveKey(ev):
 	case esc && stopVerbs[verb] && !a.stopSent:
 		a.stopAsk = true
 	case esc && !stopVerbs[verb]:
@@ -697,6 +703,8 @@ func (a *tuiApp) finishBusy(err error) {
 	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
 	a.stopAsk, a.stopSent, a.busyRip, a.busyFrame = false, false, "", nil
 	a.s.dropStop()
+	a.s.liveWanted, a.rv.follow = false, false
+	a.s.live.Store(nil)
 	f := splitArgs(line)
 	switch {
 	case errors.Is(err, ErrQuit):

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lixenwraith/audio"
@@ -105,6 +106,11 @@ type Session struct {
 		ctx context.Context
 		ask context.CancelFunc
 	}
+	// live is a live rip as a screen draws it while the verb runs, handed over
+	// whole at each block; laid out only where a screen asked, liveWanted, set
+	// before the verb's goroutine starts and cleared once it has ended
+	live       atomic.Pointer[liveShow]
+	liveWanted bool
 	// left is a long verb a closed screen left running on its own goroutine
 	left struct {
 		mu     sync.Mutex

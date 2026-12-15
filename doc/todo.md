@@ -821,8 +821,10 @@ What remains here:
   under it (the planes the models are given, the pitches, strikes and drums
   they hear, the instrument, what the decoder keeps and drops, the open bars)
   and the note lines at the bottom; the frozen bars a few seconds behind the
-  music, the open ones revised until they freeze. A file through `live` feeds
-  the same view on a terminal, where it is checked without a phone.
+  music, the open ones revised until they freeze. A file through `live` fills
+  Rip's stack on a terminal, where it is checked without a phone: the sound's
+  level, the grid, the lines and the frozen bars. What it lacks is a row for
+  each of the stream's own reads (`Frames`, `Strikes`, `Open`).
 - The end: a `Final` the player asks for, and the song saved into the search
   path's first folder as a rip of a file is.
 
@@ -952,8 +954,9 @@ Rip is a row of rips over the rip its cursor is on, a stack of rows from its
 sound to its song, on an editor's keys as Synth is, and a rip is asked for on
 the line over the keys. What remains: rows for what a finished rip does not
 keep, the bands and what the frame and notes models heard, which wait on the
-library keeping them or on a live rip; the rows filling while the rip runs; and
-a listener's correction of a rip made on the view, with its undo, which `^Z` is
+library keeping them or on a live rip drawing the stream's reads; a rip of a
+file filling its rows as it runs, as `live` does, which waits on the library
+saying how far each stage has come; and a listener's correction of a rip made on the view, with its undo, which `^Z` is
 to be in Rip too.
 
 ### Stop every long verb

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1501,5 +1502,132 @@ func TestALongRecordingSaysMinutesAndMemoryInWords(t *testing.T) {
 	settle(t, a)
 	if !strings.HasSuffix(logOf(a), "greedy stopped inside: runtime error: makeslice: len out of range; the session goes on, what it was making perhaps half made") {
 		t.Errorf("a verb that failed inside:\n%s", logOf(a))
+	}
+}
+
+// liveLoop is a recording whose bars the live verb freezes before it ends, the
+// loop TestLiveKeepsTheRipRipMakes hears
+func liveLoop(t *testing.T, s *Session) string {
+	t.Helper()
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 8, seed: 1, tempos: []int{160}, steady: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wav := filepath.Join(t.TempDir(), "loop.wav")
+	writeWAV(t, wav, loops[0].audio)
+	return wav
+}
+
+// liveUntil ticks the screen while live runs until the rip it hands over is one
+// cond takes, the screen drawn from it or a later one
+func liveUntil(t *testing.T, a *tuiApp, cond func(*liveShow) bool) *liveShow {
+	t.Helper()
+	var got *liveShow
+	waitFor(t, func() bool {
+		got = a.s.live.Load()
+		press(a, terminal.KeyNone, 0)
+		return got != nil && cond(got)
+	}, "live never handed the screen such a rip")
+	return got
+}
+
+// TestALiveRipsRowsFillAsItsBarsFreeze: a live rip says its rows fill as it is
+// heard, that none has before its first bar freezes, and then draws them, with
+// how far it is heard over them and what waits for the whole recording.
+func TestALiveRipsRowsFillAsItsBarsFreeze(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.exec("live " + quotePath(liveLoop(t, a.s)) + " loop")
+	if scr := screenOf(a); !strings.Contains(scr, "loop · live from loop.wav") || !strings.Contains(scr, "its rows fill here as it is heard, a bar at a time") {
+		t.Errorf("a live rip as it starts:\n%s", scr)
+	}
+	liveUntil(t, a, func(ls *liveShow) bool { return ls.rp == nil })
+	if scr := screenOf(a); !strings.Contains(scr, "no bar is frozen yet") {
+		t.Errorf("a live rip before its first bar freezes:\n%s", scr)
+	}
+	liveUntil(t, a, func(ls *liveShow) bool { return ls.rp != nil && !ls.closing })
+	scr := screenOf(a)
+	for _, want := range []string{`loop · \d+\.\ds of \d+\.\ds · live from loop\.wav`, `bars +\d+ bars frozen`, `patterns +written once the whole recording is heard`} {
+		if !regexp.MustCompile(want).MatchString(scr) {
+			t.Errorf("a live rip's rows as its bars freeze lack %q:\n%s", want, scr)
+		}
+	}
+	settle(t, a)
+	if scr := screenOf(a); a.s.rips["loop"] == nil || !strings.Contains(scr, "loop ●") {
+		t.Errorf("the live rip once it stands:\n%s", scr)
+	}
+}
+
+// TestALiveRipsCursorFollowsWhatItsRowShowsUntilMoved: a live rip's cursor is
+// on its newest frozen bar's end in a row of notes and on the sound heard last
+// in the sound's row; a move leaves it where it is put, and G follows again.
+func TestALiveRipsCursorFollowsWhatItsRowShowsUntilMoved(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.exec("live " + quotePath(liveLoop(t, a.s)) + " loop")
+	ls := liveUntil(t, a, func(ls *liveShow) bool { return ls.rp != nil && !ls.closing })
+	rv := &a.rv
+	newest := func() int { return min(rv.hi, len(rv.lanesOf.Bars)*rv.lanesOf.Meter.Steps()) - 1 }
+	if !rv.follow || rv.row != rowBars || rv.at != newest() || !strings.Contains(screenOf(a), "· follows") {
+		t.Errorf("a live rip's cursor at step %d of the newest frozen bar's end %d, following %v, in row %s:\n%s", rv.at, newest(), rv.follow, rv.row, screenOf(a))
+	}
+	press(a, terminal.KeyLeft, 0)
+	at := rv.at
+	liveUntil(t, a, func(l *liveShow) bool { return l.rp != ls.rp })
+	if rv.follow || rv.at != at {
+		t.Errorf("a moved cursor at step %d once a later bar froze, not %d, following %v", rv.at, at, rv.follow)
+	}
+	press(a, terminal.KeyRune, 'G')
+	if !rv.follow || rv.at != newest() {
+		t.Errorf("G put the cursor at step %d, not the newest frozen bar's end %d, following %v", rv.at, newest(), rv.follow)
+	}
+	press(a, terminal.KeyEscape, 0)
+	for range 8 {
+		press(a, terminal.KeyUp, 0)
+	}
+	press(a, terminal.KeyRune, 'G')
+	if rv.row != rowSound || rv.at != rv.hi-1 {
+		t.Errorf("G in row %s put the cursor at step %d, not the sound heard last %d", rv.row, rv.at, rv.hi-1)
+	}
+	settle(t, a)
+}
+
+// TestEscClosesALiveRowBeforeItAsksToStopTheRip: Esc over a live rip's opened
+// row closes it, as it does over a rip that stands, and only then asks to stop.
+func TestEscClosesALiveRowBeforeItAsksToStopTheRip(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.exec("live " + quotePath(liveLoop(t, a.s)) + " loop")
+	liveUntil(t, a, func(ls *liveShow) bool { return ls.rp != nil && !ls.closing })
+	if !a.rv.open {
+		t.Fatalf("a live rip's bars are not opened as they first freeze:\n%s", screenOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	if a.rv.open || a.stopAsk {
+		t.Errorf("Esc over the opened bars left them open %v, or asked to stop %v", a.rv.open, a.stopAsk)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if !a.stopAsk {
+		t.Errorf("Esc over the closed rows did not ask to stop the rip:\n%s", screenOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	settle(t, a)
+	if a.s.rips["loop"] == nil {
+		t.Errorf("a live rip let run on kept nothing:\n%s", logOf(a))
+	}
+}
+
+// TestALiveRipsLevelLaidAsItIsHeardIsTheLevelLaidWhole: the level the live verb
+// lays out a piece at a time, each piece from the frozen bars' end on, is the
+// level of the whole recording laid out at once.
+func TestALiveRipsLevelLaidAsItIsHeardIsTheLevelLaidWhole(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	s.liveWanted = true
+	runOrFatal(t, s, &out, "live "+quotePath(liveLoop(t, s))+" loop")
+	ls := s.live.Load()
+	if ls == nil || ls.rp == nil || !ls.closing || !strings.Contains(out.String(), "froze at") {
+		t.Fatalf("live handed over no rip all heard, or froze no bar as it was heard:\n%s", out.String())
+	}
+	if whole := levelLane(ls.rp, axisOf(ls.rp.rip), ls.lo, ls.hi); !reflect.DeepEqual(ls.level.marks, whole.marks) {
+		t.Errorf("the level laid as it was heard has %d marks, the level laid whole %d, and they differ", len(ls.level.marks), len(whole.marks))
 	}
 }

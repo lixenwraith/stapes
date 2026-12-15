@@ -1024,6 +1024,11 @@ func (a *tuiApp) drawBusy(w, h int) {
 		say := "the screen is laid out for its new size when " + splitArgs(a.busy)[0] + " ends"
 		body.Text(1, 1, tui.Truncate(say, max(body.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
 	}
+	if ls := a.liveShown(); ls != nil && kept && a.mode != modeCommand { // under the row of rips, which stays
+		stack := body.Sub(0, 1, body.W, body.H-1)
+		stack.Fill(th.Bg)
+		a.renderRipLive(stack, ls)
+	}
 	if a.mode == modeCommand {
 		body.Fill(th.Bg)
 		a.renderConsole(body)
@@ -1075,7 +1080,18 @@ func (a *tuiApp) busyBar(verb string) (keys, exits []keyHelp) {
 	case a.stopSent || !stopVerbs[verb]:
 		return []keyHelp{log}, quit
 	}
-	return []keyHelp{{"esc", "stop " + verb}, log}, quit
+	stop := keyHelp{"esc", "stop " + verb}
+	if ls := a.liveShown(); ls != nil && ls.rp != nil && a.ripOpen && a.mode != modeCommand {
+		depth := keyHelp{"t", "here"}
+		if a.rv.here {
+			depth.what = "whole"
+		}
+		if a.rv.open {
+			return []keyHelp{{"esc", "close"}, {"↑↓", "lanes"}, {"←→", "time"}, {"G", "follow"}, log, depth, {"- =", "zoom"}}, quit
+		}
+		return []keyHelp{stop, {"↑↓", "rows"}, {"←→", "time"}, {"G", "follow"}, log, {"enter", "open"}, depth, {"- =", "zoom"}}, quit
+	}
+	return []keyHelp{stop, log}, quit
 }
 
 func (a *tuiApp) logFg(l string) color.RGB {

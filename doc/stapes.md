@@ -462,7 +462,17 @@ does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
   `t`), and its lanes under it with the keys in them (`ripView.open`, `Enter`),
   one row opened at a time. The session asks every rip for its stages
   (`Ripper.Stages`). A finished rip keeps no frames, so the bands and what the
-  models heard have no row.
+  models heard have no row, and a live one draws none of the stream's own reads
+  (`Frames`, `Open`).
+- A live rip's stack fills as it is heard. Where a screen asked
+  (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
+  a bar freezes (`liveShow.lay`), reading the level only of the sound after the
+  frozen bars, and hands the screen a copy without the notes the stream still
+  revises (`Session.live`, loaded each tick). The screen draws it with a rip's
+  rows (`drawStack`) and moves about it with a rip's keys (`liveKey`,
+  `ripView.move`); the patterns and the song wait for the whole recording. The
+  cursor follows the newest frozen bar's end, or in the sound's row the sound
+  heard last, until a key moves it (`ripView.follow`), and `G` follows again.
 - `hear` stops what sounds before it plays, the engine's buffers
   (`StopBuffers`) and the transport, so the recording, the song and the notes
   sound by turns, never mixed; a recording is the rip's own samples, 30 s of

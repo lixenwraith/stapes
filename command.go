@@ -340,6 +340,7 @@ var (
 		{"enter", "open the row into its lanes, the keys in them: the sound's level, what a stage did, the lines, the bars' notes and hits; on patterns the cursor's bar's pattern in Synth, on song the song in Synth's list"},
 		{"t", "turn every row between what it holds of the whole rip and at the cursor"},
 		{"= -", "zoom in, out: a cell a step, a beat or a bar"},
+		{"G", "while live hears a rip, follow its newest frozen bar again, or in the sound's row the sound heard last; any other move leaves the cursor where it is put"},
 		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the border says which"},
 		{"r s n", "hear from the cursor, and have space play it after: the recording, the song from the bar that holds it, the notes on the root's recorded notes; each stops what sounds first"},
 		{"1 2", "rip it again at half, at double the tempo"},

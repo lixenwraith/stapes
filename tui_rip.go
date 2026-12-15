@@ -33,18 +33,19 @@ var ripZooms = [...]string{"step", "beat", "bar"}
 
 // ripView is the rip view's state: the rip it shows and where its cursor is
 type ripView struct {
-	name  string // the rip shown, by the name it was ripped under
-	zoom  int    // into ripZooms
-	src   string // what Space plays, the last of recording, song and notes heard; "" the rip's first
-	at    int    // the cursor's step, counted from the first bar's downbeat
-	row   string // the cursor's row of the stack, by its name
-	open  bool   // the cursor's row is opened: its lanes drawn, the keys in them
-	here  bool   // a row says what it holds at the cursor, not of the whole rip
-	lane  int    // the cursor's lane, of the opened row's
-	left  int    // the first cell shown
-	top   int    // the first line of the stack shown
-	pageW int    // the cells the last frame showed, a screen for PgUp and PgDn
-	armed string // a correction pressed once over hand edits, which the same key again runs
+	name   string // the rip shown, by the name it was ripped under
+	zoom   int    // into ripZooms
+	src    string // what Space plays, the last of recording, song and notes heard; "" the rip's first
+	at     int    // the cursor's step, counted from the first bar's downbeat
+	row    string // the cursor's row of the stack, by its name
+	open   bool   // the cursor's row is opened: its lanes drawn, the keys in them
+	here   bool   // a row says what it holds at the cursor, not of the whole rip
+	lane   int    // the cursor's lane, of the opened row's
+	left   int    // the first cell shown
+	top    int    // the first line of the stack shown
+	pageW  int    // the cells the last frame showed, a screen for PgUp and PgDn
+	follow bool   // the cursor on the sound heard last, of a live rip, until it is moved
+	armed  string // a correction pressed once over hand edits, which the same key again runs
 	// the lanes of the rip they were laid out from, laid out again for another
 	lanesOf      *audio.Rip
 	lanes        []ripLane
@@ -73,10 +74,12 @@ type ripMark struct {
 
 // ripRow is a row of the stack: a stage of the rip, what it holds of the whole
 // rip in a line, what a stage of the decoders did as a lane a kind, and the
-// lanes Enter draws under it, none where it draws nothing
+// lanes Enter draws under it, none where it draws nothing. still is a line said
+// whole and at the cursor alike, of a row a live rip has nothing in yet.
 type ripRow struct {
 	name  string
 	whole string
+	still string
 	did   []ripLane
 	lanes []ripLane
 }
@@ -213,7 +216,11 @@ func (rv *ripView) layout(rp *ripped) {
 	}
 	rv.lanesOf = rp.rip
 	rv.lanes, rv.lo, rv.hi = ripLanes(rp.rip, rp.seconds())
-	rv.rows = ripRows(rp, rv.name, rv.lanes, rv.lo, rv.hi)
+	var level ripLane
+	if rp.x != nil {
+		level = levelLane(rp, axisOf(rp.rip), rv.lo, rv.hi)
+	}
+	rv.rows = ripRows(rp, rv.name, rv.lanes, level)
 	if !rv.cursorPlaced { // a rip comes up on its bars, opened where it heard anything
 		rv.at, rv.cursorPlaced = 0, true
 		rv.row, rv.open = rowBars, len(rv.lanes) > 0
@@ -221,6 +228,86 @@ func (rv *ripView) layout(rp *ripped) {
 	rv.at = min(max(rv.at, rv.lo), rv.hi-1)
 	rv.open = rv.open && len(rv.rows[rv.rowAt()].lanes) > 0
 	rv.lane = min(rv.lane, max(len(rv.curLanes())-1, 0))
+}
+
+// liveShow is a live rip as a screen draws it while the verb runs: laid out on
+// the verb's goroutine at each bar the stream freezes, then handed over whole
+// and never changed after, so the screen reads it and not the session
+type liveShow struct {
+	name, file   string
+	pace         bool    // fed at the recording's own pace
+	total, heard float64 // the recording's seconds, and those heard
+	closing      bool    // all heard, and ripped again whole for its patterns
+	rp           *ripped // the bars frozen, nil before the first; its rip the screen's copy
+	lanes        []ripLane
+	rows         []ripRow
+	lo, hi       int
+	level        ripLane // the sound's peaks a step
+	kept         int     // the steps the frozen bars hold, whose peaks stand
+}
+
+// lay lays r, the bars the stream has frozen, out as the stack, the sound in x
+// heard to now over them and open bars past them still revised. The screen's
+// rip is a copy cut off from the slices the stream goes on appending to, and
+// the peaks of the steps frozen bars hold are the last layout's, as their beats
+// are frozen too: each layout reads only the sound after them.
+func (ls *liveShow) lay(r *audio.Rip, x []float64, rate, open int) {
+	rp := &ripped{rip: r, x: x, rate: rate, file: ls.file}
+	lanes, lo, hi := ripLanes(r, rp.seconds())
+	from := lo
+	if ls.rp != nil && lo >= ls.lo {
+		from = max(ls.kept, lo)
+	}
+	i, _ := slices.BinarySearchFunc(ls.level.marks, from, func(m ripMark, s int) int { return cmp.Compare(m.from, s) })
+	fresh := levelLane(rp, axisOf(r), from, hi)
+	ls.level = ripLane{name: fresh.name, level: true, marks: append(slices.Clone(ls.level.marks[:i]), fresh.marks...)}
+	ls.kept = len(r.Bars) * r.Meter.Steps()
+	rows := ripRows(rp, ls.name, lanes, ls.level)
+	n := plural(len(r.Bars), "bar")
+	frozen := n + " frozen"
+	if open > 0 {
+		frozen += fmt.Sprintf(", %d more still revised", open)
+	}
+	for i := range rows {
+		switch rows[i].name {
+		case rowSound:
+			rows[i].whole = fmt.Sprintf("%s kHz · drawn to %s", strconv.FormatFloat(float64(rate)/1000, 'g', 4, 64), clock(rp.seconds()))
+		case rowBars:
+			rows[i].whole = strings.Replace(rows[i].whole, n, frozen, 1)
+		case rowPatterns:
+			rows[i].still = "written once the whole recording is heard"
+			if ls.closing {
+				rows[i].still = "being written from the whole recording"
+			}
+		case rowSong:
+			rows[i].still = "c compresses the rip into one once it is made"
+		}
+	}
+	cp := *r
+	cp.Beats, cp.Progression, cp.Bars = slices.Clone(r.Beats), slices.Clone(r.Progression), slices.Clone(r.Bars)
+	cp.Notes, cp.Lines, cp.Stages, cp.Strikes, cp.Struck = nil, nil, nil, nil, nil
+	rp.rip = &cp
+	ls.rp, ls.lanes, ls.rows, ls.lo, ls.hi = rp, lanes, rows, lo, hi
+}
+
+// layoutLive takes the stack the live verb laid out last. While the cursor
+// follows, it is on the sound heard last in the sound's row, and on the last
+// frozen bar's end in any other, as the bars come a bar or two behind the sound.
+func (rv *ripView) layoutLive(ls *liveShow) {
+	if rv.lanesOf != ls.rp.rip {
+		rv.lanesOf, rv.lanes, rv.rows, rv.lo, rv.hi = ls.rp.rip, ls.lanes, ls.rows, ls.lo, ls.hi
+		if !rv.cursorPlaced && len(ls.lanes) > 0 { // on its bars, opened once they hold anything, as a rip comes up
+			rv.cursorPlaced, rv.row, rv.open = true, rowBars, true
+		}
+	}
+	if rv.follow {
+		rv.at = rv.hi - 1
+		if rv.rows[rv.rowAt()].name != rowSound {
+			rv.at = min(rv.at, ls.kept-1)
+		}
+	}
+	rv.open = rv.open && len(rv.rows[rv.rowAt()].lanes) > 0
+	rv.clamp(ls.rp.rip.Meter)
 }
 
 // rowAt is the cursor's row among the stack's, the bars' where a rip ripped
@@ -246,13 +333,14 @@ func (rv *ripView) curLanes() []ripLane {
 // ripRows lays a rip out as the stack, in the order a rip runs: the sound, the
 // grid, each of the notes' stages that did anything, the lines, the drums'
 // picks, the bars, and what they were written as, the patterns and the song.
-// A stage that changed nothing has no row, and a score has no sound.
-func ripRows(rp *ripped, name string, lanes []ripLane, lo, hi int) []ripRow {
+// A stage that changed nothing has no row, and a score has no sound; the
+// sound's row draws level, the recording's peaks.
+func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 	r := rp.rip
 	x := axisOf(r)
 	var rows []ripRow
 	if rp.x != nil {
-		rows = append(rows, ripRow{name: rowSound, whole: soundLine(rp), lanes: []ripLane{levelLane(rp, x, lo, hi)}})
+		rows = append(rows, ripRow{name: rowSound, whole: soundLine(rp), lanes: []ripLane{level}})
 	}
 	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r)})
 	stage := func(st audio.RipStage) {
@@ -741,42 +829,11 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	}
 	rv.layout(rp)
 	m := rp.rip.Meter
-	cs := rv.cellSteps(m)
-	ri := rv.rowAt()
 	switch {
 	case ev.Key == terminal.KeyEnter:
 		a.ripEnter(rp)
 		return
-	case r == 't':
-		rv.here = !rv.here
-	case ev.Key == terminal.KeyLeft || r == 'h':
-		rv.at -= cs
-	case ev.Key == terminal.KeyRight || r == 'l':
-		rv.at += cs
-	case r == '[':
-		rv.at = (floorDiv(rv.at-1, m.Steps())) * m.Steps()
-	case r == ']':
-		rv.at = (floorDiv(rv.at, m.Steps()) + 1) * m.Steps()
-	case ev.Key == terminal.KeyPageUp:
-		rv.at -= max(rv.pageW-1, 1) * cs
-	case ev.Key == terminal.KeyPageDown:
-		rv.at += max(rv.pageW-1, 1) * cs
-	case r == 'g' || ev.Key == terminal.KeyHome:
-		rv.at = rv.lo
-	case r == 'G' || ev.Key == terminal.KeyEnd:
-		rv.at = rv.hi - 1
-	case (ev.Key == terminal.KeyUp || r == 'k') && rv.open:
-		rv.lane--
-	case (ev.Key == terminal.KeyDown || r == 'j') && rv.open:
-		rv.lane++
-	case ev.Key == terminal.KeyUp || r == 'k':
-		rv.row = rv.rows[max(ri-1, 0)].name
-	case ev.Key == terminal.KeyDown || r == 'j':
-		rv.row = rv.rows[min(ri+1, len(rv.rows)-1)].name
-	case r == '=' || r == '+':
-		rv.zoom = max(rv.zoom-1, 0)
-	case r == '-':
-		rv.zoom = min(rv.zoom+1, len(ripZooms)-1)
+	case rv.move(ev, r, m):
 	case r == 'r' || r == 's' || r == 'n':
 		a.ripHear(rp, map[rune]string{'r': "recording", 's': "song", 'n': "notes"}[r])
 	case r >= '1' && r <= '6':
@@ -791,7 +848,57 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		}
 		a.exec(verb + " " + rv.name)
 	}
-	cs = rv.cellSteps(m)
+	rv.clamp(m)
+}
+
+// move takes the keys that move about a rip's stack: t, the cursor in time,
+// which a live rip's then no longer follows the sound with until G, the rows,
+// an opened row's lanes, and the zoom; false for any other key
+func (rv *ripView) move(ev terminal.Event, r rune, m audio.Meter) bool {
+	cs := rv.cellSteps(m)
+	ri := rv.rowAt()
+	to := func(s int) { rv.at, rv.follow = s, false }
+	switch {
+	case r == 't':
+		rv.here = !rv.here
+	case ev.Key == terminal.KeyLeft || r == 'h':
+		to(rv.at - cs)
+	case ev.Key == terminal.KeyRight || r == 'l':
+		to(rv.at + cs)
+	case r == '[':
+		to(floorDiv(rv.at-1, m.Steps()) * m.Steps())
+	case r == ']':
+		to((floorDiv(rv.at, m.Steps()) + 1) * m.Steps())
+	case ev.Key == terminal.KeyPageUp:
+		to(rv.at - max(rv.pageW-1, 1)*cs)
+	case ev.Key == terminal.KeyPageDown:
+		to(rv.at + max(rv.pageW-1, 1)*cs)
+	case r == 'g' || ev.Key == terminal.KeyHome:
+		to(rv.lo)
+	case r == 'G' || ev.Key == terminal.KeyEnd:
+		rv.at, rv.follow = rv.hi-1, true
+	case (ev.Key == terminal.KeyUp || r == 'k') && rv.open:
+		rv.lane--
+	case (ev.Key == terminal.KeyDown || r == 'j') && rv.open:
+		rv.lane++
+	case ev.Key == terminal.KeyUp || r == 'k':
+		rv.row = rv.rows[max(ri-1, 0)].name
+	case ev.Key == terminal.KeyDown || r == 'j':
+		rv.row = rv.rows[min(ri+1, len(rv.rows)-1)].name
+	case r == '=' || r == '+':
+		rv.zoom = max(rv.zoom-1, 0)
+	case r == '-':
+		rv.zoom = min(rv.zoom+1, len(ripZooms)-1)
+	default:
+		return false
+	}
+	return true
+}
+
+// clamp keeps the cursor on the rip's steps, at its cell's first, and on a lane
+// of the opened row
+func (rv *ripView) clamp(m audio.Meter) {
+	cs := rv.cellSteps(m)
 	rv.at = max(floorDiv(min(max(rv.at, rv.lo), rv.hi-1), cs)*cs, rv.lo) // a pickup's cell from its first step
 	rv.lane = min(max(rv.lane, 0), max(len(rv.curLanes())-1, 0))
 }
@@ -1067,18 +1174,26 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 		return
 	}
 	rv.layout(rp)
+	hint := "space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom]
+	if rv.here {
+		hint = "space " + ripSource(rp, rv.src) + " · here · " + ripZooms[rv.zoom]
+	}
+	a.drawStack(frame, rp, func(room int) string { return a.ripTitle(rp, room) }, hint)
+}
+
+// drawStack draws a rip under the row of rips: its title, the hint at its right
+// end, the ruler, the stack's rows with an opened row's lanes, and the cursor's
+// line. A live rip's is drawn here too, so it reads nothing of the session.
+func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) string, hint string) {
+	rv := &a.rv
 	th := &a.theme
 	titleFg, attr := th.Fg, terminal.AttrNone
 	if a.ripOpen { // the keys are in the rip
 		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
-	zoom := "space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom]
-	if rv.here {
-		zoom = "space " + ripSource(rp, rv.src) + " · here · " + ripZooms[rv.zoom]
-	}
-	room := frame.W - tui.RuneLen(zoom) - 4
-	frame.Text(1, 0, tui.Truncate(a.ripTitle(rp, max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
-	frame.Text(max(frame.W-tui.RuneLen(zoom)-1, 1), 0, zoom, th.HintFg, th.Bg, terminal.AttrNone)
+	room := frame.W - tui.RuneLen(hint) - 4
+	frame.Text(1, 0, tui.Truncate(title(max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
+	frame.Text(max(frame.W-tui.RuneLen(hint)-1, 1), 0, hint, th.HintFg, th.Bg, terminal.AttrNone)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 	if c.W < ripLabW+8 || c.H < 4 {
 		return
@@ -1170,6 +1285,8 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 func (a *tuiApp) ripRowText(rp *ripped, row *ripRow, cs int) (string, color.RGB) {
 	th := &a.theme
 	switch {
+	case row.still != "":
+		return row.still, th.HintFg
 	case row.name == rowSong:
 		return a.ripSongRow(rp)
 	case !a.rv.here:
@@ -1662,22 +1779,106 @@ func (a *tuiApp) renderRipNew(r tui.Region) {
 }
 
 // renderRipBusy is the rip being made, under the row: where from, that what it
-// hears comes up here when it ends, an earlier rip under its name standing until
-// then, and the keys that stop it and show the log
+// hears comes up here, as it is heard for a live one, an earlier rip under its
+// name standing until it ends, and the keys that stop it and show the log
 func (a *tuiApp) renderRipBusy(r tui.Region) {
 	th := &a.theme
 	f := splitArgs(a.busy)
-	name, how := a.rv.name, "being ripped from "
+	name, how, say := a.rv.name, "being ripped from ", "what it hears comes up here when it ends, and its patterns in Synth's list"
 	if f[0] == "live" {
-		how = "being heard live from "
+		how, say = "live from ", "its rows fill here as it is heard, a bar at a time, and its patterns go to Synth's list when it ends"
 	}
 	r.Text(1, 0, tui.Truncate(name+" · "+how+filepath.Base(f[1]), max(r.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
 	c := r.Sub(1, 1, r.W-2, r.H-1)
-	y := sayWrapped(c, 0, "what it hears comes up here when it ends, and its patterns in Synth's list", th.Fg, th.Bg)
+	y := sayWrapped(c, 0, say, th.Fg, th.Bg)
 	if a.s.rips[name] != nil {
 		y = sayWrapped(c, y, "the rip "+name+" made before stands until this one does", th.Fg, th.Bg)
 	}
 	sayWrapped(c, y, "esc stops it, and nothing of it is kept · : shows the log", th.HintFg, th.Bg)
+}
+
+// liveShown is the live rip the verb handed over last, while Rip shows it under
+// the row; nil otherwise, and for a rip of a file, which hands nothing over
+func (a *tuiApp) liveShown() *liveShow {
+	if a.busyRip == "" || a.view != viewRip || a.rv.name != a.busyRip || a.help {
+		return nil
+	}
+	return a.s.live.Load()
+}
+
+// renderRipLive is a live rip as it is heard, under the row of rips: the stack
+// of the bars frozen so far, the cursor following the sound until it is moved,
+// and before the first bar freezes how far it is heard. It draws the show the
+// verb handed over, never the session, which is the verb's while it runs.
+func (a *tuiApp) renderRipLive(frame tui.Region, ls *liveShow) {
+	th := &a.theme
+	if ls.rp == nil {
+		frame.Text(1, 0, tui.Truncate(liveTitle(ls, max(frame.W-2, 1)), max(frame.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
+		c := frame.Sub(1, 1, frame.W-2, frame.H-1)
+		y := sayWrapped(c, 0, "no bar is frozen yet: the rows fill once the beat is heard, a bar at a time", th.Fg, th.Bg)
+		sayWrapped(c, y, "esc stops it, and nothing of it is kept · : shows the log", th.HintFg, th.Bg)
+		return
+	}
+	rv := &a.rv
+	rv.layoutLive(ls)
+	hint := ripZooms[rv.zoom]
+	if rv.here {
+		hint = "here · " + hint
+	}
+	if rv.follow {
+		hint += " · follows"
+	}
+	a.drawStack(frame, ls.rp, func(room int) string { return liveTitle(ls, room) }, hint)
+}
+
+// liveTitle is the line over a live rip: its name, how far it is heard, or that
+// all is and it is ripped again whole, the recording it is heard from, and the
+// tempo, meter and key the frozen bars hold. What has no room goes from the end,
+// so how far it is heard goes second.
+func liveTitle(ls *liveShow, room int) string {
+	how := "live from "
+	if ls.pace {
+		how = "live in real time from "
+	}
+	parts := []string{ls.name, clock(ls.heard) + " of " + clock(ls.total), how + filepath.Base(ls.file)}
+	if ls.closing {
+		parts[1] = "all heard, ripping it whole"
+	}
+	if ls.rp != nil {
+		r := ls.rp.rip
+		parts = append(parts, fmt.Sprintf("%d bpm %s", r.BPM, r.Meter), pitchNames[((r.Root%12)+12)%12]+" "+scaleName(r.Scale))
+	}
+	return fitParts(strings.Join(parts, " · "), room)
+}
+
+// liveKey takes the keys that move about a live rip's stack as it is heard,
+// Rip's own, none of which reads the session: Enter opens a row into its lanes
+// and Esc closes it, before Esc asks to stop the rip. It is false for a key it
+// does not take, Esc over no opened row among them.
+func (a *tuiApp) liveKey(ev terminal.Event) bool {
+	ls := a.liveShown()
+	if ls == nil || ls.rp == nil || !a.ripOpen {
+		return false
+	}
+	rv := &a.rv
+	rv.layoutLive(ls)
+	r := rune(0)
+	if ev.Key == terminal.KeyRune {
+		r = ev.Rune
+	}
+	m := ls.rp.rip.Meter
+	switch row := &rv.rows[rv.rowAt()]; {
+	case ev.Key == terminal.KeyEscape && rv.open:
+		rv.open = false
+	case ev.Key == terminal.KeyEnter && rv.open:
+	case ev.Key == terminal.KeyEnter && len(row.lanes) > 0:
+		rv.open, rv.lane = true, 0
+	case !rv.move(ev, r, m):
+		return false
+	}
+	rv.cursorPlaced = true // where the keys put it, not where the rip comes up
+	rv.clamp(m)
+	return true
 }
 
 // ripLine is Rip's line above the keys: what Enter does on the row of rips, or

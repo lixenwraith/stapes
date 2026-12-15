@@ -222,6 +222,14 @@ proves wrong or that a document now states, and link the document instead.
   and a call into another module that takes minutes runs `apart`, so a stop
   returns at once and the call runs out unseen. A stopped verb wraps
   `errStopped` with what stands (`stoppedAs`), and puts back what it changed.
+- A live rip reaches the screen as layouts the verb makes on its goroutine
+  (`liveShow`), each a copy no one writes again, through an atomic pointer
+  (`Session.live`), so the screen still reads nothing the verb owns; a layout's
+  level reuses the last one's marks up to the frozen bars' end, whose beats are
+  frozen too. Only a screen sets `liveWanted`, so a script's `live` lays nothing
+  out. A test of it ticks and loads the pointer until a layout it wants comes
+  (`liveUntil`), on `TestLiveKeepsTheRipRipMakes`'s loop, whose bars freeze
+  before it ends: some 2.4 s each plain and 30 s raced.
 - **A song's track tells its line by the voice it names, not by its place.**
   `compress` lays a bar's melody pattern as a track a line over the bass, each
   only where the bar has notes of it, so a bar of the second line's notes alone

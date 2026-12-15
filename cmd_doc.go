@@ -803,6 +803,25 @@ func cmdLive(s *Session, a []string) error {
 		}
 		told = len(r.Bars)
 	}
+	// a screen that asked is handed the rip as heard each block, laid out again
+	// at each bar frozen, here on the verb's goroutine, where the stream is read
+	var shown *liveShow
+	show := func(r *audio.Rip, fed int, closing bool) {
+		if !s.liveWanted {
+			return
+		}
+		ls := &liveShow{name: name, file: a[0], pace: pace, total: sec(len(x))}
+		if shown != nil {
+			*ls = *shown
+		}
+		ls.heard, ls.closing = sec(fed), closing
+		if r != nil && (ls.rp == nil || len(r.Bars) != len(ls.rp.rip.Bars) || closing) {
+			ls.lay(r, x[:fed], rate, len(st.Open()))
+		}
+		shown = ls
+		s.live.Store(ls)
+	}
+	show(nil, 0, false)
 	for at, n := 0, max(rate*block/1000, 1); at < len(x); at += n {
 		end := min(at+n, len(x))
 		if pace { // a block is in once its last sample has sounded
@@ -814,13 +833,16 @@ func cmdLive(s *Session, a []string) error {
 		if err := st.Write(x[at:end], rate); err != nil {
 			return err
 		}
-		say(st.Bars(), now(end))
+		r := st.Bars()
+		say(r, now(end))
+		show(r, end, false)
 	}
 	heard, err := apart(s, st.Close)
 	if err != nil {
 		return stoppedAs("live", err, "nothing of it kept")
 	}
 	say(heard, now(len(x)))
+	show(heard, len(x), true)
 	streamCPU := cpuTime() - cpu
 	cpu = cpuTime()
 	final, err := apart(s, st.Final)

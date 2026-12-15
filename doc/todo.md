@@ -920,6 +920,42 @@ mutes: a slot or a track muted in the session is in the file. What remains: the
 choice between a render of what is heard and one of what is slotted, and for
 the first `RenderMusic` taking each slot's mute and each pattern's track mask.
 
+## The TUI
+
+### Finish Synth
+
+- Priority: P1
+- Affected files: `tui.go`, `tui_panes.go`, `tui_editor.go`, `tui_keys.go`,
+  `tui_files.go`, `command.go`
+
+Synth's list, the mix, the pattern in hand and the four rows under a place
+stand. What remains:
+
+- The keyboard takes the grid's place. It is to stand under the grid where both
+  fit, and no key in a pattern puts it in the mix or takes it out.
+- Under 80 columns the mix shows only beneath a list of patterns that leaves
+  it three rows, or beneath the pattern in hand. No key brings it up there.
+- On 60 columns the two rows of keys hold the first of the list's, and `?` the
+  rest.
+- From the list no key stops the whole mix, and none resets the transport
+  (`music stop`, `music reset`), mutes a track from the list or solos one
+  (`mute track`, `solo track`), or edits what a slot plays and makes a pattern
+  in a chosen one.
+
+### Rebuild Rip in its place
+
+- Priority: P1
+- Affected files: `tui_rip.go`, `tui_files.go`, `tui.go`, `cmd_doc.go`, and
+  audio where a rip is to say how far each stage has come
+
+Rip is a list of rips over the rip view as it was. What remains: a rip started
+from the list, its words asked on the line over the keys in place of the form;
+a row a stage of a rip, filling while the rip runs; a key that stops a running
+verb and leaves the session standing, `^C` and `^Q` both quitting; and a
+listener's correction of a rip made on the view, with its undo. Before Rip
+takes its keys, both places' are to be weighed against those of the audio and
+video editors people know.
+
 ## Files and banks
 
 ### Search more than one folder
@@ -930,10 +966,10 @@ the first `RenderMusic` taking each slot's mute and each pattern's track mask.
 The search path is one folder, vif's audio folder, and `stapes.toml` holds the
 mixer period alone ([Stapes §2](stapes.md#2-its-files)). What remains: flags and
 `stapes.toml` keys that set the search path's folders in order and remember the
-last folder the files overlay showed; every document listed across the path's
+last folder the TUI's files showed; every document listed across the path's
 folders, not only the first that holds a name; and the UI to show them, the
-files overlay naming each file and a status bar at the foot of the screen giving
-the full path of the one selected, as a file manager or a browser shows a link.
+TUI's files naming each file and a line under them giving the full path of the
+one selected, as a file manager or a browser shows a link.
 
 ### Keep a bundle for each older build
 
@@ -1039,8 +1075,8 @@ On [stapes mobile](#build-stapes-mobile) the view turns taps and drags into
 `terminal.Event`s, but the TUI reads keys alone (`handle`). What remains here:
 
 - Touch: a tap hit-tests what was drawn: a key of the keyboard plays its note, a
-  step toggles, a tab or a pane takes the keys, a mixer row mutes its slot, a
-  browser row selects. A strip of buttons stands for the keys a phone lacks
+  step toggles, a place's name on the first row takes the keys, a row of the
+  list selects. A strip of buttons stands for the keys a phone lacks
   (record, play, delete, save, new, edit, tempo, Tab, Esc, the keyboard).
 - Size: the views need 60×16 cells. A phone held landscape fits at the default
   cell; held portrait it needs the pinch zoom out, or a keyboard of fewer keys.

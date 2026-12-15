@@ -1,9 +1,10 @@
 package stapes
 
-// The editor's keys tab: the tonal voices on a tracker keyboard, drawn as a piano
-// with the key's scale marked. Notes go through Execute("note ...") like
-// everything else, echoed quietly. A take records what was played over the
-// pattern's length, quantized to the sixteenth, and goes into it through take.
+// The keyboard of the pattern in hand: the tonal voices on a tracker keyboard,
+// drawn as a piano with the key's scale marked. Notes go through
+// Execute("note ...") like everything else, echoed quietly. A take records what
+// was played over the pattern's length, quantized to the sixteenth, and goes
+// into it through take.
 
 import (
 	"fmt"
@@ -46,7 +47,7 @@ func blackKey(semi int) bool {
 	return false
 }
 
-// keysState is the keys tab: what a key plays and the take being recorded
+// keysState is the keyboard: what a key plays and the take being recorded
 type keysState struct {
 	oct   int // octave of the keyboard's first C
 	vel   float64
@@ -180,7 +181,7 @@ func (a *tuiApp) toggleRecord(d *audio.PatternDef) {
 	}
 	a.editPlay()
 	k.rec, k.take = true, k.take[:0]
-	fmt.Fprintf(a.log, "recording into %s over its %s — notes land on the sixteenth; ^R writes them in\n", d.Name, lengthWord(d.Steps, d.Signature()))
+	fmt.Fprintf(a.log, "recording into %s over its %s — notes land on the sixteenth; enter writes them in\n", d.Name, lengthWord(d.Steps, d.Signature()))
 }
 
 // captureNote places a played note at the pattern's step the transport is on
@@ -239,9 +240,9 @@ func cmpInts(pairs ...int) int {
 	return 0
 }
 
-func (a *tuiApp) keysHint() string {
-	return "z…p play  ↑↓ voice  ←→ octave  - = velocity  [ ] length  ^R record  \\ bars  ⌫ undo  enter play  tab grid  esc close  ? keys"
-}
+// keysBar is the keyboard's keys as the frame shows them
+var keysBar = []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
+	{"[ ]", "length"}, {"⌫", "drop a note"}, {"\\", "bars"}}
 
 // whiteKeys counts the keyboard's white keys
 var whiteKeys = func() int {
@@ -254,7 +255,7 @@ var whiteKeys = func() int {
 	return n
 }()
 
-// keysLayout sizes the keyboard to the width w inside the frame: white keys
+// keysLayout sizes the keyboard to the width w: white keys
 // three to seven cells wide, each two rows taller than it is wide
 func keysLayout(w int) (kw, kh int) {
 	kw = min(max(w/whiteKeys, 3), 7)
@@ -279,17 +280,17 @@ func takeLayout(w, bars, bar int) (cw, perRow, rows int) {
 
 const takeLabel = "take "
 
-// keysViewH is the height the keys tab wants at width w: the frame, two rows of
-// settings and a gap, the keyboard with its names, a gap and the take
+// keysViewH is the height the keyboard wants at width w: two rows of settings
+// and a gap, the keyboard with its names, a gap and the take
 func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) int {
-	_, kh := keysLayout(w - 2)
+	_, kh := keysLayout(w)
 	bar := d.Signature().Steps()
-	_, _, rows := takeLayout(w-2, barsOf(d.Steps, bar), bar)
-	return 2 + 3 + kh + 1 + 1 + rows
+	_, _, rows := takeLayout(w, barsOf(d.Steps, bar), bar)
+	return 3 + kh + 1 + 1 + rows
 }
 
-// renderKeys draws the keys tab: the voice and velocity, the key, the range and
-// what ^R records into, the keyboard, and the take over the pattern's length
+// renderKeys draws the keyboard: the voice and velocity, the key, the range and
+// the take being recorded, the keyboard, and the take over the pattern's length
 func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	k := &a.keys
 	th := &a.theme
@@ -300,13 +301,12 @@ func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	}
 	lo := audio.MIDINote(audio.NoteC, k.oct)
 	info := fmt.Sprintf("%s · %s–%s · note %s", a.s.keyName(), noteName(lo), noteName(lo+len(keyCaps)-1), stepsWord(k.dur))
-	c.Text(0, 1, tui.Truncate(info, c.W), th.Fg, th.Bg, terminal.AttrNone)
-	take, fg := "^R records into "+d.Name, th.HintFg
+	c.Text(0, 1, fitParts(info, c.W), th.Fg, th.Bg, terminal.AttrNone)
 	if k.rec {
-		take, fg = fmt.Sprintf("● recording into %s · %d note(s)", d.Name, len(k.take)), th.Error
-	}
-	if tx := c.W - tui.RuneLen(take); tx > tui.RuneLen(info)+1 {
-		c.Text(tx, 1, take, fg, th.Bg, terminal.AttrBold)
+		take := fmt.Sprintf("● recording · %s", plural(len(k.take), "note"))
+		if tx := c.W - tui.RuneLen(take); tx > tui.RuneLen(info)+1 {
+			c.Text(tx, 1, take, th.Error, th.Bg, terminal.AttrBold)
+		}
 	}
 
 	kw, kh := keysLayout(c.W)
@@ -399,8 +399,8 @@ func (a *tuiApp) drawKeyboard(r tui.Region, lo, kw, kh int) {
 }
 
 // drawTake shows the take bar by bar of meter m over the pattern's steps, cw
-// cells a step and perRow bars a row, a note as its degree (* for a chord) and,
-// while recording, the step the transport is at lit
+// cells a step and perRow bars a row, a note as its name cut to the step (* for
+// a chord, x for a drum) and, while recording, the step the transport is at lit
 func (a *tuiApp) drawTake(r tui.Region, steps int, m audio.Meter, cw, perRow int) {
 	bar := m.Steps()
 	_, beat := m.Felt()
@@ -423,26 +423,25 @@ func (a *tuiApp) drawTake(r tui.Region, steps int, m audio.Meter, cw, perRow int
 		x++
 		for s := range min(bar, steps-b*bar) {
 			pos := b*bar + s
-			ch, fg := '·', th.Unselected
+			text, fg := "·", th.Unselected
 			if s%beat == 0 {
 				fg = th.HintFg
 			}
 			if ns := at[pos]; len(ns) > 0 {
-				deg, _, _ := a.s.degreeOf(ns[len(ns)-1].midi)
-				ch, fg = rune('0'+deg%10), th.Fg
-				if len(ns) > 1 {
-					ch = '*'
+				last := ns[len(ns)-1]
+				text, fg = noteLabel(last.midi, cw), th.Fg
+				switch {
+				case len(ns) > 1:
+					text = "*"
+				case last.instr.IsDrum():
+					text = "x"
 				}
 			}
 			bg := th.Bg
 			if pos == play {
 				bg = th.CursorBg
 			}
-			for i := range cw {
-				c := ch
-				if i > 0 {
-					c = ' '
-				}
+			for i, c := range tui.PadRight(text, cw) {
 				r.Cell(x+s*cw+i, y, c, fg, bg, terminal.AttrNone)
 			}
 		}

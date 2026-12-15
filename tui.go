@@ -14,29 +14,28 @@ import (
 	"github.com/lixenwraith/terminal/tui"
 )
 
-// focusArea is the pane the keys go to; Tab walks the panes on screen in this order
+// focusArea is where Synth's keys go: its list, the fields of an entry beside
+// the list, or the grid or the keyboard of the pattern in hand
 type focusArea int
 
 const (
-	focusMain focusArea = iota // the browser
-	focusKeys                  // the editor's keys tab
-	focusGrid                  // the editor's grid tab
-	focusMixer
-	focusLog
-	focusInspector // the browser's overlay: Enter opens it, Esc closes it
+	focusMain   focusArea = iota // the list
+	focusKeys                    // the keyboard of the pattern in hand
+	focusGrid                    // its grid
+	focusFields                  // a row's fields beside the list: Enter or f puts the keys there, Esc back
 )
 
-// view is what the body shows: the browser with the mixer and log, the pattern
-// editor with the mixer, or a rip
+// view is what the body shows. Two places hold everything, a Tab apart: Synth,
+// its list with the mix or the pattern in hand, and Rip.
 type view int
 
 const (
-	viewBrowse view = iota
+	viewList view = iota
 	viewEdit
 	viewRip
 )
 
-// uiMode is where typed keys go: the view, or a line being typed in the footer
+// uiMode is where typed keys go: the view, or a line being typed above the keys
 type uiMode int
 
 const (
@@ -48,7 +47,7 @@ const (
 
 const (
 	tickEvery = 100 * time.Millisecond
-	// minW and minH fit the keys tab's drawn keyboard and the grid's bar
+	// minW and minH fit the drawn keyboard and the grid's bar
 	minW, minH = 60, 16
 )
 
@@ -74,7 +73,7 @@ var defaultPalette = palette{
 // overlay draws a box over root, w by h cells at most and centered, bordered in
 // border with the title on its top edge, and returns the inside
 func (p *palette) overlay(root tui.Region, title string, border color.RGB, w, h int) tui.Region {
-	w, h = max(min(w, root.W-2), 5), max(min(h, root.H-2), 3)
+	w, h = max(min(w, root.W-2), 5), max(min(h, root.H), 3)
 	return tui.Center(root, w, h).Modal(tui.ModalOpts{Title: title, Border: tui.LineDouble, BorderFg: border, TitleFg: p.HeaderFg, Bg: p.Bg})
 }
 
@@ -90,6 +89,7 @@ type engineSig struct {
 	backend    string
 	silent     bool
 	musicMuted bool
+	alone      string // the pattern sounding by itself, the mix waiting
 }
 
 // tuiApp is the TUI shell over the dispatch table the REPL uses. Every mutation
@@ -109,14 +109,14 @@ type tuiApp struct {
 
 	view  view
 	focus focusArea
-	panes []focusArea // the panes the last frame laid out, in Tab order
 	mode  uiMode
 
-	kind     int
-	brCursor [kindCount]int
-	brScroll [kindCount]int
-	brPageH  int    // rows the browser showed last render, a page for PgUp/PgDn
-	search   string // the last / term, prefilled so / again finds the next
+	kind       int
+	listCursor [kindCount]int
+	listScroll [kindCount]int
+	listPageH  int             // rows the list showed last render, a page for PgUp/PgDn
+	songOpen   map[string]bool // the songs whose patterns the list shows under them
+	search     string          // the last / term, prefilled so / again finds the next
 
 	exp    *tui.TreeExpansion
 	tree   *tui.TreeState
@@ -133,19 +133,18 @@ type tuiApp struct {
 	promptLabel  string
 	promptCommit func(string) // one-shot; consumed by promptKey
 
-	logScroll int
-
-	// The mixer's cursor and first row shown, as rows, so a slot changing what it
-	// plays leaves them on the track they were on
-	mixCur, mixTop mixRow
-	mixPageH       int
+	logScroll int // lines the log is scrolled back by while the command line is open
 
 	keys  keysState
 	ed    *editState
-	files fileBrowser // the ^O overlay
-	rv    ripView     // the rip view's
-	form  ripForm     // the form a rip starts from, over the files overlay or the rip view
-	// fresh is the entry n made, new to the editor or inspector that has it until
+	files fileBrowser // the files, Synth's last list
+	rv    ripView     // the rip Rip shows, or last showed
+	// ripOpen is Rip showing that rip, where it otherwise lists the rips, the
+	// cursor of the list on ripCur
+	ripOpen bool
+	ripCur  int
+	form    ripForm // the form a rip starts from, over the files or the rip
+	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
 	fresh string
 
@@ -159,11 +158,12 @@ type tuiApp struct {
 	busyUnkept string
 
 	quitArmed  bool     // one warning issued for unsaved-on-quit
-	delArmed   string   // browser 'd' pressed once for this name; second press deletes
+	delArmed   string   // the list's d pressed once for this name; a second press deletes
 	yank       []yanked // the tracks y and Y took in the pattern editor, which p pastes
 	hintedFill bool     // slot-2 auto-fill hint shown once
-	help       bool     // the key overlay is up; any key but j/k takes it down
-	helpTop    int      // the overlay's first row shown
+	help       bool     // the keys are shown in the place's stead; any key but j/k takes them down
+	helpTop    int      // their first row shown
+	helpMore   int      // their rows under the last one shown
 }
 
 func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
@@ -173,8 +173,7 @@ func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
 		tree:      tui.NewTreeState(10),
 		cmdField:  tui.NewTextFieldState(""),
 		editField: tui.NewTextFieldState(""),
-		mixCur:    mixRow{trk: -1},
-		mixTop:    mixRow{trk: -1},
+		songOpen:  map[string]bool{},
 		keys:      newKeysState(),
 	}
 }
@@ -211,7 +210,6 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 	a.term = term
 	a.w, a.h = term.Size()
 	s.ticked = true // the tick conducts a playing song, until leave
-	fmt.Fprintln(lb, "stapes — n new pattern, e edit, ^O files, : commands, ? keys, ^S save, ^Q quit")
 	// An empty session has nothing to browse; the TUI seeds builtins per
 	// empty document. REPL and scripts stay unseeded — they own their state.
 	if len(s.pats.order) == 0 {
@@ -246,7 +244,7 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 // tooSmall is a terminal the views cannot be laid out in; it shows a notice alone
 func (a *tuiApp) tooSmall() bool { return a.w < minW || a.h < minH }
 
-// exec runs one command line, echoing it and any error into the log pane, and
+// exec runs one command line, echoing it and any error into the log, and
 // returns the error for a caller whose next step depends on it.
 func (a *tuiApp) exec(line string) error {
 	fmt.Fprintf(a.log, "> %s\n", line)
@@ -405,7 +403,7 @@ func (a *tuiApp) promptPasteNew() {
 	})
 }
 
-// promptMix: '+' in the browser — pull the selection's tracks/layers into a
+// promptMix: '+' in the list — pull the selection's tracks/layers into a
 // named destination. cp's direction (selection = src) for consistency.
 func (a *tuiApp) promptMix() {
 	src, ok := a.addressableSel()
@@ -482,10 +480,6 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.ripFormKey(ev)
 		return
 	}
-	if a.files.open && a.mode == modeNormal {
-		a.filesKey(ev)
-		return
-	}
 	switch a.mode {
 	case modeCommand:
 		a.commandKey(ev)
@@ -505,20 +499,21 @@ func (a *tuiApp) handle(ev terminal.Event) {
 			a.ripKey(ev)
 			return
 		}
+		if a.files.open {
+			a.filesKey(ev)
+			return
+		}
 		a.normalKey(ev)
 	}
 }
 
-// globalKey takes the keys that mean one thing in every view and pane: Tab and
-// Shift-Tab walk the panes on screen, Esc brings the keys back from a side pane to
-// the view's own, ? shows the keys, : opens the command line, ^S saves and < >
-// step the tempo
+// globalKey takes the keys that mean one thing in both places: Tab is the other
+// place, ? shows the keys, : opens the command line over the log, ^S saves, ^O
+// is the files, Synth's last list, and < > step the tempo
 func (a *tuiApp) globalKey(ev terminal.Event) bool {
 	switch {
-	case ev.Key == terminal.KeyTab || ev.Key == terminal.KeyBacktab:
-		a.cycleFocus(ev.Key == terminal.KeyTab)
-	case ev.Key == terminal.KeyEscape && (a.focus == focusMixer || a.focus == focusLog):
-		a.focus = a.mainPane()
+	case ev.Key == terminal.KeyTab:
+		a.swapPlace()
 	case ev.Key == terminal.KeyCtrlS:
 		a.saveModified()
 	case ev.Key == terminal.KeyCtrlO:
@@ -539,27 +534,22 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 	return true
 }
 
-// mainPane is the view's own pane: the browser or the rip, or the editor's tab
-// shown
-func (a *tuiApp) mainPane() focusArea {
-	if a.view == viewEdit && a.ed != nil {
-		return a.ed.tab
-	}
-	return focusMain
-}
-
-// cycleFocus moves the keys to the next pane on screen, or the previous; the
-// inspector counts as the browser it opened over
-func (a *tuiApp) cycleFocus(next bool) {
-	n := len(a.panes)
-	if n == 0 {
+// swapPlace is Tab: the other of the two places. Rip opens on the rip the list's
+// selection is of, else, and from the files, as it was left; Synth comes back
+// as it was left, the pattern in hand still open.
+func (a *tuiApp) swapPlace() {
+	if a.view == viewRip {
+		a.view = viewList
+		if a.ed != nil {
+			a.view = viewEdit
+		}
 		return
 	}
-	d := 1
-	if !next {
-		d = n - 1
+	if n := a.s.ripOf(a.selName()); n != "" && !a.files.open {
+		a.openRip(n)
+		return
 	}
-	a.focus = a.panes[(max(slices.Index(a.panes, a.focus), 0)+d)%n]
+	a.view = viewRip
 }
 
 // tick decays the keys' highlights and redraws only when the engine moved, so an
@@ -586,6 +576,9 @@ func (a *tuiApp) tick() {
 func (a *tuiApp) engineSig() engineSig {
 	e := a.s.eng
 	g := engineSig{backend: e.BackendName(), silent: e.IsSilent(), musicMuted: e.IsMusicMuted()}
+	if a.s.alone != nil {
+		g.alone = a.s.alone.name
+	}
 	g.bar, g.step, g.running = e.Transport()
 	g.meter = e.MusicMeter()
 	for i := range g.slots {
@@ -594,8 +587,8 @@ func (a *tuiApp) engineSig() engineSig {
 	return g
 }
 
-// finishBusy takes a long verb's end: its error to the log, and after a rip the
-// rip view on what it heard, the browser behind it on its patterns
+// finishBusy takes a long verb's end: its error to the log, and after a rip Rip
+// on what it heard, Synth's list behind it on its patterns
 func (a *tuiApp) finishBusy(err error) {
 	line := a.busy
 	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
@@ -612,11 +605,11 @@ func (a *tuiApp) finishBusy(err error) {
 			a.cursorTo(f[2] + "_beat_1")
 		}
 		a.openRip(f[2])
-		fmt.Fprintf(a.log, "%s: r s n hear it from the cursor, 1 to 6 correct it, c compresses it; esc goes to its patterns, ^S saves them\n", f[2])
+		fmt.Fprintf(a.log, "%s: r s n hear it from the cursor, 1 to 6 correct it, c compresses it; tab goes to its patterns, ^S saves them\n", f[2])
 	}
 }
 
-// openCommand opens the command line in any view; Enter runs it there
+// openCommand opens the command line in either place, the log over the body
 func (a *tuiApp) openCommand() {
 	a.mode = modeCommand
 	a.cmdField.Clear()
@@ -628,102 +621,112 @@ func (a *tuiApp) normalKey(ev terminal.Event) {
 	if ev.Key == terminal.KeyRune {
 		r = ev.Rune
 	}
-	switch a.focus {
-	case focusMain:
-		a.browserKey(ev, r)
-	case focusInspector:
-		a.inspectorKey(ev, r)
-	case focusMixer:
-		a.mixerKey(ev, r)
-	case focusLog:
-		a.logKey(ev, r)
-	}
-}
-
-// toggleMusic starts or stops the transport. Stop preserves the playhead by
-// engine design (aligned resume); m / music reset zeroes it.
-func (a *tuiApp) toggleMusic() {
-	if a.s.eng.IsMusicPlaying() {
-		a.exec("music stop")
+	if a.focus == focusFields {
+		a.fieldsKey(ev, r)
 		return
 	}
-	if a.s.eng.IsMusicMuted() {
-		fmt.Fprintln(a.log, "music is muted — :mute none first")
-		return
-	}
-	a.exec("music start")
-	silent := true
-	for i := range audio.MusicSlots {
-		if a.s.eng.SlotPattern(i) != audio.PatternSilence {
-			silent = false
-			break
-		}
-	}
-	if silent {
-		fmt.Fprintln(a.log, "all slots silent — 0-3 on a pattern assigns it")
-	}
+	a.listKey(ev, r)
 }
 
-func (a *tuiApp) browserKey(ev terminal.Event, r rune) {
-	ns := a.browserNames()
-	c := &a.brCursor[a.kind]
+// listKey takes the keys of Synth's list. Enter does the row's main thing, which
+// the line above the keys says, Space only sounds the row, and Esc has nothing
+// to back out of here; a song's row takes the few keys a song has.
+func (a *tuiApp) listKey(ev terminal.Event, r rune) {
+	c := &a.listCursor[a.kind]
+	row, _ := a.selRow()
 	switch {
 	case ev.Key == terminal.KeyDown || r == 'j':
 		*c++
 	case ev.Key == terminal.KeyUp || r == 'k':
 		*c--
 	case ev.Key == terminal.KeyPageDown:
-		*c += max(a.brPageH-1, 1)
+		*c += max(a.listPageH-1, 1)
 	case ev.Key == terminal.KeyPageUp:
-		*c -= max(a.brPageH-1, 1)
+		*c -= max(a.listPageH-1, 1)
 	case r == 'g' || ev.Key == terminal.KeyHome:
 		*c = 0
 	case r == 'G' || ev.Key == terminal.KeyEnd:
-		*c = len(ns) - 1
+		*c = len(a.listRows()) - 1
+	case ev.Key == terminal.KeyLeft || r == 'h':
+		a.stepList(-1)
+	case ev.Key == terminal.KeyRight || r == 'l':
+		a.stepList(1)
+	case ev.Key == terminal.KeyEnter:
+		a.enterSel()
+	case ev.Key == terminal.KeySpace || r == ' ':
+		a.hearSel()
 	case r == '/':
 		a.promptSearch()
 	case r == 'n':
-		a.promptNew(-1)
+		a.promptNew()
+	case r == 'u':
+		a.exec("undo")
+	case r == 'd':
+		a.deleteSel()
+	case r == 'p' && a.kind == kindPattern:
+		a.promptPasteNew()
+	case row.song:
+		if r != 0 && strings.ContainsRune("0123msefcw+=avr", r) {
+			fmt.Fprintf(a.log, "%s is a song: enter shows its patterns, space plays it, d d deletes it\n", row.name)
+		}
 	case r == 'e':
 		a.editSel()
+	case r == 'f' && row.name != "":
+		a.focus = focusFields
 	case r == 'c':
 		a.promptClone()
 	case r == 'w':
 		a.promptWrite()
 	case r == '+' || r == '=':
 		a.promptMix()
-	case r == 'p' && a.kind == kindPattern:
-		a.promptPasteNew()
-	case r == 'd':
-		a.deleteSel()
-	case ev.Key == terminal.KeyLeft || r == 'h':
-		a.kind = (a.kind + kindCount - 1) % kindCount
-	case ev.Key == terminal.KeyRight || r == 'l':
-		a.kind = (a.kind + 1) % kindCount
-	case ev.Key == terminal.KeyEnter:
-		if a.selName() != "" {
-			a.focus = focusInspector
-		}
-	case ev.Key == terminal.KeySpace || r == ' ':
-		a.auditionSel()
 	case r >= '0' && r < '0'+audio.MusicSlots:
 		a.assignSlot(int(r - '0'))
+	case r == 'm':
+		a.muteSel()
+	case r == 's':
+		a.soloSel()
 	case r == 'a':
 		a.nameCmd("apply")
-	case r == 'm':
-		a.exec("music reset")
 	case r == 'v':
 		a.nameCmd("validate")
 	case r == 'r':
 		a.nameCmd("revert")
-	case r == 'u':
-		a.exec("undo")
-	case r == 'R':
-		a.openRipOf(a.selName())
+	}
+	c = &a.listCursor[a.kind] // h and l change the list
+	*c = min(max(*c, 0), max(len(a.listRows())-1, 0))
+}
+
+// stepList is h and l: the list before or after the one shown, of the patterns,
+// the sounds, the voices and the files
+func (a *tuiApp) stepList(d int) {
+	i := a.kind
+	if a.files.open {
+		i = kindCount
+	}
+	i = (i + d + kindCount + 1) % (kindCount + 1)
+	if i == kindCount {
+		a.openFiles()
 		return
 	}
-	ns = a.browserNames()
-	*c = min(max(*c, 0), max(len(ns)-1, 0))
+	a.kind, a.files.open = i, false
+}
+
+// enterSel is Enter in the list, the row's main thing: a pattern goes into the
+// mix or comes out of it, a sound or a voice opens its fields, a song shows its
+// patterns under it or folds them away
+func (a *tuiApp) enterSel() {
+	row, ok := a.selRow()
+	switch {
+	case !ok:
+	case row.song:
+		a.songOpen[row.name] = !a.songOpen[row.name]
+	case a.kind != kindPattern:
+		a.focus = focusFields
+	default:
+		if n, ok := a.addressableSel(); ok {
+			a.placeInSlot(a.homeSlot(n), n)
+		}
+	}
 }
 
 // deleteSel arms-then-deletes the selection, quitArmed-style. The arm message
@@ -737,9 +740,13 @@ func (a *tuiApp) deleteSel() {
 	if a.delArmed != n {
 		a.delArmed = n
 		where := "unapplied and unsaved — u undoes the discard"
-		if (a.kind == kindSound && audio.SoundDefByName(n) != nil) ||
+		row, _ := a.selRow()
+		switch {
+		case row.song:
+			where = "a song; its patterns stay in the list"
+		case (a.kind == kindSound && audio.SoundDefByName(n) != nil) ||
 			(a.kind == kindVoice && audio.VoiceDefByName(n) != nil) ||
-			(a.kind == kindPattern && audio.PatternIDByName(n) != audio.PatternSilence) {
+			(a.kind == kindPattern && audio.PatternIDByName(n) != audio.PatternSilence):
 			where = "registry keeps the applied copy (load/builtin to re-import)"
 		}
 		fmt.Fprintf(a.log, "delete %q from document? %s — d again to confirm\n", n, where)
@@ -749,51 +756,86 @@ func (a *tuiApp) deleteSel() {
 	a.exec("del " + n)
 }
 
-// auditionSel is the space action, shared by browser and inspector: sounds
-// audition immediately, a voice plays middle C through the sequencer, and
-// patterns ensure they are audible.
-func (a *tuiApp) auditionSel() {
-	if a.kind == kindPattern {
-		a.playPattern()
-		return
-	}
+// hearSel is Space, in the list and over an entry's fields: the selection sounds
+// and nothing else changes. A pattern plays alone while the mix waits for it,
+// and Space on it again ends that; a song plays through the slots, which the
+// line above the keys says before it does.
+func (a *tuiApp) hearSel() {
 	n, ok := a.addressableSel()
 	if !ok {
 		return
 	}
-	if a.kind == kindVoice {
-		if !a.s.eng.IsMusicPlaying() && !a.s.eng.IsMusicMuted() {
-			a.exec("music start") // the voices sound through the sequencer
+	if row, _ := a.selRow(); row.song {
+		playing := a.s.song != nil && a.s.song.name == n
+		a.exec("hear stop")
+		if !playing {
+			a.exec("song " + n + " play")
 		}
-		a.exec(fmt.Sprintf("note %d 0.8 4 %s", audio.MIDINote(audio.NoteC, 4), n))
+		return
+	}
+	a.hearAlone(n)
+}
+
+// hearAlone plays a sound, a voice's note or a pattern by itself; a pattern
+// sounding alone stops instead, and the mix it held goes on
+func (a *tuiApp) hearAlone(n string) {
+	if al := a.s.alone; al != nil && al.name == n {
+		a.exec("hear stop")
+		if al.resume {
+			a.exec("music start")
+		}
 		return
 	}
 	a.exec("play " + n)
 }
 
-// playPattern makes space mean "hear this": already in a slot, it toggles the
-// transport; otherwise it takes its role's slot, or the lowest empty one, through
-// assignSlot (auto-apply, auto-start, fill hint).
-func (a *tuiApp) playPattern() {
-	n, ok := a.addressableSel()
-	if !ok {
+// mixSlot is the slot the selected pattern plays in; -1, said in the log, when
+// it plays in none
+func (a *tuiApp) mixSlot() int {
+	n := a.selName()
+	if a.kind == kindPattern && n != "" {
+		if id := audio.PatternIDByName(n); id != audio.PatternSilence && a.slotOf(id) >= 0 {
+			return a.slotOf(id)
+		}
+		fmt.Fprintf(a.log, "%s is not in the mix — enter puts it in, then m mutes its slot and s solos it\n", n)
+		return -1
+	}
+	fmt.Fprintln(a.log, "m and s mute and solo a pattern's slot in the mix")
+	return -1
+}
+
+// muteSel is m: the slot the selected pattern plays in goes quiet, or sounds
+// again; it plays on in time
+func (a *tuiApp) muteSel() {
+	slot := a.mixSlot()
+	if slot < 0 {
 		return
 	}
-	if id := audio.PatternIDByName(n); id != audio.PatternSilence && a.slotOf(id) >= 0 {
-		a.toggleMusic()
+	mute := "on"
+	if a.s.eng.IsSlotMuted(slot) {
+		mute = "off"
+	}
+	a.exec(fmt.Sprintf("mute slot %d %s", slot, mute))
+}
+
+// soloSel is s: the selected pattern's slot sounds alone, the others muted, and
+// on a slot that already does, every slot sounds again
+func (a *tuiApp) soloSel() {
+	slot := a.mixSlot()
+	if slot < 0 {
 		return
 	}
-	if slot := a.roleSlot(n); slot >= 0 && a.s.eng.SlotPattern(slot) == audio.PatternSilence {
-		a.assignSlot(slot)
-		return
+	alone := !a.s.eng.IsSlotMuted(slot)
+	for i := range audio.MusicSlots {
+		alone = alone && (i == slot || a.s.eng.IsSlotMuted(i))
 	}
 	for i := range audio.MusicSlots {
-		if a.s.eng.SlotPattern(i) == audio.PatternSilence {
-			a.assignSlot(i)
-			return
+		mute := i != slot && !alone
+		if a.s.eng.IsSlotMuted(i) == mute {
+			continue
 		}
+		a.exec(fmt.Sprintf("mute slot %d %s", i, map[bool]string{true: "on", false: "off"}[mute]))
 	}
-	fmt.Fprintln(a.log, "all slots full — 0-3 replaces a slot (same key again clears it)")
 }
 
 // slotOf is the slot sounding id, -1 for none
@@ -825,7 +867,7 @@ func (a *tuiApp) roleSlot(name string) int {
 // while it runs lands on the next bar, so the pattern enters in step.
 func (a *tuiApp) assignSlot(slot int) {
 	if a.kind != kindPattern {
-		fmt.Fprintln(a.log, "slots take patterns — space plays a sound or a voice")
+		fmt.Fprintln(a.log, "slots take patterns — space plays a sound or a voice's note")
 		return
 	}
 	n, ok := a.addressableSel()
@@ -868,7 +910,7 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 }
 
 // stopIfClear stops the transport once no slot but the one just cleared holds a
-// pattern, so a bar count never runs on over silence; m still resets it.
+// pattern, so a bar count never runs on over silence; music reset zeroes it.
 func (a *tuiApp) stopIfClear(cleared int) {
 	for i := range audio.MusicSlots {
 		if i != cleared && a.s.eng.SlotPattern(i) != audio.PatternSilence {
@@ -877,7 +919,7 @@ func (a *tuiApp) stopIfClear(cleared int) {
 	}
 	if a.s.eng.IsMusicPlaying() {
 		a.exec("music stop")
-		fmt.Fprintln(a.log, "every slot clear — transport stopped; m resets the bar count")
+		fmt.Fprintln(a.log, "every slot clear — transport stopped; :music reset zeroes the bar count")
 	}
 }
 
@@ -887,7 +929,7 @@ func (a *tuiApp) nameCmd(verb string) {
 	}
 }
 
-func (a *tuiApp) inspectorKey(ev terminal.Event, r rune) {
+func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 	total := len(a.nodes)
 	m, full := a.curMeta()
 	switch {
@@ -912,15 +954,15 @@ func (a *tuiApp) inspectorKey(ev terminal.Event, r rune) {
 	case r == 'H':
 		a.collapseAll()
 	case ev.Key == terminal.KeyEnter:
-		a.inspectorEnter(m, full)
+		a.fieldsEnter(m, full)
 	case r == 'a':
-		a.inspectorAdd(m)
+		a.fieldsAdd(m)
 	case r == 'x':
 		if m != nil && m.elem {
 			a.exec("del " + full)
 		}
 	case ev.Key == terminal.KeySpace || r == ' ':
-		a.auditionSel()
+		a.hearSel()
 	case ev.Key == terminal.KeyEscape:
 		a.focus, a.fresh = focusMain, ""
 	}
@@ -959,7 +1001,7 @@ func (a *tuiApp) collapseAll() {
 	a.tree.JumpStart()
 }
 
-func (a *tuiApp) inspectorEnter(m *nodeMeta, full string) {
+func (a *tuiApp) fieldsEnter(m *nodeMeta, full string) {
 	switch {
 	case m == nil:
 	case m.ro:
@@ -967,13 +1009,13 @@ func (a *tuiApp) inspectorEnter(m *nodeMeta, full string) {
 	case m.leaf:
 		a.startEdit(m)
 	case m.slice && !a.curExpandable(): // empty list: Enter appends
-		a.inspectorAdd(m)
+		a.fieldsAdd(m)
 	default:
 		a.exp.Toggle(full)
 	}
 }
 
-func (a *tuiApp) inspectorAdd(m *nodeMeta) {
+func (a *tuiApp) fieldsAdd(m *nodeMeta) {
 	if m == nil {
 		return
 	}
@@ -999,42 +1041,6 @@ func (a *tuiApp) startEdit(m *nodeMeta) {
 	a.mode = modeEdit
 }
 
-// mixerKey moves the mixer's cursor over its rows, each slot's title and tracks;
-// the rows shown follow it, and stay where it leaves them
-func (a *tuiApp) mixerKey(ev terminal.Event, r rune) {
-	rows := a.mixRows()
-	i := mixIndex(rows, a.mixCur)
-	switch {
-	case ev.Key == terminal.KeyDown || r == 'j':
-		i++
-	case ev.Key == terminal.KeyUp || r == 'k':
-		i--
-	case ev.Key == terminal.KeyPageDown:
-		i += max(a.mixPageH-1, 1)
-	case ev.Key == terminal.KeyPageUp:
-		i -= max(a.mixPageH-1, 1)
-	case r == 'g' || ev.Key == terminal.KeyHome:
-		i = 0
-	case r == 'G' || ev.Key == terminal.KeyEnd:
-		i = len(rows) - 1
-	case r == 'e':
-		a.editSlot(a.mixCur.slot)
-	case r == 'n':
-		a.promptNew(a.mixCur.slot)
-	case (ev.Key == terminal.KeySpace || r == ' ' || r == 'm') && a.mixCur.trk >= 0:
-		a.toggleTrack(a.mixCur.slot, a.mixCur.trk, false)
-	case r == 's' && a.mixCur.trk >= 0:
-		a.toggleTrack(a.mixCur.slot, a.mixCur.trk, true)
-	case ev.Key == terminal.KeySpace || r == ' ' || r == 'm':
-		slot, mute := a.mixCur.slot, "on"
-		if a.s.eng.IsSlotMuted(slot) {
-			mute = "off"
-		}
-		a.exec(fmt.Sprintf("mute slot %d %s", slot, mute))
-	}
-	a.mixCur = rows[min(max(i, 0), len(rows)-1)]
-}
-
 // toggleTrack mutes or solos a track of what a slot plays, or lets it sound again;
 // a slot waiting for its bar line to change pattern has its tracks left alone
 func (a *tuiApp) toggleTrack(slot, trk int, solo bool) {
@@ -1052,39 +1058,30 @@ func (a *tuiApp) toggleTrack(slot, trk int, solo bool) {
 	a.exec(fmt.Sprintf("%s track %d %d %s", verb, slot, trk, on))
 }
 
-func (a *tuiApp) logKey(ev terminal.Event, r rune) {
-	switch {
-	case ev.Key == terminal.KeyDown || r == 'j':
-		a.logScroll--
-	case ev.Key == terminal.KeyUp || r == 'k':
-		a.logScroll++
-	case ev.Key == terminal.KeyPageDown:
-		a.logScroll -= 5
-	case ev.Key == terminal.KeyPageUp:
-		a.logScroll += 5
-	case r == 'G':
-		a.logScroll = 0
-	case r == 'g':
-		a.logScroll = 1 << 20 // clamped to the top at render
-	}
-	a.logScroll = max(a.logScroll, 0)
-}
-
+// commandKey types the command line, the log over the body for as long as it is
+// open: Enter runs the line and the line stays for the next, an empty one or Esc
+// closes it, and PgUp PgDn scroll the log
 func (a *tuiApp) commandKey(ev terminal.Event) {
+	page := max(a.h-6, 1)
 	switch ev.Key {
 	case terminal.KeyEnter:
 		line := strings.TrimSpace(a.cmdField.Value())
-		a.mode = modeNormal
 		if line == "" {
+			a.mode = modeNormal
 			return
 		}
 		if n := len(a.history); n == 0 || a.history[n-1] != line {
 			a.history = append(a.history, line)
 		}
 		a.histIdx = len(a.history)
+		a.cmdField.Clear()
 		a.exec(line)
 	case terminal.KeyEscape:
 		a.mode = modeNormal
+	case terminal.KeyPageUp:
+		a.logScroll += page // clamped to the top at render
+	case terminal.KeyPageDown:
+		a.logScroll = max(a.logScroll-page, 0)
 	case terminal.KeyUp:
 		if a.histIdx > 0 {
 			a.histIdx--
@@ -1149,17 +1146,24 @@ func (a *tuiApp) promptKey(ev terminal.Event) {
 	}
 }
 
-// promptSearch: '/' in the browser. The next name after the cursor containing the
-// term, case-insensitive and wrapping; the term stays prefilled, so / and Enter
-// again walk the matches.
+// promptSearch: '/' in the list. The next row after the cursor whose name holds
+// the term, case-insensitive and wrapping, then a pattern under a song that is
+// folded away, which opens; the term stays prefilled, so / and Enter again walk
+// the matches.
 func (a *tuiApp) promptSearch() {
-	a.openPrompt("search: ", a.search, func(term string) {
+	a.openPrompt("find: ", a.search, func(term string) {
 		a.search = term
-		ns := a.browserNames()
-		c := &a.brCursor[a.kind]
-		for i := 1; i <= len(ns); i++ {
-			if j := (*c + i) % len(ns); strings.Contains(strings.ToLower(ns[j]), strings.ToLower(term)) {
+		holds := func(n string) bool { return strings.Contains(strings.ToLower(n), strings.ToLower(term)) }
+		rows := a.listRows()
+		c := &a.listCursor[a.kind]
+		for i := 1; i <= len(rows); i++ {
+			if j := (*c + i) % len(rows); holds(rows[j].name) {
 				*c = j
+				return
+			}
+		}
+		for _, n := range a.kindNames() {
+			if holds(n) && a.cursorTo(n) {
 				return
 			}
 		}
@@ -1167,15 +1171,11 @@ func (a *tuiApp) promptSearch() {
 	})
 }
 
-// promptNew: n in the browser, of the tab's kind when pressed, or on the mixer, a
-// pattern for the cursor's slot. A pattern opens in the editor's keys, new and
-// empty, playing along in slot, its home slot for -1; a sound opens in the
-// inspector. Either says it is new until it closes.
-func (a *tuiApp) promptNew(slot int) {
+// promptNew: n in the list, of the list's kind. A pattern opens in the editor's
+// keys, new and empty, playing along in its home slot; a sound or a voice opens
+// its fields. Either says it is new until it closes.
+func (a *tuiApp) promptNew() {
 	kind := kindWord(a.kind)
-	if slot >= 0 {
-		kind = "pattern"
-	}
 	name := "new_1"
 	for i := 2; a.s.has(name); i++ {
 		name = fmt.Sprintf("new_%d", i)
@@ -1186,49 +1186,34 @@ func (a *tuiApp) promptNew(slot int) {
 		}
 		a.cursorTo(name)
 		if kind != "pattern" {
-			a.focus, a.fresh = focusInspector, name
+			a.focus, a.fresh = focusFields, name
 			return
 		}
 		a.exec(fmt.Sprintf("del %s.track.0", name)) // its seed hit; a new pattern starts empty
-		a.openEditor(name, focusKeys)
+		a.openEditor(name, focusGrid)
 		a.fresh = name
-		if slot < 0 {
-			slot = a.homeSlot(name)
-		}
+		slot := a.homeSlot(name)
 		a.placeInSlot(slot, name)
-		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — ^R records into it, ^D ^D deletes it\n", name, slot)
+		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — enter adds a track and places notes, ^D ^D deletes it\n", name, slot)
 	})
 }
 
-// editSel: e in the browser. A pattern opens in the editor's grid, a sound or a
-// voice in the inspector, either to edit what is there.
+// editSel: e in the list. A pattern opens in the editor's grid, a sound or a
+// voice opens its fields, either to write what is there.
 func (a *tuiApp) editSel() {
 	n, ok := a.addressableSel()
 	switch {
 	case !ok:
 	case a.kind != kindPattern:
-		a.focus = focusInspector
+		a.focus = focusFields
 	default:
 		a.openEditor(n, focusGrid)
 	}
 }
 
-// editSlot: e on the mixer. The editor opens on what the slot plays.
-func (a *tuiApp) editSlot(slot int) {
-	id := a.s.eng.SlotPattern(slot)
-	switch n := patName(id); {
-	case id == audio.PatternSilence:
-		fmt.Fprintf(a.log, "slot %d is silent — n in the browser makes a pattern\n", slot)
-	case !a.s.pats.has(n):
-		fmt.Fprintf(a.log, "%q is not in the document — :builtin pattern brings the built-ins in\n", n)
-	default:
-		a.openEditor(n, focusGrid)
-	}
-}
-
-// promptClone: 'c' in the browser, prefilled with the source name — the
+// promptClone: 'c' in the list, prefilled with the source name — the
 // common case is a suffix edit. Commit lands the cursor on the copy and
-// opens it in the inspector with the primary list pre-expanded.
+// puts the keys in its fields with the primary list pre-expanded.
 func (a *tuiApp) promptClone() {
 	src, ok := a.addressableSel()
 	if !ok {
@@ -1239,7 +1224,7 @@ func (a *tuiApp) promptClone() {
 		if !a.cursorTo(dst) {
 			return // cp failed (exists / bad name); error already logged
 		}
-		a.focus = focusInspector
+		a.focus = focusFields
 		switch a.kind {
 		case kindPattern:
 			a.exp.Expand(dst + ".track")
@@ -1249,7 +1234,7 @@ func (a *tuiApp) promptClone() {
 	})
 }
 
-// promptWrite: 'w' in the browser — standalone single-entry export of the
+// promptWrite: 'w' in the list — standalone single-entry export of the
 // selection, prefilled with <name>.toml.
 func (a *tuiApp) promptWrite() {
 	n, ok := a.addressableSel()

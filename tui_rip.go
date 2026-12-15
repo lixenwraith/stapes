@@ -1,10 +1,10 @@
 package stapes
 
-// The rip view: what a rip heard of a recording on its bars, a lane a line and a
-// lane a drum, with a cursor to hear it from by turns, keys that rip it again
-// corrected, and the verbs that go on from it; and the form a rip starts from.
-// Every key's action is a command line through Execute, as everywhere in the
-// TUI: hear, rip ... again, compress, fit, refine, song and notes.
+// Rip, the second of the two places: the rips, and one open on what it heard on
+// its bars, a lane a line and a lane a drum, with a cursor to hear it from by
+// turns, keys that rip it again corrected, the verbs that go on from it, and the
+// form a rip starts from. Every key is a command line through Execute, as
+// everywhere in the TUI: hear, rip ... again, compress, fit, refine, song, notes.
 
 import (
 	"cmp"
@@ -34,7 +34,6 @@ var ripZooms = [...]string{"step", "beat", "bar"}
 // ripView is the rip view's state: the rip it shows and where its cursor is
 type ripView struct {
 	name  string // the rip shown, by the name it was ripped under
-	back  view   // the view Esc goes back to
 	zoom  int    // into ripZooms
 	at    int    // the cursor's step, counted from the first bar's downbeat
 	lane  int    // the cursor's lane
@@ -165,33 +164,52 @@ func (rv *ripView) layout(rp *ripped) {
 	rv.lane = min(rv.lane, max(len(rv.lanes)-1, 0))
 }
 
-// openRip shows the rip view on the rip ripped under name, or on what an
-// earlier session left of one; its cursor stays where it was for the same name
+// openRip shows Rip on the rip ripped under name, or on what an earlier session
+// left of one; its cursor stays where it was for the same name
 func (a *tuiApp) openRip(name string) {
 	rv := &a.rv
 	if rv.name != name {
 		*rv = ripView{name: name, zoom: rv.zoom}
 	}
-	if a.view != viewRip {
-		rv.back = a.view
-	}
 	rv.lanesOf = nil // laid out again: a correction may have ripped it again
-	a.view, a.focus = viewRip, focusMain
+	a.view, a.ripOpen = viewRip, true
+	a.ripCur = max(slices.Index(a.ripNames(), name), 0)
 }
 
-// closeRip goes back to the view the rip view opened over, the browser on the
-// rip's patterns
-func (a *tuiApp) closeRip() {
-	a.view = viewBrowse
-	if a.rv.back == viewEdit && a.ed != nil {
-		a.view, a.focus = viewEdit, a.ed.tab
-		return
+// ripNames are the rips Rip lists, by name: this session's, and those the
+// documents' patterns and songs are named as of
+func (a *tuiApp) ripNames() []string {
+	seen := map[string]bool{}
+	for n := range a.s.rips {
+		seen[n] = true
 	}
-	a.focus, a.kind = focusMain, kindPattern
-	for _, part := range audio.RipPartNames {
-		if a.cursorTo(a.rv.name + "_" + part + "_1") {
-			return
+	for _, names := range [][]string{a.s.pats.order, a.s.songs.order} {
+		for _, n := range names {
+			if r := a.s.ripOf(n); r != "" {
+				seen[r] = true
+			}
 		}
+	}
+	return slices.Sorted(maps.Keys(seen))
+}
+
+// ripsKey takes the keys of Rip's list of rips: the cursor, and Enter, which
+// opens the rip it is on
+func (a *tuiApp) ripsKey(ev terminal.Event, r rune) {
+	names := a.ripNames()
+	switch {
+	case ev.Key == terminal.KeyDown || r == 'j':
+		a.ripCur++
+	case ev.Key == terminal.KeyUp || r == 'k':
+		a.ripCur--
+	case r == 'g' || ev.Key == terminal.KeyHome:
+		a.ripCur = 0
+	case r == 'G' || ev.Key == terminal.KeyEnd:
+		a.ripCur = len(names) - 1
+	}
+	a.ripCur = min(max(a.ripCur, 0), max(len(names)-1, 0))
+	if ev.Key == terminal.KeyEnter && len(names) > 0 {
+		a.openRip(names[a.ripCur])
 	}
 }
 
@@ -219,31 +237,25 @@ func (s *Session) ripOf(n string) string {
 	return ""
 }
 
-// openRipOf is R in the browser: the rip view of the selection's rip, or of the
-// last rip shown
-func (a *tuiApp) openRipOf(sel string) {
-	name := cmp.Or(a.s.ripOf(sel), a.rv.name)
-	if name == "" {
-		fmt.Fprintln(a.log, "R shows a rip: none yet, and the pattern is of none; ^O picks a recording to rip")
-		return
-	}
-	a.openRip(name)
-}
-
-// ripKey takes the rip view's keys: the cursor, hearing from it, corrections,
-// and the verbs that go on from the rip
+// ripKey takes Rip's keys: the list's while no rip is open, else the open rip's,
+// the cursor, hearing from it, corrections and the verbs that go on from the
+// rip. Esc backs out of the rip to the list.
 func (a *tuiApp) ripKey(ev terminal.Event) {
 	rv := &a.rv
 	r := rune(0)
 	if ev.Key == terminal.KeyRune {
 		r = ev.Rune
 	}
+	if !a.ripOpen {
+		a.ripsKey(ev, r)
+		return
+	}
 	armed := rv.armed
 	rv.armed = ""
 	rp := a.s.rips[rv.name]
 	switch {
 	case ev.Key == terminal.KeyEscape:
-		a.closeRip()
+		a.ripOpen = false
 		return
 	case r == '0':
 		a.ripForm()
@@ -489,19 +501,18 @@ func (a *tuiApp) promptExport() {
 	a.openPrompt("export "+name+"'s "+what+" to: ", filepath.Join(dir, name+".mid"), commit)
 }
 
-// renderRip lays the rip view out in the body: the frame titled with what the
-// rip heard, its zoom on the border, and in it the counts, the bar ruler, a lane
-// a line and a drum and the cursor's line; under it the song's state and the
-// log's last line
-func (a *tuiApp) renderRip(r tui.Region) {
-	a.panes = append(a.panes, focusMain)
-	frame, under := tui.SplitVFixed(r, max(r.H-2, 0))
-	songR, msgR := tui.SplitVFixed(under, 1)
-	a.renderMessage(msgR)
+// renderRip lays Rip out in the body: the rips, or the open one, the frame titled
+// with what the rip heard, its zoom on the border, and in it the counts, the bar
+// ruler, a lane a line and a drum and the cursor's line
+func (a *tuiApp) renderRip(frame tui.Region) {
+	if !a.ripOpen {
+		a.renderRips(frame)
+		return
+	}
 	rv := &a.rv
 	rp := a.s.rips[rv.name]
 	if rp == nil {
-		a.renderRipGone(frame, songR)
+		a.renderRipGone(frame)
 		return
 	}
 	rv.layout(rp)
@@ -511,8 +522,6 @@ func (a *tuiApp) renderRip(r tui.Region) {
 	room := frame.W - tui.RuneLen(zoom) - 6
 	frame.Text(2, 0, " "+tui.Truncate(a.ripTitle(rp, max(room-2, 8)), max(room-2, 1))+" ", th.HeaderFg, th.Bg, terminal.AttrBold)
 	frame.Text(max(frame.W-tui.RuneLen(zoom)-2, 2), 0, zoom, th.HintFg, th.Bg, terminal.AttrNone)
-	line, fg := a.ripSongLine(rp)
-	songR.Text(1, 0, tui.Truncate(line, max(songR.W-2, 0)), fg, th.Bg, terminal.AttrNone)
 	if c.W < 12 || c.H < 4 {
 		return
 	}
@@ -833,7 +842,7 @@ func stamp(sec float64) string {
 // renderRipGone is the rip view of a rip an earlier session made: what of it
 // stays, what needs it ripped again, and the recording its song says it was
 // ripped from
-func (a *tuiApp) renderRipGone(frame, songR tui.Region) {
+func (a *tuiApp) renderRipGone(frame tui.Region) {
 	th := &a.theme
 	name := a.rv.name
 	c := frame.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: th.Border, Bg: th.Bg})
@@ -847,7 +856,7 @@ func (a *tuiApp) renderRipGone(frame, songR tui.Region) {
 	var say []string
 	switch {
 	case !song && pats == 0:
-		say = append(say, "nothing in the documents is of a rip named "+name+": esc goes back")
+		say = append(say, "nothing in the documents is of a rip named "+name+": esc goes back to the rips")
 	default:
 		say = append(say, "what rip heard is kept by the session that ripped it, and that session has ended; the patterns and the song are in the documents")
 		switch {
@@ -871,11 +880,58 @@ func (a *tuiApp) renderRipGone(frame, songR tui.Region) {
 		}
 		y++
 	}
-	line := "no song: c compresses a rip of this session into one"
-	if song {
-		line = fmt.Sprintf("song %s: %d bar(s), saved in the pattern document", name, len(d.Bars))
+}
+
+// renderRips lists the rips, a row each with what it is: what this session's
+// heard, or what the documents keep of an earlier session's
+func (a *tuiApp) renderRips(r tui.Region) {
+	th := &a.theme
+	names := a.ripNames()
+	r.Text(1, 0, fmt.Sprintf("rips %d", len(names)), th.HeaderFg, th.Bg, terminal.AttrBold)
+	list := r.Sub(0, 1, r.W, r.H-1)
+	if len(names) == 0 {
+		list.TextBlock(1, 1, "none yet — ^O picks a recording or a score, and enter there rips it into patterns", th.HintFg, th.Bg, terminal.AttrNone)
+		return
 	}
-	songR.Text(1, 0, tui.Truncate(line, max(songR.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
+	nameW := 0
+	for _, n := range names {
+		nameW = max(nameW, tui.RuneLen(n))
+	}
+	nameW = min(nameW, max(r.W/3, 8))
+	items := make([]tui.ListItem, len(names))
+	for i, n := range names {
+		what, fg := fmt.Sprintf("an earlier session's · %s in the documents", plural(len(a.s.ripWrote(n)), "pattern")), th.HintFg
+		if rp := a.s.rips[n]; rp != nil {
+			what, fg = a.ripTitle(rp, max(r.W-nameW-6, 8)), th.Fg
+		}
+		items[i] = tui.ListItem{Indent: 1, Spans: []tui.Span{
+			{Text: tui.PadRight(tui.Truncate(n, nameW), nameW+2), Style: tui.Style{Fg: th.HeaderFg, Attr: terminal.AttrBold}},
+			{Text: what, Style: tui.Style{Fg: fg}}}}
+	}
+	a.ripCur = min(max(a.ripCur, 0), len(names)-1)
+	top := tui.AdjustScroll(a.ripCur, 0, list.H, len(names))
+	list.List(items, a.ripCur, top, tui.ListOpts{CursorBg: th.CursorBg, DefaultBg: th.Bg})
+	list.Cell(0, a.ripCur-top, '›', th.Selected, th.CursorBg, terminal.AttrBold)
+}
+
+// ripLine is Rip's line above the keys: the rip Enter opens, or how the open
+// rip's song stands
+func (a *tuiApp) ripLine() (string, color.RGB) {
+	th := &a.theme
+	name := a.rv.name
+	names := a.ripNames()
+	switch rp := a.s.rips[name]; {
+	case !a.ripOpen && len(names) == 0:
+		return "no rips yet · ^O picks a recording or a score to rip", th.HintFg
+	case !a.ripOpen:
+		return "enter opens " + names[min(a.ripCur, len(names)-1)], th.Fg
+	case rp != nil:
+		return a.ripSongLine(rp)
+	}
+	if d, ok := a.s.songs.get(name); ok {
+		return fmt.Sprintf("song %s: %d bar(s), saved in the pattern document", name, len(d.Bars)), th.HintFg
+	}
+	return "no song: c compresses a rip of this session into one", th.HintFg
 }
 
 func fileThere(p string) bool {
@@ -883,17 +939,20 @@ func fileThere(p string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// ripHint is the footer of the rip view: a recording's keys, a score's, or an
-// earlier session's rip's
-func (a *tuiApp) ripHint() string {
+// ripBar is Rip's keys as the frame shows them: the list's, or the open rip's,
+// a recording's, a score's, or an earlier session's rip's
+func (a *tuiApp) ripBar() []keyHelp {
 	rp := a.s.rips[a.rv.name]
 	switch {
+	case !a.ripOpen:
+		return []keyHelp{{"j/k", "move"}, {"enter", "open"}, {"^O", "files"}}
 	case rp == nil:
-		return "? keys  0 rips it again  p play the song  x export  esc back  ^Q quit"
+		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
 	case rp.x == nil:
-		return "? keys  s n hear from the cursor  space stop  6 drums  0 form  c compress  p play  x export  z zoom  esc back"
+		return []keyHelp{{"s n", "hear"}, {"space", "stop"}, {"6", "drums"}, {"c", "compress"}, {"p", "play"}, {"0", "form"}, {"x", "export"}, {"z", "zoom"}}
 	}
-	return "? keys  r s n hear from the cursor  space stop  1-6 correct  0 form  c compress  p play  f fit  F refine  x export  z zoom  esc back"
+	return []keyHelp{{"r s n", "hear"}, {"space", "stop"}, {"1-6", "correct"}, {"c", "compress"}, {"p", "play"}, {"f", "fit"}, {"F", "refine"},
+		{"0", "form"}, {"x", "export"}, {"z", "zoom"}}
 }
 
 // --- the form ---
@@ -1161,11 +1220,11 @@ func (a *tuiApp) commitForm() {
 func (a *tuiApp) renderRipForm(root tui.Region) {
 	f := &a.form
 	th := &a.theme
-	title := "rip — enter rips, tab next field, esc closes"
+	title := "rip"
 	if f.againOf != "" {
-		title = "rip again — enter rips in the place of " + f.againOf + ", esc closes"
+		title = "rip again, in the place of " + f.againOf
 	}
-	c := th.overlay(root, title, th.Selected, min(root.W-2, 100), min(root.H-2, formFields+8))
+	c := th.overlay(root, title, th.Selected, min(root.W-2, 100), min(root.H, formFields+8))
 	if c.W < 30 || c.H < 3 {
 		return
 	}
@@ -1253,9 +1312,17 @@ func (a *tuiApp) renderRipForm(root tui.Region) {
 	}
 }
 
-// formHint is the footer under the form
-func (a *tuiApp) formHint() string {
-	return "tab ↓ next  ⇧tab ↑ previous  space drums  enter rip  esc close  ? keys"
+// formBar is the rip form's keys as the frame shows them
+var formBar = []keyHelp{{"tab ↓", "next"}, {"⇧tab ↑", "previous"}, {"space", "drums"}, {"enter", "rip"}}
+
+// formLine says what Enter rips, and under which name
+func (a *tuiApp) formLine() string {
+	f := &a.form
+	file := filepath.Base(strings.TrimSpace(f.field[formFile].Value()))
+	if f.againOf != "" {
+		return "enter rips " + file + " again, in the place of " + f.againOf
+	}
+	return "enter rips " + file + " as " + strings.TrimSpace(f.field[formName].Value())
 }
 
 // maxRipName is the longest name a rip takes: its voices are named

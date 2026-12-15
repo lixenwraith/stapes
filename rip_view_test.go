@@ -175,7 +175,7 @@ func synthRip(bars int, lines []string) *audio.Rip {
 }
 
 // TestARipThatCannotRunIsSaidBeforeAFileIsPicked: with no model, or a bundle
-// that refuses, the files overlay says a recording cannot be ripped before one
+// that refuses, the files say a recording cannot be ripped before one
 // is picked, enter on one says why and opens no form, and rip refuses before
 // it reads the file.
 func TestARipThatCannotRunIsSaidBeforeAFileIsPicked(t *testing.T) {
@@ -211,7 +211,7 @@ func TestARipThatCannotRunIsSaidBeforeAFileIsPicked(t *testing.T) {
 		a.files.dir = dir
 		press(a, terminal.KeyCtrlO, 0)
 		if !strings.Contains(screenOf(a), "a recording cannot be ripped: no models loaded") {
-			t.Errorf("the overlay says nothing of the rip that cannot run:\n%s", screenOf(a))
+			t.Errorf("the files say nothing of the rip that cannot run:\n%s", screenOf(a))
 		}
 		a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == "loop.wav" })
 		press(a, terminal.KeyEnter, 0)
@@ -301,7 +301,7 @@ func TestAnyPathRipsQuoted(t *testing.T) {
 // TestAScoreIsOfferedOnlyWhatAScoreCanDo: a MIDI file's form takes no tempo,
 // meter or lead, which are the score's own, and tab passes them by; its view
 // refuses in words what needs a recording, hearing it, a correction of its
-// words, a fit and a refine, and offers the drums and the form, as its footer says.
+// words, a fit and a refine, and offers the drums and the form, as its keys say.
 func TestAScoreIsOfferedOnlyWhatAScoreCanDo(t *testing.T) {
 	mid := filepath.Join(t.TempDir(), "score.mid")
 	scoreFile(t, mid)
@@ -334,8 +334,8 @@ func TestAScoreIsOfferedOnlyWhatAScoreCanDo(t *testing.T) {
 	if err := Execute(a.s, "hear score recording"); err == nil || !strings.HasSuffix(err.Error(), "is a score, with no recording to hear or fit to; song or notes play it") {
 		t.Errorf("hear a score's recording: %v", err)
 	}
-	if h := a.ripHint(); strings.Contains(h, "r s n") || strings.Contains(h, "1-6") || !strings.Contains(h, "6 drums") {
-		t.Errorf("a score's footer offers what it cannot do: %s", h)
+	if h := fmt.Sprint(a.ripBar()); strings.Contains(h, "r s n") || strings.Contains(h, "1-6") || !strings.Contains(h, "6 drums") {
+		t.Errorf("a score's keys offer what it cannot do: %s", h)
 	}
 	press(a, terminal.KeyRune, '6')
 	if a.busy != "rip "+mid+" score nodrums again" {
@@ -716,8 +716,8 @@ func TestAClosedScreenLeavesARunningVerbToTheHost(t *testing.T) {
 	}
 }
 
-// TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace: after a restart, R on
-// a rip's pattern shows what is kept of the rip and the recording its song was
+// TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace: after a restart, tab
+// on a rip's pattern shows what is kept of the rip and the recording its song was
 // ripped from, the keys that need it ripped again say so, and 0 then enter
 // twice rips the recording again in its patterns' place; a recording gone since
 // is said gone.
@@ -742,12 +742,12 @@ func TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace(t *testing.T) {
 		if !b.cursorTo("loop_beat_1") {
 			t.Fatal("no loop_beat_1 in the saved document")
 		}
-		press(b, terminal.KeyRune, 'R')
+		press(b, terminal.KeyTab, 0)
 		return b
 	}
 	b := reopen()
 	if scr := screenOf(b); b.view != viewRip || !strings.Contains(scr, "loop · ripped in an earlier session") || !strings.Contains(scr, "it was ripped from "+wav+": 0 rips it again in loop's place") {
-		t.Fatalf("R after a restart: view %d\n%s", b.view, scr)
+		t.Fatalf("tab after a restart: view %d\n%s", b.view, scr)
 	}
 	press(b, terminal.KeyRune, 'r')
 	if !strings.HasSuffix(logOf(b), "loop was ripped in an earlier session: 0 rips it again, and then the keys work") {
@@ -827,15 +827,20 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 
 // TestTheRipViewWalksWhatRipHeard: a rip opens on its view, a lane a line and a
 // drum under a bar ruler; the cursor moves by cells, bars and the ends at each
-// zoom, and r s n hear by turns from its time through hear; esc and R go to the
-// patterns and back, and ? gives the view's keys.
+// zoom, and r s n hear by turns from its time through hear; esc goes back to
+// the rips and enter in again, tab to the rip's patterns and back, and ? gives
+// the view's keys.
 func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 	wav := filepath.Join(t.TempDir(), "loop.wav")
 	writeWAV(t, wav, thumpLoop())
 	a := newApp(t, 100, 30)
-	press(a, terminal.KeyRune, 'R')
-	if a.view == viewRip || !strings.HasSuffix(logOf(a), "R shows a rip: none yet, and the pattern is of none; ^O picks a recording to rip") {
-		t.Errorf("R with no rip: view %d\n%s", a.view, logOf(a))
+	press(a, terminal.KeyTab, 0)
+	if scr := screenOf(a); a.view != viewRip || a.ripOpen || !strings.Contains(scr, "rips 0") || !strings.Contains(scr, "none yet — ^O picks a recording or a score") {
+		t.Errorf("tab with no rip: view %d\n%s", a.view, scr)
+	}
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewList {
+		t.Errorf("tab again: view %d", a.view)
 	}
 	ripIn(t, a, wav, "loop")
 	if scr := screenOf(a); !strings.Contains(scr, "loop.wav · 120 bpm 4/4") || !strings.Contains(scr, "notes ") || !strings.Contains(scr, "▲ 1.1.1 · ") || !strings.Contains(scr, " step ") {
@@ -882,12 +887,20 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 	}
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyEscape, 0)
-	if a.view != viewBrowse || !strings.HasPrefix(a.selName(), "loop_") {
-		t.Fatalf("esc: view %d on %q", a.view, a.selName())
+	if scr := screenOf(a); a.view != viewRip || a.ripOpen || !strings.Contains(scr, "rips 1") || !strings.Contains(scr, "loop.wav · 120 bpm 4/4") {
+		t.Fatalf("esc: view %d, a rip open %v\n%s", a.view, a.ripOpen, scr)
 	}
-	press(a, terminal.KeyRune, 'R')
-	if a.view != viewRip || a.rv.name != "loop" {
-		t.Errorf("R on loop's pattern: view %d on %q", a.view, a.rv.name)
+	press(a, terminal.KeyEnter, 0)
+	if !a.ripOpen || a.rv.name != "loop" {
+		t.Fatalf("enter on loop's row: a rip open %v on %q", a.ripOpen, a.rv.name)
+	}
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewList || !strings.HasPrefix(a.selName(), "loop_") {
+		t.Fatalf("tab: view %d on %q", a.view, a.selName())
+	}
+	press(a, terminal.KeyTab, 0)
+	if a.view != viewRip || !a.ripOpen || a.rv.name != "loop" {
+		t.Errorf("tab on loop's pattern: view %d on %q", a.view, a.rv.name)
 	}
 }
 

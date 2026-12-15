@@ -1,7 +1,8 @@
 package stapes
 
-// Data and render side of the TUI: log capture, browser lists, the
-// reflection-built inspector tree, header/footer. The inspector walks the
+// Data and render side of the TUI: log capture, Synth's list and the mix, the
+// reflection-built tree of a row's fields, and the frame every screen stands
+// in, the places on its first row and the keys on its last. The tree walks the
 // same toml key space path.go addresses, so what it shows is exactly what
 // set/add/del/unset can reach.
 
@@ -23,7 +24,7 @@ import (
 
 // --- log capture ---
 
-// LogBuffer captures what a session says for the log pane, the last max lines.
+// LogBuffer captures what a session says for the screen, the last max lines.
 // A long verb writes it from its own goroutine while the screen reads it, so a
 // lock guards it. A partial line (no trailing newline) is held until completed.
 type LogBuffer struct {
@@ -73,7 +74,8 @@ func (l *LogBuffer) push(s string) {
 
 // --- selection ---
 
-func (a *tuiApp) browserNames() []string {
+// kindNames are the entries of the list's kind, in document order
+func (a *tuiApp) kindNames() []string {
 	switch a.kind {
 	case kindSound:
 		return a.s.sounds.order
@@ -83,13 +85,78 @@ func (a *tuiApp) browserNames() []string {
 	return a.s.pats.order
 }
 
-func (a *tuiApp) selName() string {
-	ns := a.browserNames()
-	c := a.brCursor[a.kind]
-	if c < 0 || c >= len(ns) {
-		return ""
+// listRow is a row of Synth's list: an entry of the list's kind, a song, or a
+// pattern under the song that plays it
+type listRow struct {
+	name string
+	song bool // a song's own row, which Enter opens and folds
+	in   bool // a pattern under its song
+}
+
+// listRows are the list's rows: a kind's entries in document order, and of the
+// patterns those no song plays, then each song, its patterns under it while it
+// is open
+func (a *tuiApp) listRows() []listRow {
+	names := a.kindNames()
+	rows := make([]listRow, 0, len(names)+len(a.s.songs.order))
+	sung := map[string]bool{}
+	if a.kind == kindPattern {
+		for _, song := range a.s.songs.order {
+			for _, p := range a.songPatterns(song) {
+				sung[p] = true
+			}
+		}
 	}
-	return ns[c]
+	for _, n := range names {
+		if !sung[n] {
+			rows = append(rows, listRow{name: n})
+		}
+	}
+	if a.kind != kindPattern {
+		return rows
+	}
+	for _, song := range a.s.songs.order {
+		rows = append(rows, listRow{name: song, song: true})
+		if a.songOpen[song] {
+			for _, p := range a.songPatterns(song) {
+				rows = append(rows, listRow{name: p, in: true})
+			}
+		}
+	}
+	return rows
+}
+
+// songPatterns are the document's patterns a song plays, in the order its bars
+// first name them
+func (a *tuiApp) songPatterns(song string) []string {
+	d, ok := a.s.songs.get(song)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for i := range d.Bars {
+		for _, p := range d.Patterns(i) {
+			if a.s.pats.has(p) && !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// selRow is the row the list's cursor is on; false for an empty list
+func (a *tuiApp) selRow() (listRow, bool) {
+	rows := a.listRows()
+	c := a.listCursor[a.kind]
+	if c < 0 || c >= len(rows) {
+		return listRow{}, false
+	}
+	return rows[c], true
+}
+
+func (a *tuiApp) selName() string {
+	row, _ := a.selRow()
+	return row.name
 }
 
 // addressableSel is the selection when the command grammar can name it
@@ -107,21 +174,34 @@ func (a *tuiApp) addressableSel() (string, bool) {
 
 // addressable rejects names the command grammar cannot express. Creation
 // guards them out (badName); loaded files can still contain them, so the
-// browser shows such entries but macro keys refuse to build commands.
+// list shows such entries but macro keys refuse to build commands.
 func addressable(n string) bool { return n != "" && !strings.ContainsAny(n, " \t.#") }
 
-// cursorTo lands the active tab's cursor on name; false when absent (the
-// command that should have created it failed).
+// cursorTo lands the list's cursor on an entry, opening the song a pattern is
+// folded under; false when absent (the command that should have created it
+// failed).
 func (a *tuiApp) cursorTo(name string) bool {
-	i := slices.Index(a.browserNames(), name)
+	at := func() int {
+		return slices.IndexFunc(a.listRows(), func(r listRow) bool { return r.name == name && !r.song })
+	}
+	i := at()
+	if i < 0 && a.kind == kindPattern {
+		for _, song := range a.s.songs.order {
+			if slices.Contains(a.songPatterns(song), name) {
+				a.songOpen[song] = true
+				break
+			}
+		}
+		i = at()
+	}
 	if i < 0 {
 		return false
 	}
-	a.brCursor[a.kind] = i
+	a.listCursor[a.kind] = i
 	return true
 }
 
-// --- inspector tree ---
+// --- fields tree ---
 
 // nodeMeta rides TreeNode.Data so key handlers know what is legal at the
 // cursor without re-walking the spec.
@@ -159,7 +239,7 @@ func (a *tuiApp) buildNodes(name string) {
 
 // walkStruct emits one node per toml key, recursing into expanded
 // composites. keysOf is alphabetical, matching MarshalSounds' key order, so
-// the inspector and a saved file read the same way. omitempty is read here:
+// the fields and a saved file read the same way. omitempty is read here:
 // it is the exact serialization rule that makes a zero value mean "default".
 func (a *tuiApp) walkStruct(name string, sv reflect.Value, segs []string, depth int, unset bool) {
 	t := sv.Type()
@@ -342,11 +422,6 @@ func (a *tuiApp) render() {
 	}
 	a.sig = a.engineSig()
 	a.draw(w, h)
-	// Keys on a pane the frame left off go back to the view's own, drawn as such
-	if main := a.mainPane(); a.focus != main && !slices.Contains(a.panes, a.focus) && (a.focus != focusInspector || a.view != viewBrowse) {
-		a.focus = main
-		a.draw(w, h)
-	}
 	a.term.Flush(a.cells, w, h)
 }
 
@@ -363,48 +438,43 @@ func (a *tuiApp) drawNow() {
 	a.draw(a.w, a.h)
 }
 
-// draw lays the frame out into the cells, noting the panes it shows
+// draw lays the frame out into the cells: the places and the engine's state on
+// the first row, the place's body, and under it the log's last line, the line
+// that says what Enter does and the keys
 func (a *tuiApp) draw(w, h int) {
 	for i := range a.cells {
 		a.cells[i] = terminal.Cell{Rune: ' ', Fg: a.theme.Fg, Bg: a.theme.Bg}
 	}
 	root := tui.NewRegion(a.cells, w, 0, 0, w, h)
-	a.panes = a.panes[:0]
 	if a.tooSmall() {
 		a.renderTooSmall(root)
 		return
 	}
 
 	header, rest := tui.SplitVFixed(root, 1)
-	body, footer := tui.SplitVFixed(rest, rest.H-1)
+	body, foot := tui.SplitVFixed(rest, rest.H-footH)
 	a.renderHeader(header)
-	switch a.view {
-	case viewEdit:
+	switch {
+	case a.help:
+		a.renderHelp(body)
+	case a.mode == modeCommand:
+		a.renderConsole(body)
+	case a.view == viewEdit:
 		a.renderEditor(body)
-	case viewRip:
+	case a.view == viewRip:
 		a.renderRip(body)
 	default:
-		a.renderBrowse(body)
+		a.renderSynth(body)
 	}
-	a.renderFooter(footer)
-	if a.view == viewBrowse && a.focus == focusInspector {
-		a.renderInspector(root)
+	// The form keeps to the body, and the rows under it say what its keys do
+	if a.form.open && !a.help {
+		a.renderRipForm(body)
 	}
-	if a.files.open {
-		a.renderFiles(root)
-	}
-	if a.form.open {
-		a.renderRipForm(root)
-	}
-	if a.help {
-		a.renderHelp(root)
-	}
-	slices.Sort(a.panes)
-	a.panes = slices.Compact(a.panes)
+	a.renderFoot(foot)
 }
 
 // renderTooSmall centers the shortfall, each line wrapped to the width there is,
-// in place of every pane: nothing the keys would act on is drawn
+// in place of the frame: nothing the keys would act on is drawn
 func (a *tuiApp) renderTooSmall(r tui.Region) {
 	type line struct {
 		s  string
@@ -429,26 +499,26 @@ func (a *tuiApp) renderTooSmall(r tui.Region) {
 	}
 }
 
-// renderHeader names the program and the view on the left and the engine's state
-// on the right, dropping the least important sections first when narrow
+// renderHeader names the two places on the left, the one the keys are in lit, and
+// the engine's state on the right, dropping the least important sections first
+// when narrow
 func (a *tuiApp) renderHeader(r tui.Region) {
-	r.Fill(a.theme.HeaderBg)
-	title, fg := " stapes", a.theme.HeaderFg
-	switch {
-	case a.view == viewRip:
-		title += " › rip " + tui.Truncate(a.rv.name, max(r.W/3, 8))
-	case a.ed != nil:
-		title += " › edit " + a.ed.name
-		if a.fresh == a.ed.name {
-			title, fg = " stapes › new "+a.ed.name, a.theme.Warning
+	th := &a.theme
+	r.Fill(th.HeaderBg)
+	r.Text(1, 0, "stapes", th.HeaderFg, th.HeaderBg, terminal.AttrBold)
+	tw := 10
+	for i, place := range []string{"Synth", "Rip"} {
+		fg, bg, attr := th.HintFg, th.HeaderBg, terminal.AttrNone
+		if (a.view == viewRip) == (i == 1) {
+			fg, bg, attr = th.HeaderBg, th.HeaderFg, terminal.AttrBold
 		}
+		r.Text(tw, 0, " "+place+" ", fg, bg, attr)
+		tw += len(place) + 3
 	}
-	r.Text(0, 0, title, fg, a.theme.HeaderBg, terminal.AttrBold)
-	tw := tui.RuneLen(title) + 1
 
-	lab := tui.Style{Fg: a.theme.HintFg}
-	val := tui.Style{Fg: a.theme.HeaderFg}
-	warn := tui.Style{Fg: a.theme.Warning}
+	lab := tui.Style{Fg: th.HintFg}
+	val := tui.Style{Fg: th.HeaderFg}
+	warn := tui.Style{Fg: th.Warning}
 	g := a.sig
 	sym := "■"
 	if g.running {
@@ -462,15 +532,6 @@ func (a *tuiApp) renderHeader(r tui.Region) {
 	if g.musicMuted {
 		secs = append(secs, tui.BarSection{Value: "music muted", ValueStyle: warn, Priority: 5})
 	}
-	var names [audio.MusicSlots]string
-	for i := range names {
-		names[i] = patName(g.slots[i])
-	}
-	slots := len(secs)
-	secs = append(secs, tui.BarSection{Label: "slots ", Value: strings.Join(names[:], "·"), LabelStyle: lab, ValueStyle: val, Priority: 1})
-	if a.s.soundsModified() || a.s.pats.modified {
-		secs = append(secs, tui.BarSection{Value: "● unsaved", ValueStyle: warn, Priority: 4})
-	}
 	if n := len(a.s.sounds.dirty) + len(a.s.voices.dirty) + len(a.s.pats.dirty); n > 0 {
 		secs = append(secs, tui.BarSection{Label: "unapplied ", Value: strconv.Itoa(n), LabelStyle: lab, ValueStyle: warn, Priority: 3})
 	}
@@ -478,23 +539,9 @@ func (a *tuiApp) renderHeader(r tui.Region) {
 	if g.silent || be == "" {
 		be = "silent"
 	}
-	secs = append(secs, tui.BarSection{Value: be, ValueStyle: lab, Priority: 2})
-
-	// Slot names shorten to what the row leaves them before any section drops
-	right := r.Sub(tw, 0, r.W-tw, 1)
-	used := 2
-	for _, s := range secs {
-		used += tui.RuneLen(s.Label) + tui.RuneLen(s.Value) + 3
-	}
-	// below six cells a name says nothing, and the bar drops the section instead
-	if per := (tui.RuneLen(secs[slots].Value)-(used-right.W))/len(names) - 1; used > right.W && per >= 6 {
-		for j := range names {
-			names[j] = tui.Truncate(names[j], per)
-		}
-		secs[slots].Value = strings.Join(names[:], "·")
-	}
-	right.StatusBar(0, secs, tui.BarOpts{Bg: a.theme.HeaderBg, Align: tui.BarAlignRight,
-		SepStyle: tui.Style{Fg: a.theme.Border}})
+	secs = append(secs, tui.BarSection{Value: be, ValueStyle: lab, Priority: 1})
+	r.Sub(tw, 0, r.W-tw, 1).StatusBar(0, secs, tui.BarOpts{Bg: th.HeaderBg, Align: tui.BarAlignRight,
+		SepStyle: tui.Style{Fg: th.Border}})
 }
 
 // transportPos is a playhead in bars of meter m as bar.beat.sixteenth, counting
@@ -505,51 +552,86 @@ func transportPos(bar int64, step int, m audio.Meter) string {
 	return fmt.Sprintf("%d.%d.%d", bar+1, in/per+1, in%per+1)
 }
 
-// renderBrowse lays out the browser beside the mixer over the log, the log taking
-// a third of the body and never fewer than two lines
-func (a *tuiApp) renderBrowse(r tui.Region) {
-	logH := min(max(r.H/3, 4), 12)
-	main, logR := tui.SplitVFixed(r, r.H-logH)
-	brW := min(max(main.W*2/5, 30), 52)
-	brR, mixR := tui.SplitHFixed(main, brW)
-	a.renderBrowser(brR)
-	a.renderMixer(mixR)
-	a.renderLog(logR)
-}
+// wideW is the width from which the mix, or a row's fields, stand beside the
+// list. Under it one thing has the width: the list, the mix on the rows its
+// entries leave, or the fields while the keys are in them.
+const wideW = 80
 
-// paneBorder is the focus color on the pane the keys go to, and notes the pane as
-// one Tab reaches
-func (a *tuiApp) paneBorder(f focusArea) color.RGB {
-	a.panes = append(a.panes, f)
-	if a.focus == f {
-		return a.theme.Selected
+// renderSynth lays Synth out with no frame around anything: the lists named on
+// the first row, the one shown lit, and on the last row what is unsaved, when
+// something is. Beside a list of entries stands the mix, or the fields of the
+// row: a sound's and a voice's all along, a pattern's while the keys are in
+// them. The files have the width, and under wideW so does whatever is shown.
+func (a *tuiApp) renderSynth(r tui.Region) {
+	th := &a.theme
+	x := 1
+	counts := [kindCount]int{len(a.s.pats.order), len(a.s.sounds.order), len(a.s.voices.order)}
+	for k := 0; k <= kindCount; k++ {
+		if k > 0 {
+			r.Text(x, 0, " · ", th.Border, th.Bg, terminal.AttrNone)
+			x += 3
+		}
+		tab, lit := "files", a.files.open
+		if k < kindCount {
+			tab, lit = fmt.Sprintf("%ss %d", kindWord(k), counts[k]), k == a.kind && !a.files.open
+		}
+		fg, attr := th.HintFg, terminal.AttrNone
+		if lit {
+			fg, attr = th.HeaderFg, terminal.AttrBold
+		}
+		r.Text(x, 0, tab, fg, th.Bg, attr)
+		x += tui.RuneLen(tab)
 	}
-	return a.theme.Border
+	rest := r.Sub(0, 1, r.W, r.H-1)
+	var docs []string
+	if a.s.patsModified() {
+		docs = append(docs, "patterns")
+	}
+	if a.s.soundsModified() {
+		docs = append(docs, "sounds")
+	}
+	if len(docs) > 0 {
+		var last tui.Region
+		rest, last = tui.SplitVFixed(rest, rest.H-1)
+		last.Text(1, 0, tui.Truncate("● unsaved "+strings.Join(docs, " and ")+" · ^S saves", last.W-2), th.Warning, th.Bg, terminal.AttrNone)
+	}
+	in := a.focus == focusFields
+	switch {
+	case a.files.open:
+		a.renderFiles(rest)
+		return
+	case in && r.W < wideW:
+		a.renderFields(rest.Sub(1, 0, rest.W-2, rest.H))
+		return
+	case r.W < wideW:
+		if a.kind == kindPattern { // the heads, the entries or the word that there are none, a blank row
+			rest = a.stackBelow(rest, max(len(a.listRows()), 2)+2)
+		}
+		a.renderList(rest)
+		return
+	}
+	listR, sideR := tui.SplitHFixed(rest, min(max(r.W*2/5, 30), 52)-2)
+	a.renderList(listR)
+	side := sideR.Sub(1, 0, sideR.W-1, sideR.H)
+	if in || a.kind != kindPattern && a.selName() != "" {
+		a.renderFields(side)
+		return
+	}
+	a.renderMix(side, a.mixFrom())
 }
 
-// column is one fixed-width field of a browser row after the name
+// column is one fixed-width field of a list row after the name
 type column struct {
 	head string
 	w    int
 }
 
-func (a *tuiApp) renderBrowser(r tui.Region) {
-	content := r.Pane(tui.PaneOpts{Border: tui.LineSingle, BorderFg: a.paneBorder(focusMain), Bg: a.theme.Bg})
-	// The tabs are the title: patterns first, the active one lit
-	x := 2
-	for k, n := range [kindCount]int{len(a.s.pats.order), len(a.s.sounds.order), len(a.s.voices.order)} {
-		tab := fmt.Sprintf(" %ss %d ", kindWord(k), n)
-		fg, attr := a.theme.HintFg, terminal.AttrNone
-		if k == a.kind {
-			fg, attr = a.theme.HeaderFg, terminal.AttrBold
-		}
-		r.Text(x, 0, tab, fg, a.theme.Bg, attr)
-		x += tui.RuneLen(tab) + 1
-	}
-
-	names := a.browserNames()
-	if len(names) == 0 {
-		content.TextBlock(0, 0, "empty — :builtin "+kindWord(a.kind)+" or :load", a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
+// renderList draws the list under its columns' heads, a mark on the cursor's row
+func (a *tuiApp) renderList(r tui.Region) {
+	th := &a.theme
+	rows := a.listRows()
+	if len(rows) == 0 {
+		r.TextBlock(1, 1, "empty — n makes one, ^O loads a document, :builtin "+kindWord(a.kind)+" brings the built-ins in", th.HintFg, th.Bg, terminal.AttrNone)
 		return
 	}
 	cols := []column{{"role", 6}, {"steps", 5}, {"trk", 3}}
@@ -560,84 +642,107 @@ func (a *tuiApp) renderBrowser(r tui.Region) {
 		cols = []column{{"wave", 6}, {"level", 5}}
 	}
 	// Columns drop from the right until the name keeps a dozen cells
-	avail := content.W - 2
+	avail := r.W - 3
 	for len(cols) > 0 && avail-colsWidth(cols) < 12 {
 		cols = cols[:len(cols)-1]
 	}
 	nameW := max(avail-colsWidth(cols), 1)
-	content.Text(2, 0, rowText("name", nameW, cols, func(c column) string { return c.head }), a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
-	list := content.Sub(0, 1, content.W, content.H-1)
+	r.Text(3, 0, rowText("name", nameW, cols, func(c column) string { return c.head }), th.HintFg, th.Bg, terminal.AttrNone)
+	list := r.Sub(0, 1, r.W, r.H-1)
 
-	items := make([]tui.ListItem, 0, len(names))
-	for _, n := range names {
-		it := tui.ListItem{Icon: tui.IconBullet, IconFg: a.theme.Unselected, TextStyle: tui.Style{Fg: a.theme.Fg}}
-		var field func(column) string
-		switch a.kind {
-		case kindVoice:
-			d, _ := a.s.voices.get(n)
-			field = func(c column) string {
-				if c.head == "wave" {
-					return cmp.Or(d.Wave, "sine")
-				}
-				return strconv.FormatFloat(cmp.Or(d.Level, 1), 'f', 2, 64)
+	items := make([]tui.ListItem, len(rows))
+	for i, row := range rows {
+		items[i] = a.listItem(row, nameW, cols)
+	}
+	c := min(max(a.listCursor[a.kind], 0), len(items)-1)
+	a.listCursor[a.kind] = c
+	a.listPageH = list.H
+	a.listScroll[a.kind] = tui.AdjustScroll(c, a.listScroll[a.kind], list.H, len(items))
+	cur := th.FocusBg
+	if a.focus == focusMain {
+		cur = th.CursorBg
+	}
+	list.List(items, c, a.listScroll[a.kind], tui.ListOpts{CursorBg: cur, DefaultBg: th.Bg})
+	list.Cell(0, c-a.listScroll[a.kind], '›', th.Selected, cur, terminal.AttrBold)
+}
+
+// listItem is a row as the list draws it: a song under the mark of whether it is
+// open, or an entry's name and columns, its icon the slot it plays in, or a star
+// while it is unapplied
+func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
+	th := &a.theme
+	n := row.name
+	it := tui.ListItem{Indent: 1, TextStyle: tui.Style{Fg: th.Fg}}
+	if row.song {
+		d, _ := a.s.songs.get(n)
+		it.Icon, it.IconFg = tui.IconCollapsed, th.HintFg
+		if a.songOpen[n] {
+			it.Icon = tui.IconExpanded
+		}
+		it.Text = n + "   song · " + plural(len(d.Bars), "bar")
+		it.TextStyle = tui.Style{Fg: th.HeaderFg, Attr: terminal.AttrBold}
+		return it
+	}
+	if row.in {
+		it.Indent, nameW = 3, nameW-2
+	}
+	var field func(column) string
+	switch a.kind {
+	case kindVoice:
+		d, _ := a.s.voices.get(n)
+		field = func(c column) string {
+			if c.head == "wave" {
+				return cmp.Or(d.Wave, "sine")
 			}
-			if a.s.voices.isDirty(n) {
-				it.Icon, it.IconFg = '*', a.theme.Warning
+			return strconv.FormatFloat(cmp.Or(d.Level, 1), 'f', 2, 64)
+		}
+		if a.s.voices.isDirty(n) {
+			it.Icon, it.IconFg = '*', th.Warning
+		}
+	case kindSound:
+		d, _ := a.s.sounds.get(n)
+		role := "sfx"
+		if i, ok := audio.InstrumentByName(n); ok && i.IsDrum() {
+			role = "drum"
+		}
+		field = func(c column) string {
+			switch c.head {
+			case "role":
+				return role
+			case "layer":
+				return strconv.Itoa(len(d.Layer))
 			}
-		case kindSound:
-			d, _ := a.s.sounds.get(n)
-			role := "sfx"
-			if i, ok := audio.InstrumentByName(n); ok && i.IsDrum() {
-				role = "drum"
+			return strconv.FormatFloat(soundDur(d), 'f', 2, 64)
+		}
+		if a.s.sounds.isDirty(n) {
+			it.Icon, it.IconFg = '*', th.Warning
+		}
+	default:
+		d, _ := a.s.pats.get(n)
+		field = func(c column) string {
+			switch c.head {
+			case "role":
+				return cmp.Or(d.Role, "-")
+			case "steps":
+				return strconv.Itoa(d.Steps)
 			}
-			field = func(c column) string {
-				switch c.head {
-				case "role":
-					return role
-				case "layer":
-					return strconv.Itoa(len(d.Layer))
-				}
-				return strconv.FormatFloat(soundDur(d), 'f', 2, 64)
-			}
-			if a.s.sounds.isDirty(n) {
-				it.Icon, it.IconFg = '*', a.theme.Warning
-			}
-		default:
-			d, _ := a.s.pats.get(n)
-			field = func(c column) string {
-				switch c.head {
-				case "role":
-					return cmp.Or(d.Role, "-")
-				case "steps":
-					return strconv.Itoa(d.Steps)
-				}
-				return strconv.Itoa(len(d.Track))
-			}
-			dirty := a.s.pats.isDirty(n)
-			if dirty {
-				it.Icon, it.IconFg = '*', a.theme.Warning
-			}
-			if id := audio.PatternIDByName(n); id != audio.PatternSilence {
-				if si := a.slotOf(id); si >= 0 {
-					it.Icon, it.IconFg = rune('0'+si), a.theme.Selected
-					if dirty {
-						it.IconFg = a.theme.Warning
-					}
+			return strconv.Itoa(len(d.Track))
+		}
+		dirty := a.s.pats.isDirty(n)
+		if dirty {
+			it.Icon, it.IconFg = '*', th.Warning
+		}
+		if id := audio.PatternIDByName(n); id != audio.PatternSilence {
+			if si := a.slotOf(id); si >= 0 {
+				it.Icon, it.IconFg = rune('0'+si), th.Selected
+				if dirty {
+					it.IconFg = th.Warning
 				}
 			}
 		}
-		it.Text = rowText(n, nameW, cols, field)
-		items = append(items, it)
 	}
-	c := min(a.brCursor[a.kind], len(items)-1)
-	a.brCursor[a.kind] = c
-	a.brPageH = list.H
-	a.brScroll[a.kind] = tui.AdjustScroll(c, a.brScroll[a.kind], list.H, len(items))
-	cur := a.theme.FocusBg
-	if a.focus == focusMain {
-		cur = a.theme.CursorBg
-	}
-	list.List(items, c, a.brScroll[a.kind], tui.ListOpts{CursorBg: cur, DefaultBg: a.theme.Bg})
+	it.Text = rowText(n, nameW, cols, field)
+	return it
 }
 
 func colsWidth(cols []column) int {
@@ -662,46 +767,67 @@ func rowText(name string, nameW int, cols []column, field func(column) string) s
 // slotRoles name what each sequencer slot plays, as a pattern's role names it
 var slotRoles = [audio.MusicSlots]string{"rhythm", "melody", "fill", "bass"}
 
-// renderMixer shows what each slot sounds on one timeline: as many bars of the
-// sequencer's four-bar cycle as fit, around the playhead. Its rows, each slot's
-// title and tracks, part the slots by a blank row where they fit and scroll under
-// the cursor where they do not.
-func (a *tuiApp) renderMixer(r tui.Region) {
-	border := a.paneBorder(focusMixer)
-	content := r.Pane(tui.PaneOpts{
-		Title: "mixer", Border: tui.LineSingle,
-		BorderFg: border, TitleFg: a.theme.HeaderFg, Bg: a.theme.Bg,
-	})
-	if content.H <= 0 {
+// renderMix shows what each slot sounds on one timeline, under a line that says
+// whether the mix plays: as many bars of the sequencer's four-bar cycle as fit,
+// around the playhead. It is always drawn and takes no keys. Its rows, each
+// slot's title and tracks, part the slots by a blank row where they fit, and
+// else start at the title that leaves slot from whole on screen.
+func (a *tuiApp) renderMix(r tui.Region, from int) {
+	th := &a.theme
+	if r.H < 2 || r.W < mixLabW+4 {
 		return
 	}
+	state := "stopped"
+	switch al := a.s.alone; {
+	case al != nil && al.resume:
+		state = "waits while " + al.name + " plays alone"
+	case al != nil:
+		state = al.name + " plays alone"
+	case a.sig.running:
+		state = "playing"
+	}
+	r.Text(0, 0, "the mix", th.HeaderFg, th.Bg, terminal.AttrBold)
+	r.Text(8, 0, tui.Truncate("· "+state, r.W-8), th.HintFg, th.Bg, terminal.AttrNone)
+	body := r.Sub(0, 1, r.W, r.H-1)
 	rows := a.mixRows()
-	cur, top := mixIndex(rows, a.mixCur), mixIndex(rows, a.mixTop)
-	if a.focus == focusMixer {
-		top = tui.AdjustScroll(cur, top, content.H, len(rows))
-	}
-	top = min(top, max(len(rows)-content.H, 0))
-	a.mixTop, a.mixPageH = rows[top], content.H
-	spare := 0
-	if len(rows) <= content.H {
-		spare = min((content.H-len(rows))/audio.MusicSlots, 1)
+	top, spare := 0, 0
+	if len(rows) <= body.H {
+		spare = min((body.H-len(rows))/audio.MusicSlots, 1)
 	} else {
-		r.Sub(0, 1, r.W, r.H-2).ScrollBarStyled(r.W-1, top, content.H, len(rows),
-			tui.ScrollBarOpts{ThumbFg: border, TrackFg: border, Track: '│'})
+		// From the first slot's title that leaves the slot wanted whole on screen
+		end := len(rows)
+		if from+1 < audio.MusicSlots {
+			end = slices.Index(rows, mixRow{from + 1, -1})
+		}
+		for s := 0; s <= from && end-top > body.H; s++ {
+			top = slices.Index(rows, mixRow{s, -1})
+		}
 	}
-	tl := fitTimeline(content.W-mixLabW, a.sig.meter)
-	for i, y := top, 0; i < len(rows) && y < content.H; i, y = i+1, y+1 {
+	tl := fitTimeline(body.W-mixLabW, a.sig.meter)
+	for i, y := top, 0; i < len(rows) && y < body.H; i, y = i+1, y+1 {
 		if rows[i].trk < 0 && i > top {
 			y += spare
 		}
-		a.drawMixRow(content.Sub(0, y, content.W, 1), rows[i], tl, i == cur)
+		a.drawMixRow(body.Sub(0, y, body.W, 1), rows[i], tl)
 	}
 }
 
-// mixRow is a row of the mixer: a slot's title, trk -1, or one of its tracks
+// mixFrom is the slot the mix starts at when its rows do not all fit: the one
+// the pattern in hand, or the list's selection, plays in or would
+func (a *tuiApp) mixFrom() int {
+	switch row, ok := a.selRow(); {
+	case a.view == viewEdit && a.ed != nil:
+		return a.homeSlot(a.ed.name)
+	case ok && a.kind == kindPattern && !row.song:
+		return a.homeSlot(row.name)
+	}
+	return 0
+}
+
+// mixRow is a row of the mix: a slot's title, trk -1, or one of its tracks
 type mixRow struct{ slot, trk int }
 
-// mixRows are the mixer's rows for what the slots play
+// mixRows are the mix's rows for what the slots play
 func (a *tuiApp) mixRows() []mixRow {
 	rows := make([]mixRow, 0, 4*audio.MusicSlots)
 	for slot, id := range a.sig.slots {
@@ -715,20 +841,9 @@ func (a *tuiApp) mixRows() []mixRow {
 	return rows
 }
 
-// mixIndex is row r's place among rows, or the place of the last row before it
-// when its slot no longer plays that track
-func mixIndex(rows []mixRow, r mixRow) int {
-	at := 0
-	for i, x := range rows {
-		if x.slot < r.slot || x.slot == r.slot && x.trk <= r.trk {
-			at = i
-		}
-	}
-	return at
-}
-
-// mixLabW is the mixer's instrument column
-const mixLabW = 7
+// mixLabW is the mix's column of slot numbers and roles, and under them the
+// tracks' instruments
+const mixLabW = 9
 
 // timeline is a window of the sequencer's four-bar cycle: bars of meter m, of cw
 // cells a step, a gap between the beats the bar is felt in
@@ -757,29 +872,27 @@ func fitTimeline(w int, m audio.Meter) timeline {
 	return t
 }
 
-// drawMixRow draws a row of the mixer: a slot's number and role with what it plays
-// under which group, motif and tiers, or one of its tracks along the timeline, the
-// pattern repeating as it plays; the cursor's name is lit
-func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) {
+// drawMixRow draws a row of the mix: a slot's number and role with what it plays,
+// whether it is muted, and under which group, motif and tiers, or one of its
+// tracks along the timeline, the pattern repeating as it plays
+func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 	g, th := a.sig, &a.theme
-	labBg := th.Bg
-	if cursor {
-		labBg = th.FocusBg
-		if a.focus == focusMixer {
-			labBg = th.CursorBg
-		}
-	}
 	pat := audio.GetPattern(g.slots[row.slot])
 	if row.trk < 0 {
-		title := fmt.Sprintf("%d %s", row.slot, slotRoles[row.slot])
-		r.Text(0, 0, title, th.HeaderFg, labBg, terminal.AttrBold)
-		tx := tui.RuneLen(title) + 1
+		r.Text(0, 0, fmt.Sprintf("%d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, th.Bg, terminal.AttrBold)
+		x := mixLabW
+		put := func(s string, fg color.RGB, attr terminal.Attr) {
+			s = tui.Truncate(s, r.W-x)
+			r.Text(x, 0, s, fg, th.Bg, attr)
+			x += tui.RuneLen(s)
+		}
+		muted := ""
 		if g.muted[row.slot] {
-			r.Text(tx, 0, "muted", th.Warning, th.Bg, terminal.AttrBold)
-			tx += len("muted ")
+			muted = " · muted"
 		}
 		if pat == nil || pat.Steps <= 0 {
-			r.Text(tx, 0, "-", th.Unselected, th.Bg, terminal.AttrNone)
+			put("-", th.Unselected, terminal.AttrNone)
+			put(muted, th.Warning, terminal.AttrBold)
 			return
 		}
 		var tiers []string
@@ -788,7 +901,7 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) 
 				tiers = append(tiers, audio.Intensity(t).String())
 			}
 		}
-		info := pat.Name
+		info := ""
 		for _, s := range []string{strings.Join(pat.Groups, "+"), pat.Motif, strings.Join(tiers, " ")} {
 			if s != "" {
 				info += " · " + s
@@ -797,7 +910,9 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) 
 		if bar := pat.Meter.Steps(); pat.Steps/bar > 1 {
 			info += fmt.Sprintf(" · bar %d/%d", g.step%pat.Steps/bar+1, pat.Steps/bar)
 		}
-		r.Text(tx, 0, tui.Truncate(info, r.W-tx), th.HintFg, th.Bg, terminal.AttrNone)
+		put(tui.Truncate(pat.Name, r.W-x-tui.RuneLen(muted)), th.Fg, terminal.AttrNone)
+		put(muted, th.Warning, terminal.AttrBold)
+		put(info, th.HintFg, terminal.AttrNone)
 		return
 	}
 	if pat == nil || pat.Steps <= 0 || row.trk >= len(pat.Tracks) {
@@ -811,7 +926,7 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) 
 	case g.tracks[row.slot].soloed&(1<<row.trk) != 0:
 		labFg = th.Selected
 	}
-	r.Text(0, 0, tui.PadRight(tui.Truncate(audio.InstrumentName(tr.Instr), mixLabW-1), mixLabW-1), labFg, labBg, terminal.AttrNone)
+	r.Text(2, 0, tui.Truncate(audio.InstrumentName(tr.Instr), mixLabW-3), labFg, th.Bg, terminal.AttrNone)
 	bar := tl.m.Steps()
 	_, per := tl.m.Felt()
 	span := tl.bars * bar
@@ -862,21 +977,20 @@ func (a *tuiApp) logLines(w int) []string {
 	return out
 }
 
-func (a *tuiApp) renderLog(r tui.Region) {
-	content := r.Pane(tui.PaneOpts{
-		Title: "log", Border: tui.LineSingle,
-		BorderFg: a.paneBorder(focusLog), TitleFg: a.theme.HeaderFg, Bg: a.theme.Bg,
-	})
-	lines := a.logLines(content.W)
-	a.logScroll = min(a.logScroll, max(len(lines)-content.H, 0))
-	start := max(len(lines)-content.H-a.logScroll, 0)
-	for y := 0; y < content.H && start+y < len(lines); y++ {
+// renderConsole fills the body with the log while the command line is open, its
+// last line over the line being typed
+func (a *tuiApp) renderConsole(r tui.Region) {
+	lines := a.logLines(r.W - 2)
+	a.logScroll = min(a.logScroll, max(len(lines)-r.H, 0))
+	start := max(len(lines)-r.H-a.logScroll, 0)
+	off := max(r.H-len(lines), 0)
+	for y := 0; off+y < r.H && start+y < len(lines); y++ {
 		l := lines[start+y]
-		content.Text(0, y, l, a.logFg(l), a.theme.Bg, terminal.AttrNone)
+		r.Text(1, off+y, l, a.logFg(l), a.theme.Bg, terminal.AttrNone)
 	}
 }
 
-// renderMessage is the log's last line, for a view that shows no log
+// renderMessage is the log's last line, on the frame's row for it
 func (a *tuiApp) renderMessage(r tui.Region) {
 	if t := a.log.tail(1); len(t) > 0 {
 		r.Text(1, 0, tui.Truncate(t[0], r.W-2), a.logFg(t[0]), a.theme.Bg, terminal.AttrNone)
@@ -913,78 +1027,254 @@ func (a *tuiApp) logFg(l string) color.RGB {
 	return a.theme.Fg
 }
 
-// stackBelow gives an editor view the rows it wants and the rest of the body to the
-// mixer, over the log's last line; a screen too short for the mixer keeps the line
-// alone. It returns the view's.
+// stackBelow gives what stands over the mix, the pattern in hand or a narrow
+// screen's list, the rows it wants and the rest of the body to the mix, on a
+// screen with rows to spare for it. It returns the rows above the mix.
 func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
-	body, msg := tui.SplitVFixed(r, r.H-1)
-	a.renderMessage(msg)
-	if body.H-want < 3 { // the mixer's frame and a row
-		return body
+	if r.H-want < 3 { // the mix's line and a slot with a track
+		return r
 	}
-	top, mix := tui.SplitVFixed(body, want)
-	a.renderMixer(mix)
+	top, mix := tui.SplitVFixed(r, want)
+	a.renderMix(mix.Sub(1, 0, mix.W-2, mix.H), a.mixFrom())
 	return top
 }
 
-func (a *tuiApp) renderFooter(r tui.Region) {
+// fitParts fits a line of parts joined by " · " into w cells by dropping whole
+// parts from its end, so that what stays reads whole. A first part too long is
+// cut as any text is.
+func fitParts(s string, w int) string {
+	for tui.RuneLen(s) > w {
+		i := strings.LastIndex(s, " · ")
+		if i < 0 {
+			return tui.Truncate(s, w)
+		}
+		s = s[:i]
+	}
+	return s
+}
+
+// footH is the frame's rows under the body: the log's last line, the line that
+// says what Enter does, and two of keys
+const footH = 4
+
+// renderFoot draws the frame's rows under the body. A line being typed takes the
+// place of the one that says what Enter does.
+func (a *tuiApp) renderFoot(r tui.Region) {
+	th := &a.theme
+	if a.mode != modeCommand { // the log itself is over the command line
+		a.renderMessage(r.Sub(0, 0, r.W, 1))
+	}
+	line := r.Sub(0, 1, r.W, 1)
 	switch a.mode {
 	case modeCommand:
-		r.TextField(a.cmdField, tui.TextFieldOpts{Prefix: ":", Focused: true, Border: tui.LineNone})
-		return
+		line.TextField(a.cmdField, tui.TextFieldOpts{Prefix: ":", Focused: true, Border: tui.LineNone})
 	case modeEdit:
 		pre := tui.Truncate(a.editPath, r.W/2) + " = "
-		r.TextField(a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Border: tui.LineNone})
-		return
+		line.TextField(a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Border: tui.LineNone})
 	case modePrompt:
-		r.TextField(a.editField, tui.TextFieldOpts{Prefix: a.promptLabel, Focused: true, Border: tui.LineNone})
-		return
+		line.TextField(a.editField, tui.TextFieldOpts{Prefix: a.promptLabel, Focused: true, Border: tui.LineNone})
+	default:
+		line.Fill(th.FocusBg)
+		s, fg := a.enterLine()
+		line.Text(1, 0, fitParts(s, line.W-2), fg, th.FocusBg, terminal.AttrNone)
 	}
-	r.Fill(a.theme.HeaderBg)
-	r.Text(1, 0, tui.Truncate(a.footHint(), r.W-2), a.theme.HintFg, a.theme.HeaderBg, terminal.AttrNone)
+	bar := r.Sub(0, 2, r.W, 2)
+	bar.Fill(th.HeaderBg)
+	keys, exits := a.barKeys()
+	width := func(k keyHelp) int { return tui.RuneLen(k.keys) + 1 + tui.RuneLen(k.what) }
+	put := func(x, y int, k keyHelp) int {
+		bar.Text(x, y, k.keys, th.HeaderFg, th.HeaderBg, terminal.AttrNone)
+		x += tui.RuneLen(k.keys) + 1
+		bar.Text(x, y, k.what, th.HintFg, th.HeaderBg, terminal.AttrNone)
+		return x + tui.RuneLen(k.what) + 2
+	}
+	// The ways out stand at the second row's right end; the keys pack into the
+	// first row and what the second has left, in order, and ? has the rest
+	out := bar.W + 1
+	for _, k := range exits {
+		out -= width(k) + 2
+	}
+	for x := out; len(exits) > 0; exits = exits[1:] {
+		x = put(x, 1, exits[0])
+	}
+	ends := [2]int{bar.W - 1, out - 2}
+	x, y := 1, 0
+	for _, k := range keys {
+		for y < 2 && x+width(k) > ends[y] {
+			x, y = 1, y+1
+		}
+		if y == 2 {
+			break
+		}
+		x = put(x, y, k)
+	}
 }
 
-// footHint names the keys that matter where the keyboard is; ? has the rest
-func (a *tuiApp) footHint() string {
+// editLine says what Enter does on the pattern in hand, and Space: in the grid the
+// note or hit Enter places or removes, at the keyboard the take it starts or writes
+func (a *tuiApp) editLine() string {
+	b, d := a.ed, a.edPat()
+	if d == nil {
+		return ""
+	}
+	if a.focus == focusKeys {
+		if a.keys.rec {
+			return fmt.Sprintf("enter writes the take into %s, %s · esc too, and leaves", d.Name, plural(len(a.keys.take), "note"))
+		}
+		return "enter records a take into " + d.Name + " · the letters are notes until esc"
+	}
+	if len(d.Track) == 0 {
+		return "enter adds the first track · i brings the keyboard"
+	}
+	tr := &d.Track[b.trk]
+	enter := "enter places a hit"
+	switch idx, tonal := a.targets(d), a.tonalTrack(d); {
+	case len(idx) > 0 && tonal:
+		enter = "enter removes " + a.pitchWord(tr, tr.Event[idx[0]])
+	case len(idx) > 0:
+		enter = "enter removes the hit"
+	case tonal:
+		next := a.nextNote(d)
+		enter = fmt.Sprintf("enter places %s, %s", a.pitchWord(tr, next), stepsWord(max(next.Dur, 1)))
+	}
+	return enter + " · " + a.hearWords(d.Name)
+}
+
+// hearWords says what Space does on the pattern in hand, as editHear does it
+func (a *tuiApp) hearWords(n string) string {
+	al := a.s.alone
+	switch playing := a.s.eng.IsMusicPlaying(); {
+	case !a.inMix(n) && al != nil && al.name == n:
+		return "space stops it"
+	case !a.inMix(n):
+		return "space hears " + n + " alone"
+	case playing && a.s.pats.isDirty(n):
+		return "space plays the edit"
+	case playing:
+		return "space stops the mix"
+	}
+	return "space plays " + n + " with the mix"
+}
+
+// barKeys are the keys the frame shows where the keyboard is, in the order it
+// packs them, and the ways out its last row ends on: Esc where it backs out a
+// level, Tab, ? and ^Q
+func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
+	out := []keyHelp{{"tab", "rip"}, {"?", "keys"}, {"^Q", "quit"}}
+	if a.view == viewRip {
+		out[0].what = "synth"
+	}
+	back := ""
 	switch {
+	case a.help:
+		keys, out = []keyHelp{{"j/k", "scroll"}, {"any other key", "closes"}}, out[2:]
+	case a.mode == modeCommand:
+		keys, back, out = []keyHelp{{"enter", "run"}, {"↑↓", "earlier lines"}, {"PgUp/PgDn", "the log"}}, "close", out[2:]
+	case a.mode == modeEdit:
+		keys, back, out = []keyHelp{{"enter", "set"}}, "leave it", out[2:]
+	case a.mode == modePrompt:
+		keys, back, out = []keyHelp{{"enter", "go on"}}, "leave it", out[2:]
 	case a.form.open:
-		return a.formHint()
-	case a.files.open:
-		return "j/k move  enter open/load/rip  m merge  s save here  h up  esc close  ? keys"
+		keys, back, out = formBar, "close", out[1:]
+	case a.inFiles():
+		keys = filesBar
 	case a.view == viewRip:
-		return a.ripHint()
-	case a.focus == focusMixer:
-		return "j/k track  space mute  s solo  e edit  n new  PgUp/PgDn page  g/G ends  tab next pane  esc back  ? keys"
-	case a.focus == focusKeys:
-		return a.keysHint()
-	case a.focus == focusGrid:
-		return a.gridHint()
-	case a.focus == focusInspector:
-		return "j/k move  h/l fold  enter edit  a add  x del  space play  esc close  ? keys"
-	case a.focus == focusLog:
-		return "j/k scroll  g/G ends  tab next pane  esc back  : cmd  ? keys  ^Q quit"
+		if keys = a.ripBar(); a.ripOpen {
+			back = "rips"
+		}
+	case a.view == viewEdit && a.focus == focusKeys:
+		keys, back = keysBar, "grid"
+	case a.view == viewEdit:
+		keys, back = a.gridBar(), "list"
+	case a.focus == focusFields:
+		keys, back = []keyHelp{{"j/k", "move"}, {"h/l", "fold"}, {"enter", "edit"}, {"a", "add"}, {"x", "del"}, {"space", "hear"}}, "list"
 	case a.kind == kindPattern:
-		return "j/k move  space play  0-3 slot  n new  e edit  R rip  enter inspect  h/l tabs  tab next pane  ? keys  ^Q quit"
+		keys = []keyHelp{{"j/k", "move"}, {"h/l", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"m", "mute"},
+			{"0-3", "a slot"}, {"s", "solo"}, {"d d", "delete"}, {"/", "find"}, {"^S", "save"}, {"f", "fields"}, {"c", "copy"}, {"u", "undo"}}
+	default:
+		keys = []keyHelp{{"j/k", "move"}, {"h/l", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"c", "copy"},
+			{"d d", "delete"}, {"u", "undo"}, {"/", "find"}, {"^S", "save"}}
 	}
-	return "j/k move  space play  n new  e edit  enter inspect  h/l tabs  / find  tab next pane  ? keys  ^Q quit"
+	if back != "" {
+		return keys, append([]keyHelp{{"esc", back}}, out...)
+	}
+	return keys, out
 }
 
-// renderHelp lays the view's key reference, then the global keys, over
-// everything: keys in a column, what they do wrapped beside them
-func (a *tuiApp) renderHelp(root tui.Region) {
+// enterLine says what Enter does where the keys are, the line above them; in Rip,
+// which Enter does nothing in yet, how the rip's song stands
+func (a *tuiApp) enterLine() (string, color.RGB) {
 	th := &a.theme
-	secs := append(a.helpFor(), helpMixer, helpGlobal)
-	if a.view == viewRip || a.form.open {
-		secs = append(a.helpFor(), helpGlobal)
+	switch {
+	case a.help && a.helpMore > 0:
+		return fmt.Sprintf("the keys here, then the ones everywhere · %s more", plural(a.helpMore, "row")), th.HintFg
+	case a.help:
+		return "the keys where you are, then the ones that work everywhere", th.HintFg
+	case a.form.open:
+		return a.formLine(), th.Fg
+	case a.inFiles():
+		return a.filesLine(), th.Fg
+	case a.view == viewRip:
+		return a.ripLine()
+	case a.view == viewEdit && a.ed != nil:
+		return a.editLine(), th.Fg
+	case a.focus == focusFields:
+		m, full := a.curMeta()
+		switch {
+		case m == nil:
+			return "esc closes", th.HintFg
+		case m.ro:
+			return "the name is what the entry is registered under · :mv renames it", th.HintFg
+		case m.leaf:
+			return "enter edits " + full, th.Fg
+		case m.slice && !a.curExpandable():
+			return "enter adds the first to " + full, th.Fg
+		}
+		return "enter folds " + full + ", or unfolds it", th.Fg
 	}
+	row, ok := a.selRow()
+	n := row.name
+	switch {
+	case !ok:
+		return "nothing here yet · n makes one", th.HintFg
+	case row.song:
+		d, _ := a.s.songs.get(n)
+		fold := "shows its patterns"
+		if a.songOpen[n] {
+			fold = "folds its patterns away"
+		}
+		return fmt.Sprintf("enter %s · space plays %s, taking the slots · song of %s", fold, n, plural(len(d.Bars), "bar")), th.Fg
+	case a.kind == kindSound:
+		return "enter moves into the fields of " + n + " · space plays it", th.Fg
+	case a.kind == kindVoice:
+		return "enter moves into the fields of " + n + " · space plays middle C on it", th.Fg
+	}
+	slot := a.homeSlot(n)
+	id := audio.PatternIDByName(n)
+	if id != audio.PatternSilence && a.slotOf(id) >= 0 {
+		return "enter takes " + n + " out of the mix · space hears it alone", th.Fg
+	}
+	s := fmt.Sprintf("enter puts %s in the mix, slot %d", n, slot)
+	if held := a.s.eng.SlotPattern(slot); held != audio.PatternSilence {
+		s += ", in place of " + patName(held)
+	}
+	return s + " · space hears it alone", th.Fg
+}
+
+// renderHelp lays the key reference of where the keys are, then the keys that
+// work everywhere, out in the place's stead: keys in a column, what they do
+// wrapped beside them
+func (a *tuiApp) renderHelp(r tui.Region) {
+	th := &a.theme
+	secs := append(a.helpFor(), helpGlobal)
 	keyW := 0
 	for _, sec := range secs {
 		for _, l := range sec.lines {
 			keyW = max(keyW, tui.RuneLen(l.keys))
 		}
 	}
-	w := min(root.W-2, 96)
-	whatW := max(w-4-keyW-3, 10)
+	c := r.Sub(1, 0, r.W-2, r.H)
+	whatW := max(min(c.W, 96)-keyW-3, 10)
 	type row struct {
 		keys, what string
 		title      bool
@@ -1002,36 +1292,47 @@ func (a *tuiApp) renderHelp(root tui.Region) {
 			}
 		}
 	}
-	content := th.overlay(root, "keys — j/k scroll, any other key closes", th.Selected, w, len(rows)+2)
-	a.helpTop = min(a.helpTop, max(len(rows)-content.H, 0))
-	for y := 0; y < content.H && a.helpTop+y < len(rows); y++ {
+	a.helpTop = min(a.helpTop, max(len(rows)-c.H, 0))
+	a.helpMore = max(len(rows)-a.helpTop-c.H, 0)
+	for y := 0; y < c.H && a.helpTop+y < len(rows); y++ {
 		r := rows[a.helpTop+y]
 		if r.title {
-			content.Text(1, y, r.keys, th.HeaderFg, th.Bg, terminal.AttrBold)
+			c.Text(0, y, r.keys, th.HeaderFg, th.Bg, terminal.AttrBold)
 			continue
 		}
-		content.Text(2, y, r.keys, th.Selected, th.Bg, terminal.AttrNone)
-		content.Text(3+keyW, y, r.what, th.Fg, th.Bg, terminal.AttrNone)
+		c.Text(1, y, r.keys, th.Selected, th.Bg, terminal.AttrNone)
+		c.Text(3+keyW, y, r.what, th.Fg, th.Bg, terminal.AttrNone)
 	}
 }
 
-// renderInspector lays the selection's tree over the panes until Esc
-func (a *tuiApp) renderInspector(root tui.Region) {
-	name := a.selName()
-	title := "inspector"
-	if name != "" {
-		state := "edit"
-		if a.fresh == name {
-			state = "new"
-		}
-		title = state + " " + kindWord(a.kind) + " " + name
+// renderFields lays the selection's fields out beside the list, or in its stead
+// on a narrow screen, under a line that names the entry. The cursor is in them
+// while the keys are, from Enter or f until Esc.
+func (a *tuiApp) renderFields(r tui.Region) {
+	th := &a.theme
+	if r.H < 2 {
+		return
 	}
-	content := a.theme.overlay(root, title+" — esc closes", a.theme.Selected, min(root.W*8/10, 120), min(root.H*8/10, 48))
+	name := a.selName()
+	in := a.focus == focusFields
+	fg, attr := th.HintFg, terminal.AttrNone
+	if in {
+		fg, attr = th.HeaderFg, terminal.AttrBold
+	}
+	r.Text(0, 0, "fields", fg, th.Bg, attr)
+	what := "· " + kindWord(a.kind) + " " + name
+	switch {
+	case name == "":
+		what = "· nothing is selected in the list"
+	case a.fresh == name:
+		what += " · new"
+	}
+	r.Text(7, 0, tui.Truncate(what, r.W-7), th.HintFg, th.Bg, terminal.AttrNone)
 	if name == "" {
-		content.Text(0, 0, "select an entry in the browser (Enter)", a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		a.nodes = a.nodes[:0]
 		return
 	}
+	content := r.Sub(0, 1, r.W, r.H-1)
 	// Rebuild every frame: specs are bounded small (MaxSoundLayers etc.) and
 	// a fresh walk is what keeps the tree honest after any Execute mutation.
 	if key := fmt.Sprintf("%d/%s", a.kind, name); key != a.selKey {
@@ -1044,7 +1345,9 @@ func (a *tuiApp) renderInspector(root tui.Region) {
 		a.tree.JumpEnd(len(a.nodes))
 	}
 	a.tree.AdjustScroll(len(a.nodes))
-	content.Tree(a.nodes, a.tree.Cursor, a.tree.Scroll, tui.TreeOpts{
-		CursorBg: a.theme.CursorBg, DefaultBg: a.theme.Bg, LineMode: tui.TreeLinesNone,
-	})
+	cur := -1
+	if in {
+		cur = a.tree.Cursor
+	}
+	content.Tree(a.nodes, cur, a.tree.Scroll, tui.TreeOpts{CursorBg: th.CursorBg, DefaultBg: th.Bg, LineMode: tui.TreeLinesNone})
 }

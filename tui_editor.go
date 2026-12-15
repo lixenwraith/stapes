@@ -1,8 +1,9 @@
 package stapes
 
-// The pattern editor: one pattern, new or edited, on two tabs. Keys plays the
-// tonal voices and records takes into it; grid lays its tracks on a step grid, or
-// one tonal track as a piano roll. Every edit issues a command line through
+// The pattern in hand, drawn in the list's place under a line that says where it
+// sounds: its tracks on a step grid, or one tonal track as a piano roll. Enter
+// places or removes a note and space hears the pattern; i brings the keyboard up,
+// where letters are notes until Esc. Every edit issues a command line through
 // Execute (set/add/del/take), so a script can make it and dirty tracking is free.
 
 import (
@@ -22,11 +23,10 @@ const gridDefaultVel = 0.8
 // chances are the probabilities c walks, 1 being always
 var chances = []float64{1, 0.75, 0.5, 0.25}
 
-// editState is the pattern editor: the pattern, the tab shown, and the grid's
-// cursor over it
+// editState is the pattern in hand and the grid's cursor over it; the focus says
+// whether the grid or the keyboard has the keys
 type editState struct {
 	name      string
-	tab       focusArea // focusKeys or focusGrid, the one shown while the mixer has the keys
 	trk, step int
 	roll      bool // the cursor's tonal track as a piano roll
 	pitch     int  // the roll's cursor: octave*len(scale) + degree
@@ -39,8 +39,8 @@ type editState struct {
 	deg, oct, dur int
 }
 
-// openEditor edits the document's pattern n on a tab, the keys or the grid,
-// closing the pattern in hand first
+// openEditor takes the document's pattern n in hand, under the keyboard or as
+// the grid, closing the one in hand first
 func (a *tuiApp) openEditor(n string, tab focusArea) {
 	d, ok := a.s.pats.get(n)
 	if !ok {
@@ -53,18 +53,18 @@ func (a *tuiApp) openEditor(n string, tab focusArea) {
 	if a.ed != nil {
 		a.closeEditor()
 	}
-	a.ed = &editState{name: n, tab: tab, oct: 2, dur: 2}
+	a.ed = &editState{name: n, oct: 2, dur: 2}
 	a.view, a.focus, a.kind = viewEdit, tab, kindPattern
 	a.cursorTo(n)
 }
 
-// closeEditor goes back to the browser, on the pattern, writing a take being
+// closeEditor goes back to the list, on the pattern, writing a take being
 // recorded into it first
 func (a *tuiApp) closeEditor() {
 	if a.keys.rec {
 		a.finishRecording()
 	}
-	a.view, a.focus, a.ed, a.fresh = viewBrowse, focusMain, nil, ""
+	a.view, a.focus, a.ed, a.fresh = viewList, focusMain, nil, ""
 }
 
 // editDelete deletes the pattern on a second ^D and takes it out of its slot
@@ -105,8 +105,10 @@ func (a *tuiApp) homeSlot(n string) int {
 	return 2
 }
 
-// editorKey takes the editor's own keys, then hands the rest to the tab or the
-// mixer that has them
+// editorKey takes the keys of the pattern in hand: its own, then the keyboard's
+// or the grid's. Esc backs out a level, the keyboard to the grid, a take being
+// recorded written first, and the grid to the list. Space hears and edits nothing;
+// enter places or removes a note, and at the keyboard starts or writes a take.
 func (a *tuiApp) editorKey(ev terminal.Event) {
 	d := a.edPat()
 	if d == nil { // deleted out from under the editor via :del
@@ -121,22 +123,58 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 		a.ed.delArmed = false
 	}
 	switch {
+	case ev.Key == terminal.KeyEscape && a.focus == focusKeys:
+		if a.keys.rec {
+			a.finishRecording()
+		}
+		a.focus = focusGrid
 	case ev.Key == terminal.KeyEscape:
 		a.closeEditor()
-	case ev.Key == terminal.KeyEnter:
-		a.editPlay()
+	case ev.Key == terminal.KeySpace || r == ' ':
+		a.editHear()
 	case ev.Key == terminal.KeyCtrlD:
 		a.editDelete()
-	case ev.Key == terminal.KeyCtrlR:
-		a.focus, a.ed.tab = focusKeys, focusKeys
+	case ev.Key == terminal.KeyEnter && a.focus == focusKeys:
 		a.toggleRecord(d)
-	case a.focus == focusMixer:
-		a.mixerKey(ev, r)
 	case a.focus == focusKeys:
 		a.keysKey(ev)
+	case ev.Key == terminal.KeyEnter:
+		a.gridToggle(d)
+		a.editClamp()
+	case r == 'i':
+		a.focus = focusKeys
 	default:
 		a.gridKey(ev, d, r)
 	}
+}
+
+// editHear is space on the pattern in hand. In the mix it plays with the mix: an
+// edit is applied and heard at once, and with none to apply space stops the mix.
+// Out of the mix it sounds alone, as on the list.
+func (a *tuiApp) editHear() {
+	n := a.ed.name
+	if !a.inMix(n) {
+		a.hearAlone(n)
+		return
+	}
+	edited := a.s.pats.isDirty(n)
+	if edited && a.exec("apply "+n) != nil {
+		return // an older registered copy must not play as this one; the log says why
+	}
+	switch playing := a.s.eng.IsMusicPlaying(); {
+	case !playing && a.s.eng.IsMusicMuted():
+		fmt.Fprintln(a.log, "music is muted — :mute none to hear it")
+	case !playing:
+		a.exec("music start")
+	case !edited:
+		a.exec("music stop")
+	}
+}
+
+// inMix says whether a slot plays the pattern named
+func (a *tuiApp) inMix(n string) bool {
+	id := audio.PatternIDByName(n)
+	return id != audio.PatternSilence && a.slotOf(id) >= 0
 }
 
 // edPat re-reads the document on every access: edits go through Execute, which
@@ -247,8 +285,6 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 		b.step = 0
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		b.step = d.Steps - 1
-	case ev.Key == terminal.KeySpace || r == ' ':
-		a.gridToggle(d)
 	case r == '+' || r == '=':
 		a.gridEach(d, func(e audio.StepDef) (string, string) { return "vel", fmtF(min(max(e.Vel+0.1, 0.05), 1)) })
 	case r == '-':
@@ -289,17 +325,7 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 			a.exec(fmt.Sprintf("set %s.track.%d.follow_chord %t", b.name, b.trk, !d.Track[b.trk].FollowChord))
 		}
 	case r == 'a':
-		instr := "kick"
-		if len(d.Track) > 0 {
-			instr = d.Track[b.trk].Instr // a new lane layers the voice in hand
-		}
-		a.exec(fmt.Sprintf("add %s.track", b.name))
-		if d2 := a.edPat(); d2 != nil {
-			ti := len(d2.Track) - 1
-			// A zero TrackDef has no instrument and cannot validate; seed it.
-			a.exec(fmt.Sprintf("set %s.track.%d.instr %s", b.name, ti, instr))
-			b.trk = ti
-		}
+		a.addTrack(d)
 	case r == 'J' || r == 'K':
 		to := b.trk + 1
 		if r == 'K' {
@@ -323,7 +349,7 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 			t.Event = slices.Clone(t.Event)
 			a.yank = append(a.yank, yanked{b.name, b.trk, t})
 		}
-		fmt.Fprintf(a.log, "the yank holds %d track(s): p pastes them into a pattern open here, p in the browser makes a new one of them\n", len(a.yank))
+		fmt.Fprintf(a.log, "the yank holds %d track(s): p pastes them into a pattern open here, p in the list makes a new one of them\n", len(a.yank))
 	case r == 'p':
 		if src, ok := a.yankPaths(); ok {
 			a.exec(fmt.Sprintf("mix %s %s", src, b.name))
@@ -350,7 +376,7 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 		if id := audio.PatternIDByName(b.name); id != audio.PatternSilence && a.slotOf(id) >= 0 {
 			a.toggleTrack(a.slotOf(id), b.trk, false)
 		} else {
-			fmt.Fprintf(a.log, "%s plays in no slot — enter plays it\n", b.name)
+			fmt.Fprintf(a.log, "%s is not in the mix — enter on the list puts it in\n", b.name)
 		}
 	case r == 'r':
 		if !b.roll && !a.tonalTrack(d) {
@@ -406,13 +432,29 @@ func (a *tuiApp) rollStart(d *audio.PatternDef) int {
 	return 2 * a.scaleLen()
 }
 
-// gridToggle adds a hit or note at the cursor, or removes what is there. A note
-// takes the roll's pitch, or in the grid goes on from the line's last note before
-// it, its pitch, length and velocity.
+// addTrack adds a track of the voice in hand, a kick's in a pattern with none,
+// and moves the cursor to it
+func (a *tuiApp) addTrack(d *audio.PatternDef) {
+	b := a.ed
+	instr := "kick"
+	if len(d.Track) > 0 {
+		instr = d.Track[b.trk].Instr // a new lane layers the voice in hand
+	}
+	a.exec(fmt.Sprintf("add %s.track", b.name))
+	if d2 := a.edPat(); d2 != nil {
+		ti := len(d2.Track) - 1
+		// A zero TrackDef has no instrument and cannot validate; seed it.
+		a.exec(fmt.Sprintf("set %s.track.%d.instr %s", b.name, ti, instr))
+		b.trk = ti
+	}
+}
+
+// gridToggle adds a hit or note at the cursor, or removes what is there; in a
+// pattern with no track yet it adds the first
 func (a *tuiApp) gridToggle(d *audio.PatternDef) {
 	b := a.ed
 	if len(d.Track) == 0 {
-		fmt.Fprintln(a.log, "no tracks — a adds one")
+		a.addTrack(d)
 		return
 	}
 	if idx := a.targets(d); len(idx) > 0 {
@@ -421,12 +463,9 @@ func (a *tuiApp) gridToggle(d *audio.PatternDef) {
 		}
 		return
 	}
-	tonal, vel := a.tonalTrack(d), gridDefaultVel
-	switch prev := lastBefore(d.Track[b.trk].Event, b.step); {
-	case tonal && b.roll:
-		b.oct, b.deg = a.splitPitch(b.pitch)
-	case tonal && prev != nil:
-		b.deg, b.oct, b.dur, vel = prev.Deg, prev.Oct, max(prev.Dur, 1), prev.Vel
+	tonal, next := a.tonalTrack(d), a.nextNote(d)
+	if tonal {
+		b.deg, b.oct, b.dur = next.Deg, next.Oct, next.Dur
 	}
 	base := fmt.Sprintf("%s.track.%d.event", b.name, b.trk)
 	i := len(d.Track[b.trk].Event) // the index add appends at
@@ -434,7 +473,7 @@ func (a *tuiApp) gridToggle(d *audio.PatternDef) {
 		return
 	}
 	a.exec(fmt.Sprintf("set %s.%d.pos %d", base, i, b.step))
-	a.exec(fmt.Sprintf("set %s.%d.vel %s", base, i, fmtF(vel)))
+	a.exec(fmt.Sprintf("set %s.%d.vel %s", base, i, fmtF(next.Vel)))
 	if !tonal {
 		return
 	}
@@ -446,6 +485,23 @@ func (a *tuiApp) gridToggle(d *audio.PatternDef) {
 			a.exec(fmt.Sprintf("set %s.%d.%s %d", base, i, f.key, f.v))
 		}
 	}
+}
+
+// nextNote is the note enter places at the cursor of a track with one: the roll's
+// pitch, or in the grid the line's last note before it gone on from, its pitch,
+// length and velocity, else the last one touched
+func (a *tuiApp) nextNote(d *audio.PatternDef) audio.StepDef {
+	b := a.ed
+	e := audio.StepDef{Pos: b.step, Vel: gridDefaultVel, Deg: b.deg, Oct: b.oct, Dur: b.dur}
+	switch prev := lastBefore(d.Track[b.trk].Event, b.step); {
+	case !a.tonalTrack(d):
+		e.Deg, e.Oct, e.Dur = 0, 0, 0
+	case b.roll:
+		e.Oct, e.Deg = a.splitPitch(b.pitch)
+	case prev != nil:
+		e.Deg, e.Oct, e.Dur, e.Vel = prev.Deg, prev.Oct, max(prev.Dur, 1), prev.Vel
+	}
+	return e
 }
 
 // lastBefore is the note sounding last before step, nil when none does
@@ -549,7 +605,7 @@ func (a *tuiApp) promptSteps(d *audio.PatternDef) {
 }
 
 // editPlay applies the pattern and plays it in its home slot, starting the
-// transport: the edit-listen loop the editor exists for
+// transport: a take is recorded against it
 func (a *tuiApp) editPlay() {
 	n := a.ed.name
 	if a.exec("apply "+n) != nil {
@@ -565,11 +621,16 @@ func (a *tuiApp) editPlay() {
 	a.placeInSlot(slot, n)
 }
 
-func (a *tuiApp) gridHint() string {
+// gridBar is the grid's keys as the frame shows them, the roll's when a tonal
+// track is one
+func (a *tuiApp) gridBar() []keyHelp {
 	if a.ed != nil && a.ed.roll {
-		return "←→ step  ↑↓ pitch  space note  1-0 vel  [ ] length  , . degree  c chance  r grid  enter play  tab mixer  ⇧tab keys  esc close  ? keys"
+		return []keyHelp{{"h/l", "step"}, {"j/k", "pitch"}, {"enter", "place"}, {"space", "hear"}, {", .", "shift"}, {"i", "keyboard"},
+			{"u", "undo"}, {"- =", "velocity"}, {"[ ]", "length"}, {"r", "grid"}, {"c", "chance"}}
 	}
-	return "hjkl move  space hit  1-0 vel  [ ] length  , . degree  t/T voice  a/x J/K track  y/p yank/paste  r roll  s steps  enter play  tab mixer  ⇧tab keys  esc close  ? keys"
+	return []keyHelp{{"j/k", "track"}, {"h/l", "step"}, {"enter", "place"}, {"space", "hear"}, {", .", "pitch"}, {"i", "keyboard"},
+		{"u", "undo"}, {"- =", "velocity"}, {"[ ]", "length"}, {"t", "voice"}, {"a", "track"}, {"r", "roll"}, {"s", "steps"},
+		{"m", "mute"}, {"y/p", "yank/paste"}, {"c", "chance"}}
 }
 
 // gridFit is how a pattern's steps lie across a width: cw cells a step and a
@@ -608,8 +669,9 @@ func (g gridFit) x(step int) int {
 	return s*g.cw + s/g.beat
 }
 
-// gridLabW is the grid's column of track names, or of the roll's pitches
-const gridLabW = 8
+// gridLabW is the grid's column of track names, or of the roll's pitches, the
+// cursor's marked
+const gridLabW = 10
 
 // gridRows is the rows the grid or the roll wants: every track, or the notes'
 // span of pitches with an octave's headroom, at least two octaves
@@ -632,25 +694,27 @@ func (a *tuiApp) pitchSpan(d *audio.PatternDef) (lo, hi int) {
 	return lo, hi
 }
 
-// gridViewH is the height the grid tab wants: the frame, the family and ruler,
-// the grid or roll, and two rows of detail
-func (a *tuiApp) gridViewH(d *audio.PatternDef) int { return 2 + 2 + a.gridRows(d)*a.ed.rh + 2 }
+// gridViewH is the height the grid wants: the ruler, the grid or roll, and the
+// line that spells out what lies under the cursor
+func (a *tuiApp) gridViewH(d *audio.PatternDef) int { return 1 + a.gridRows(d)*a.ed.rh + 1 }
 
-// renderEditor frames the pattern under its tabs and draws the tab shown, the
-// mixer beneath where it fits; both tabs are a Tab away
+// renderEditor draws the pattern in hand in the list's place: the line that says
+// what it is and where it sounds, then its grid, or the keyboard, and the mix
+// beneath where it fits
 func (a *tuiApp) renderEditor(r tui.Region) {
 	b, d := a.ed, a.edPat()
 	if b == nil || d == nil { // deleted out from under the editor via :del
 		a.closeEditor()
-		a.renderBrowse(r)
+		a.renderSynth(r)
 		return
 	}
-	a.panes = append(a.panes, focusKeys, focusGrid)
-	if a.focus == focusKeys || a.focus == focusGrid {
-		b.tab = a.focus
+	a.editRule(r.Sub(1, 0, r.W-2, 1), d)
+	inner := func(want int) tui.Region {
+		top := a.stackBelow(r.Sub(0, 1, r.W, r.H-1), want)
+		return top.Sub(1, 0, top.W-2, top.H)
 	}
-	if b.tab == focusKeys {
-		a.renderKeys(a.editFrame(a.stackBelow(r, a.keysViewH(r.W, d)), d), d)
+	if a.focus == focusKeys {
+		a.renderKeys(inner(a.keysViewH(r.W-2, d)), d)
 		return
 	}
 	// A track's rows grow with its cells, to half a cell's width, on a screen tall
@@ -658,102 +722,76 @@ func (a *tuiApp) renderEditor(r tui.Region) {
 	g := fitGrid(d.Steps, r.W-2-gridLabW, b.step, b.left, d.Signature())
 	b.rh = 1
 	if !b.roll && len(d.Track) > 0 {
-		b.rh = min(3, max(g.cw/2, 1), max((r.H/2-6)/len(d.Track), 1))
+		b.rh = min(3, max(g.cw/2, 1), max((r.H/2-3)/len(d.Track), 1))
 	}
-	a.renderGrid(a.editFrame(a.stackBelow(r, a.gridViewH(d)), d), d, g)
+	a.renderGrid(inner(a.gridViewH(d)), d, g)
 }
 
-// editFrame frames the editor in the focus color while a tab has the keys: the
-// tabs on its top border, the one shown lit, then whether the pattern is new or
-// edited, and what it is
-func (a *tuiApp) editFrame(r tui.Region, d *audio.PatternDef) tui.Region {
+// editRule is the line over the pattern in hand: its name, whether n just made
+// it, its role and length, where it sounds and what the game draws it by, and at
+// the right end whether the registry lacks its edits
+func (a *tuiApp) editRule(r tui.Region, d *audio.PatternDef) {
 	th := &a.theme
-	border := th.Border
-	if a.focus == focusKeys || a.focus == focusGrid {
-		border = th.Selected
-	}
-	c := r.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: border, Bg: th.Bg})
-	x := 2
-	for _, t := range []struct {
-		f    focusArea
-		name string
-	}{{focusKeys, "keys"}, {focusGrid, "grid"}} {
-		fg, attr := th.HintFg, terminal.AttrNone
-		if t.f == a.ed.tab {
-			fg, attr = th.HeaderFg, terminal.AttrBold
-		}
-		r.Text(x, 0, " "+t.name+" ", fg, th.Bg, attr)
-		x += tui.RuneLen(t.name) + 3
-	}
-	state, fg := "edit", th.HintFg
+	var parts []string
 	if a.fresh == d.Name {
-		state, fg = "new", th.Warning
+		parts = append(parts, "new")
 	}
-	r.Text(x, 0, " "+state+" ", fg, th.Bg, terminal.AttrBold)
-	x += len(state) + 2
-	r.Text(x, 0, tui.Truncate(a.editTitle(d)+" ", max(r.W-x-2, 0)), th.HeaderFg, th.Bg, terminal.AttrBold)
-	return c
-}
-
-// renderGrid draws the grid tab, kept to the grid's width and centered: the
-// cursor track's voice family, the ruler, the grid or roll, and two rows of detail
-func (a *tuiApp) renderGrid(frame tui.Region, d *audio.PatternDef, g gridFit) {
-	b, th := a.ed, &a.theme
-	b.left = g.first
-	// Wide cells leave room: the view keeps to the grid's width, centered
-	contentW := min(frame.W, max(gridLabW+gridSpan(g.count, g.cw, g.beat), 64))
-	c := frame.Sub((frame.W-contentW)/2, 0, contentW, frame.H)
-
-	mode := "grid"
-	if b.roll {
-		mode = "roll"
-	}
-	if len(d.Track) > 0 {
-		cur, _ := audio.InstrumentByName(d.Track[b.trk].Instr)
-		instrFamilyRow(c, instrFamily(cur), cur, th)
-	} else {
-		c.Text(0, 0, "no tracks — a adds one", th.HintFg, th.Bg, terminal.AttrNone)
-	}
-	c.TextRight(0, mode, th.HintFg, th.Bg, terminal.AttrNone)
-
-	play := -1
-	if id := audio.PatternIDByName(b.name); id != audio.PatternSilence && a.slotOf(id) >= 0 && a.sig.running {
-		play = a.sig.step % d.Steps
-	}
-	a.drawRuler(c.Sub(gridLabW, 1, c.W-gridLabW, 1), g, play)
-	rows := min(a.gridRows(d)*b.rh, max(c.H-4, 0))
-	body := c.Sub(0, 2, c.W, rows)
-	if b.roll {
-		a.drawRoll(body, d, g, gridLabW, play)
-	} else {
-		a.drawGrid(body, d, g, gridLabW, play, b.rh)
-	}
-	a.drawGridDetail(c.Sub(0, 2+rows, c.W, 2), d)
-}
-
-// editTitle names the pattern, where the game draws it and the slot it plays in
-func (a *tuiApp) editTitle(d *audio.PatternDef) string {
-	parts := []string{d.Name}
 	if d.Role != "" {
 		parts = append(parts, d.Role)
 	}
 	parts = append(parts, lengthWord(d.Steps, d.Signature()))
+	if id := audio.PatternIDByName(d.Name); a.inMix(d.Name) {
+		where := fmt.Sprintf("in the mix, slot %d", a.slotOf(id))
+		if a.sig.muted[a.slotOf(id)] {
+			where += ", muted"
+		}
+		parts = append(parts, where)
+	} else {
+		parts = append(parts, "not in the mix")
+	}
 	if len(d.Groups) > 0 {
 		parts = append(parts, strings.Join(d.Groups, "+"))
 	}
 	if d.Motif != "" {
 		parts = append(parts, "motif "+d.Motif)
 	}
-	if len(d.Tiers) > 0 {
-		parts = append(parts, strings.Join(d.Tiers, " "))
-	}
-	if id := audio.PatternIDByName(d.Name); id != audio.PatternSilence && a.slotOf(id) >= 0 {
-		parts = append(parts, fmt.Sprintf("slot %d", a.slotOf(id)))
-	}
+	parts = append(parts, d.Tiers...)
+	w := r.W
 	if a.s.pats.isDirty(d.Name) {
-		parts = append(parts, "unapplied")
+		mark := "● not applied"
+		r.TextRight(0, mark, th.Warning, th.Bg, terminal.AttrNone)
+		w -= tui.RuneLen(mark) + 1
 	}
-	return strings.Join(parts, " · ")
+	name := tui.Truncate(d.Name, w)
+	r.Text(0, 0, name, th.HeaderFg, th.Bg, terminal.AttrBold)
+	x := tui.RuneLen(name)
+	r.Text(x, 0, fitParts(" · "+strings.Join(parts, " · "), max(w-x, 0)), th.HintFg, th.Bg, terminal.AttrNone)
+}
+
+// renderGrid draws the grid: the ruler, the tracks or the roll of one, named
+// beside the ruler, and the line that spells out what lies under the cursor
+func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit) {
+	b, th := a.ed, &a.theme
+	b.left = g.first
+	play := -1
+	if a.inMix(b.name) && a.sig.running {
+		play = a.sig.step % d.Steps
+	}
+	if b.roll {
+		c.Text(2, 0, tui.Truncate(d.Track[b.trk].Instr, gridLabW-3), th.HeaderFg, th.Bg, terminal.AttrBold)
+	}
+	a.drawRuler(c.Sub(gridLabW, 0, c.W-gridLabW, 1), g, play)
+	rows := min(a.gridRows(d)*b.rh, max(c.H-2, 0))
+	body := c.Sub(0, 1, c.W, rows)
+	switch {
+	case len(d.Track) == 0:
+		body.Text(2, 0, "no tracks yet — enter adds the first", th.HintFg, th.Bg, terminal.AttrNone)
+	case b.roll:
+		a.drawRoll(body, d, g, gridLabW, play)
+	default:
+		a.drawGrid(body, d, g, gridLabW, play, b.rh)
+	}
+	a.drawCursorLine(c.Sub(0, 1+rows, c.W, 1), d)
 }
 
 // lengthWord is a pattern's length in bars of meter m, named when not 4/4, or
@@ -805,9 +843,9 @@ func (a *tuiApp) cellBg(cursor bool, s, play int) color.RGB {
 	return a.theme.Bg
 }
 
-// drawGrid draws each track over rh rows: a drum's hits as velocity meters, a
-// tonal note as its degree (+ for a chord) with its length drawn on, a chance
-// under 1 dimmed
+// drawGrid draws each track over rh rows, the cursor's marked: a drum's hits as
+// velocity meters, a tonal note as its name (+ for a chord) with its length
+// drawn on, a chance under 1 dimmed
 func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, play, rh int) {
 	b := a.ed
 	th := &a.theme
@@ -829,7 +867,7 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		y := row * rh
 		tr := &d.Track[ti]
 		instr, _ := audio.InstrumentByName(tr.Instr)
-		lab := tui.Truncate(tr.Instr, labW-2)
+		lab := "  " + tui.Truncate(tr.Instr, labW-4)
 		if tr.FollowChord {
 			lab += "~"
 		}
@@ -840,14 +878,26 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		case ti == b.trk:
 			labFg = th.HeaderFg
 		}
+		if ti == b.trk {
+			lab = "›" + lab[1:]
+		}
 		r.Text(0, y+mid, lab, labFg, th.Bg, terminal.AttrNone)
 
 		held := make([]int, d.Steps) // steps a note started earlier still sounds
+		starts := make([]bool, d.Steps)
 		for _, e := range tr.Event {
+			if e.Pos >= 0 && e.Pos < d.Steps {
+				starts[e.Pos] = true
+			}
 			for s := e.Pos + 1; s < e.Pos+max(e.Dur, 1) && s < d.Steps; s++ {
 				held[s]++
 			}
 		}
+		type spill struct {
+			s int
+			stepCell
+		}
+		var spills []spill
 		for s := g.first; s < g.first+g.count; s++ {
 			var at []audio.StepDef
 			for _, e := range tr.Event {
@@ -855,7 +905,12 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 					at = append(at, e)
 				}
 			}
-			c := a.gridCell(at, held[s] > 0, instr.IsDrum(), s%g.beat == 0, g.cw)
+			// A note's name has its step and the ones it holds, short of the next beat
+			room := g.cw
+			for t := s + 1; len(at) > 0 && t < g.first+g.count && t%g.beat != 0 && held[t] > 0 && !starts[t]; t++ {
+				room += g.cw
+			}
+			c := a.gridCell(at, held[s] > 0, instr.IsDrum(), tr.FollowChord, s%g.beat == 0, g.cw, room)
 			bg := a.cellBg(ti == b.trk && s == b.step, s, play)
 			x := labW + g.x(s)
 			pad := max(g.cw-1, 1) // a hit leaves its step's last cell as a gap
@@ -873,20 +928,33 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 					r.Cell(x+i, y+j, ch, c.fg, bg, terminal.AttrNone)
 				}
 			}
+			if tui.RuneLen(c.text) > g.cw {
+				spills = append(spills, spill{s, c})
+			}
+		}
+		// A name longer than its step runs on over the steps its note holds, which
+		// are drawn by then
+		for _, sp := range spills {
+			for i, ch := range []rune(sp.text)[g.cw:] {
+				over := sp.s + 1 + i/g.cw
+				r.Cell(labW+g.x(over)+i%g.cw, y+mid, ch, sp.fg, a.cellBg(ti == b.trk && over == b.step, over, play), terminal.AttrNone)
+			}
 		}
 	}
 }
 
 // stepCell is what a step of a track draws: a hit's velocity, else a note's
-// degree, a sustain's line or a rest's dot
+// name, a sustain's line or a rest's dot
 type stepCell struct {
 	vel  float64
 	text string
 	fg   color.RGB
 }
 
-// gridCell is a step's cell of a track, cw wide, its rest's dot lit on a beat
-func (a *tuiApp) gridCell(at []audio.StepDef, held, drum, beat bool, cw int) stepCell {
+// gridCell is a step's cell of a track, cw wide, its rest's dot lit on a beat. A
+// note says its name in the room cells it has, or its degree on a track that
+// follows the chord, where the chord sets the pitch.
+func (a *tuiApp) gridCell(at []audio.StepDef, held, drum, follow, beat bool, cw, room int) stepCell {
 	th := &a.theme
 	if len(at) == 0 {
 		switch {
@@ -897,10 +965,13 @@ func (a *tuiApp) gridCell(at []audio.StepDef, held, drum, beat bool, cw int) ste
 		}
 		return stepCell{text: "·", fg: th.Unselected}
 	}
-	vel, chance := 0.0, 1.0
+	vel, chance, fill := 0.0, 1.0, cw-1
 	for _, e := range at {
 		vel = max(vel, e.Vel)
 		chance = min(chance, cmpF(e.Prob, 1))
+		if e.Dur > 1 {
+			fill = cw // a held note's line runs into the next step
+		}
 	}
 	fg := th.Fg
 	if vel >= 0.75 {
@@ -918,17 +989,34 @@ func (a *tuiApp) gridCell(at []audio.StepDef, held, drum, beat bool, cw int) ste
 			lo = e
 		}
 	}
-	text := strconv.Itoa(lo.Deg) + strings.Repeat("#", max(lo.Acc, 0)) + strings.Repeat("b", max(-lo.Acc, 0))
+	text := noteLabel(a.s.pitch(lo.Deg, lo.Oct)+lo.Acc, room-min(len(at)-1, 1))
+	if follow {
+		text = strconv.Itoa(lo.Deg) + strings.Repeat("#", max(lo.Acc, 0)) + strings.Repeat("b", max(-lo.Acc, 0))
+	}
 	if len(at) > 1 {
 		text += "+"
 	}
-	if tui.RuneLen(text) > cw {
+	if tui.RuneLen(text) > room {
 		text = "*"
-		if len(at) == 1 && lo.Deg >= 0 && lo.Deg < 10 {
+		if follow && len(at) == 1 && lo.Deg >= 0 && lo.Deg < 10 {
 			text = strconv.Itoa(lo.Deg)
 		}
 	}
-	return stepCell{text: text + strings.Repeat("─", max(cw-1-tui.RuneLen(text), 0)), fg: fg}
+	return stepCell{text: text + strings.Repeat("─", max(fill-tui.RuneLen(text), 0)), fg: fg}
+}
+
+// noteLabel is a note's name cut to room cells: its octave goes first, and a
+// sharp with one cell is its letter written small
+func noteLabel(midi, room int) string {
+	name := noteName(midi)
+	pc := strings.TrimRight(name, "-0123456789")
+	switch {
+	case len(name) <= room:
+		return name
+	case len(pc) <= room:
+		return pc
+	}
+	return strings.ToLower(pc[:1])
 }
 
 // eighths fill a cell from the bottom, a level an eighth of it
@@ -941,7 +1029,7 @@ func meterGlyph(vel float64, rows, up int) rune {
 }
 
 // drawRoll draws the cursor's track as a piano roll: a row per pitch of the
-// mirrored key, high at the top, each note a bar as long as it sounds
+// mirrored key, named and high at the top, each note a bar as long as it sounds
 func (a *tuiApp) drawRoll(r tui.Region, d *audio.PatternDef, g gridFit, labW, play int) {
 	b := a.ed
 	th := &a.theme
@@ -955,14 +1043,14 @@ func (a *tuiApp) drawRoll(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 	for row := range r.H {
 		p := b.top - row
 		oct, deg := a.splitPitch(p)
-		lab := fmt.Sprintf("%d·%d", oct, deg)
+		lab := fmt.Sprintf("  %d·%d", oct, deg) // the chord sets a following track's pitch
 		if !tr.FollowChord {
-			lab += " " + noteName(a.s.pitch(deg, oct))
+			lab = "  " + noteName(a.s.pitch(deg, oct))
 		}
 		labFg := th.Unselected
 		switch {
 		case p == b.pitch:
-			labFg = th.HeaderFg
+			lab, labFg = "›"+lab[1:], th.HeaderFg
 		case deg == 0:
 			labFg = th.HintFg
 		}
@@ -1000,56 +1088,54 @@ func (a *tuiApp) drawRoll(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 	}
 }
 
-// drawGridDetail spells out the cursor's track and what lies under the cursor
-func (a *tuiApp) drawGridDetail(r tui.Region, d *audio.PatternDef) {
-	b := a.ed
-	th := &a.theme
+// drawCursorLine spells out what lies under the cursor: its step, its track's
+// voice, and the note or hit there
+func (a *tuiApp) drawCursorLine(r tui.Region, d *audio.PatternDef) {
+	b, th := a.ed, &a.theme
 	if len(d.Track) == 0 {
 		return
 	}
 	tr := &d.Track[b.trk]
-	trk := fmt.Sprintf("track %d/%d %s", b.trk+1, len(d.Track), tr.Instr)
-	if tr.FollowChord {
-		trk += " · follows the chord"
-	}
-	if tr.Humanize > 0 {
-		trk += " · humanize " + fmtF(tr.Humanize)
-	}
-	trk += fmt.Sprintf(" · %d event(s)", len(tr.Event))
-	if b.xArmed {
-		trk = "x again deletes this track · " + trk
-	}
-	r.Text(0, 0, tui.Truncate(trk, r.W), th.HintFg, th.Bg, terminal.AttrNone)
-
 	m := d.Signature()
-	cell := fmt.Sprintf("step %d/%d (%s)", b.step+1, d.Steps, transportPos(int64(b.step/m.Steps()), b.step, m))
+	parts := []string{fmt.Sprintf("step %d/%d (%s)", b.step+1, d.Steps, transportPos(int64(b.step/m.Steps()), b.step, m))}
 	idx := a.targets(d)
 	switch {
 	case len(idx) == 0 && b.roll:
 		oct, deg := a.splitPitch(b.pitch)
-		cell += fmt.Sprintf(" · deg %d oct %d", deg, oct)
-		if !tr.FollowChord {
-			cell += " " + noteName(a.s.pitch(deg, oct))
-		}
-		cell += " · empty"
+		parts = append(parts, tr.Instr+" "+a.pitchWord(tr, audio.StepDef{Deg: deg, Oct: oct}), "empty")
 	case len(idx) == 0:
-		cell += " · empty"
+		parts = append(parts, tr.Instr, "empty")
 	default:
 		e := tr.Event[idx[0]]
-		cell += " · vel " + fmtF(e.Vel)
 		if a.tonalTrack(d) {
-			cell += fmt.Sprintf(" · deg %d oct %d", e.Deg, e.Oct)
-			if !tr.FollowChord {
-				cell += " " + noteName(a.s.pitch(e.Deg, e.Oct))
-			}
-			cell += " · " + stepsWord(max(e.Dur, 1))
+			parts = append(parts, tr.Instr+" "+a.pitchWord(tr, e), stepsWord(max(e.Dur, 1)))
+		} else {
+			parts = append(parts, tr.Instr)
 		}
-		cell += " · chance " + fmtF(cmpF(e.Prob, 1))
+		parts = append(parts, "vel "+fmtF(e.Vel))
+		if c := cmpF(e.Prob, 1); c < 1 {
+			parts = append(parts, "chance "+fmtF(c))
+		}
 		if len(idx) > 1 {
-			cell += fmt.Sprintf(" · %d notes", len(idx))
+			parts = append(parts, fmt.Sprintf("%d notes", len(idx)))
 		}
 	}
-	r.Text(0, 1, tui.Truncate(cell, r.W), th.Fg, th.Bg, terminal.AttrNone)
+	if tr.FollowChord {
+		parts = append(parts, "follows the chord")
+	}
+	if tr.Humanize > 0 {
+		parts = append(parts, "humanize "+fmtF(tr.Humanize))
+	}
+	r.Text(2, 0, fitParts(strings.Join(parts, " · "), r.W-2), th.Fg, th.Bg, terminal.AttrNone)
+}
+
+// pitchWord names a note of a track: its pitch, or its degree and octave on a
+// track that follows the chord, where the chord sets the pitch
+func (a *tuiApp) pitchWord(tr *audio.TrackDef, e audio.StepDef) string {
+	if tr.FollowChord {
+		return fmt.Sprintf("degree %d, octave %d", e.Deg, e.Oct)
+	}
+	return noteName(a.s.pitch(e.Deg, e.Oct) + e.Acc)
 }
 
 // cmpF is v, or dflt where v is the zero that means it

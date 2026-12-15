@@ -125,7 +125,7 @@ proves wrong or that a document now states, and link the document instead.
   pool size are dropped by the engine without a word, so a pool smaller than the
   registered voices fits from the first few only.
 - A command line splits on blanks (`splitArgs`); a path with a space travels in
-  double quotes, which the files overlay adds. Quotes at an argument's start are
+  double quotes, which the TUI's files add. Quotes at an argument's start are
   grammar now, so a `set` value in quotes loses them.
 - A recipe's relative paths were the process's: `run /elsewhere/play.slab`
   failed to find the documents beside it, and an installed stapes has no
@@ -201,7 +201,7 @@ proves wrong or that a document now states, and link the document instead.
   slot's mute and the track mask held for a pattern, which comes back with it:
   `music reset` slots the session's patterns again.
 - A verb that takes seconds freezes the TUI if it runs in the event loop: the
-  first rip from the files overlay read as a crash. `longVerbs` run on a
+  first rip from the TUI's files read as a crash. `longVerbs` run on a
   goroutine behind a working box; while one runs the screen draws the last frame
   and the log's tail only, so nothing reads the session the goroutine owns, and
   `LogBuffer` takes a lock because both sides write and read it. A test of such
@@ -238,6 +238,20 @@ proves wrong or that a document now states, and link the document instead.
 - A rip's heap at its peak, through the tests' harness, is 1.7 to 1.8 MB a
   second of a 44.1 kHz stereo recording (64 s ripped in 2.75 s): `roomFor`
   asks 4 MB a second heard of what the system says is free.
+- A pattern alone (`playAlone`) is a buffer over a stopped transport, which
+  `conduct` starts again as the buffer ends: a host that does not tick waits
+  inside `play`, and a TUI test sets `Session.ticked`. `stopHearing` and the
+  `music` verbs clear `alone`, or the stop they made is undone as the pattern
+  ends.
+- The TUI's four rows under a place are drawn after the place (`draw`): the
+  line that says what Enter does reads the fields' nodes and how many rows of
+  the keys page are left, which each sets as it draws. The rip form draws
+  inside the body, not the root, or it covers those rows on a 60×16 screen.
+- A TUI line joined of parts by ` · ` is fitted with `fitParts`, which drops
+  whole parts from its end: the part a reader can least lose goes first.
+- The command line stays open after Enter, so a key test that runs a line and
+  goes on presses Esc first; `song` is a long verb, so a test settles after
+  Space on a song's row.
 
 ## The rip and its truths
 

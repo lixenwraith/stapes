@@ -87,6 +87,7 @@ type Session struct {
 	// song is the timeline being conducted through the live sequencer, nil when
 	// none; ticked says a front end drives conduct, so song play returns at once
 	song   *songPlay
+	alone  *alonePlay        // a pattern play sounds by itself, nil when none
 	tuning float64           // cents off A440 the transport plays at, a rip's or the tuning verb's
 	bed    audio.Binaural    // the binaural bed the binaural verb laid under the music, none at its zero
 	kit    map[string]string // the sound each drum the transport plays, the last song's matched kit

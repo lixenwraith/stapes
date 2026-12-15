@@ -133,6 +133,7 @@ type tuiApp struct {
 
 	promptLabel  string
 	promptCommit func(string) // one-shot; consumed by promptKey
+	promptHint   string       // what the row over a prompt says it takes; "" leaves the row to the log
 
 	logScroll int // lines the log is scrolled back by while the command line is open
 
@@ -140,11 +141,10 @@ type tuiApp struct {
 	ed    *editState
 	files fileBrowser // the files, Synth's last list
 	rv    ripView     // the rip Rip shows, or last showed
-	// ripOpen is Rip showing that rip, where it otherwise lists the rips, the
-	// cursor of the list on ripCur
+	// ripOpen is the keys in that rip, where they are otherwise on the row of
+	// rips over it; ripNew is the row's cursor on its plus, past the rips
 	ripOpen bool
-	ripCur  int
-	form    ripForm // the form a rip starts from, over the files or the rip
+	ripNew  bool
 	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
 	fresh string
@@ -477,10 +477,6 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.delArmed = ""
 	}
 
-	if a.form.open && a.mode == modeNormal {
-		a.ripFormKey(ev)
-		return
-	}
 	switch a.mode {
 	case modeCommand:
 		a.commandKey(ev)
@@ -647,7 +643,7 @@ func (a *tuiApp) finishBusy(err error) {
 			a.cursorTo(f[2] + "_beat_1")
 		}
 		a.openRip(f[2])
-		fmt.Fprintf(a.log, "%s: r s n hear it from the cursor, 1 to 6 correct it, c compresses it; tab goes to its patterns, ^S saves them\n", f[2])
+		fmt.Fprintf(a.log, "%s: space plays it from the cursor, 1 to 6 correct it, c compresses it; tab goes to its patterns, ^S saves them\n", f[2])
 	}
 }
 
@@ -1160,7 +1156,7 @@ func (a *tuiApp) editKey(ev terminal.Event) {
 // invoked with the trimmed value on Enter. Reuses editField — prompt and
 // edit modes are mutually exclusive by construction.
 func (a *tuiApp) openPrompt(label, prefill string, commit func(string)) {
-	a.promptLabel = label
+	a.promptLabel, a.promptHint = label, ""
 	a.promptCommit = commit
 	a.editField.SetValue(prefill)
 	a.mode = modePrompt

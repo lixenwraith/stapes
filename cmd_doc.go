@@ -299,7 +299,8 @@ type ripOpts struct {
 	again   bool
 }
 
-// readRipWords reads a rip's words from its last back, then its bars
+// readRipWords reads a rip's words from its last back, then its bars; a word left
+// over is refused, where a rip of minutes would else run without it
 func readRipWords(file string, a []string) (ripOpts, error) {
 	var o ripOpts
 	for {
@@ -337,6 +338,9 @@ func readRipWords(file string, a []string) (ripOpts, error) {
 		}
 		break
 	}
+	if len(a) > 1 {
+		return o, fmt.Errorf("rip: %q is none of its words: bars first, then nodrums, bpm <n>, meter <n/d>, lead <rule>, again", a[len(a)-1])
+	}
 	if len(a) > 0 {
 		n, err := ripBars(a[0], o.meter)
 		if err != nil {
@@ -347,8 +351,8 @@ func readRipWords(file string, a []string) (ripOpts, error) {
 	return o, nil
 }
 
-// ripBPM, ripLead and ripBars read a rip's words as rip does, the form's
-// fields refused by the same words
+// ripBPM, ripLead and ripBars read a rip's words as rip does, a correction's
+// asked for refused by the same words
 func ripBPM(w string) (int, error) {
 	v, err := strconv.Atoi(w)
 	if err != nil || v < audio.MinBPM || v > audio.MaxBPM {
@@ -692,7 +696,7 @@ func (s *Session) roomFor(file string) error {
 	if !ok {
 		return nil
 	}
-	rate, _, sec, err := wavHead(s.path(file))
+	rate, sec, err := wavHead(s.path(file))
 	info, serr := os.Stat(s.path(file))
 	if err != nil || serr != nil {
 		return nil // the reader says what it is

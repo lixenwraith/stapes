@@ -3,7 +3,7 @@ package stapes
 // Rip, the second of the two places: the rips, and one open on what it heard on
 // its bars, a lane a line and a lane a drum, with a cursor to hear it from by
 // turns, keys that rip it again corrected, the verbs that go on from it, and the
-// form a rip starts from. Every key is a command line through Execute, as
+// line a rip is asked for on. Every key is a command line through Execute, as
 // everywhere in the TUI: hear, rip ... again, compress, fit, refine, song, notes.
 
 import (
@@ -165,16 +165,38 @@ func (rv *ripView) layout(rp *ripped) {
 	rv.lane = min(rv.lane, max(len(rv.lanes)-1, 0))
 }
 
-// openRip shows Rip on the rip ripped under name, or on what an earlier session
-// left of one; its cursor stays where it was for the same name
-func (a *tuiApp) openRip(name string) {
+// showRip puts the row's cursor on the rip ripped under name, or on what an
+// earlier session left of one, which Rip then shows under the row; the rip's
+// own cursor stays where it was for the same name
+func (a *tuiApp) showRip(name string) {
 	rv := &a.rv
 	if rv.name != name {
 		*rv = ripView{name: name, zoom: rv.zoom}
 	}
 	rv.lanesOf = nil // laid out again: a correction may have ripped it again
+	a.ripNew = false
+}
+
+// openRip shows Rip on that rip, the keys in it
+func (a *tuiApp) openRip(name string) {
+	a.showRip(name)
 	a.view, a.ripOpen = viewRip, true
-	a.ripCur = max(slices.Index(a.ripNames(), name), 0)
+}
+
+// ripSel is the rips of the row and where its cursor is among them: on the rip
+// shown, on the first where that one is gone or none was shown yet, and past
+// them all, on the plus, where a rip is to start or there is none
+func (a *tuiApp) ripSel() (names []string, at int) {
+	names = a.ripNames()
+	at = slices.Index(names, a.rv.name)
+	switch {
+	case a.ripNew || len(names) == 0:
+		at, a.ripOpen = len(names), false
+	case at < 0:
+		at, a.ripOpen = 0, false
+		a.showRip(names[0])
+	}
+	return names, at
 }
 
 // ripNames are the rips Rip lists, by name: this session's, and those the
@@ -194,33 +216,37 @@ func (a *tuiApp) ripNames() []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// ripsKey takes the keys of Rip's list of rips: the cursor, Space, which plays
-// the rip it is on from its start and stops what sounds, and Enter, which opens
-// that rip
-func (a *tuiApp) ripsKey(ev terminal.Event, r rune) {
-	names := a.ripNames()
+// ripsKey takes the keys of the row of rips: the cursor, which the rip under
+// the row follows, Space, which plays that rip from its start and stops what
+// sounds, and Enter, which goes into the rip, or on the plus to the files, where
+// a recording or a score is picked
+func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
+	space := ev.Key == terminal.KeySpace || r == ' '
 	switch {
-	case (ev.Key == terminal.KeySpace || r == ' ') && a.s.sounding():
+	case space && a.s.sounding():
 		a.exec("hear stop")
-	case (ev.Key == terminal.KeySpace || r == ' ') && len(names) > 0:
-		n := names[min(a.ripCur, len(names)-1)]
-		if rp := a.s.rips[n]; rp != nil {
-			a.exec("hear " + n + " " + ripSource(rp, ""))
+	case space && at < len(names):
+		if rp := a.s.rips[names[at]]; rp != nil {
+			a.exec("hear " + names[at] + " " + ripSource(rp, ""))
 		} else {
-			fmt.Fprintf(a.log, "%s was ripped in an earlier session: enter opens it, and 0 there rips it again\n", n)
+			fmt.Fprintf(a.log, "%s was ripped in an earlier session: enter goes into it, and 0 there rips it again\n", names[at])
 		}
-	case ev.Key == terminal.KeyDown || r == 'j':
-		a.ripCur++
-	case ev.Key == terminal.KeyUp || r == 'k':
-		a.ripCur--
+	case ev.Key == terminal.KeyEnter && at < len(names):
+		a.ripOpen = true
+	case ev.Key == terminal.KeyEnter:
+		a.openFiles()
+	case ev.Key == terminal.KeyLeft || r == 'h':
+		at--
+	case ev.Key == terminal.KeyRight || r == 'l':
+		at++
 	case r == 'g' || ev.Key == terminal.KeyHome:
-		a.ripCur = 0
+		at = 0
 	case r == 'G' || ev.Key == terminal.KeyEnd:
-		a.ripCur = len(names) - 1
+		at = len(names)
 	}
-	a.ripCur = min(max(a.ripCur, 0), max(len(names)-1, 0))
-	if ev.Key == terminal.KeyEnter && len(names) > 0 {
-		a.openRip(names[a.ripCur])
+	at = min(max(at, 0), len(names))
+	if a.ripNew = at == len(names); !a.ripNew {
+		a.showRip(names[at])
 	}
 }
 
@@ -248,17 +274,17 @@ func (s *Session) ripOf(n string) string {
 	return ""
 }
 
-// ripKey takes Rip's keys: the list's while no rip is open, else the open rip's,
-// the cursor, hearing from it, corrections and the verbs that go on from the
-// rip. Esc backs out of the rip to the list.
+// ripKey takes Rip's keys: the row's while the keys are on it, else those of the
+// rip under it, the cursor, hearing from it, corrections and the verbs that go
+// on from the rip. Esc backs out of the rip to the row.
 func (a *tuiApp) ripKey(ev terminal.Event) {
 	rv := &a.rv
 	r := rune(0)
 	if ev.Key == terminal.KeyRune {
 		r = ev.Rune
 	}
-	if !a.ripOpen {
-		a.ripsKey(ev, r)
+	if names, at := a.ripSel(); !a.ripOpen {
+		a.ripsKey(ev, r, names, at)
 		return
 	}
 	armed := rv.armed
@@ -269,7 +295,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		a.ripOpen = false
 		return
 	case r == '0':
-		a.ripForm()
+		a.ripAgain()
 		return
 	case ev.Key == terminal.KeySpace || r == ' ':
 		a.ripSpace(rp)
@@ -379,7 +405,7 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 	name := a.rv.name
 	if rp.x == nil && key != '6' {
-		fmt.Fprintf(a.log, "%s is a score: its tempo, meter and lead are its own; 6 takes its drums off or on, 0 opens its form\n", name)
+		fmt.Fprintf(a.log, "%s is a score: its tempo, meter and lead are its own; 6 takes its drums off or on, 0 rips it again under other words\n", name)
 		return
 	}
 	o := rp.opts
@@ -474,22 +500,33 @@ func (s *Session) ripEdited(name string) []string {
 	return out
 }
 
-// ripForm opens the form on the rip shown, its words in the fields, to rip it
-// again in its place; after a restart, on the recording its song says it was
-// ripped from
-func (a *tuiApp) ripForm() {
+// ripAgain asks on the line for the rip shown again, its name and words there to
+// change; after a restart, of the recording its song says it was ripped from
+func (a *tuiApp) ripAgain() {
 	name := a.rv.name
 	if rp := a.s.rips[name]; rp != nil {
 		o := rp.opts
 		o.again = false
-		a.openRipForm(rp.file, name, o, name)
+		a.promptRip(rp.file, strings.TrimSpace(name+" "+strings.Join(o.words(), " ")), name)
 		return
 	}
-	file := ""
-	if d, ok := a.s.songs.get(name); ok {
-		file, _ = strings.CutPrefix(d.Desc, ripDesc)
+	file := a.s.ripFrom(name)
+	if file == "" {
+		fmt.Fprintf(a.log, "nothing says which recording %s was ripped from: ^O picks one, and enter there rips it\n", name)
+		return
 	}
-	a.openRipForm(file, name, ripOpts{}, name)
+	a.promptRip(file, name, name)
+}
+
+// ripFrom is the file the song of an earlier session's rip says it was ripped
+// from, "" where no song says
+func (s *Session) ripFrom(name string) string {
+	if d, ok := s.songs.get(name); ok {
+		if file, ok := strings.CutPrefix(d.Desc, ripDesc); ok {
+			return file
+		}
+	}
+	return ""
 }
 
 // promptExport asks where x writes the song, or the notes of a rip with none of
@@ -541,33 +578,40 @@ func (a *tuiApp) promptExport() {
 	a.openPrompt("export "+name+"'s "+what+" to: ", filepath.Join(dir, name+".mid"), commit)
 }
 
-// renderRip lays Rip out in the body: the rips, or the open one, the frame titled
-// with what the rip heard, what Space plays and the zoom on the border, and in it
-// the counts, the bar ruler, a lane a line and a drum and the cursor's line
+// renderRip lays Rip out in the body: the row of rips, and under it the rip the
+// row's cursor is on, a line of what it heard, what Space plays and the zoom,
+// then the counts, the bar ruler, a lane a line and a drum and the cursor's line
 func (a *tuiApp) renderRip(frame tui.Region) {
-	if !a.ripOpen {
-		a.renderRips(frame)
-		return
-	}
+	names, at := a.ripSel()
+	a.renderRipRow(frame.Sub(0, 0, frame.W, 1), names, at)
+	frame = frame.Sub(0, 1, frame.W, frame.H-1)
 	rv := &a.rv
 	rp := a.s.rips[rv.name]
-	if rp == nil {
+	switch {
+	case at == len(names):
+		a.renderRipNew(frame)
+		return
+	case rp == nil:
 		a.renderRipGone(frame)
 		return
 	}
 	rv.layout(rp)
 	th := &a.theme
-	c := frame.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: th.Selected, Bg: th.Bg})
-	zoom := " space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom] + " "
-	room := frame.W - tui.RuneLen(zoom) - 6
-	frame.Text(2, 0, " "+tui.Truncate(a.ripTitle(rp, max(room-2, 8)), max(room-2, 1))+" ", th.HeaderFg, th.Bg, terminal.AttrBold)
-	frame.Text(max(frame.W-tui.RuneLen(zoom)-2, 2), 0, zoom, th.HintFg, th.Bg, terminal.AttrNone)
+	titleFg, attr := th.Fg, terminal.AttrNone
+	if a.ripOpen { // the keys are in the rip
+		titleFg, attr = th.HeaderFg, terminal.AttrBold
+	}
+	zoom := "space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom]
+	room := frame.W - tui.RuneLen(zoom) - 4
+	frame.Text(1, 0, tui.Truncate(a.ripTitle(rp, max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
+	frame.Text(max(frame.W-tui.RuneLen(zoom)-1, 1), 0, zoom, th.HintFg, th.Bg, terminal.AttrNone)
+	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 	if c.W < 12 || c.H < 4 {
 		return
 	}
 	c.Text(0, 0, tui.Truncate(ripCounts(rv.lanes, rp), c.W), th.Fg, th.Bg, terminal.AttrNone)
 	if len(rv.lanes) == 0 {
-		c.TextCenter(c.H/2, tui.Truncate("0 opens the rip's form, to rip it again under other words", c.W), th.HintFg, th.Bg, terminal.AttrNone)
+		c.TextCenter(c.H/2, tui.Truncate("0 rips it again, under other words asked for on the line", c.W), th.HintFg, th.Bg, terminal.AttrNone)
 		return
 	}
 	m := rp.rip.Meter
@@ -617,8 +661,9 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 	a.drawRipCursor(c.Sub(0, 2+min(rows, len(rv.lanes)), c.W, 1), rp, labW, cc-rv.left)
 }
 
-// ripTitle is the frame's title: the file, the tempo and meter, the key and the
-// bars from the downbeat, the file's name cut to the room the rest leaves
+// ripTitle is the line over a rip: the file, the tempo and meter, the key and
+// the bars from the downbeat. What the room has no place for goes whole from
+// the end, and a file's name is cut only where the tempo would not fit after it.
 func (a *tuiApp) ripTitle(rp *ripped, room int) string {
 	r := rp.rip
 	bars := fmt.Sprintf("%d bars", len(r.Bars))
@@ -632,8 +677,9 @@ func (a *tuiApp) ripTitle(rp *ripped, room int) string {
 	default:
 		bars += fmt.Sprintf(" from %.2fs", r.Downbeat)
 	}
-	rest := fmt.Sprintf(" · %d bpm %s · %s %s · %s", r.BPM, r.Meter, pitchNames[((r.Root%12)+12)%12], scaleName(r.Scale), bars)
-	return tui.TruncateMiddle(filepath.Base(rp.file), max(room-tui.RuneLen(rest), 8)) + rest
+	tempo := fmt.Sprintf(" · %d bpm %s", r.BPM, r.Meter)
+	file := tui.TruncateMiddle(filepath.Base(rp.file), max(room-tui.RuneLen(tempo), 8))
+	return fitParts(fmt.Sprintf("%s%s · %s %s · %s", file, tempo, pitchNames[((r.Root%12)+12)%12], scaleName(r.Scale), bars), room)
 }
 
 // ripCounts is the counts line: each line's notes heard, then each drum's hits,
@@ -879,24 +925,25 @@ func stamp(sec float64) string {
 	return fmt.Sprintf("%d:%05.2f", int(sec)/60, math.Mod(sec, 60))
 }
 
-// renderRipGone is the rip view of a rip an earlier session made: what of it
+// renderRipGone is what Rip shows of a rip an earlier session made: what of it
 // stays, what needs it ripped again, and the recording its song says it was
 // ripped from
 func (a *tuiApp) renderRipGone(frame tui.Region) {
 	th := &a.theme
 	name := a.rv.name
-	c := frame.Pane(tui.PaneOpts{Border: tui.LineRounded, BorderFg: th.Border, Bg: th.Bg})
-	frame.Text(2, 0, " "+tui.Truncate(name+" · ripped in an earlier session", max(frame.W-6, 1))+" ", th.HeaderFg, th.Bg, terminal.AttrBold)
-	d, song := a.s.songs.get(name)
-	pats := len(a.s.ripWrote(name))
-	file := ""
-	if song {
-		file, _ = strings.CutPrefix(d.Desc, ripDesc)
+	titleFg, attr := th.Fg, terminal.AttrNone
+	if a.ripOpen {
+		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
+	frame.Text(1, 0, tui.Truncate(name+" · ripped in an earlier session", max(frame.W-2, 1)), titleFg, th.Bg, attr)
+	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
+	song := a.s.songs.has(name)
+	pats := len(a.s.ripWrote(name))
+	file := a.s.ripFrom(name)
 	var say []string
 	switch {
 	case !song && pats == 0:
-		say = append(say, "nothing in the documents is of a rip named "+name+": esc goes back to the rips")
+		say = append(say, "nothing in the documents is of a rip named "+name)
 	default:
 		say = append(say, "what rip heard is kept by the session that ripped it, and that session has ended; the patterns and the song are in the documents")
 		switch {
@@ -914,57 +961,93 @@ func (a *tuiApp) renderRipGone(frame tui.Region) {
 	}
 	y := 0
 	for _, l := range say {
-		for _, w := range tui.WrapText(l, max(c.W-2, 1)) {
-			c.Text(1, y, w, th.Fg, th.Bg, terminal.AttrNone)
-			y++
-		}
+		y = sayWrapped(c, y, l, th.Fg, th.Bg)
+	}
+}
+
+// sayWrapped writes s into r from row y, wrapped to its width, and gives the
+// row after the blank one under it
+func sayWrapped(r tui.Region, y int, s string, fg, bg color.RGB) int {
+	for _, w := range tui.WrapText(s, max(r.W, 1)) {
+		r.Text(0, y, w, fg, bg, terminal.AttrNone)
 		y++
 	}
+	return y + 1
 }
 
-// renderRips lists the rips, a row each with what it is: what this session's
-// heard, or what the documents keep of an earlier session's
-func (a *tuiApp) renderRips(r tui.Region) {
+// ripPlus is the row's last item, where a rip starts
+const ripPlus = "+ a recording or a score"
+
+// renderRipRow draws the rips as one row over the rip its cursor is on: a name
+// each, a dot on one of this session, whose hearing the rip's keys work on, and
+// the plus. The cursor's item is lit where the keys are on the row, and the row
+// starts as late as keeps that item on it.
+func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 	th := &a.theme
-	names := a.ripNames()
-	r.Text(1, 0, fmt.Sprintf("rips %d", len(names)), th.HeaderFg, th.Bg, terminal.AttrBold)
-	list := r.Sub(0, 1, r.W, r.H-1)
-	if len(names) == 0 {
-		list.TextBlock(1, 1, "none yet — ^O picks a recording or a score, and enter there rips it into patterns", th.HintFg, th.Bg, terminal.AttrNone)
-		return
-	}
-	nameW := 0
+	r.Text(1, 0, "rips", th.HeaderFg, th.Bg, terminal.AttrBold)
+	items := make([]string, 0, len(names)+1)
 	for _, n := range names {
-		nameW = max(nameW, tui.RuneLen(n))
-	}
-	nameW = min(nameW, max(r.W/3, 8))
-	items := make([]tui.ListItem, len(names))
-	for i, n := range names {
-		what, fg := fmt.Sprintf("an earlier session's · %s in the documents", plural(len(a.s.ripWrote(n)), "pattern")), th.HintFg
-		if rp := a.s.rips[n]; rp != nil {
-			what, fg = a.ripTitle(rp, max(r.W-nameW-6, 8)), th.Fg
+		if a.s.rips[n] != nil {
+			n += " ●"
 		}
-		items[i] = tui.ListItem{Indent: 1, Spans: []tui.Span{
-			{Text: tui.PadRight(tui.Truncate(n, nameW), nameW+2), Style: tui.Style{Fg: th.HeaderFg, Attr: terminal.AttrBold}},
-			{Text: what, Style: tui.Style{Fg: fg}}}}
+		items = append(items, n)
 	}
-	a.ripCur = min(max(a.ripCur, 0), len(names)-1)
-	top := tui.AdjustScroll(a.ripCur, 0, list.H, len(names))
-	list.List(items, a.ripCur, top, tui.ListOpts{CursorBg: th.CursorBg, DefaultBg: th.Bg})
-	list.Cell(0, a.ripCur-top, '›', th.Selected, th.CursorBg, terminal.AttrBold)
+	items = append(items, ripPlus)
+	const x0, lead = 7, 2 // the cursor's mark and a blank before an item
+	first, used := 0, 0
+	for i := 0; i <= at; i++ {
+		used += lead + tui.RuneLen(items[i]) + 1
+	}
+	for ; first < at && used > r.W-x0; first++ {
+		used -= lead + tui.RuneLen(items[first]) + 1
+	}
+	if first > 0 {
+		r.Text(x0-1, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
+	}
+	x := x0
+	for i := first; i < len(items) && x+lead < r.W-1; i++ {
+		text := tui.Truncate(items[i], r.W-1-x-lead)
+		fg, bg, attr := th.HintFg, th.Bg, terminal.AttrNone
+		switch {
+		case i == at && !a.ripOpen:
+			fg, bg, attr = th.HeaderFg, th.CursorBg, terminal.AttrBold
+		case i == at:
+			fg, attr = th.HeaderFg, terminal.AttrBold
+		case i < len(names) && a.s.rips[names[i]] != nil:
+			fg = th.Fg
+		}
+		if i == at {
+			r.Text(x, 0, "› ", th.Selected, bg, terminal.AttrBold)
+		}
+		r.Text(x+lead, 0, text, fg, bg, attr)
+		x += lead + tui.RuneLen(text) + 1
+	}
 }
 
-// ripLine is Rip's line above the keys: the rip Enter opens, or how the open
-// rip's song stands
+// renderRipNew is what stands under the row's plus: how a rip starts, and what
+// would stop a recording's
+func (a *tuiApp) renderRipNew(r tui.Region) {
+	th := &a.theme
+	c := r.Sub(1, 1, r.W-2, r.H-1)
+	y := sayWrapped(c, 0, "enter opens the files, in Synth. Enter there on a .wav recording or a .mid score asks its rip's name on the line, and rips it: what it heard comes up here, and its patterns in Synth's list.", th.Fg, th.Bg)
+	if err := a.s.ripRefusal(); err != nil {
+		sayWrapped(c, y, "a recording cannot be ripped: "+err.Error(), th.Warning, th.Bg)
+	}
+}
+
+// ripLine is Rip's line above the keys: what Enter does on the row, or how the
+// song of the rip the keys are in stands
 func (a *tuiApp) ripLine() (string, color.RGB) {
 	th := &a.theme
+	names, at := a.ripSel()
 	name := a.rv.name
-	names := a.ripNames()
 	switch rp := a.s.rips[name]; {
-	case !a.ripOpen && len(names) == 0:
-		return "no rips yet · ^O picks a recording or a score to rip", th.HintFg
+	case at == len(names):
+		return "enter picks a recording or a score to rip, in the files", th.Fg
+	case !a.ripOpen && rp == nil:
+		return "enter goes into " + name + ", ripped in an earlier session: 0 there rips it again", th.Fg
 	case !a.ripOpen:
-		return "enter opens " + names[min(a.ripCur, len(names)-1)], th.Fg
+		return "enter goes into " + name + ", to hear it and correct it", th.Fg
 	case rp != nil:
 		return a.ripSongLine(rp)
 	}
@@ -979,84 +1062,162 @@ func fileThere(p string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// ripBar is Rip's keys as the frame shows them: the list's, or the open rip's,
-// a recording's, a score's, or an earlier session's rip's
+// ripBar is Rip's keys as the frame shows them: the row's, on a rip or on the
+// plus, or those of the rip the keys are in, a recording's, a score's, or an
+// earlier session's rip's
 func (a *tuiApp) ripBar() []keyHelp {
+	names, at := a.ripSel()
 	rp := a.s.rips[a.rv.name]
 	space := keyHelp{"space", "play"}
 	if a.s.sounding() {
 		space.what = "stop"
 	}
 	switch {
+	case at == len(names):
+		return []keyHelp{{"←→", "move"}, {"enter", "pick a file"}}
+	case !a.ripOpen && rp == nil:
+		return []keyHelp{{"←→", "move"}, {"enter", "open"}, {"^O", "files"}}
 	case !a.ripOpen:
-		return []keyHelp{{"↑↓", "move"}, {"enter", "open"}, space, {"^O", "files"}}
+		return []keyHelp{{"←→", "move"}, {"enter", "open"}, space, {"^O", "files"}}
 	case rp == nil:
 		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
 	case rp.x == nil:
-		return []keyHelp{space, {"s n", "hear"}, {"6", "drums"}, {"c", "compress"}, {"p", "song"}, {"0", "form"}, {"x", "export"}, {"- =", "zoom"}}
+		return []keyHelp{space, {"s n", "hear"}, {"6", "drums"}, {"c", "compress"}, {"p", "song"}, {"0", "again"}, {"x", "export"}, {"- =", "zoom"}}
 	}
 	return []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}, {"c", "compress"}, {"p", "song"}, {"f", "fit"}, {"F", "refine"},
-		{"0", "form"}, {"x", "export"}, {"- =", "zoom"}}
+		{"0", "again"}, {"x", "export"}, {"- =", "zoom"}}
 }
 
-// --- the form ---
+// --- a rip asked for ---
 
-// The rip form's fields, in the order Tab walks them; drums is a switch
-const (
-	formFile = iota
-	formName
-	formBars
-	formBPM
-	formMeter
-	formLead
-	formDrums
-	formFields
-)
+// ripSpec is what the line a rip is asked for on takes, as rip's usage writes it
+const ripSpec = "name [bars] [nodrums] [bpm n] [meter n/d] [lead rule]"
 
-var formLabels = [formFields]string{"file", "name", "bars", "bpm", "meter", "lead", "drums"}
-
-// ripForm is the form a rip starts from: the file, the name its patterns take
-// and its words, each field refused where rip would refuse it, before a rip
-// takes minutes to refuse it
-type ripForm struct {
-	open    bool
-	field   [formDrums]*tui.TextFieldState
-	nodrums bool
-	focus   int
-	againOf string             // the name rip ... again rips in the place of, "" for a new rip
-	armed   bool               // again over patterns no rip of this session wrote, which a second enter confirms
-	why     [formFields]string // each field's refusal, "" where it stands
-	about   string             // what the file is, from its header
-	note    string             // what enter asks again
+// promptRip asks on the line for the name and words of a rip of file, the file
+// refused first where rip would refuse it. text is what the line starts with,
+// "" for the first free name after the file's own; under againOf's name the rip
+// goes in that rip's place.
+func (a *tuiApp) promptRip(file, text, againOf string) {
+	length, costs, err := a.s.ripAbout(file)
+	if err != nil {
+		fmt.Fprintf(a.log, "error: %v\n", err)
+		return
+	}
+	label, hint := "rip "+tui.TruncateMiddle(filepath.Base(file), 20), ripSpec
+	if length != "" {
+		label += " (" + length + ")"
+	}
+	if againOf != "" {
+		label += " again"
+	}
+	switch {
+	case isMIDI(file):
+		hint = "name [bars] [nodrums] · a score's tempo, meter and lead are its own"
+	case costs != "":
+		hint += " · " + costs
+	}
+	a.askRip(label+" as: ", file, cmp.Or(text, a.s.freeRipName(wordOf(file))), againOf)
+	a.promptHint = hint
 }
 
-// openRipForm shows the form on a file, the name and words in it; a name of ""
-// offers the file's own, or the first free one after it
-func (a *tuiApp) openRipForm(file, name string, o ripOpts, againOf string) {
-	f := &a.form
-	*f = ripForm{open: true, nodrums: o.nodrums, againOf: againOf, focus: formName}
-	for i := range f.field {
-		f.field[i] = tui.NewTextFieldState("")
+// askRip opens the line a rip is asked for on. Enter reads it as rip would before
+// it hears: a file gone since closes it, what else it refuses is said with the
+// line open again on what was typed, and in the place of patterns edited by
+// hand, or of no rip of this session, enter is asked once more.
+func (a *tuiApp) askRip(label, file, text, againOf string) {
+	a.openPrompt(label, text, func(typed string) {
+		if _, _, err := a.s.ripAbout(file); err != nil {
+			fmt.Fprintf(a.log, "error: %v\n", err)
+			return
+		}
+		line, over, err := a.s.ripLineOf(file, typed, againOf)
+		if err != nil {
+			fmt.Fprintf(a.log, "error: %v\n", err)
+			a.askRip(label, file, typed, againOf)
+			return
+		}
+		run := func(string) {
+			a.files.open = false
+			a.exec(line)
+		}
+		switch edited := a.s.ripEdited(over); {
+		case len(edited) > 0:
+			a.openPrompt(edited[0]+" was edited since the rip: enter rips over the edits, esc keeps them: ", typed, run)
+		case over != "" && a.s.rips[over] == nil && len(a.s.ripWrote(over)) > 0:
+			a.openPrompt(over+"'s patterns are of no rip of this session: enter rips in their place, esc keeps them: ", typed, run)
+		default:
+			run(typed)
+		}
+	})
+}
+
+// ripAbout reads what a rip would make of a file from its header alone: a
+// recording's length, with how much of one too long a rip hears, and what a
+// long one's rip costs, or why rip would refuse the file
+func (s *Session) ripAbout(file string) (length, costs string, err error) {
+	base := filepath.Base(file)
+	if !isMIDI(file) && strings.ToLower(filepath.Ext(file)) != ".wav" {
+		return "", "", fmt.Errorf("%s: a rip reads a .wav recording or a .mid score", base)
 	}
-	f.field[formBars].Accept, f.field[formBPM].Accept = tui.AcceptInteger, tui.AcceptInteger
-	f.field[formFile].SetValue(file)
-	f.field[formName].SetValue(cmp.Or(name, a.s.freeRipName(wordOf(file))))
-	if o.bars > 0 {
-		f.field[formBars].SetValue(strconv.Itoa(o.bars))
+	info, err := os.Stat(s.path(file))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", "", fmt.Errorf("%s is gone: nothing is at that path now", base)
+	case err != nil:
+		return "", "", err
+	case info.IsDir():
+		return "", "", fmt.Errorf("%s is a directory, not a file", base)
+	case isMIDI(file):
+		return "", "", nil
 	}
-	if o.bpm > 0 {
-		f.field[formBPM].SetValue(strconv.Itoa(o.bpm))
+	if err := s.ripRefusal(); err != nil {
+		return "", "", err
 	}
-	if o.meter != nil {
-		f.field[formMeter].SetValue(o.meter.String())
+	_, sec, err := wavHead(s.path(file))
+	switch {
+	case err != nil:
+		return "", "", fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples)", base, err)
+	case sec < 4:
+		return "", "", fmt.Errorf("%s is %s long: a rip needs four seconds or more", base, stamp(sec))
 	}
-	if o.lead != nil {
-		f.field[formLead].SetValue(o.lead.String())
+	length = clock(sec)
+	if sec > ripMostSeconds {
+		length = "first " + clock(ripMostSeconds) + " of " + length
 	}
-	a.checkFile()
-	if f.why[formFile] != "" {
-		f.focus = formFile
+	if sec >= longRecording {
+		costs = "its rip takes minutes"
 	}
+	return length, costs, nil
+}
+
+// ripLineOf is the rip line a name and words typed for a file make, read as rip
+// reads them before it hears. Under againOf's name the rip goes in that rip's
+// place, as under any name with again typed: over is that name, "" for a new
+// rip, whose name is refused where it is taken, the next free one offered.
+func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err error) {
+	f := strings.Fields(typed)
+	if len(f) == 0 {
+		return "", "", errors.New("a rip needs a name: its patterns are <name>_beat_1 and on")
+	}
+	name := f[0]
+	if err := badName(name); err != nil {
+		return "", "", err
+	}
+	if len(name) > maxRipName {
+		return "", "", fmt.Errorf("%q: at most %d characters, so the names of its voices fit", name, maxRipName)
+	}
+	o, err := readRipWords(file, f[1:])
+	if err != nil {
+		return "", "", err
+	}
+	o.again = o.again || againOf != "" && name == againOf
+	switch {
+	case o.again:
+		over = name
+	case s.ripNameFree(name) != nil || s.songs.has(name):
+		return "", "", fmt.Errorf("%q is taken: %s is free, or add again to rip in its place", name, s.freeRipName(name))
+	}
+	return strings.TrimSpace("rip " + quotePath(file) + " " + name + " " + strings.Join(o.words(), " ")), over, nil
 }
 
 // freeRipName is base, cut to a rip name's length, or the first of base_2,
@@ -1085,290 +1246,6 @@ func cutTo(s string, n int) string {
 	return s[:max(n, 0)]
 }
 
-// formMIDI is whether the form's file is a score, whose tempo, meter and lead
-// are its own
-func (f *ripForm) formMIDI() bool { return isMIDI(strings.TrimSpace(f.field[formFile].Value())) }
-
-// shut is whether a field takes nothing: a score's tempo, meter and lead
-func (f *ripForm) shut(i int) bool {
-	return f.formMIDI() && (i == formBPM || i == formMeter || i == formLead)
-}
-
-// checkFile reads what the form's file is, from its header alone: a recording's
-// rate, channels and length, or why rip would refuse it
-func (a *tuiApp) checkFile() {
-	f := &a.form
-	file := strings.TrimSpace(f.field[formFile].Value())
-	f.about, f.why[formFile] = "", ""
-	ext := strings.ToLower(filepath.Ext(file))
-	if file == "" || ext != ".wav" && !isMIDI(file) {
-		f.why[formFile] = "a rip reads a .wav recording or a .mid score"
-		return
-	}
-	info, err := os.Stat(a.s.path(file))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		f.why[formFile] = "gone: nothing is at that path now"
-		return
-	case err != nil:
-		f.why[formFile] = err.Error()
-		return
-	case info.IsDir():
-		f.why[formFile] = "a directory, not a file"
-		return
-	case isMIDI(file):
-		f.about = "a score: its lines, tempo and meter are its own, so it is not heard, fitted or refined"
-		return
-	}
-	if err := a.s.ripRefusal(); err != nil {
-		f.why[formFile] = err.Error()
-		return
-	}
-	rate, channels, sec, err := wavHead(a.s.path(file))
-	switch {
-	case err != nil:
-		f.why[formFile] = err.Error() + " (a rip reads a WAV of PCM or float samples)"
-	case sec < 4:
-		f.why[formFile] = stamp(sec) + " long: a rip needs four seconds or more"
-	default:
-		f.about = fmt.Sprintf("%d Hz · %d channel(s) · %s", rate, channels, clock(sec))
-		if sec >= longRecording {
-			f.about += " · its rip takes minutes"
-		}
-		if sec > ripMostSeconds {
-			f.about += " · a rip hears its first " + clock(ripMostSeconds)
-		}
-	}
-}
-
-// checkForm reads the form as rip would, each field's refusal in its why, and
-// gives the line it runs where every field stands
-func (a *tuiApp) checkForm() (string, bool) {
-	f := &a.form
-	f.why = [formFields]string{}
-	a.checkFile()
-	val := func(i int) string { return strings.TrimSpace(f.field[i].Value()) }
-	name := val(formName)
-	again := f.againOf != "" && name == f.againOf
-	switch {
-	case name == "":
-		f.why[formName] = "a rip needs a name: its patterns are <name>_beat_1 and on"
-	case badName(name) != nil:
-		f.why[formName] = "dots, spaces and '#' are the command line's"
-	case len(name) > maxRipName:
-		f.why[formName] = fmt.Sprintf("at most %d characters, so its voices' names fit", maxRipName)
-	case !again && (a.s.ripNameFree(name) != nil || a.s.songs.has(name)):
-		f.why[formName] = "taken: " + a.s.freeRipName(name) + " is free"
-	}
-	o := ripOpts{nodrums: f.nodrums, again: again}
-	if !f.formMIDI() {
-		if v := val(formMeter); v != "" {
-			if m, err := audio.ParseMeter(v); err != nil {
-				f.why[formMeter] = err.Error()
-			} else {
-				o.meter = &m
-			}
-		}
-		if v := val(formBPM); v != "" {
-			var err error
-			if o.bpm, err = ripBPM(v); err != nil {
-				f.why[formBPM] = err.Error()
-			}
-		}
-		if v := val(formLead); v != "" {
-			if rule, err := ripLead(v); err != nil {
-				f.why[formLead] = err.Error()
-			} else {
-				o.lead = &rule
-			}
-		}
-	}
-	if v := val(formBars); v != "" {
-		var err error
-		if o.bars, err = ripBars(v, o.meter); err != nil {
-			f.why[formBars] = err.Error()
-		}
-	}
-	for _, w := range f.why {
-		if w != "" {
-			return "", false
-		}
-	}
-	return strings.TrimSpace("rip " + quotePath(val(formFile)) + " " + name + " " + strings.Join(o.words(), " ")), true
-}
-
-// ripFormKey takes the form's keys: a field's own, Tab and the arrows between
-// fields, space on drums, Enter to rip and Esc to close
-func (a *tuiApp) ripFormKey(ev terminal.Event) {
-	f := &a.form
-	step := func(d int) {
-		for range formFields {
-			f.focus = (f.focus + d + formFields) % formFields
-			if !f.shut(f.focus) {
-				break
-			}
-		}
-		a.checkForm()
-	}
-	switch {
-	case ev.Key == terminal.KeyEscape:
-		f.open = false
-	case ev.Key == terminal.KeyTab || ev.Key == terminal.KeyDown:
-		step(1)
-	case ev.Key == terminal.KeyBacktab || ev.Key == terminal.KeyUp:
-		step(-1)
-	case ev.Key == terminal.KeyEnter:
-		a.commitForm()
-	case f.focus == formDrums:
-		if ev.Key == terminal.KeySpace || ev.Key == terminal.KeyRune && ev.Rune == ' ' {
-			f.nodrums = !f.nodrums
-		}
-	case f.field[f.focus].HandleKey(ev.Key, ev.Rune, ev.Modifiers):
-		f.why[f.focus], f.armed, f.note = "", false, ""
-		if f.focus == formFile {
-			a.checkFile()
-		}
-	}
-}
-
-// commitForm rips where every field stands, the cursor on the first refused
-// field where one does not; again over patterns no rip of this session wrote
-// asks enter twice
-func (a *tuiApp) commitForm() {
-	f := &a.form
-	line, ok := a.checkForm()
-	if !ok {
-		for i, w := range f.why {
-			if w != "" {
-				f.focus = i
-				break
-			}
-		}
-		return
-	}
-	name := strings.TrimSpace(f.field[formName].Value())
-	if f.againOf == name && a.s.rips[name] == nil && len(a.s.ripWrote(name)) > 0 && !f.armed {
-		f.armed = true
-		f.note = name + "'s patterns are of no rip of this session: enter again rips in their place"
-		return
-	}
-	f.open, a.files.open = false, false
-	if a.exec(line) != nil {
-		f.open = true // refused at once: the form stays, the log says why
-	}
-}
-
-// renderRipForm lays the form over the screen: a row a field, its value and
-// what it takes or why it is refused; under them what the file is, the
-// focused field's refusal whole, and what enter asks again
-func (a *tuiApp) renderRipForm(root tui.Region) {
-	f := &a.form
-	th := &a.theme
-	title := "rip"
-	if f.againOf != "" {
-		title = "rip again, in the place of " + f.againOf
-	}
-	c := th.overlay(root, title, th.Selected, min(root.W-2, 100), min(root.H, formFields+8))
-	if c.W < 30 || c.H < 3 {
-		return
-	}
-	const labW = 7
-	midi := f.formMIDI()
-	most := ripMostBars(nil)
-	if m, err := audio.ParseMeter(strings.TrimSpace(f.field[formMeter].Value())); err == nil && !midi {
-		most = ripMostBars(&m)
-	}
-	lead := a.s.lead.String()
-	hints := [formFields]string{
-		formFile:  "",
-		formName:  "its patterns: " + strings.TrimSpace(f.field[formName].Value()) + "_beat_1 and on",
-		formBars:  fmt.Sprintf("a pattern's bars, 1 to %d (%d)", most, min(4, most)),
-		formBPM:   fmt.Sprintf("%d to %d (as heard)", audio.MinBPM, audio.MaxBPM),
-		formMeter: "as 3/4 or 6/8 (as heard)",
-		formLead:  "sung busy high low loud soft long short (" + lead + ")",
-		formDrums: "space turns them off",
-	}
-	if f.nodrums {
-		hints[formDrums] = "space turns them on"
-	}
-	if midi {
-		hints[formBPM], hints[formMeter], hints[formLead] = "the score's own", "the score's own", "the score's own"
-	}
-	rows := min(formFields, c.H)
-	for i := range rows {
-		focused := i == f.focus
-		labFg := th.HintFg
-		if focused {
-			labFg = th.HeaderFg
-		}
-		c.Text(0, i, formLabels[i], labFg, th.Bg, terminal.AttrNone)
-		valW := 8
-		switch i {
-		case formFile:
-			valW = max(c.W-labW-2, 8)
-		case formName:
-			valW = min(max(c.W-labW-40, 16), maxRipName+1)
-		}
-		box := c.Sub(labW, i, valW, 1)
-		switch {
-		case i == formDrums:
-			v := "on"
-			if f.nodrums {
-				v = "off"
-			}
-			bg := th.Bg
-			if focused {
-				bg = th.CursorBg
-			}
-			box.Text(0, 0, tui.PadRight(v, valW), th.Fg, bg, terminal.AttrNone)
-		case f.shut(i):
-			box.Text(0, 0, tui.PadRight("—", valW), th.Unselected, th.Bg, terminal.AttrNone)
-		case focused:
-			f.field[i].AdjustScroll(valW)
-			box.TextField(f.field[i], tui.TextFieldOpts{Focused: true, Border: tui.LineNone})
-		default:
-			box.Text(0, 0, tui.PadRight(tui.TruncateLeft(f.field[i].Value(), valW), valW), th.Fg, th.FocusBg, terminal.AttrNone)
-		}
-		hint, fg := hints[i], th.Unselected
-		if f.why[i] != "" {
-			hint, fg = f.why[i], th.Error
-		}
-		x := labW + valW + 2
-		c.Text(x, i, tui.Truncate(hint, max(c.W-x, 0)), fg, th.Bg, terminal.AttrNone)
-	}
-	y := rows + 1
-	msg := func(s string, fg color.RGB) {
-		for _, w := range tui.WrapText(s, max(c.W, 1)) {
-			if y < c.H {
-				c.Text(0, y, w, fg, th.Bg, terminal.AttrNone)
-				y++
-			}
-		}
-	}
-	if f.about != "" && f.why[formFile] == "" {
-		msg(filepath.Base(strings.TrimSpace(f.field[formFile].Value()))+": "+f.about, th.HintFg)
-	}
-	if w := f.why[f.focus]; w != "" {
-		msg(formLabels[f.focus]+": "+w, th.Error)
-	}
-	if f.note != "" {
-		msg(f.note, th.Warning)
-	}
-}
-
-// formBar is the rip form's keys as the frame shows them
-var formBar = []keyHelp{{"tab ↓", "next"}, {"⇧tab ↑", "previous"}, {"space", "drums"}, {"enter", "rip"}}
-
-// formLine says what Enter rips, and under which name
-func (a *tuiApp) formLine() string {
-	f := &a.form
-	file := filepath.Base(strings.TrimSpace(f.field[formFile].Value()))
-	if f.againOf != "" {
-		return "enter rips " + file + " again, in the place of " + f.againOf
-	}
-	return "enter rips " + file + " as " + strings.TrimSpace(f.field[formName].Value())
-}
-
 // maxRipName is the longest name a rip takes: its voices are named
 // <name>_<line>_voice, within the longest name a voice holds
 var maxRipName = func() int {
@@ -1383,25 +1260,25 @@ var maxRipName = func() int {
 // minutes; the rest is left unheard
 const ripMostSeconds = 20 * 60
 
-// wavHead reads what a WAV's header says without its samples: its rate, its
-// channels and its seconds, refused where ReadWAV would refuse the header
-func wavHead(path string) (rate, channels int, seconds float64, err error) {
+// wavHead reads what a WAV's header says without its samples: its rate and its
+// seconds, refused where ReadWAV would refuse the header
+func wavHead(path string) (rate int, seconds float64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return 0, 0, 0, err
+		return 0, 0, err
 	}
 	size := info.Size()
 	var head [12]byte
 	if _, err := f.ReadAt(head[:], 0); err != nil || string(head[0:4]) != "RIFF" || string(head[8:12]) != "WAVE" {
-		return 0, 0, 0, errors.New("wav: not a RIFF WAVE stream")
+		return 0, 0, errors.New("wav: not a RIFF WAVE stream")
 	}
 	le16 := func(b []byte) int { return int(b[0]) | int(b[1])<<8 }
-	format, bits, data := 0, 0, int64(-1)
+	format, channels, bits, data := 0, 0, 0, int64(-1)
 	for off := int64(12); off+8 <= size; {
 		var ch [8]byte
 		if _, err := f.ReadAt(ch[:], off); err != nil {
@@ -1412,11 +1289,11 @@ func wavHead(path string) (rate, channels int, seconds float64, err error) {
 		switch string(ch[:4]) {
 		case "fmt ":
 			if n < 16 {
-				return 0, 0, 0, errors.New("wav: short fmt chunk")
+				return 0, 0, errors.New("wav: short fmt chunk")
 			}
 			b := make([]byte, min(n, 26))
 			if _, err := f.ReadAt(b, off+8); err != nil {
-				return 0, 0, 0, err
+				return 0, 0, err
 			}
 			format, channels = le16(b), le16(b[2:])
 			rate, bits = le16(b[4:])|le16(b[6:])<<16, le16(b[14:])
@@ -1429,10 +1306,10 @@ func wavHead(path string) (rate, channels int, seconds float64, err error) {
 		off += 8 + n + n&1
 	}
 	if data < 0 || channels < 1 || channels > 32 || rate < 8000 || rate > 192000 {
-		return 0, 0, 0, fmt.Errorf("wav: no data, %d channels or %d Hz", channels, rate)
+		return 0, 0, fmt.Errorf("wav: no data, %d channels or %d Hz", channels, rate)
 	}
 	if !(format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32) || format == 3 && (bits == 32 || bits == 64)) {
-		return 0, 0, 0, fmt.Errorf("wav: format %d at %d bits is not PCM or float", format, bits)
+		return 0, 0, fmt.Errorf("wav: format %d at %d bits is not PCM or float", format, bits)
 	}
-	return rate, channels, float64(data/int64(bits/8*channels)) / float64(rate), nil
+	return rate, float64(data/int64(bits/8*channels)) / float64(rate), nil
 }

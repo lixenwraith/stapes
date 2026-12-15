@@ -166,20 +166,16 @@ func (a *tuiApp) filesEnter(merge bool) {
 	switch strings.ToLower(filepath.Ext(row.name)) {
 	case ".wav":
 		if merge {
-			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter opens the rip form")
+			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter asks its rip's name")
 			return
 		}
-		if err := a.s.ripRefusal(); err != nil {
-			fmt.Fprintf(a.log, "error: %v\n", err)
-			return
-		}
-		a.openRipForm(path, "", ripOpts{}, "")
+		a.promptRip(path, "", "")
 	case ".mid", ".midi":
 		if merge {
 			a.promptMergeMIDI(path)
 			return
 		}
-		a.openRipForm(path, "", ripOpts{}, "")
+		a.promptRip(path, "", "")
 	case ".toml":
 		kind, err := sniffDocument(path)
 		if err != nil {

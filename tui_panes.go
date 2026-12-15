@@ -466,10 +466,6 @@ func (a *tuiApp) draw(w, h int) {
 	default:
 		a.renderSynth(body)
 	}
-	// The form keeps to the body, and the rows under it say what its keys do
-	if a.form.open && !a.help {
-		a.renderRipForm(body)
-	}
 	a.renderFoot(foot)
 }
 
@@ -992,6 +988,10 @@ func (a *tuiApp) renderConsole(r tui.Region) {
 
 // renderMessage is the log's last line, on the frame's row for it
 func (a *tuiApp) renderMessage(r tui.Region) {
+	if a.mode == modePrompt && a.promptHint != "" {
+		r.Text(1, 0, fitParts(a.promptHint, r.W-2), a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
+		return
+	}
 	if t := a.log.tail(1); len(t) > 0 {
 		r.Text(1, 0, tui.Truncate(t[0], r.W-2), a.logFg(t[0]), a.theme.Bg, terminal.AttrNone)
 	}
@@ -1174,8 +1174,6 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		keys, back, out = []keyHelp{{"enter", "set"}}, "leave it", out[2:]
 	case a.mode == modePrompt:
 		keys, back, out = []keyHelp{{"enter", "go on"}}, "leave it", out[2:]
-	case a.form.open:
-		keys, back, out = formBar, "close", out[1:]
 	case a.inFiles():
 		keys = filesBar
 	case a.view == viewRip:
@@ -1212,8 +1210,6 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 		return fmt.Sprintf("the keys here, then the ones everywhere · %s more", plural(a.helpMore, "row")), th.HintFg
 	case a.help:
 		return "the keys where you are, then the ones that work everywhere", th.HintFg
-	case a.form.open:
-		return a.formLine(), th.Fg
 	case a.inFiles():
 		return a.filesLine(), th.Fg
 	case a.view == viewRip:

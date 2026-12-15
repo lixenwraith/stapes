@@ -6244,12 +6244,12 @@ func TestFilesLoadRipAndSaveHere(t *testing.T) {
 	key(terminal.KeyCtrlO, 0)
 	a.files.cur = slices.Index(names(), "loop.wav")
 	key(terminal.KeyEnter, 0)
-	if !a.form.open || a.form.field[formName].Value() != "loop" || a.form.field[formFile].Value() != filepath.Join(dir, "loop.wav") {
-		t.Fatalf("enter on a recording: form %v, name %q", a.form.open, a.form.field[formName].Value())
+	if a.mode != modePrompt || !strings.HasPrefix(a.promptLabel, "rip loop.wav (") || a.editField.Value() != "loop" {
+		t.Fatalf("enter on a recording asked %q on %q", a.promptLabel, a.editField.Value())
 	}
 	key(terminal.KeyEnter, 0)
-	if a.files.open || a.form.open || a.busy == "" {
-		t.Fatalf("the rip did not start behind the screen: files %v, form %v, busy %q", a.files.open, a.form.open, a.busy)
+	if a.files.open || a.mode != modeNormal || !strings.HasPrefix(a.busy, "rip "+filepath.Join(dir, "loop.wav")+" loop") {
+		t.Fatalf("the rip did not start behind the screen: files %v, mode %d, busy %q", a.files.open, a.mode, a.busy)
 	}
 	waitFor(t, func() bool { key(terminal.KeyNone, 0); return a.busy == "" }, "the rip never ended")
 	if !s.pats.has("loop_beat_1") || a.view != viewRip || a.rv.name != "loop" || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {

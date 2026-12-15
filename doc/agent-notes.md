@@ -236,7 +236,7 @@ proves wrong or that a document now states, and link the document instead.
   posts a signal's `EventClosed` until the loop ends.
 - A test of the rip view rips for real only where the rip is the rule: a rip of
   eight seconds costs some 5 s raced. Others register a `ripped` of their own
-  (`synthRip`, a header-only WAV for the form, `sparseWAV`), and a test of the
+  (`synthRip`, a header-only WAV for a rip's line, `sparseWAV`), and a test of the
   long-verb machinery registers a verb it releases (`holdVerb`). A TUI test sets
   `Session.ticked`, or `s` holds the key until the song ends.
 - While a long verb runs the session is its alone: the screen draws the box over
@@ -254,8 +254,12 @@ proves wrong or that a document now states, and link the document instead.
   ends.
 - The TUI's four rows under a place are drawn after the place (`draw`): the
   line that says what Enter does reads the fields' nodes and how many rows of
-  the keys page are left, which each sets as it draws. The rip form draws
-  inside the body, not the root, or it covers those rows on a 60×16 screen.
+  the keys page are left, which each sets as it draws.
+- The row over a prompt is the log's last line, or what the prompt takes
+  (`promptHint`), which `openPrompt` clears: a caller sets it after the prompt
+  opens. A refusal opens the prompt again with no hint, so its line shows. A
+  test that opens a prompt itself draws (`render`) before it reads the screen,
+  as `press` does.
 - A TUI line joined of parts by ` · ` is fitted with `fitParts`, which drops
   whole parts from its end: the part a reader can least lose goes first.
 - The command line stays open after Enter, so a key test that runs a line and

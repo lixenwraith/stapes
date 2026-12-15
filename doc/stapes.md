@@ -440,11 +440,13 @@ refines voices and patterns against that score.
 
 Rip, the TUI's place where a recording becomes a song (`tui_rip.go`, the
 [README](../README.md#tui) its keys): Tab from Synth lands on the rip the
-list's selection is of, else on the list of rips (`ripNames`), this session's
+list's selection is of, else on the row of rips (`ripNames`), this session's
 and an earlier one's whose patterns the documents hold, and Tab from Rip on
-Synth as it was left. Every key is a command line through
-`Execute`, so a script does what a key does: `hear` for Space and `r s n`, `rip ...
-again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
+Synth as it was left. The row's cursor is no state of its own: it is on the rip
+the view shows, or on the plus (`ripSel`), so a rip that goes takes it along.
+Every key is a command line through `Execute`, so a script does what a key
+does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
+`rip ... again` for a correction, `compress`, `fit`, `refine`, `song` and
 `notes` for the rest.
 
 - The view lays a rip of the session out (`ripLanes`): `Rip.Notes` a lane a
@@ -465,17 +467,20 @@ again` for a correction and the form, `compress`, `fit`, `refine`, `song` and
   so one that fails or hears nothing leaves the earlier standing and says so.
   A correction asks its key again over a pattern edited since the rip, a
   difference from what it wrote (`ripped.wrote`).
-- The form (`ripForm`) reads a WAV's header alone (`wavHead`) and the words as
-  `rip` reads them (`ripBars`, `ripBPM`, `ParseMeter`, `ripLead`), so what
-  `rip` would refuse after minutes is refused in its field at once. `rip`
-  refuses before reading a recording whose rip would hold more memory than the
-  system has free (`roomFor`: 4 MB a second heard, twice the heap's peak
-  measured, beside the file and its samples), and a long verb that panics says
-  so in words while the session goes on.
+- The line a rip is asked for on (`promptRip`) reads a WAV's header alone
+  (`ripAbout`, `wavHead`), before it opens and again at Enter, and what is
+  typed as `rip` reads it (`ripLineOf`, `readRipWords`), so what `rip` would
+  refuse after minutes is refused over the line at once, the line open again on
+  what was typed. `rip` refuses a word that is none of its own, where a rip of
+  minutes would else run without it, and refuses before reading a recording
+  whose rip would hold more memory than the system has free (`roomFor`: 4 MB a
+  second heard, twice the heap's peak measured, beside the file and its
+  samples); a long verb that panics says so in words while the session goes
+  on.
 - After a restart, a rip's patterns and song are in the documents, its
   transcript and recording gone with the session: the view says so, and `0`
-  opens the form on the recording `compress` named in the song's `desc`
-  (`ripDesc`).
+  asks the line for the recording `compress` named in the song's `desc`
+  (`ripDesc`, `ripFrom`).
 
 ### Hosts
 

@@ -325,10 +325,11 @@ var (
 		{"h j k l g G", "the arrows, Home and End, wherever those move; backspace is del, wherever that deletes"},
 	}}
 	helpRips = helpSection{"rips", []keyHelp{
-		{"↑ ↓", "move; Home End the ends"},
-		{"enter", "open the rip: what it heard, on its bars"},
+		{"← →", "move along the row of rips, the rip under it the cursor's; Home End the ends, the last the plus"},
+		{"●", "a rip of this session: what it heard is in hand, for its keys to work on. Of an earlier session's the patterns and the song stay"},
+		{"enter", "go into the rip: what it heard, on its bars; on the plus, to the files, to pick a recording or a score"},
 		{"space", "play the rip from its start, a recording as it is and a score as its song; again stops it"},
-		{"^O", "the files, in Synth: enter on a recording or a score there rips it"},
+		{"^O", "the files, in Synth: enter on a recording or a score there asks its rip's name on the line"},
 	}}
 	helpRip = helpSection{"rip", []keyHelp{
 		{"← →", "a cell; [ ] a bar, PgUp PgDn a screen, Home End the ends"},
@@ -339,22 +340,16 @@ var (
 		{"1 2", "rip it again at half, at double the tempo"},
 		{"3 4 5", "rip it again at a tempo, in a meter, under a lead rule asked for"},
 		{"6", "rip it again with the drums off, or on"},
-		{"0", "the rip's form, its words to change; after a restart, to rip the recording again"},
+		{"0", "rip it again under the name and words on the line, its own there to change: " + ripSpec + "; after a restart, the recording its song names"},
 		{"", "a correction rips in the rip's place, which stands until the new one does; over hand edits the same key again"},
 		{"c p", "compress the rip into a song / play the song from its start"},
 		{"f F", "fit the voices to the recording / refine the song"},
 		{"x", "export the song, or the notes of a rip with none, to a file asked for"},
-		{"esc", "back to the rips; tab is Synth, its list on the rip's patterns after a rip"},
-	}}
-	helpRipForm = helpSection{"rip form", []keyHelp{
-		{"tab ↓ ⇧tab ↑", "next, previous field"},
-		{"space", "on drums: off or on"},
-		{"enter", "rip; a field it refuses says why and takes the cursor"},
-		{"esc", "close, nothing ripped"},
+		{"esc", "back to the row of rips; tab is Synth, its list on the rip's patterns after a rip"},
 	}}
 	helpFiles = helpSection{"files", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},
-		{"enter", "open the directory; load the document (sounds or patterns by its tables); the rip form on a recording or a MIDI file"},
+		{"enter", "open the directory; load the document (sounds or patterns by its tables); on a recording or a MIDI file, ask on the line for its rip: " + ripSpec + ", a refusal said over the line, which stays open"},
 		{"⌫", "up a directory"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
 		{"s S", "save the patterns, the sounds into this directory under a name asked for"},
@@ -367,8 +362,6 @@ var (
 // in hand with its grid or its keyboard, or Rip's list or the rip open in it
 func (a *tuiApp) helpFor() []helpSection {
 	switch {
-	case a.form.open:
-		return []helpSection{helpRipForm}
 	case a.inFiles():
 		return []helpSection{helpFiles}
 	case a.view == viewRip && !a.ripOpen:
@@ -385,7 +378,7 @@ func (a *tuiApp) helpFor() []helpSection {
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpList, helpEditor, helpKeys, helpGrid, helpFiles, helpRips, helpRip, helpRipForm, helpGlobal} {
+		for _, sec := range []helpSection{helpList, helpEditor, helpKeys, helpGrid, helpFiles, helpRips, helpRip, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)

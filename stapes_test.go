@@ -1644,14 +1644,14 @@ func TestSpaceHearsAPatternAloneAndChangesNothing(t *testing.T) {
 	e, bg := a.s.eng, audio.PatternIDByName("bg")
 	waitFor(t, func() bool { return e.SlotPattern(0) == bg && e.IsMusicPlaying() }, "bg must play in slot 0")
 	a.cursorTo("solo")
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	waitFor(t, func() bool { return !e.IsMusicPlaying() }, "the mix must wait for solo")
 	press(a, terminal.KeyNone, 0)
 	if scr := screenOf(a); a.s.alone == nil || a.s.alone.name != "solo" || e.SlotPattern(0) != bg || a.s.pats.isDirty("solo") ||
 		!strings.Contains(scr, "the mix · waits while solo plays alone") {
 		t.Fatalf("space on solo: slot 0 holds bg %v\n%s", e.SlotPattern(0) == bg, scr)
 	}
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	if a.s.alone != nil {
 		t.Fatal("space again must end solo")
 	}
@@ -1681,12 +1681,12 @@ func TestASongIsAGroupInTheList(t *testing.T) {
 	if got, scr := names(), screenOf(a); !slices.Equal(got, []string{"free", "tune", "tune_a", "tune_b"}) || !strings.Contains(scr, "▼ tune") || !strings.Contains(scr, "song · 2 bars") {
 		t.Fatalf("enter on the song: %v\n%s", got, scr)
 	}
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	settle(t, a)
 	if a.s.song == nil || a.s.song.name != "tune" {
 		t.Fatalf("space on the song played no song:\n%s", logOf(a))
 	}
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	press(a, terminal.KeyEnter, 0)
 	if got := names(); a.s.song != nil || !slices.Equal(got, []string{"free", "tune"}) || !strings.Contains(screenOf(a), "▶ tune") {
 		t.Fatalf("space and enter again: a song plays %v, the list holds %v", a.s.song != nil, got)
@@ -2101,11 +2101,11 @@ func TestSpaceInAPatternHearsItAndEditsNothing(t *testing.T) {
 	waitFor(t, func() bool { return e.SlotPattern(0) == bg && e.IsMusicPlaying() }, "bg must play in slot 0")
 	a.cursorTo("w")
 	typeIn(a, "el")
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	if got := patternSteps(a.s, "w"); got != "16: kick 0" || a.s.alone == nil || a.s.alone.name != "w" {
 		t.Fatalf("space out of the mix: want w alone and no hit placed, got %q:\n%s", got, logOf(a))
 	}
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	waitFor(t, func() bool { return e.IsMusicPlaying() }, "space again must let the mix play on")
 
 	if err := RunScript(a.s, strings.NewReader("slot 1 w")); err != nil {
@@ -2116,13 +2116,13 @@ func TestSpaceInAPatternHearsItAndEditsNothing(t *testing.T) {
 	if scr := screenOf(a); !a.s.pats.isDirty("w") || !strings.Contains(scr, "space plays the edit") {
 		t.Fatalf("a hit placed in the mix waits to be applied, and the line must say space plays it:\n%s", scr)
 	}
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	if got := patternSteps(a.s, "w"); got != "16: kick 0,1" || a.s.pats.isDirty("w") || !e.IsMusicPlaying() || !strings.Contains(screenOf(a), "space stops the mix") {
 		t.Fatalf("space on an edit in the mix: want it applied, the mix playing on and nothing placed, got %q:\n%s", got, screenOf(a))
 	}
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	waitFor(t, func() bool { return !e.IsMusicPlaying() }, "space with nothing to apply must stop the mix")
-	press(a, terminal.KeySpace, ' ')
+	press(a, terminal.KeyRune, ' ')
 	waitFor(t, func() bool { return e.IsMusicPlaying() }, "space on the stopped mix must start it")
 }
 

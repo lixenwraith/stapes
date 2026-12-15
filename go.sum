@@ -4,10 +4,10 @@ github.com/lixenwraith/color v0.1.9 h1:NqL09rn2jg3bIF3L6nxi84+sW90iW79i81Up3Tfph
 github.com/lixenwraith/color v0.1.9/go.mod h1:L/I3Vxp6pqslAIzWyZGgKCm2lyStHCA4vKaUoMUm7bU=
 github.com/lixenwraith/genetic v0.4.1 h1:aX1XqZHfPsnVlQGFK9VSxCb4opBnaqnNdPlgxVB2HOA=
 github.com/lixenwraith/genetic v0.4.1/go.mod h1:ND17YfR1ldULc+1bItbP9zxg4juSnOl4iBaRFpSXwAU=
-github.com/lixenwraith/terminal v0.12.0 h1:dr5LS6BHV2yB4bOM81PmXcYSVphBiANdA7RaFabSSZQ=
-github.com/lixenwraith/terminal v0.12.0/go.mod h1:gILVOwlrpnjQ8PT2xCXAUsrpM+9iskQzHTzRz+N2AA4=
-github.com/lixenwraith/toml v0.10.1 h1:mSkGhi3sf0T7Cyh5DhdL44igX8zs+17tLTEQtaBM71g=
-github.com/lixenwraith/toml v0.10.1/go.mod h1:itcT/Vt5mwmX9KVGCMsWZr6vbU/JgZ24wV/I0J5cMt0=
+github.com/lixenwraith/terminal v0.13.0 h1:gpinji4s9S8akXOtHrXP4FZWTYd7np7Fw7zCKFsq+pU=
+github.com/lixenwraith/terminal v0.13.0/go.mod h1:gILVOwlrpnjQ8PT2xCXAUsrpM+9iskQzHTzRz+N2AA4=
+github.com/lixenwraith/toml v0.11.0 h1:YMBkjoH8XGU/Sm0eh5J2QcuafxAb7/ChapWu1DNL0lA=
+github.com/lixenwraith/toml v0.11.0/go.mod h1:itcT/Vt5mwmX9KVGCMsWZr6vbU/JgZ24wV/I0J5cMt0=
 github.com/lixenwraith/transformer v0.9.2 h1:F+O2BhYa6zWqyzOp27dWQYSXosPZ2ABSoHTzLBHJ8pg=
 github.com/lixenwraith/transformer v0.9.2/go.mod h1:gcbU3y2ofjrR1uPFqOoFWXeySzMtZJ8HisH3rPb68wk=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=

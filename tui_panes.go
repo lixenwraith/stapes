@@ -451,8 +451,8 @@ func (a *tuiApp) draw(w, h int) {
 		return
 	}
 
-	header, rest := tui.SplitVFixed(root, 1)
-	body, foot := tui.SplitVFixed(rest, rest.H-footH)
+	header, rest := tui.Dock(root, tui.SideTop, 1)
+	foot, body := tui.Dock(rest, tui.SideBottom, footH)
 	a.renderHeader(header)
 	switch {
 	case a.help:
@@ -536,7 +536,7 @@ func (a *tuiApp) renderHeader(r tui.Region) {
 		be = "silent"
 	}
 	secs = append(secs, tui.BarSection{Value: be, ValueStyle: lab, Priority: 1})
-	r.Sub(tw, 0, r.W-tw, 1).StatusBar(0, secs, tui.BarOpts{Bg: th.HeaderBg, Align: tui.BarAlignRight,
+	r.Sub(tw, 0, r.W-tw, 1).StatusBar(0, secs, tui.BarOpts{Theme: th.widgets(), Align: tui.BarAlignRight,
 		SepStyle: tui.Style{Fg: th.Border}})
 }
 
@@ -588,7 +588,7 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 	}
 	if len(docs) > 0 {
 		var last tui.Region
-		rest, last = tui.SplitVFixed(rest, rest.H-1)
+		last, rest = tui.Dock(rest, tui.SideBottom, 1)
 		last.Text(1, 0, tui.Truncate("● unsaved "+strings.Join(docs, " and ")+" · ^S saves", last.W-2), th.Warning, th.Bg, terminal.AttrNone)
 	}
 	in := a.focus == focusFields
@@ -606,7 +606,7 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 		a.renderList(rest)
 		return
 	}
-	listR, sideR := tui.SplitHFixed(rest, min(max(r.W*2/5, 30), 52)-2)
+	listR, sideR := tui.Dock(rest, tui.SideLeft, min(max(r.W*2/5, 30), 52)-2)
 	a.renderList(listR)
 	side := sideR.Sub(1, 0, sideR.W-1, sideR.H)
 	if in || a.kind != kindPattern && a.selName() != "" {
@@ -658,7 +658,7 @@ func (a *tuiApp) renderList(r tui.Region) {
 	if a.focus == focusMain {
 		cur = th.CursorBg
 	}
-	list.List(items, c, a.listScroll[a.kind], tui.ListOpts{CursorBg: cur, DefaultBg: th.Bg})
+	list.List(items, c, a.listScroll[a.kind], tui.ListOpts{Idle: a.focus != focusMain, Theme: th.widgets()})
 	list.Cell(0, c-a.listScroll[a.kind], '›', th.Selected, cur, terminal.AttrBold)
 }
 
@@ -671,9 +671,9 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 	it := tui.ListItem{Indent: 1, TextStyle: tui.Style{Fg: th.Fg}}
 	if row.song {
 		d, _ := a.s.songs.get(n)
-		it.Icon, it.IconFg = tui.IconCollapsed, th.HintFg
+		it.Icon, it.IconStyle = '▶', tui.Style{Fg: th.HintFg}
 		if a.songOpen[n] {
-			it.Icon = tui.IconExpanded
+			it.Icon = '▼'
 		}
 		it.Text = n + "   song · " + plural(len(d.Bars), "bar")
 		it.TextStyle = tui.Style{Fg: th.HeaderFg, Attr: terminal.AttrBold}
@@ -693,7 +693,7 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 			return strconv.FormatFloat(cmp.Or(d.Level, 1), 'f', 2, 64)
 		}
 		if a.s.voices.isDirty(n) {
-			it.Icon, it.IconFg = '*', th.Warning
+			it.Icon, it.IconStyle = '*', tui.Style{Fg: th.Warning}
 		}
 	case kindSound:
 		d, _ := a.s.sounds.get(n)
@@ -711,7 +711,7 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 			return strconv.FormatFloat(soundDur(d), 'f', 2, 64)
 		}
 		if a.s.sounds.isDirty(n) {
-			it.Icon, it.IconFg = '*', th.Warning
+			it.Icon, it.IconStyle = '*', tui.Style{Fg: th.Warning}
 		}
 	default:
 		d, _ := a.s.pats.get(n)
@@ -726,13 +726,13 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 		}
 		dirty := a.s.pats.isDirty(n)
 		if dirty {
-			it.Icon, it.IconFg = '*', th.Warning
+			it.Icon, it.IconStyle = '*', tui.Style{Fg: th.Warning}
 		}
 		if id := audio.PatternIDByName(n); id != audio.PatternSilence {
 			if si := a.slotOf(id); si >= 0 {
-				it.Icon, it.IconFg = rune('0'+si), th.Selected
+				it.Icon, it.IconStyle = rune('0'+si), tui.Style{Fg: th.Selected}
 				if dirty {
-					it.IconFg = th.Warning
+					it.IconStyle.Fg = th.Warning
 				}
 			}
 		}
@@ -1016,8 +1016,8 @@ func (a *tuiApp) drawBusy(w, h int) {
 		a.renderTooSmall(root)
 		return
 	}
-	header, rest := tui.SplitVFixed(root, 1)
-	body, foot := tui.SplitVFixed(rest, rest.H-footH)
+	header, rest := tui.Dock(root, tui.SideTop, 1)
+	foot, body := tui.Dock(rest, tui.SideBottom, footH)
 	if !kept {
 		header.Fill(th.HeaderBg)
 		header.Text(1, 0, "stapes", th.HeaderFg, th.HeaderBg, terminal.AttrBold)
@@ -1111,7 +1111,7 @@ func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
 	if r.H-want < 3 { // the mix's line and a slot with a track
 		return r
 	}
-	top, mix := tui.SplitVFixed(r, want)
+	top, mix := tui.Dock(r, tui.SideTop, want)
 	a.renderMix(mix.Sub(1, 0, mix.W-2, mix.H), a.mixFrom())
 	return top
 }
@@ -1144,12 +1144,12 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 	line := r.Sub(0, 1, r.W, 1)
 	switch a.mode {
 	case modeCommand:
-		line.TextField(a.cmdField, tui.TextFieldOpts{Prefix: ":", Focused: true, Border: tui.LineNone})
+		line.TextField(a.cmdField, tui.TextFieldOpts{Prefix: ":", Focused: true, Theme: th.widgets()})
 	case modeEdit:
 		pre := tui.Truncate(a.editPath, r.W/2) + " = "
-		line.TextField(a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Border: tui.LineNone})
+		line.TextField(a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Theme: th.widgets()})
 	case modePrompt:
-		line.TextField(a.editField, tui.TextFieldOpts{Prefix: a.promptLabel, Focused: true, Border: tui.LineNone})
+		line.TextField(a.editField, tui.TextFieldOpts{Prefix: a.promptLabel, Focused: true, Theme: th.widgets()})
 	default:
 		line.Fill(th.FocusBg)
 		s, fg := a.enterLine()
@@ -1432,5 +1432,5 @@ func (a *tuiApp) renderFields(r tui.Region) {
 	if in {
 		cur = a.tree.Cursor
 	}
-	content.Tree(a.nodes, cur, a.tree.Scroll, tui.TreeOpts{CursorBg: th.CursorBg, DefaultBg: th.Bg, LineMode: tui.TreeLinesNone})
+	content.Tree(a.nodes, cur, a.tree.Scroll, tui.TreeOpts{Theme: th.widgets(), LineMode: tui.TreeLinesNone})
 }

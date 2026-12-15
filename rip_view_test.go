@@ -1050,11 +1050,11 @@ func TestSpacePlaysARipFromTheCursorAndStopsIt(t *testing.T) {
 	press(a, terminal.KeyTab, 0) // on the rip's song the list opens on, so into the rip
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyEscape, 0)
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if scr := screenOf(a); a.ripOpen || !s.sounding() || !strings.Contains(logOf(a), "hearing wide's recording from 0.0s") || !strings.Contains(scr, "space stop") {
 		t.Fatalf("space on the row: sounding %v\n%s", s.sounding(), scr)
 	}
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if scr := screenOf(a); s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") || !strings.Contains(scr, "space play") {
 		t.Fatalf("space while it sounds: sounding %v\n%s", s.sounding(), scr)
 	}
@@ -1064,11 +1064,11 @@ func TestSpacePlaysARipFromTheCursorAndStopsIt(t *testing.T) {
 		t.Fatalf("the rip's border must say what space plays:\n%s", scr)
 	}
 	from := fmt.Sprintf("from %.1fs", axisOf(s.rips["wide"].rip).at(float64(a.rv.at)))
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if !s.sounding() || !strings.Contains(logOf(a), "hearing wide's recording "+from) {
 		t.Fatalf("space in the rip: want the recording %s, sounding %v:\n%s", from, s.sounding(), logOf(a))
 	}
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") {
 		t.Fatalf("space while the recording sounds: sounding %v:\n%s", s.sounding(), logOf(a))
 	}
@@ -1076,19 +1076,19 @@ func TestSpacePlaysARipFromTheCursorAndStopsIt(t *testing.T) {
 	if scr := screenOf(a); s.song == nil || !strings.Contains(scr, " space song · step ") || !strings.Contains(scr, "space stop") {
 		t.Fatalf("s: want the song playing and space named for it:\n%s", scr)
 	}
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if s.song != nil || s.sounding() {
 		t.Fatalf("space while the song plays: sounding %v:\n%s", s.sounding(), logOf(a))
 	}
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if s.song == nil || !strings.Contains(logOf(a), "playing wide from bar 2: ") {
 		t.Fatalf("space after s: want the song from the cursor's bar:\n%s", logOf(a))
 	}
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	press(a, terminal.KeyRune, 'r')
 	heard := strings.Count(logOf(a), "hearing wide's recording ")
 	s.heardTo = time.Now().Add(-time.Second) // the span has run out
-	press(a, terminal.KeySpace, 0)
+	press(a, terminal.KeyRune, ' ')
 	if !s.sounding() || strings.Count(logOf(a), "hearing wide's recording ") != heard+1 {
 		t.Fatalf("space once the span has run out must play it again:\n%s", logOf(a))
 	}

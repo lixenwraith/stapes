@@ -6,8 +6,8 @@ require (
 	github.com/lixenwraith/audio v0.63.1
 	github.com/lixenwraith/color v0.1.9
 	github.com/lixenwraith/genetic v0.4.1
-	github.com/lixenwraith/terminal v0.12.0
-	github.com/lixenwraith/toml v0.10.1
+	github.com/lixenwraith/terminal v0.13.0
+	github.com/lixenwraith/toml v0.11.0
 	github.com/lixenwraith/transformer v0.9.2
 )
 

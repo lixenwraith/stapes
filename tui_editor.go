@@ -124,7 +124,7 @@ func (a *tuiApp) editorKey(ev terminal.Event) {
 		a.focus = focusGrid
 	case ev.Key == terminal.KeyEscape:
 		a.closeEditor()
-	case ev.Key == terminal.KeySpace || r == ' ':
+	case r == ' ':
 		a.editHear()
 	case ev.Key == terminal.KeyEnter && a.focus == focusKeys:
 		a.toggleRecord(d)

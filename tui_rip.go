@@ -730,7 +730,7 @@ func (a *tuiApp) ripNames() []string {
 // sounds, and Enter, which goes into the rip, or on the plus to the files, where
 // a recording or a score is picked
 func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
-	space := ev.Key == terminal.KeySpace || r == ' '
+	space := r == ' '
 	switch {
 	case space && a.s.sounding():
 		a.exec("hear stop")
@@ -810,7 +810,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	case r == '0':
 		a.ripAgain()
 		return
-	case ev.Key == terminal.KeySpace || r == ' ':
+	case r == ' ':
 		a.ripSpace(rp)
 		return
 	case r == 'p':

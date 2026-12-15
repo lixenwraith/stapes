@@ -70,11 +70,26 @@ var defaultPalette = palette{
 	KeyLine: color.RGB{R: 120, G: 118, B: 110},
 }
 
+// widgets is the palette as the theme the terminal module's widgets draw from
+func (p *palette) widgets() tui.Theme {
+	th := tui.Theme{
+		Text: tui.Style{Fg: p.Fg, Bg: p.Bg}, Muted: tui.Style{Fg: p.HintFg}, Accent: tui.Style{Fg: p.HeaderFg, Attr: terminal.AttrBold},
+		Error: tui.Style{Fg: p.Error}, Warning: tui.Style{Fg: p.Warning}, Border: tui.Style{Fg: p.Border},
+		Selected: tui.Style{Bg: p.CursorBg}, Idle: tui.Style{Bg: p.FocusBg}, Bar: tui.Style{Bg: p.HeaderBg},
+		Input: tui.Style{Bg: p.FocusBg}, Cursor: tui.Style{Fg: p.Bg, Bg: p.Fg},
+		Glyphs: tui.GlyphsUnicode,
+	}
+	th.Glyphs.Folded, th.Glyphs.Unfolded = '▶', '▼'
+	return th
+}
+
 // overlay draws a box over root, w by h cells at most and centered, bordered in
 // border with the title on its top edge, and returns the inside
 func (p *palette) overlay(root tui.Region, title string, border color.RGB, w, h int) tui.Region {
 	w, h = max(min(w, root.W-2), 5), max(min(h, root.H), 3)
-	return tui.Center(root, w, h).Modal(tui.ModalOpts{Title: title, Border: tui.LineDouble, BorderFg: border, TitleFg: p.HeaderFg, Bg: p.Bg})
+	th := p.widgets()
+	th.Border = tui.Style{Fg: border}
+	return tui.Center(root, w, h).Modal(tui.ModalOpts{Title: title, Border: tui.LineDouble, Theme: th})
 }
 
 // engineSig is the engine state the screen shows; a tick redraws only when it moved
@@ -774,7 +789,7 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 		a.stepList(1)
 	case ev.Key == terminal.KeyEnter:
 		a.enterSel()
-	case ev.Key == terminal.KeySpace || r == ' ':
+	case r == ' ':
 		a.hearSel()
 	case r == '/' || ev.Key == terminal.KeyCtrlF:
 		a.promptSearch()
@@ -1078,7 +1093,7 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 			a.armDelete("field:"+full, fmt.Sprintf("delete %s? del again deletes it, ^Z brings it back", full))) {
 			a.exec("del " + full)
 		}
-	case ev.Key == terminal.KeySpace || r == ' ':
+	case r == ' ':
 		a.hearSel()
 	case ev.Key == terminal.KeyEscape:
 		a.focus, a.fresh = focusMain, ""

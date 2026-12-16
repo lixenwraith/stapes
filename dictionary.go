@@ -443,13 +443,14 @@ func (s *Session) renderBars(d *audio.SongDef, tl [][audio.MusicSlots]audio.Patt
 
 // sampledSong is a song on recorded notes, so an ear judges its notes apart from
 // its voices: each step where its bar puts it and held its length, at its
-// velocity and the song's tuning, on the instrument of sampledLines its line
-// plays on (playLines); the beat on the song's kit as its render plays it; only
-// the instruments listed when only is not nil; its length; no room or effect.
-func (s *Session) sampledSong(set *sampleSet, d *audio.SongDef, only []audio.InstrumentType) ([]float64, error) {
+// velocity and the song's tuning, on its line's player's instrument (playLines);
+// the beat on the song's kit as its render plays it; only the instruments listed
+// when only is not nil; its length; no room or effect. It says what each line
+// plays on.
+func (s *Session) sampledSong(set *sampleSet, d *audio.SongDef, only []audio.InstrumentType) ([]float64, string, error) {
 	tl, err := s.songTimeline(d)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	heads := d.Heads()
 	starts := audio.BeatStarts(heads)
@@ -462,37 +463,30 @@ func (s *Session) sampledSong(set *sampleSet, d *audio.SongDef, only []audio.Ins
 	}
 	if len(drums) > 0 {
 		if out, err = s.renderBars(d, tl, drums); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
-	var lines [len(sampledLines)][]audio.RipEvent
-	// the line whose voice its track names, as compress names them, the melody's,
-	// another over the bass or the bass's; else the bass in the bass's slot and the
-	// melody in any other
-	roles := map[string]int{d.Name + "_melody_voice": 0, d.Name + "_under_voice": 1, d.Name + "_bass_voice": 2}
-	if rp, ok := s.rips[d.Name]; ok {
-		for l := range rp.rip.Lines {
-			roles[rp.rip.LineVoice(d.Name, l)] = min(l, 1)
-		}
-	}
+	var lines sampledLines
 	for _, e := range audio.ExpectedEvents(tl, heads, d.Root, d.ScaleID(), d.Chords) {
 		if e.Instr.IsDrum() || only != nil && !slices.Contains(only, e.Instr) {
 			continue
 		}
-		reg, ok := roles[audio.InstrumentName(e.Instr)]
-		if !ok {
-			reg = 0
+		// the line whose voice its track names (Rip.LineVoice); else the bass in the
+		// bass's slot and the melody in any other
+		name := strings.TrimSuffix(strings.TrimPrefix(audio.InstrumentName(e.Instr), d.Name+"_"), "_voice")
+		if sampledPlayers[name] == "" {
+			name = "melody"
 			if e.Slot == audio.RipPartSlots[audio.RipBass] {
-				reg = 2
+				name = "bass"
 			}
 		}
-		lines[reg] = append(lines[reg], e)
+		lines.add(name, e)
 	}
 	if err := set.playLines(out, lines, d.Tuning); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	underFullScale(out)
-	return out, nil
+	return out, lines.said("the beat on its kit"), nil
 }
 
 // songTimeline resolves a song's bars, applying quietly what it plays that is
@@ -588,7 +582,6 @@ func cmdSong(s *Session, a []string) error {
 			return err
 		}
 		words = words[2:]
-		on = fmt.Sprintf(", the melody on %s, the line under it on %s, the bass on %s, the beat on its kit", sampledLines[0], sampledLines[1], sampledLines[2])
 	}
 	var only []audio.InstrumentType
 	for _, name := range words {
@@ -600,7 +593,8 @@ func cmdSong(s *Session, a []string) error {
 	}
 	var buf []float64
 	if set != nil {
-		buf, err = s.sampledSong(set, d, only)
+		buf, on, err = s.sampledSong(set, d, only)
+		on = ", " + on
 	} else {
 		buf, err = s.renderSong(d, only)
 	}

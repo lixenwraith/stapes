@@ -29,21 +29,53 @@ const (
 	sampledSpeak  = 6     // dB under its loudest window a note has spoken by
 )
 
-// sampledLines are the recorded instruments notes ... sampled and song ...
-// sampled play the lines on, the melody, every other line over the bass and the
-// bass (sampledWords): an acoustic keyboard, guitar and bass of NSynth's training
-// split with no reverb, distortion or multiphonics, each reaching every key its
-// line is written at, every note sounding and none off its octave
-var sampledLines = [3]string{"keyboard_acoustic_003", "guitar_acoustic_001", "bass_acoustic_000"}
+// sampledPlayers is the recorded instrument of NSynth's training split a line
+// plays on in notes ... sampled and song ... sampled, by the line's name: who
+// plays it, or melody and under where nothing says. NSynth hears no reverb and no
+// distortion in them, every note of each sounds, and the piano and the guitar
+// fade as recorded ones do.
+var sampledPlayers = map[string]string{
+	"melody": "keyboard_acoustic_007", "under": "guitar_acoustic_018",
+	"piano": "keyboard_acoustic_007", "guitar": "guitar_acoustic_018", "bass": "bass_electronic_030", "voice": "vocal_synthetic_015",
+	"strings": "string_acoustic_067", "winds": "reed_acoustic_053", "synth": "synth_lead_synthetic_010",
+}
 
-var sampledWords = [len(sampledLines)]string{"melody", "under", "bass"}
+// sampledLine is a line's notes under its name
+type sampledLine struct {
+	name  string
+	notes []audio.RipEvent
+}
 
-// sampledRip is a rip's transcript on recorded notes: each line on its instrument
-// of sampledLines, each note at its own time, pitch, length and velocity at the
-// rip's tuning (playLines); each hit its drum's sound in the registry at its
-// velocity; no room. It runs to the later of seconds and a second past its last
-// note's end and its last hit.
-func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, error) {
+// sampledLines are lines in the order they first sound
+type sampledLines []sampledLine
+
+// add gives line name a note; one sampledPlayers does not hold plays the melody
+func (ls *sampledLines) add(name string, e audio.RipEvent) {
+	if sampledPlayers[name] == "" {
+		name = "melody"
+	}
+	i := slices.IndexFunc(*ls, func(l sampledLine) bool { return l.name == name })
+	if i < 0 {
+		i, *ls = len(*ls), append(*ls, sampledLine{name: name})
+	}
+	(*ls)[i].notes = append((*ls)[i].notes, e)
+}
+
+// said names each line's instrument, then what the hits play on
+func (ls sampledLines) said(hits string) string {
+	var out []string
+	for _, l := range ls {
+		out = append(out, fmt.Sprintf("the %s on %s", l.name, sampledPlayers[l.name]))
+	}
+	return strings.Join(append(out, hits), ", ")
+}
+
+// sampledRip is a rip's transcript on recorded notes: each line on its player's
+// instrument (sampledPlayers), each note at its own time, pitch, length and
+// velocity at the rip's tuning (playLines); each hit its drum's sound in the
+// registry at its velocity; no room. It runs to the later of seconds and a second
+// past its last note's end and its last hit. It says what each line plays on.
+func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, string, error) {
 	return set.sampledSpan(r, 0, math.Inf(1), seconds)
 }
 
@@ -51,7 +83,7 @@ func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, erro
 // up to to, laid from its start, each note cut at to: what hear plays of the
 // transcript from a time. Its seconds and a second past its last note's end and
 // its last hit count from from.
-func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]float64, error) {
+func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]float64, string, error) {
 	const sr = audio.AudioSampleRate
 	span := func(sec float64) int { return max(int(math.Round(sec*sr)), 0) }
 	at := func(sec float64) int { return span(sec - from) }
@@ -66,29 +98,29 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 		end = max(end, h.Start+1-from)
 	}
 	out := make([]float64, span(end))
-	var lines [len(sampledLines)][]audio.RipEvent
+	var lines sampledLines
 	for _, n := range notes {
-		reg := 0
+		name := "melody"
 		switch {
 		case n.Bass:
-			reg = 2
-		case n.Second:
-			reg = 1
+			name = "bass"
+		case n.Line < len(r.Lines):
+			name = r.Lines[n.Line].Name
 		}
-		lines[reg] = append(lines[reg], audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
+		lines.add(name, audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
 	}
 	if err := set.playLines(out, lines, r.Tuning); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	takes := map[audio.InstrumentType]int{}
 	for _, h := range hits {
 		sd := audio.SoundDefByName(audio.InstrumentName(h.Drum))
 		if sd == nil {
-			return nil, fmt.Errorf("no sound %q to play its hits on", audio.InstrumentName(h.Drum))
+			return nil, "", fmt.Errorf("no sound %q to play its hits on", audio.InstrumentName(h.Drum))
 		}
 		take, err := audio.RenderHit(sd, audio.SoundShape{}, h.Vel, takes[h.Drum])
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		takes[h.Drum]++
 		for j, k := 0, at(h.Start); j < len(take) && k+j < len(out); j++ {
@@ -96,24 +128,22 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 		}
 	}
 	underFullScale(out)
-	return out, nil
+	return out, lines.said("the hits on the kit"), nil
 }
 
-// playLines lays each line's notes into out on its instrument of sampledLines,
-// shifted and cut as play does, at the level a corpus lays a recorded part at,
-// cents from A440 and with no bend; a set without one of them is an error, so
-// no line goes silently missing
-func (set *sampleSet) playLines(out []float64, lines [len(sampledLines)][]audio.RipEvent, cents float64) error {
+// playLines lays each line's notes into out on its player's instrument, shifted
+// and cut as play does, at the level a corpus lays a recorded part at, cents from
+// A440 and with no bend; a set without one it needs is an error, so no line goes
+// silently missing
+func (set *sampleSet) playLines(out []float64, lines sampledLines, cents float64) error {
 	all := slices.Concat(set.other, set.bass)
-	for reg, name := range sampledLines {
+	for _, l := range lines {
+		name := sampledPlayers[l.name]
 		i := slices.IndexFunc(all, func(in *sampleInstr) bool { return in.name == name })
 		if i < 0 {
-			return fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, name, sampledWords[reg])
+			return fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, name, l.name)
 		}
-		if len(lines[reg]) == 0 {
-			continue
-		}
-		_, x, err := set.play(all[i], lines[reg], len(out), cents, map[sampleKey][]float64{}, true)
+		_, x, err := set.play(all[i], l.notes, len(out), cents, map[sampleKey][]float64{}, true)
 		if err != nil {
 			return err
 		}

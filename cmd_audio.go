@@ -803,7 +803,7 @@ func (s *Session) hearNotes(name string, rp *ripped, from float64, dir string) e
 		return err
 	}
 	to := min(from+hearSpan, rp.seconds())
-	buf, err := set.sampledSpan(rp.rip, from, to, to-from)
+	buf, _, err := set.sampledSpan(rp.rip, from, to, to-from)
 	if err != nil {
 		return err
 	}

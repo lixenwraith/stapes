@@ -266,7 +266,7 @@ Over the library's rip (library
   unmeasured counted, `notes <name> <file.mid>` writes one (`WriteMIDI`) to
   correct in a sequencer, and `notes <name> <file.wav> sampled <dir>` plays one
   on NSynth's notes in `dir` (`sampledRip`), so an ear judges its notes and not
-  a voice: each line on one plain instrument at every render (`sampledLines`,
+  a voice: each line on the instrument of who plays it (`sampledPlayers`,
   `playLines`), each note shifted from the nearest recorded pitch and cut into
   its release as `corpus ... sampled` plays a part, the hits on the kit's own
   sounds, no room or effect after.

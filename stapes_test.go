@@ -3169,6 +3169,43 @@ func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
 	}
 }
 
+// TestASampledHitSoundsItsOwnLength: notes ... sampled plays a hit on the
+// kit's own sound as long as the rip says it sounds: a cymbal cut to 0.2 s is
+// over 40 dB under a whole one past 0.3 s
+func TestASampledHitSoundsItsOwnLength(t *testing.T) {
+	s := newTestSession(t, &bytes.Buffer{}) // which registers the kit the hits play on
+	defer teardown(t, s)
+	r := &audio.Rip{BPM: 120, Bars: make([]audio.RipBar, 3)}
+	for b := range 3*r.Meter.Beats() + 1 {
+		r.Beats = append(r.Beats, float64(b)/2)
+	}
+	r.Bars[0].Drums[audio.InstrCymbal] = []audio.Step{{Pos: 0, Vel: 1}}
+	r.Bars[2].Drums[audio.InstrCymbal] = []audio.Step{{Pos: 0, Vel: 1, Length: 0.2}}
+	dir := t.TempDir()
+	if err := writeNSynth(dir, sampledPlayers["strings"], 0.5, 36, 72, 6); err != nil { // a set, which no line here asks for
+		t.Fatal(err)
+	}
+	set, err := loadSampleSet(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, _, err := set.sampledRip(r, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tail []float64
+	for _, h := range r.Hits() {
+		var e float64
+		for _, v := range x[int((h.Start+0.3)*audio.AudioSampleRate):int((h.Start+0.8)*audio.AudioSampleRate)] {
+			e += v * v
+		}
+		tail = append(tail, e)
+	}
+	if len(tail) != 2 || tail[0] == 0 || tail[1] > 1e-4*tail[0] {
+		t.Errorf("past 0.3 s the whole cymbal and the one cut to 0.2 s sound %v, want the cut one over 40 dB under", tail)
+	}
+}
+
 // TestWriteAndLoadSpeakMIDI: write puts a pattern or a song in a .mid, as song
 // does a song; load reads one back as patterns and a song under a name, the
 // transport on its tempo, meter and key, and merge into the document, in place

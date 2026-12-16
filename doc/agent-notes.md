@@ -238,6 +238,11 @@ proves wrong or that a document now states, and link the document instead.
   heard a voice, and the shipped `lead` and `bass` where none was (the tests'
   analysis before a `fit`), every line over the bass then on one voice;
   `sampledSong` reads a line so.
+- **A hit's length plays only where it is passed on.** The engine reads a
+  step's `length` (a song, `sampledSong`'s beat), and the sampled transcript
+  hands `RipHit.Length` to `RenderHit`; a new place that plays hits by hand
+  passes it too, or a rip's short cymbal rings whole there
+  (`TestASampledHitSoundsItsOwnLength`).
 - A song's `kit` names sounds `SetKit` finds in the registry, and its
   patterns' tracks voices `DefinePattern` does: `load sound` leaves what it
   brings unregistered until `apply`, so `songTimeline` applies the dirty ones a

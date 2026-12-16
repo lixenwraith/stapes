@@ -73,7 +73,7 @@ func (ls sampledLines) said(hits string) string {
 // sampledRip is a rip's transcript on recorded notes: each line on its player's
 // instrument (sampledPlayers), each note at its own time, pitch, length and
 // velocity at the rip's tuning (playLines); each hit its drum's sound in the
-// registry at its velocity; no room. It runs to the later of seconds and a second
+// registry at its velocity, as long as the rip says it sounds; no room. It runs to the later of seconds and a second
 // past its last note's end and its last hit. It says what each line plays on.
 func (set *sampleSet) sampledRip(r *audio.Rip, seconds float64) ([]float64, string, error) {
 	return set.sampledSpan(r, 0, math.Inf(1), seconds)
@@ -118,7 +118,7 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 		if sd == nil {
 			return nil, "", fmt.Errorf("no sound %q to play its hits on", audio.InstrumentName(h.Drum))
 		}
-		take, err := audio.RenderHit(sd, audio.SoundShape{}, h.Vel, takes[h.Drum])
+		take, err := audio.RenderHit(sd, audio.SoundShape{}, h.Vel, h.Length, takes[h.Drum])
 		if err != nil {
 			return nil, "", err
 		}

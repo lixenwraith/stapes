@@ -269,7 +269,8 @@ Over the library's rip (library
   a voice: each line on the instrument of who plays it (`sampledPlayers`,
   `playLines`), each note shifted from the nearest recorded pitch and cut into
   its release as `corpus ... sampled` plays a part, the hits on the kit's own
-  sounds, no room or effect after.
+  sounds, each as long as the rip says it sounds (`RipHit.Length`), no room or
+  effect after.
   `corpus <dir> from` labels a file's other drum strikes (`MIDIScore.Struck`)
   as onsets alone.
 - `live` drives the library's stream over a file (`RipStream`): `Write` a

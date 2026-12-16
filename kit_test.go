@@ -89,7 +89,7 @@ func TestAPiecesBandIsWhereItsStrikeRisesMost(t *testing.T) {
 		}
 		d := audio.StruckFromGenes(genes)
 		d.Name = kitSound(i % kitMost)
-		x, err := audio.RenderHit(d, audio.SoundShape{}, 1, 0)
+		x, err := audio.RenderHit(d, audio.SoundShape{}, 1, 0, 0)
 		if err != nil {
 			t.Fatal(err)
 		}

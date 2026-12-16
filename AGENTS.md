@@ -58,9 +58,9 @@ says what is owed.
   a new kind adds a row, never a switch or a parallel field.
 - The module imports nothing of vif: it stands on `lixenwraith/audio` (the
   engine, `bank` and `ripmodels`), `lixenwraith/genetic`, `lixenwraith/terminal`,
-  `lixenwraith/color` and `lixenwraith/toml`. A change the engine or the searches
-  need lands in that module, under its own rules, and stapes takes its tag. No
-  file carries a build tag.
+  `lixenwraith/color` and `lixenwraith/toml`, and a test on
+  `lixenwraith/transformer`. A change the engine or the searches need lands in that
+  module, under its own rules, and stapes takes its tag. No file carries a build tag.
 - A lixenwraith library is imported at a tagged version only: never at `@latest`,
   a branch, a commit or a pseudo-version, and never through a `replace` in
   `go.mod`. Naming a version whose tag is still to come is fine, and so are other
@@ -75,6 +75,9 @@ says what is owed.
   `testdata/bank`: the six patterns the tests name or play, cut whole from
   vif's), so it reads no root and no search path; a test of resolution points
   `XDG_CONFIG_HOME` at a temporary directory.
+- `make verify` is the sweep CI runs, the FreeBSD and Android builds in it. CI has
+  no PyTorch: a change under `tool/rip-train` runs the trainer's own tests, `python3
+  -m unittest discover tool/rip-train` in its venv (`make venv`).
 
 ## Training
 
@@ -126,15 +129,3 @@ says what is owed.
   there goes with one `gh pr edit <n> --body-file <file>`. The session that reads
   or measures a cloud session's PR on a laptop does this for that PR before it
   calls it ready: the footer out, the body in this file's form, nothing else.
-
-## Gates
-
-`go build ./...`, `gofmt -l` on changed files by the toolchain's own gofmt,
-`go test` on the packages the change touches (the root package's suite takes
-minutes), and the FreeBSD and Android builds: `CGO_ENABLED=0` with `GOOS=freebsd
-GOARCH=amd64` and `GOOS=android GOARCH=arm64` `go build ./...`. `make verify` is
-the sweep CI runs.
-- A change under `tool/rip-train` runs the trainer's own tests, `python3 -m
-  unittest discover tool/rip-train` in its venv (`make venv`): CI has no
-  PyTorch and does not run them.
-- CI runs the `-race` tests, with the cross builds.

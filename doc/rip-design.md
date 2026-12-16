@@ -30,7 +30,7 @@ flowchart TD
     rec --> ana["analysis, the tests' harness alone"] --> frames
     subgraph decoders
         grid["tempo, beats, bar lines, key, hits"]
-        lines["notes, two melody lines, bass"] --> acc["accounting, voices"]
+        lines["notes"] --> acc["accounting, voices, a line a player"]
     end
     frames --> grid & lines
     judge["judge, ripjudge.bin"] -.-> acc
@@ -67,9 +67,11 @@ flowchart TD
    - the frame model, `ripframe.bin` (`ripmodels.FrameSpec`, §3): a
      transformer over the band frames, its heads the onsets, the drums, the wave
      and voice genes a frame, the family of the highest note
-     (`RipFrames.Family`, which `kinds.go` reads for a recording's kind), and
-     whether a beat and a bar line fall on the frame (`Beat`, `Downbeat`);
-     alone, each pitch's salience, strike, release and velocity too;
+     (`RipFrames.Family`, which `kinds.go` reads for a recording's kind),
+     whether a beat and a bar line fall on the frame (`Beat`, `Downbeat`) and,
+     where its file holds them, what is struck of no pitch (`Struck`) and a kit's
+     tom, hat and cymbal (`Pieces`); alone, each pitch's salience, strike,
+     release and velocity too;
    - the notes model, `ripnotes.bin` (`ripmodels.NotesSpec`, the trainer's
      PitchNet), read only beside a frame model: a cell net over the harmonic
      stack, the same weights at every key, its heads each pitch's salience,
@@ -97,20 +99,20 @@ flowchart TD
      recording starts with on its nearest step, stated at the start. Where the
      frames carry the beat and the downbeat head, they are read by their level
      as a plain tracker reads them: the tempo is how the beat head repeats,
-     under the same prior, cut to the finest beat it marks, its halves or
-     thirds where they stand near its beats' height, and the beats are
-     tracked on it; a line falls every
-     bar's beats from the place where the downbeat head, summed over the whole
-     clip, stands highest over its mean beat, weighed beside the cues, which
-     decide where its margin is small, the head never read at a beat on the
-     clip's last frames. The meter is chosen by the cues' margins, with two
-     rules of the heads' own: six beats are read against four only where the
+     under the same prior, cut to the finest beat it marks, its halves or thirds
+     where they stand near its beats' height, and the beats are tracked on it; a
+     line falls every bar's beats from the place where the downbeat head, summed
+     over the whole clip, stands highest over its mean beat, weighed beside the
+     cues, which decide where its margin is small, the head never read at a beat
+     on the clip's last frames. The meter is chosen by the cues' margins, with
+     two rules of the heads' own: six beats are read against four only where the
      head stands at their lines over four's, as a head that marks the half bar
      marks both alike, and no reading is told by how it repeats under six bars.
-     The pickup stays the decoders' own, and a clip the heads give no reading
-     of is the cues'. The
-     key and each bar's chord come from the chroma, the hits from each drum's
-     onsets, a drum the frame model is never sure of silent.
+     A pickup bar opens on a beat the head marks as on a sound, and a clip the
+     heads give no reading of is the cues'. The key and each bar's chord come
+     from the chroma, the hits from each drum's onsets, a drum the frame model
+     is never sure of silent, and a tom's and a cymbal's from what is struck
+     where it names a kit's pieces (`pieceHits`).
    - **The notes.** Where the front end hears each pitch struck, both
      registers' notes start where a strike peaks over `strike` (`strike_low`
      under E3), as hard as it was struck, and last while the pitch sounds or
@@ -125,11 +127,14 @@ flowchart TD
      one note with its bend. Without strikes, as from the analysis, the notes
      are paths through the salience, the melody register as two lines at once
      and the bass up to A3.
-   - **The lines.** The melody register's notes are parted into two by what a
-     line keeps, its pitch from note to note, its notes' length and strength
-     and no two at once (`streams`), the lead the line a rule names, the busier
-     by default (`Ripper.Lead`); a note both registers hear goes to the line
-     it continues.
+   - **The lines.** Each note goes to its player's line, the family the notes
+     model says plays it most, as many lines as are heard, a bass's the bass
+     (`players`). Where none is told, the melody register's notes are parted
+     into two by what a line keeps, its pitch from note to note, its notes'
+     length and strength and no two at once (`streams`). The lead is the line a
+     rule names, by default the singer's, else the one of the most notes, of a
+     register's two the busier (`Ripper.Lead`); a note both registers hear goes
+     to the line it continues.
    - **The accounting** (`account`, under strikes). Each note's harmonics are
      read off the frames and fitted together, one template a pitch and one
      activation a note, its first partials remembered through its start, so a
@@ -159,10 +164,11 @@ flowchart TD
      against it (by the list's own hits a minute where a condition gives
      none), and `onset_min` is searched; where the models hear what is struck
      too, its strikes' F1 by their time alone, and `struck` is searched; where a corpus label gives bars,
-     its bars (the downbeats given on a bar line, `MatchBars`), and the
-     tempo's prior, combs and cuts, `tightness`, the bar lines' weights and the
-     meter's margins are searched, which audio holds as parameters. The mean
-     is over every score carried, the guard on each, and a parameter no score
+     its bars (the mean of the downbeats given on a bar line and the beats on a
+     beat, `MatchBars`), and the tempo's prior, combs and cuts, `tightness`, the
+     bar lines' weights, the meter's margins, the joint path's costs and the
+     grid's choice are searched, which audio holds as parameters. The mean is
+     over every score carried, the guard on each, and a parameter no score
      saw move is written as it stood. A set that beats the current one goes
      to `rip.toml`.
 4. **Voices.** `rip` leaves each line on the voice the front end heard, and
@@ -186,7 +192,7 @@ flowchart TD
    wandered from the labels on those it barely hears. A recording read as
    voice (`kindOf`) is fitted free: a singer's heard voice is none of the
    engine's. The voice's level is set after to the recording's around its
-   notes. The melody's second line gets one of its own (`Rip.UnderVoice`).
+   notes. Each line gets one of its own (`RipLine.Voice`, `Rip.BassVoice`).
    `fits` reads the search against the voices a corpus's labels state, the
    label's own voice measured at the fit's notes beside the fit, and on the
    label's own notes with `given`
@@ -199,8 +205,8 @@ flowchart TD
    recording's tempo, key and tuning, on drums matched to its own (`SongDef`, a
    `[[song]]` in the pattern document; `Rip.Kit`). A bar is matched to a member
    by `BarDistance`, the steps two bars do not share over the steps either
-   has, a hit by drum and step and a note by step and pitch, its accidental
-   included.
+   has, a hit by drum, step and length and a note by step and pitch, its
+   accidental included.
 6. **Compression.** Bars within a threshold of one another merge into one
    member: 5% of their steps in the notes, 40% in the beat, where a rip's
    errors are scattered hits and a drummer's change is many at once. The
@@ -228,10 +234,10 @@ flowchart TD
    song can tell which. Each line's voice is then searched,
    seeded with the voice in hand and every registered one, held within a
    tenth of its distance from the recording's notes as the fit measures it
-   (`refineDrift`) and to the voice heard as the fit holds it. Rounds run
-   until one gains under 0.005. A round moves no note: it also moved a step's
-   pitch, place and length, silenced it and added notes, each kept by
-   `Fidelity`, which puts no price on a wrong note; read
+   (`refineDrift`) and to the voice heard as the fit holds it. Rounds run, three
+   unless given, until one gains under 0.005. A round moves no note: it also
+   moved a step's pitch, place and length, silenced it and added notes, each kept
+   by `Fidelity`, which puts no price on a wrong note; read
    against the sets' notes and their ends, a pitch, a place and a silence were
    borne out seldom, with a price from the strike plane resting on one move
    apiece, a length moved the notes' ends away on every kind, and notes added
@@ -245,14 +251,15 @@ The voice fit, the matching, `refine`'s voices and `tune` run on
 go in and the front end's ear hears each frame once. The models' ear
 (`FrontEnd.Ear`) runs each frame through each model once (`transformer`'s
 `Stream`) and gives the frames in half-second steps once those a model reads
-after them are in, the frame model's reach, 2.97 s, or `FrontEnd.Ahead` where
+after them are in, the frame model's reach, 3.3 s, or `FrontEnd.Ahead` where
 shorter, never under the notes model's reach; the analysis's ear gives them a
 third of a second behind the sound. Once the beats tracked fill six bars of
 4/4, the first bars are decoded as offline and their tempo, meter and key held;
 each later bar is decoded on from the last frozen line and freezes once two
 follow it (`Bars`). `Close` freezes the rest and adds the voices and the drums'
 tone; `Final` rips the whole recording offline. `live` drives a stream over a
-file, takes its `Final` rip as `rip` takes one and measures the stream by it.
+file, takes its `Final` rip as `rip` takes one, its kind of sound unread, and
+measures the stream by it.
 
 The output is a sound document of voices, a pattern document of patterns and the
 song, which bar plays which at what tempo and in what key, the form the engine
@@ -263,25 +270,23 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
 ## 3. Learning
 
 - **Corpus.** The engine renders it (`corpus`): arranged loops (below) across
-  tempos and keys, each with its WAV, its band
-  frames and its events in frames, with the wave and genes of the voice each note
-  was played with. Labels cost nothing and are exact. What it lacks, in order of
-  need: a mix, a room and a codec between the render and the frames (impulse
-  convolution, noise, equalization, a low-pass), voices beyond the shipped five
-  (redrawn near them), chance steps as optional targets, and real recordings with
-  hand-checked notes held out for validation, so neither a model nor a tuned set
-  learns the synthesizer. The generative lead is left out: the sequencer writes
-  its notes bar by bar as it plays, so no label read off the pattern holds them.
-  Every event carries the family it sounds as (`families` in the manifest):
-  the engine's voices by one table, a voice redrawn far from every bank voice
-  unknown, NSynth's instruments by name (`sampled`), and a recording's notes
-  by its list's `family` cell or, without one, each note's MIDI program, every
-  part of the file included (`corpus <dir> from`). A recorded note's velocity
-  is its MIDI's, or none where its list's `velocity` cell is `none`, the word
-  for a set whose MIDI velocities say nothing, which asks the velocity heads
-  nothing, or where it is `measured` the velocity at which the engine would
-  play the note as loud as the recording does, none where the notes sounding
-  with it hide its level ([Rip training §3](rip-training.md#a-recordings-velocities)).
+  tempos and keys, each with its WAV, its band frames and its events in frames,
+  with the wave and genes of the voice each note was played with. Labels cost
+  nothing and are exact. What it lacks: chance steps as optional targets, and
+  recordings played from public-domain scores and held out with them, so neither
+  a model nor a tuned set learns the synthesizer ([todo](todo.md#tune-the-rip)).
+  The generative lead is left out: the sequencer writes its notes bar by bar as
+  it plays, so no label read off the pattern holds them. Every event carries the
+  family it sounds as (`families` in the manifest): the engine's voices by one
+  table, a voice redrawn far from every bank voice unknown, NSynth's instruments
+  by name (`sampled`), and a recording's notes by its list's `family` cell or,
+  without one, each note's MIDI program, every part of the file included
+  (`corpus <dir> from`). A recorded note's velocity is its MIDI's, or none where
+  its list's `velocity` cell is `none`, the word for a set whose MIDI velocities
+  say nothing, which asks the velocity heads nothing, or where it is `measured`
+  the velocity at which the engine would play the note as loud as the recording
+  does, none where the notes sounding with it hide its level ([Rip training
+  §3](rip-training.md#a-recordings-velocities)).
 - **Augmentation.** `corpus ... aug` puts a room and a mix behind each loop,
   drawn per loop: a gain and a swell of up to 6 dB, for half the loops a
   one-pole low-pass at 4 to 11 kHz, two equalizer bands within 6 dB from 80 Hz
@@ -299,10 +304,11 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   quietest keys within 3 dB, and it rises within the part's shortest note, as
   every loop's voices do, augmented or not. So a note sounds as its label says:
   on its pitch, as loud as its velocity, spoken before it is let go, each a
-  test's rule. No pedal holds a note on past its label's end, since that ring
-  is a held key's sound and taught two answers for one ([todo](todo.md) item 6
-  holds the pedal that would say so). It renders the loop off A440 by up to a
-  quarter tone either way (`SetTuning`), since recordings are.
+  test's rule. In four arranged loops in ten plucked and struck notes ring past
+  their label's end, as under a pedal or on open strings, the label stating
+  where each stops (`rings`), which no trainer reads yet
+  ([todo](todo.md#the-rings-a-label-states)). It renders the loop off A440 by up
+  to a quarter tone either way (`SetTuning`), since recordings are.
   Every loop, augmented or not, is laid at a level drawn between -32 and -14
   dBFS. Every loop is arranged, since a bank's patterns repeat their few
   melodies and a model trained on them learns them, not pitch: a key and a
@@ -318,10 +324,10 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   rules and their figures). `codec` sends a third of the loops through Opus,
   MP3 or AAC and back. Some voices are driven hard, as a guitar through an amp.
   `glide` moves pitch as a singer or a string player does: a fifth of an
-  arranged loop's melody, double, counter-line and bass notes bend into the
-  note that follows at once, over their last 60 to 250 ms, a seventh scoop into
-  their pitch from a semitone or two under, and three in ten of a loop's
-  oscillator voices sway with a vibrato; every note that moves is labeled with
+  arranged loop's melody, sung line, double, counter-line and bass notes bend
+  into the note that follows at once, over their last 60 to 250 ms, a seventh
+  scoop into their pitch from a semitone or two under, and three in ten of a
+  loop's oscillator voices sway with a vibrato; every note that moves is labeled with
   its cents at each frame. `kits` plays an arranged loop's drums on a kit of two
   to ten struck sounds drawn over audio's struck genome, each piece's role its
   band's place among the kit's ([Rip training §3](rip-training.md#a-loops-kit)),
@@ -355,7 +361,10 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   eighty-eight pitches, five waves, thirty-two genes and nine families.
   Attention carries ALiBi biases, a slope per head on the frame distance, so it
   has no positions to learn and generalizes past the training window. A file
-  may put convolutions over frames and bands before the input layer, each
+  may give each block a convolution over frames after its attention and a gate in
+  its feed-forward (`transformer.Config.Kernel`, `Gate`), as the models in use
+  have them, 15 frames and GeGLU, their reach then 284 frames for 256, put
+  convolutions over frames and bands before the input layer, each
   pooled over the bands (`transformer.Conv`), split the layers into towers over
   the shared input layer, each computing a run of the heads
   (`transformer.Tower`), so the drums need not share the pitch's layers, and
@@ -380,8 +389,9 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
   clustering (`Cluster`), the song (`SongDef`), a step's glide (`bend`), the
   bar phase against a score's or an annotation's downbeats (`MatchBars`,
   `ReadJAMSBeats`), `ReadMIDI` with every part's notes and programs, and the
-  rip that follows a recording as it plays (`RipStream`). Imports only `toml`.
-  The searches stay out of it, so it stands alone, a module of its own.
+  rip that follows a recording as it plays (`RipStream`). Imports only `toml`
+  and `vmath`. The searches stay out of it, so it stands alone, a module of its
+  own.
 - `lixenwraith/audio/ripmodels`: the learned front end, `FrameSpec`, `NotesSpec`
   and `Hear`. Imports `audio` and `transformer`.
 - `lixenwraith/transformer`: inference over frames and the weight file, a
@@ -477,11 +487,10 @@ and the checkpoint earn their keep.
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
    - A corpus or a fit takes the engine's generated parts and mixes, the
-     public-domain scores it renders and the sets it credits: E-GMD, VocalSet,
-     NSynth, GuitarSet and MusicNet's train split train, and vocadito only
-     measures ([credits](../CREDITS.md)). A round's notes name every collection
-     it took, for the credits.
-   Code alone, a thread each, in parallel:
+     public-domain scores it renders and the sets the [credits](../CREDITS.md)
+     list as training; those they list as measuring only measure. A round's
+     notes name every collection it took, for the credits. Code alone, a thread
+     each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`
      matches a truth on the recording's own clock without a map (`timed`);
@@ -503,7 +512,7 @@ and the checkpoint earn their keep.
      over a file and measures it against the offline rip.
    - **Each frame once.** Landed: a stream in `transformer` runs each frame
      through each layer once and gives the pass over the whole when it waits
-     a model's reach, which the ear does (2.97 s for the frame model), and
+     a model's reach, which the ear does (3.3 s for the frame model), and
      the GELU runs over a row in the kernels. Waiting half a second instead
      leaves the pitched heads as they are and moves the frame model's, so the
      reach is the default.
@@ -535,16 +544,15 @@ and the checkpoint earn their keep.
      ([todo](todo.md#the-instrument-model)).
    - **Lines by voice.** Notes gather into lines by their voices and their
      continuity, a line opening when a voice enters and closing when it
-     stops: first inside the three lines a rip holds today, then the rip, the
-     song and the game with as many as were heard. Landed: each note on its
-     player's line, a player the family its say names highest, as many lines
+     stops, as many in the rip, the song and the game as were heard. Landed:
+     each note on its player's line, a player the family its say names highest, as many lines
      as were heard, a bass's the bass line and a singer's the melody (audio's
      `players`), through the rip, its MIDI file and its song. Not yet: two
      players of one family, which share a line.
    - **The judge.** A small trained stage whose reach is its fit's breadth:
-     fitted through both models in use, from the CC BY collections with truths
-     that train, renders and the engine's mixes; refitted after each round,
-     reading the note's voice once notes carry one; and installed only when no
+     fitted through both models in use, from the collections with truths that
+     train, renders and the engine's mixes; refitted after each round, its row
+     still to read the note's voice, which notes carry; and installed only when no
      collection left out of the fit scores under the installed rip by more
      than its spread, singing apart, which is reported and holds no stage
      back. A recording is judged in one pass. The decoder then says what it
@@ -621,12 +629,13 @@ and the checkpoint earn their keep.
 - **The render is heard against the recording itself.** The rip-back is blind
   to the rip's own errors, so a search on it polishes a wrong transcript;
   `refine` judges a render by `Fidelity`, its frames against the recording's
-  through one front end, so a wrong note costs what the ear hears, and the
+  through one front end, so a voice is judged by what the ear hears, and the
   rip-back stays the number that compares across passes.
 - **Accidentals, not a chromatic scale.** A step keeps its degree in the key
   and carries the semitones left as `acc`, so the harmony, the chord following
   and the editor's rows keep their meaning while a transcript loses no note.
-- **The analysis reads the tuning.** A440 is an assumption a recording need
+- **The tuning is read, not assumed.** The analysis reads it; the models state
+  none yet, so a rip by them is at A440. That is an assumption a recording need
   not share: forty cents off puts every pitch between two salience rows, and
   no decoder downstream can repair the wobble that makes.
   And the engine renders at it: a song played at A440 beside a recording forty
@@ -645,10 +654,10 @@ and the checkpoint earn their keep.
 - **The lead is a line's character, named by a rule.** Decoded together, the
   two lines are continuous, but the decoder's first line is the louder, and
   the lead a listener hears may be the softer: a steady line of short notes
-  under a counter line of held notes. So the notes are
+  under a counter line of held notes. So where no note is told its player they are
   parted again by what each line keeps, pitch, length, strength and no two at
   once, which the decoder's loudness tie-break cannot see, and which line is
-  the melody is a rule the listener can set, the busier by default, since no
+  the melody is a rule the listener can set, the busier of two by default, since no
   one cue holds for all music, neither loudness nor pitch order. A note's
   strength is weighed against the register's reference, not raw: raw, it
   outweighs every other cue and the parting follows loudness alone.

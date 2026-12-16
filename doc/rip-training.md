@@ -8,31 +8,14 @@ weight file's contract; stapes holds the corpus verb and the trainer
 ([rip-train](../tool/rip-train/README.md)), and [Rip design](rip-design.md) keeps
 the reasoning.
 
-Where each part stands:
-
-- **In released code:** `BandFrames` and its layout, the four input planes, the heads,
-  weight file versions 6 and 7, `corpus`, `corpus <dir> from`, `corpus ... sampled`, `--mix`,
-  `--channel`, `--over` with its heard-hit rule, draws by length, `skip.txt`, a recorded kit's lag
-  and its hits that draw no sound (`left.tsv`),
-  `make_noise.py`, `--pitchnet` and its `ripnotes.bin`, `--shuffle`, `--extra`,
-  `--cell`, `--dip`, `--ring`, `--dilations`, `--sung`, each event's family (`families`,
-  the list's `family` cell, each note's program, every part of a file), the family head and
-  `--family-holdout`, `--validate`, `tune ... truth`, a moving note's `cents`, `corpus ... glide`,
-  the notes model's cents head, `corpus ... labels` and a `from` list's `pitch` column,
-  `rows`, `judge.py` and the root's `ripjudge.bin`, the frame model's beat and downbeat
-  heads, a `from` list's `beats` and `velocity` columns, `corpus`'s arranged
-  loops, `corpus ... meters`, `corpus ... overlaps`, a loop's level and air, and a label's
-  `kind`, `chords`, an event's `part` and `instr`, a rendered loop's `beats` and
-  `downbeats`, and the frame model's struck heads.
-
 ## 1. The path
 
 1. A corpus is rendered or read: per loop, a `.bands` file and a `.json` file (§2, §3).
-2. Each training step draws 8 windows of 512 frames, 5.9 s each (§7).
+2. Each training step draws 8 windows of 512 frames, 5.9 s each (§8).
 3. A window's frames may be changed in place, as §6 lists, then become the input
    planes (§4).
 4. A window's events and its loop's beats become per-frame targets for the 17 heads,
-   and a notes model's cents head (§5).
+   and a notes model's cents head and those of what plays each pitch (§5).
 5. The frame model turns frames into 410 numbers a frame, and the losses train it (§7, §8).
 6. The best step is written as a weight file (§9).
 7. At a rip, Go computes the same planes, runs the file and hands the heads to the
@@ -104,6 +87,8 @@ A label is UTF-8 JSON with no whitespace. The loop's fields:
   be told, the loop being in `skip.txt` (a recording's lag, below). Absent otherwise.
 - `left`: in a recording put on its sound, the hits its events leave out as drawing
   none (a hit that draws no sound, below). Absent where none is.
+- `drive`, `room`: in a recording heard through either, what was drawn (a recording's
+  drive and room, below). Absent otherwise.
 - `beats`, `downbeats`: its beats and bar lines, in frames. A rendered loop's are where
   the render puts them, each beat on the sample audio's `BeatStarts` gives it under
   its bars' tempos and rounded as an event's frame is, from the loop's first frame to
@@ -256,9 +241,10 @@ place goes in the corpus's `skip.txt`, a list of loop names the trainer leaves o
 recording's lag, below). A hit of a recording placed that draws no sound is left out
 of its label and listed in `left.tsv` (a hit that draws no sound, below).
 
-### Sets to come
+### Other sets
 
-These sets are credited ([credits](../CREDITS.md)) and none is listed or labeled yet:
+These sets are credited ([credits](../CREDITS.md), which says which are not fetched yet);
+no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of them yet:
 
 - **StemGMD:** E-GMD's performances, GMD's ten drummers improvising on an electronic
   kit, rendered drum by drum on ten acoustic kits of Logic Pro X: a stem each for the
@@ -281,7 +267,7 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labeled
   drums, beats, keys and chords on a band's mixes.
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2
   of them solo piano and 6.7 string quartets, with their aligned scores' notes,
-  labeled as its test recordings are now: 15.0 hours train, 3.8 only measure, and
+  labeled as its test recordings are: 15.0 hours train, 3.8 only measure, and
   the rest stay out.
   - Public domain, training:
     - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio; the sonata and the
@@ -306,8 +292,7 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labeled
   at 48 kHz: techniques on every fretted note, chords up the neck, the major scales and
   solos of their own, each take as the guitar's direct input and its amplifier's
   microphone, its notes MIDI from a pickup that reads each string, which its record
-  says may lie up to 100 ms off the audio. Its takes are to train, some held out to
-  measure.
+  says may lie up to 100 ms off the audio. Its takes train, some held out to measure.
 - **Vienna 4x22:** 22 pianists on a Bösendorfer SE290 grand, 2.6 hours at 44.1 kHz,
   its notes the piano's own MIDI, set on the audio by each take's first onset, marked
   by hand. It is to train, some pianists held out to measure.
@@ -316,7 +301,11 @@ These sets are credited ([credits](../CREDITS.md)) and none is listed or labeled
   at 44.1 kHz, to train; the four pieces it replayed from Saarland Music Data stay out.
 - **KRAISLER:** a pianist and a violinist recorded live in two rooms, 25 minutes, each
   instrument's stem alone at 44.1 kHz, the piano's notes a Disklavier's MIDI and the
-  violin's annotated. Both stems are to train, some excerpts held out to measure.
+  violin's annotated, placed rather than exact (a recording's starts, below). The
+  violin's stem is to train, some excerpts held out to measure.
+- **ChoraleBricks:** ten chorales in four parts, each part recorded alone on two to seven
+  of thirteen wind instruments, 2.2 hours at 44.1 kHz, its notes and pitch annotated. Its
+  parts are to train, some chorales and instruments held out to measure.
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
 
@@ -325,11 +314,11 @@ MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
 
 - **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
   standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
-  against each take and aligned to it. It is given on request; its takes are to train,
-  some held out to measure, its amplifier renders left out.
+  against each take and aligned to it. It is given on request; its takes train, some
+  held out to measure, its amplifier renders left out.
 - **MAESTRO:** competition pianists on Yamaha Disklaviers, 198.7 hours at 44.1 to 48
   kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
-  a time. Its train split, 159.2 hours, is to train, its validation and test splits to
+  a time. Its train split, 159.2 hours, trains, and its validation and test splits
   measure.
 - **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
   through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
@@ -477,13 +466,13 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    its beats and bar lines where the tempos put them: all 5,368 bar lines the drums
    play over carry a kick.
 9. **Meters.** `meters` draws a loop's meter by share (`corpusMeters`): 4/4 75%, three
-   loops in four as in the music heard most, and the rest in the order they had, 3/4
-   6%, 6/8 5%, 12/8 4%, 2/4 3.5%, 7/8 3.5% (2+2+3, 3+2+2 or 2+3+2 eighths), 5/4 3%
-   (3+2 or 2+3), and starts three loops in ten part-way into a bar: half an anacrusis,
-   the melody leading in, the rest cut out of the music at a pulse, half of them half
-   a pulse further in. Of the 1,478: 1,136 in 4/4, 94 3/4, 78 6/8, 47 12/8, 44 2/4,
-   33 7/8 and 46 5/4; 413 start part-way. The label names the meter and lists a bar
-   line every bar's beats, a part-way start less than a bar's before its first.
+   loops in four as in the music heard most, and the rest, 3/4 6%, 6/8 5%, 12/8 4%, 2/4
+   3.5%, 7/8 3.5% (2+2+3, 3+2+2 or 2+3+2 eighths), 5/4 3% (3+2 or 2+3), and starts three
+   loops in ten part-way into a bar: half an anacrusis, the melody leading in, the rest
+   cut out of the music at a pulse, half of them half a pulse further in. Of the 1,478:
+   1,136 in 4/4, 94 3/4, 78 6/8, 47 12/8, 44 2/4, 33 7/8 and 46 5/4; 413 start part-way.
+   The label names the meter and lists a bar line every bar's beats, a part-way start
+   less than a bar's before its first.
 10. **Sections and tempos.** A quarter of the arranged loops (`sectionShare`) run as
     two sections, as music turns from a verse to a chorus: each a corpus's `bars` to
     twice them, so a loop of four bars runs 8 to 16, one 6 to 20 dB under the other,
@@ -553,8 +542,8 @@ without the word is what it was. A loop whose texture has no drums draws none.
 
 1. **The draw.** Two to ten pieces, evenly; each piece's thirteen genes evenly over
    [0, 1] in `struck_genes`' order, then its level evenly in dB between the quietest
-   and the loudest of the bank's drums (`kitLevels`). No piece is refused, whatever
-   it sounds like.
+   and the loudest of the bank's kick, snare, hihat and clap (`kitLevels`). No piece is
+   refused, whatever it sounds like.
 2. **Its band.** A piece's band is where its hit rises most: its first take at full
    velocity laid on frame 4 after silence, as audio's `HitFrames` lays a hit, read
    through `BandFrames`, the band whose sharp plane rises most over the frame before
@@ -573,7 +562,7 @@ without the word is what it was. A loop whose texture has no drums draws none.
    highest fill piece down in runs as even as they fall. These strikes are played
    from the kit's stream after every other part. A piece left with none strikes
    with the drums' first; a loop whose drums strike nothing in its span keeps no kit.
-5. **Passes of four.** The engine plays four drums at once, so piece n sounds on drum
+5. **Passes of four.** A pass plays four of the six drums, so piece n sounds on drum
    n mod 4 (`SetKit`), and a kit of more than four renders in passes of four from one
    timeline and seed, the first with the rest of the loop and each other with the
    drums alone; the room, the mix and the level take their sum once. The arranger
@@ -620,8 +609,6 @@ floor, from a stream of its own. Its test reads three such loops at -61.9, -65.3
 - `glide`, `aug` and `sampled` keep their words: each changes only what it names, as
   its test checks, a moving note's cents, the voices, the instruments, and with a
   bending note and a voice where a note let ring stops (`rings`).
-- `dense` and `midi <dir>` are gone with the MIDI files they played: the corpus plays
-  generated music only, and the arranger writes the textures they were for.
 
 ### Labels without a render
 
@@ -630,7 +617,7 @@ A corpus's line with `labels` after it writes every `loop_NNN.json` of the line,
 writes, byte for byte, and no `.bands` or WAV is touched. A field the labels gain
 reaches a corpus that way without its hours of render.
 
-- A loop's events are drawn and never heard: its arrangement or patterns, key,
+- A loop's events are drawn and never heard: its arrangement or single notes, key,
   tempo, meter, voices and tuning come from the line's seeded streams, the same with
   audio and without.
 - A label takes nothing from the render. Its length, `frames`, and with it the cut
@@ -685,8 +672,6 @@ in cents from its cell center to a tenth:
 - A note the track places at no frame lists none, as a recorded note with no track.
 - The run says how many it placed: `6 of 8 note(s) placed by a pitch track`.
 
-A trainer from before the `null` stops on such a label or reads the frame as silent.
-
 ### A recording's beats
 
 A `from` list's `beats` column names the file a recording's beats are read from, a
@@ -722,12 +707,11 @@ file's velocities say of how its notes were played, a row a word (`velocityWords
   MIDI velocity. On a kit the set states each hit's strength in the measure the
   engine's kits use: a hit read at n/127 sounds its take times that (audio's
   `DrumVoice`), its amplitude over the hit's at velocity one.
-- `none`: they say nothing, as a lab's one velocity for every note does (GuitarSet's,
-  VocalSet's), and each note and hit is labeled at `vel` -1, which asks the velocity
-  head nothing (§5).
-- `measured`: they say nothing, and the recording says it instead: each note is
-  labeled at the velocity it is heard at (below), -1 where that cannot be told,
-  and each hit at -1.
+- `none`: they say nothing, as a lab's one velocity for every note does, and each note
+  and hit is labeled at `vel` -1, which asks the velocity head nothing (§5).
+- `measured`: they say nothing, and the recording says it instead, as GuitarSet's and
+  VocalSet's lists have it: each note is labeled at the velocity it is heard at
+  (below), -1 where that cannot be told, and each hit at -1.
 
 Any other word is refused, naming those the table has. Without `measured` no
 recording is opened for its velocities, and a list's labels are as they were
@@ -903,11 +887,11 @@ whose `note_midi` annotations say which string plays each note (`hearPickup`):
   its string's channel is not put on the microphone's scale: on GuitarSet's notes
   alone the microphone's level over the channel's strays note to note further than
   the bound (below).
-- A recording whose by-string file is gone, does not read, holds fewer channels
-  than its strings or is at another rate than the recording keeps its label, its
-  notes at -1 under `measured`, and the run's last line counts it by reason
-  (`unmeasuredWhy`) after the notes it ended: `the ends of 14 note(s) read on their
-  strings`.
+- A list that names a by-string file gone from disk is refused. A recording whose
+  file does not read, holds fewer channels than its strings or is at another rate
+  than the recording keeps its label, its notes at -1 under `measured`, and the
+  run's last line counts it by reason (`unmeasuredWhy`) after the notes it ended:
+  `the ends of 14 note(s) read on their strings`.
 
 Which channel is which string is shown on GuitarSet
 (`TestAByStringChannelIsItsString`, with `GUITARSET` naming the set's folder): of
@@ -971,7 +955,7 @@ so a list heard twice at one seed is heard alike, take by take:
   dB under at 34. A driven note is as loud as the drive leaves it: its label asks no
   velocity.
 - `aug`, a rendered loop's room (`room`, [Rip design §3](rip-design.md#3-learning)),
-  after the drive; then `codec`, as before.
+  after the drive; then `codec`, drawn by the loop's number alone.
 
 Its label says what was drawn: `drive` (`gain` in dB, `tight` and `speaker` in Hz,
 `bias`, `tone` in Hz and dB) and `room` (`gain`, `swell`, `low`, `bands`, `clip`,
@@ -1177,7 +1161,7 @@ struck 6 dB over a band sounding  0.29 before, 0.90 on it
 ```
 
 So steady noise sits near 0.3 at any level and a note on top still rises over it, but
-a note that's still ringing fades towards zero. That's why PCEN is two planes more and
+a note that's still ringing fades toward zero. That's why PCEN is two planes more and
 not a replacement: they say when something happened, the dB planes what is sounding.
 
 PCEN lies close enough to the dB planes' scale to need no rescaling. A frame model of
@@ -1242,8 +1226,9 @@ glide's pitch target walks the cells it crosses.
 - `wave`, `voice`: those of the highest note sounding with a known voice, scored only
   on frames that have one.
 - `family`: that of the highest event sounding, a hit or a strike at midi 0 on its own
-  frame, scored only on frames where it is labeled: a hit never stands in for an
-  unlabeled note over it.
+  frame, scored only where that event is asked its name, as a cell is (`pitchfamily`,
+  below), so never where the engine rendered it: a hit never stands in for an
+  unnamed note over it.
 - `beat`, `downbeat`: within one frame of a beat of the meter and of a bar line, the
   frame model's alone, scored where `metered` says. A beat is the meter's own note, a
   quarter in 2/4, 3/4, 4/4 and 5/4 and an eighth in 6/8, 7/8 and 12/8, as audio's
@@ -1375,9 +1360,9 @@ about twenty at A0 and one at the top, so a low note's rise counts once.
 **`--again-weight a`** weighs a strike of a pitch still sounding a times more, a placed start's
 rise too (§8).
 
-Draws from both are by length, since E-GMD's recordings run from seconds to minutes:
-drawn by recording, the short ones would take far more of the windows than of the
-audio.
+Draws from `--over`, `--mix`, `--extra` and `--sung` are by length, since E-GMD's
+recordings run from seconds to minutes: drawn by recording, the short ones would take
+far more of the windows than of the audio.
 
 ## 7. The models
 
@@ -1426,12 +1411,12 @@ seven frames a block further, 284. Its norms are over the width, the model's own
 norm's running figures would move with the kinds of sound a pass's batches hold, and a
 probe holds every output but its heads' to the bit. `--gate gelu` makes each block's
 feed-forward GeGLU: `ff1` twice `--ffn` wide, its first half times the GELU of its second;
-`--ffn 682` gives 3,426,282 weights, 688 fewer than today's. Such a model trains from no
+`--ffn 682` gives 3,426,282 weights, 688 fewer than the plain's. Such a model trains from no
 weights: `--init` and `--checkpoint` refuse a start whose blocks lack the run's
 convolution or gate. The rip's frame models train with both, 4,236,266 weights at
 `--block-conv 15 --gate gelu --ffn 682` (`BLOCK_CONV=15 GATE=gelu FFN=682` to
 `pipeline.sh`), as their reading by kind kept them ([§11](#a-blocks-convolution-and-gate)),
-4,235,495 without a kit's pieces, as the one installed.
+4,235,495 without a kit's pieces.
 
 The 410 outputs, in the order the file lists the heads:
 
@@ -1456,8 +1441,9 @@ offset    size  head       read as
 409         1   cymbal     sigmoid: its ride, the bell too, or a crash
 ```
 
-Every model's pitches are the piano's 88 keys, MIDI 21 to 108. A file has every head;
-only a notes model's may lack the cents head, as a probe's does (§9).
+Every model's pitches are the piano's 88 keys, MIDI 21 to 108. A file the trainer
+writes has every head, but a probe's notes model no cents head; one from before a head
+lacks it (§9).
 
 `--pitchnet` builds another model on the same heads but `family`, `beat`, `downbeat`, `struck`,
 `struckvel` and a kit's pieces, the frame model's to hear:
@@ -1573,9 +1559,9 @@ read on E-GMD's test takes, six heads named the open hat right 0.183, taken for 
 one, and the crash 0.250, and three name the hat 0.822 and the cymbal 0.729 (the README's
 readings); a snare's rim and cross-stick are the snare line's. They are asked as the struck
 head is, at its weight, but only where a label names its hits' keys (§5), and weigh in the
-total as one head, their mean, as the drums' three lines are in theirs. No rip reads them,
-so they stay out of `decoders`; `--probe pieces` trains the three alone on a model grown
-them, every other weight held to the bit.
+total as one head, their mean, as the drums' three lines are in theirs. Audio reads them
+(§10), but they stay out of `decoders`; `--probe pieces` trains the three alone on a model
+grown them, every other weight held to the bit.
 
 The beat and the downbeat are the onset head's kind of loss with one difference: no
 weight. Audio reads the two by their level, as posteriors: the tempo from how the beat
@@ -1680,9 +1666,10 @@ weight w shifts a head's scale: it scores a posterior p as wp / (wp + 1 - p), wh
 part of why thresholds belong to the weights (§10); the beat and the downbeat carry
 none and are read with no threshold.
 
-The training lines name each head's loss, a model with the family, beat and downbeat
-heads printing theirs last. The wave head is taught on the engine's voices alone, so on
-a real instrument its guess means little, which is why a rip can play a piano on a saw.
+The training lines name each head's loss, a frame model's own last: the family, the two
+struck heads, the beat, the bar line and a kit's pieces. The wave head is taught on the
+engine's voices alone, so on a real instrument its guess means little, which is why a rip
+can play a piano on a saw.
 
 The checkpoint, a PyTorch `.pt`, holds `model`, `opt`, `step`, `layout` (the frames' layout
 it heard), `cfg` (the shape, which a resumed run must match), `best` (the best held-out
@@ -1784,25 +1771,25 @@ Each constant comes from a procedure, and each procedure has its test (`TheRate`
 
 ## 9. The weight file
 
-[Transformer's format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md)
-is the contract. All numbers are little-endian. An FNV-1a 64 of every byte before it
-ends the file. The checksum catches damage, not tampering. A file only ever holds
-numbers, and `Load` checks its shape against its tensors. The trainer writes version 6:
-a `kind` word
-after the version, 0 for the frame model, seventeen heads, `beat`, `downbeat`, `struck` and
-`struckvel` of one value each after `family` and a kit's three pieces of one value each after
-them, an `out.weight` of 410 x 256 (fourteen and 407 x 256 in a file of no pieces, as the
-one installed), and after the heads the
-constants it states, a count and for each a name and a float32: one, `layout`, the layout
-of the frames it hears, 1 (audio's `ripmodels.Layout`, §2). Audio refuses a file of another
-layout, or of none, by name, and so do the trainer's `--init` and `average.py`; it loads a
-frame model that holds `FrameSpec`'s heads by name wherever its file lays them, reads a kit's
-three pieces where a file gives all three (from v0.58.1, `HeadTom`, `HeadHat`, `HeadCymbal`),
-and reads nothing of a head it does not know.
-A frame model with a block's convolution or a gate writes version 7, the kernel and the
-gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`, `conv.depth`,
-`conv.ln2` and `conv.down` after its attention's and, with the gate, an `ff1` of twice
-`--ffn`, which needs transformer v0.9.0; one of neither writes 6, the bytes it did before.
+[Transformer's
+format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md) is the
+contract. All numbers are little-endian. An FNV-1a 64 of every byte before it ends the
+file. The checksum catches damage, not tampering. A file only ever holds numbers, and
+`Load` checks its shape against its tensors. The trainer writes version 6: a `kind` word
+after the version, 0 for the frame model, seventeen heads, `beat`, `downbeat`, `struck`
+and `struckvel` of one value each after `family` and a kit's three pieces of one value
+each after them, an `out.weight` of 410 x 256 (fourteen and 407 x 256 in a file of no
+pieces), and after the heads the constants it states, a count and for each a name and a
+float32: one, `layout`, the layout of the frames it hears, 1 (audio's
+`ripmodels.Layout`, §2). Audio refuses a file of another layout, or of none, by name,
+and so do the trainer's `--init` and `average.py`; it loads a frame model that holds
+`FrameSpec`'s heads by name wherever its file lays them, reads a kit's three pieces
+where a file gives all three (from v0.58.1, `HeadTom`, `HeadHat`, `HeadCymbal`), and
+reads nothing of a head it does not know. A frame model with a block's convolution or a
+gate writes version 7, the kernel and the gate (0 none, 1 GeGLU) after the towers, each
+block's `conv.ln1`, `conv.up`, `conv.depth`, `conv.ln2` and `conv.down` after its
+attention's and, with the gate, an `ff1` of twice `--ffn`, which needs transformer
+v0.9.0; one of neither writes 6, the bytes it did before.
 
 `--pitchnet` writes the same version, whose `kind` word, 1, makes the notes model
 transformer's cell net. Its sizes follow, from `bins` to the frame path's dilation and
@@ -1824,25 +1811,27 @@ a.pt` turns a `.pt` of either model into its file.
 
 ## 10. Reading the models back
 
-`ripmodels.Hear` runs `Forward` over all of a recording's frames, and a notes model's over
-their harmonic stack, built in Go as §4 builds it, takes the sigmoid of
-each head and fills `RipFrames`, the same fields the analysis fills, and from a cents
-head `Cents`, a hundred times each offset, and `CentsError`, a hundred times e to each
-log error. What plays each pitch it keeps at each frame's twelve most salient pitches
-alone, as bytes: the softmax of the family's and of the wave's scores and the sigmoid of
-the genes (`RipFrames.VoiceAt`, `Voices`), and the measure once (`Sure`). A frame model's
-beat and downbeat heads fill `RipFrames.Beat` and `Downbeat`, and where the frames carry
-both, the tempo and the beats are read from the beat head and the bar lines from the
-downbeat head beside the cues' rules ([audio
+`ripmodels`' `FrontEnd.Hear` runs a recording's frames through each model a step at a
+time, a notes model's as their harmonic stack, built in Go as §4 builds it, for the
+scores `Forward` gives over the whole, takes the sigmoid of each head and fills
+`RipFrames`, the same fields the analysis fills, and from a cents head `Cents`, a
+hundred times each offset, and `CentsError`, a hundred times e to each log error. What
+plays each pitch it keeps at each frame's twelve most salient pitches alone, as bytes:
+the softmax of the family's and of the wave's scores and the sigmoid of the genes
+(`RipFrames.VoiceAt`, `Voices`), and the measure once (`Sure`). A frame model's beat and
+downbeat heads fill `RipFrames.Beat` and `Downbeat`, and where the frames carry both,
+the tempo and the beats are read from the beat head and the bar lines from the downbeat
+head beside the cues' rules ([audio
 §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)).
-Its struck heads fill `RipFrames.Struck` and `StruckVel`, whose peaks over `struck` are the
-rip's strikes (`Rip.Struck`), which no bar holds. A kit's pieces fill nothing: no rip reads
-them yet.
+Its struck heads fill `RipFrames.Struck` and `StruckVel`, whose peaks over `struck` are
+the rip's strikes (`Rip.Struck`), which no bar holds. A kit's pieces fill
+`RipFrames.Pieces`, by which a rip names a tom and a cymbal among those strikes and the
+hihat's hits (`pieceHits`); they strike nothing alone.
 
-The decoders then read the frames: hits by peak picking, the bass by one hidden path,
-the melody register by strike peaks. `strike` and `strike_again` are the thresholds
-that matter, and they belong to the weights, so a root pins them beside the file, in
-the `[rip]` table of its `rip.toml`.
+The decoders then read the frames: hits by peak picking, both registers' notes by strike
+peaks, the bass's hidden path kept only where no strike sounds. `strike` and
+`strike_again` are the thresholds that matter, and they belong to the weights, so a root
+pins them beside the file, in the `[rip]` table of its `rip.toml`.
 
 ## 11. Reading a candidate
 
@@ -1868,7 +1857,7 @@ its own rows and thresholds tuned on its own heads, never through the installed 
   real held-out recordings of what it teaches and picks its step there; held-out loops
   of the engine say how well it learned the engine.
 
-A round's PR ends with a table by the four and one of: install, install this part, a
+A round's record ends with a table by the four and one of: install, install this part, a
 trade for Lixen, the next round's start.
 
 ### A tempo's count
@@ -1925,7 +1914,7 @@ unheard, are no longer doubled. Four 6/8 loops read 12/8, their head marking eve
 line over the rest, and three 4/4 loops read 12/8 at three halves of their tempo, a bar
 as long in seconds and not theirs.
 
-Audio v0.41.0's joint path (`joint` 1) decides the tempo, the bar line and the meter as
+Audio's joint path alone (`grid_margin` -2) decides the tempo, the bar line and the meter as
 one path over the heads, in the corpus's seven meters. Read with no model, the cues the
 analysis's, on the 574 loops of 4 s or more of `corpus <dir> 600 4 aug gen meters seed
 5`: with the labels as the heads, the decoders' ceiling, and with heads spoiled to the
@@ -1960,11 +1949,12 @@ and 2/4 and 4/4 (7).
 `tool/rip-train/pipeline.sh readback table` reads a pair on recordings no fit saw, a
 kind of sound a condition of its list, and writes one table: the models alone, under
 their judge, and under each set a search kept for a kind, each row `tune 2 1 truth`'s
-figures before its search ([rip-train](../tool/rip-train/README.md)). A change to what
-a rip writes is read so before it merges, each kind beside what it read before. The
-pair in use, its judge fitted on the rows this build writes, on 20 clips of a guitarist
-and 100 takes of five singers no model heard, 185 generated loops of a seed no round
-drew and 40 of E-GMD's test takes, whose drummers its train split shares:
+figures before its search ([rip-train](../tool/rip-train/README.md)). A change to what a
+rip writes is read so before it merges, first on a list of mixes (`MIXES`, the table's
+first rows), then each kind beside what it read before. The pair in use, its judge
+fitted on the rows this build writes, on 20 clips of a guitarist and 100 takes of five
+singers no model heard, 185 generated loops of a seed no round drew and 40 of E-GMD's
+test takes, whose drummers its train split shares:
 
 ```
 kind       set          notes   ends     ends right  loudness  drums   bars  parts    key  chords

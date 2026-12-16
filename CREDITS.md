@@ -12,10 +12,10 @@ A collection under the Creative Commons Attribution 4.0 International license
 disclaimer of warranties and limitation of liability (its section 5). What
 stapes changes in each: a recording is read into band frames (22,050 Hz, a hop
 of 256 samples, 315 bands in two planes) and cut into training windows, some
-heard through a simulated speaker, room and phone, some through a codec, some
-mixed with other windows; its annotations are rewritten as stapes' labels, a
-velocity left out where its list says the set's tell nothing or measured from
-the recording.
+played at another speed, some heard through a simulated speaker, room and
+phone, some through a codec, some mixed with other windows; its annotations
+are rewritten as stapes' labels, a velocity left out where its list says the
+set's tell nothing or measured from the recording.
 
 A collection under a non-commercial license (CC BY-NC 4.0,
 <https://creativecommons.org/licenses/by-nc/4.0/>, or its share-alike form, CC
@@ -26,14 +26,10 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 ## The collections
 
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
-Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER and the
-non-commercial GOAT, RWC, PianoVAM, MAESTRO, MAPS and Saarland Music Data
-train the models, their held-out parts measuring them, while vocadito, AAM and
-MDS only measure. A round today trains on the engine's own loops, NSynth's
-notes and VocalSet's train split, and picks the step it exports on GuitarSet's
-player 04; E-GMD and GuitarSet's train split are labeled and in no round yet,
-MusicNet's test recordings measure and its train split is in no round yet, and
-StemGMD, CocoChorales, AAM and the sets after them are not yet fetched. [Rip
+Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER,
+ChoraleBricks and the non-commercial GOAT, RWC, PianoVAM, MAESTRO, MAPS and
+Saarland Music Data train the models, their held-out parts measuring them, while
+vocadito, AAM and MDS only measure; a set not fetched yet says so. [Rip
 training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
@@ -41,10 +37,9 @@ training](doc/rip-training.md) says how the corpora take them:
   <https://magenta.withgoogle.com/datasets/e-gmd>, CC BY 4.0, introduced in
   "Improving Perceptual Quality of Drum Transcription with the Expanded Groove
   MIDI Dataset" (Callender, Hawthorne and Engel, 2020, arXiv:2004.00188), as
-  its page asks to be cited. In no round yet: its recordings are labeled by
-  their MIDI file's hits, each moved onto its sound and one that draws none
-  left out; its train split is to train the drums and its test split to
-  measure them.
+  its page asks to be cited. Its recordings are labeled by their MIDI file's
+  hits, each moved onto its sound and one that draws none left out; its train
+  split trains the drums and its test split measures them.
 - **StemGMD** v1.0.0, by Alessandro Ilic Mezza, Riccardo Giampiccolo, Alberto
   Bernardini and Augusto Sarti, <https://doi.org/10.5281/zenodo.7860223> and
   <https://doi.org/10.5281/zenodo.7882857>, CC BY 4.0, introduced in "Toward
@@ -84,17 +79,16 @@ training](doc/rip-training.md) says how the corpora take them:
   4.0, introduced in "GuitarSet: A Dataset for Guitar Transcription" (ISMIR
   2018), as its record asks to be cited. Its recordings are labeled with
   their notes, pitch contours and beats, each note ending where its string's
-  debleeded hexaphonic recording stops sounding it; player 04 validates,
-  picking the step a round exports, and 05 tests, while players 00 to 03, the
-  train split, are in no round yet.
+  debleeded hexaphonic recording stops sounding it; players 00 to 03
+  train, player 04 validates, picking the step a round exports, and 05 tests.
 - **MusicNet** v1.0, by John Thickstun, Zaid Harchaoui and Sham M. Kakade,
   <https://doi.org/10.5281/zenodo.5120004>, CC BY 4.0, whose recordings are
   Creative Commons and public-domain performances from the Isabella Stewart
   Gardner Museum, the European Archive Foundation and Musopen, each one's
   source in its metadata. Its test recordings are labeled with their aligned
   scores (`tool/rip-lab/labels/measured.py`) and measure, a row an ensemble.
-  Its train split is to train ([Rip
-  training](doc/rip-training.md#sets-to-come) lists them). Credit for the
+  Its train split trains, but for the sources [Rip
+  training](doc/rip-training.md#other-sets) leaves out. Credit for the
   recordings that train under a license asking it: Stefano Ligoratti (CC
   BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial. Paul Pitman's,
   Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
@@ -129,9 +123,8 @@ training](doc/rip-training.md) says how the corpora take them:
   to be cited. Three guitarists, each on an electric guitar and amplifier of
   their own, play techniques, chords, scales and solos of their own, each take
   as the guitar's direct input and its amplifier's microphone, its notes MIDI
-  from a pickup that reads each string. Not fetched yet: its takes are to
-  train, some held out to measure; the MP3s of its head-worn and room
-  microphones stay out.
+  from a pickup that reads each string. Its takes train, some held out to
+  measure; the MP3s of its head-worn and room microphones stay out.
 - **The Vienna 4x22 Piano Corpus**, by Werner Goebl,
   <https://doi.org/10.21939/4X22>, CC BY 4.0, cited as its page gives it.
   Twenty-two pianists play four excerpts on a Bösendorfer SE290
@@ -153,9 +146,18 @@ training](doc/rip-training.md) says how the corpora take them:
   9(1), 2026, doi:10.5334/tismir.338), as its record asks to be cited. A
   pianist and a violinist play excerpts of twenty classical pieces live in
   two isolated rooms: each instrument's stem alone, the piano's notes a
-  Disklavier's MIDI and the violin's annotated. Not fetched
-  yet: both stems are to train with their notes, some excerpts held out to
-  measure.
+  Disklavier's MIDI and the violin's annotated. The violin's stem is to train
+  with its notes, some excerpts held out to measure; five stay out, their music
+  or its arrangement still under copyright in Europe.
+- **ChoraleBricks** v1.1.0, by Stefan Balke, Axel Berndt and Meinard Müller,
+  <https://doi.org/10.5281/zenodo.20849469>, CC BY 4.0, introduced in
+  "ChoraleBricks: A Modular Multitrack Dataset for Wind Music Research" (Balke,
+  Berndt and Müller, Transactions of the International Society for Music
+  Information Retrieval 8(1), 2025, doi:10.5334/tismir.252), as its record asks
+  to be cited. Eleven players record ten chorales on thirteen wind instruments,
+  each part alone, its notes and pitch annotated. Its parts are to train with
+  them, some chorales and instruments held out to measure; its sheet music stays
+  out.
 - **The MDS Dataset** v1.0.0, by Lukáš Samuel Marták, Patricia Hu and Gerhard
   Widmer, <https://doi.org/10.5281/zenodo.17467279>, CC BY 4.0, introduced in
   "Sound and Music Biases in Deep Music Transcription Models: A Systematic
@@ -172,8 +174,8 @@ The sets below are non-commercial:
   Sarkar, Guo, Barthet and Sandler, ISMIR 2025,
   doi:10.5281/zenodo.17811453). Electric guitars' direct input, several
   guitars and players, its notes Guitar Pro tablatures checked against each
-  take and aligned to it. Not fetched yet: its direct input is to train, some
-  takes held out to measure; its amplifier renders stay out.
+  take and aligned to it. Its direct input trains, some takes held out to
+  measure; its amplifier renders stay out.
 - **RWC Music Database**, by Masataka Goto, Stefan Balke and Meinard Müller,
   <https://doi.org/10.5281/zenodo.18656623>, CC BY-NC 4.0, non-commercial,
   introduced in "RWC Music Database: Popular, Classical, and Jazz Music
@@ -201,8 +203,7 @@ The sets below are non-commercial:
   Roberts, Simon, Huang, Dieleman, Elsen, Engel and Eck, ICLR 2019), as its
   page asks to be cited. Pianists of the International Piano-e-Competition on
   Yamaha Disklaviers, the instruments' MIDI aligned to the audio within about
-  3 ms. Not fetched yet: its train split is to train and its validation and
-  test splits to measure.
+  3 ms. Its train split trains and its validation and test splits measure.
 - **MAPS - MIDI Aligned Piano Sounds** v0.4, by Valentin Emiya, Nancy Bertin
   and Roland Badeau, <https://zenodo.org/records/18160555>, CC BY-NC-SA 2.0
   France, non-commercial and share-alike, its pieces played from Bernd

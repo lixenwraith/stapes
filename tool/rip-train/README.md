@@ -18,8 +18,8 @@ about.
 
 ## What a run is
 
-1. **A corpus.** Stapes renders loops from the patterns and voices registered
-   in its session and labels every event in them exactly, because the engine
+1. **A corpus.** Stapes arranges loops on the voices registered in its
+   session and labels every event in them exactly, because the engine
    played them: the frames a model hears (`loop_NNN.bands`), the events
    (`loop_NNN.json`: frame, end, drum or MIDI note, the wave and genes of the
    voice, the family it sounds as), and `corpus.json` naming the layout.
@@ -88,12 +88,12 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `METERS` | `meters` | the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4 by share, three in ten starting part-way into a bar; empty for 4/4 from a bar line |
 | `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labeled with no beat; `overlaps <share>` for another share, empty for none |
 | `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labeled with its cents at every frame, which is what teaches the notes model's cents head a glide |
-| `WAV` | `nowav` | frames and labels only; empty keeps each loop's WAV too (300 MB per 200 loops) |
+| `WAV` | `nowav` | frames and labels only; empty keeps each loop's WAV too (420 MB per 200 loops) |
 | `CODEC` | empty | `codec`: a third of the loops through Opus, MP3 or AAC at 64 to 192 kbps and back, by ffmpeg, which the export then needs |
-| `SAMPLED` | empty | a directory of NSynth notes (`family_source_NNN-pitch-velocity.wav`, a partial set too): each tonal part plays on one of its instruments in half the loops, and an overlap draws among them and the engine's voices alike, labeled with no voice and by its instrument's family; empty for the engine's voices alone |
+| `SAMPLED` | empty | a directory of NSynth notes (`family_source_NNN-pitch-velocity.wav`, a partial set too): each tonal part plays on one of its instruments in half the loops, a band's wherever the set holds its family, and an overlap draws among them and the engine's voices alike, labeled with no voice and by its instrument's family; empty for the engine's voices alone |
 | `TEMPOS` | the default spread | `80-120` for six tempos over a range, `96,128,160` for a list; the sequencer's range is 40 to 200 |
 | `SEED` | empty | `seed n`: every loop drawn from seed `n`; empty for the verb's own, 1 |
-| `FOCUS` | none | a stapes script run before the corpus renders: the voices and patterns the loops draw from, see below |
+| `FOCUS` | none | a stapes script run before the corpus renders: the voices the loops draw from, see below |
 | `STAPES` | empty | a stapes binary every stage runs, such as the build a corpus was rendered by ([the round's corpora](#the-rounds-corpora)); empty for the checkout's |
 | `STEPS`, `BATCH` | 20000, 8 | training steps and windows a step |
 | `DIM`, `HEADS`, `LAYERS`, `FFN` | 256, 8, 4, 1024 | the frame model's width, attention heads, layers and feed-forward width, `train.py`'s `--dim`, `--heads`, `--layers` and `--ffn`, which `notes` passes none of; a `CHECKPOINT` or `INIT` of another shape is refused |
@@ -188,17 +188,16 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   `MIXES`, a list of [mixes](#mixes), is read once, as `rip` rips: under
   `KINDS`, else `START`, else the judge. A reading stands while its root and
   the list do, and one whose set is gone leaves the logs.
-- `table` writes `$FIT/table.txt` from those logs (`table.py`): the mixes'
-  rows first, every figure with its interval, then the read-back's, a kind a
-  block and a set a row, notes (a minute, where a kind's truths give none:
-  what a rip writes over drums alone), ends (their share and the notes whose
-  end is right), loudness, drums, what is struck by instant and beside it the
-  lines' hits counted so (`by line`), either a minute where none plays, bars,
-  the rips whose grid the joint path decoded (`joint grids`), parts, key and
-  chords, and before the rows
-  each fitted set's falls of more than 0.005 against the start, or the judge
-  where no start is named, or `BASE`, and with them such notes where they rose
-  by over 0.5 a minute; with none of those, no row is set beside another.
+- `table` writes `$FIT/table.txt` from those logs (`table.py`): the mixes' rows first,
+  every figure with its interval, then the read-back's, a kind a block and a set a
+  row, notes (a minute, where a kind's truths give none: what a rip writes over drums
+  alone), ends (their share and the notes whose end is right), loudness, drums, what
+  is struck by instant and beside it the lines' hits counted so (`by line`), either a
+  minute where none plays, bars, the rips whose grid the joint path decoded (`joint
+  grids`), parts, key and chords, and before the rows each fitted set's falls of more
+  than 0.005 against the start, else the judge, else the models, or `BASE`, and with
+  them such notes where they rose by over 0.5 a minute; with none of those, no row is
+  set beside another.
 - `keep` copies the pair, its checkpoints, the judge, the hold's bars, the
   sets and `TABLE` under `$WEIGHTS/$NAME`, a file not there yet or changed,
   each with its line in `$WEIGHTS/MANIFEST.txt`, `SET` and `KINDS` as a root
@@ -214,8 +213,9 @@ and `READBACK` may name a corpus directory that kept its audio: its loops of
 four seconds or more are listed against their labels under the folder's name.
 A new pair takes a new `FIT`: a judge and the kept frames are their pair's.
 Kept frames are their build's too: a build that reads a head an older one
-did not keep decodes them as if the head were not there, so `FRAMES` kept
-before such a change are heard again.
+did not keep decodes them as if the head were not there, but for a kit's
+pieces, whose frames it hears again itself, so `FRAMES` kept before any other
+such change are heard again.
 
 | Knob | Default | What it does |
 |---|---|---|
@@ -382,14 +382,12 @@ python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voic
 What a training round needs, as a hand-off to whoever or whatever runs it,
 and what to bring back.
 
-**The machine.** A stapes checkout; Go as `go.mod` names it; Python 3.11 or
-later with PyTorch (the
-[setup](#setup) above); 63 GB of free disk for a corpus of 40000 loops of four
-bars at the default tempos (1.5 MB of frames and 31 KB of labels a loop; `WAV=`
-to keep each loop's audio adds about 50 GB)
-and 50 MB for the checkpoint; memory for the labels' events, each window's
-frames and targets being read and built as the training draws them; four
-cores or more.
+**The machine.** A stapes checkout; Go as `go.mod` names it; Python 3.11 or later with
+PyTorch (the [setup](#setup) above); 106 GB of free disk for a corpus of 40000 loops
+of four bars at the default tempos (2.6 MB of frames and 31 KB of labels a loop;
+`WAV=` to keep each loop's audio adds about 85 GB) and 50 MB for the checkpoint;
+memory for the labels' events, each window's frames and targets being read and built
+as the training draws them; four cores or more.
 
 **The run**, from the checkout's root, in a corpus directory of its own (a
 checkpoint of another shape there is refused) and every knob at its default
@@ -406,7 +404,7 @@ writes last, is there, then trains and benches, the notes model too where
 `NOTES` names one, and runs [the fit](#the-fit-of-a-pair)'s stages whose lists
 are named (`ROWS`, `VOICES`, `TRUTH`, `READBACK`, `WEIGHTS`), every line appended to
 `$CORPUS/round.log`. Run it again after a stop and it goes on: the corpus from
-the loops on disk, whose randomness the export draws all the same, and the
+the loops on disk, each loop drawing from streams of its own, and the
 training from `CHECKPOINT`, which carries the best held-out step, drawing from
 its step the batches the unbroken run drew; either way the result is an
 unbroken run's.
@@ -489,14 +487,14 @@ bytes, so a corpus no pass reads may go once its line is here. The refresh's
 round, `<c>` the folder of its corpora and `<n>` the notes folder:
 
 - `gen-dad4f44`, passes 2 and 3: deleted, its loops 19800 to 19999 kept apart as
-  the round's 200 held-out loops; by v0.36.0 (dad4f44), whose bytes v0.37.0 renders.
+  the round's 200 held-out loops; by v0.36.0 (b960a1f), whose bytes v0.37.0 renders.
   - `corpus <c>/gen-dad4f44 20000 4 aug gen meters overlaps sampled <n> seed 1`
 - `gen-feaef3e-s<k>`, k from 14 to 31, pass k - 10's own (pass 21 the notes
-  model's alone): deleted but s30, the frozen pair's; by v0.37.0 (feaef3e).
+  model's alone): deleted; by v0.37.0 (d36fb92).
   - `corpus <c>/gen-feaef3e-s<k> 10000 4 aug gen meters overlaps sampled <n> seed <k>`
 - `clean-feaef3e`, pass 1 alone, then a fifth of every pass's windows: kept; by v0.37.0.
   - `corpus <c>/clean-feaef3e 8000 4 gen meters overlaps 0.75 sampled <n> seed 3`
-- `engine-dad4f44`, no pass of the chain: kept; by v0.36.0.
+- `engine-dad4f44`, no pass of the chain: deleted; by v0.36.0.
   - `corpus <c>/engine-dad4f44 6000 4 aug gen meters overlaps seed 2`
 - `fit-gen-s1001`, the judge's rows, and `fit-gen-s1002`, the thresholds' search,
   training nothing: kept; by v0.37.0.
@@ -558,12 +556,12 @@ To write your own:
   find voices for a recording's lines, and `write` exports any voice as a
   document to start from. Every registered tonal voice plays the arranged
   parts: by its family where `voiceFamilies` in `tune.go` names one, else as
-  any part's.
+  any part's but a band's.
 - **Music.** The generator writes every loop: no pattern a session holds, a
   bank's or yours, plays in a corpus.
-- **Tempos and keys.** `TEMPOS` sets the spread; the keys cycle the roots and
-  scales the engine knows. A piece whose tempo the sequencer's range does not
-  hold reads at a multiple.
+- **Tempos and keys.** `TEMPOS` sets the spread; the keys are drawn among
+  the roots and scales the engine knows. A piece whose tempo the sequencer's
+  range does not hold reads at a multiple.
 - **Rooms, mixes, saturation, tuning.** `AUG` is on by default and is what
   stands between the synthesizer and a recording: leave it on for anything a
   recording will be ripped with; turn it off only to measure the clean case.
@@ -589,7 +587,7 @@ To write your own:
   hear each recording through a guitar amplifier's drive and a rendered loop's
   room, drawn by `seed`, §3's drive and room), and
   `train.py --mix <dir>:<share>` draws that share of the windows from it,
-  labeled by the MIDI's notes, velocities and hits, a tom's or a cymbal's an
+  labeled by the MIDI's notes, velocities and hits, a tom's or a crash's an
   onset of no drum, every hit the drums', the voices unknown, and `--over
   <dir>:<share>` lays a corpus of drums alone over loops where nothing is struck
   in that share of the windows, a strike labeled only where it stands out of
@@ -813,8 +811,7 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
   hit its label leaves out asks nothing where it falls, as for `struck`.
 - **They join the loss as one head**, their mean beside the drums' three lines in one,
   a hit weighing 8 against a frame without one, as for `struck`. They stay out of
-  `decoders`, so they neither pick the step nor steer a pass that carries on: no rip
-  reads them.
+  `decoders`, so they neither pick the step nor steer a pass that carries on.
 - **They grow onto a model without them**: `--init` from its checkpoint starts their
   three rows of the output layer fresh and carries every other weight, the run's first
   line saying `its heads but tom, hat, cymbal, which start fresh`. Three heads of one
@@ -1032,20 +1029,21 @@ The trainer's rules for the band frames and their layout, for what plays each
 pitch, for the beat and the bar line, for what is struck, for a list's velocities, for the batches,
 for growing the long convolutions and for `datacheck.py` are tests of their own, with no corpus, on
 the CPU whatever the machine has: `python3 -m unittest discover tool/rip-train`,
-a minute and a half on four cores, half of it the passes that carry on. One hears
-a grown notes model's file through the transformer module stapes' `go.mod` names,
-which `go` must have (`go mod download`), and holds it to the forward in float64.
+a minute and a half on four cores, half of it the passes that carry on. Two hear
+a file through the transformer module stapes' `go.mod` names, which `go` must have
+(`go mod download`), and hold it to the forward in float64: a grown notes model's,
+and a frame model's with a block's convolution or a gate.
 
-It writes the file's version 6, which states the band frames' layout as a
-constant after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s
-cell net, no bins for its regions to pool, and needs audio v0.30.0 (transformer
-v0.7.0), and a frame model with a block's convolution or a gate version 7, which
-needs transformer v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads
-nothing of it, from v0.49.0 but the struck heads. Audio refuses a file of another layout or of none, naming its own,
-and a file without a head its specs name but a notes model's cents head, which a
-probe's file lacks; the measure is a frame head of one value whose weights are
-zero and whose bias is the measure.
-A change to either side is a change to both: check a random model's outputs on
-a corpus loop from the two before trusting a trained file, as the module's
-[agent notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
+It writes the file's version 6, which states the band frames' layout as a constant
+after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no
+bins for its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a
+frame model with a block's convolution or a gate version 7, which needs transformer
+v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads nothing
+of it, from v0.49.0 but the struck heads and from v0.58.1 a kit's pieces. Audio
+refuses a file of another layout or of none, naming its own, and a file without a head
+its specs name but a notes model's cents head, which a probe's file lacks; the measure
+is a frame head of one value whose weights are zero and whose bias is the measure. A
+change to either side is a change to both: check a random model's outputs on a corpus
+loop from the two before trusting a trained file, as the module's [agent
+notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
 describe.

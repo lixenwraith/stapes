@@ -913,9 +913,11 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   run under it, and the session and `stat` name it. It names the row's version
   and the digests `rows.json` names (version 2; of a directory of version 1, the
   notes weights' checksum, version 1): a pass that trains other heads alone on
-  either model leaves it, and another trunk or a new row refuses it by name, the
-  installed scores judging until it is fitted again; remove the file, and write
-  the root's bundle again where it holds one, to go back to them.
+  either model leaves it, a row grown since is read to the values its version
+  holds, as audio builds every row version on the one before, and another trunk
+  or a row version audio does not build refuses it by name, the installed scores
+  judging until it is fitted again; remove the file, and write the root's bundle
+  again where it holds one, to go back to them.
 
 ## Parity
 

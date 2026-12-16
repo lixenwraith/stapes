@@ -2049,7 +2049,8 @@ rules in its place, a small network a stage over a strike's row ([Rip
 design](rip-design.md) §7). The trainer's [README](../tool/rip-train/README.md#a-judge)
 gives the procedure and [audio
 §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)
-the row's layout, 544 `float32` in version 1.
+the row's layout: 570 `float32` in version 2, version 1's 544 and then the cents at
+the strike's pitch and the error stated for them, over the row's 13 frames each.
 
 `rows <dir> from <list|corpus dir>` writes a directory. Its `rows.json` names the
 kind, and a directory holds one: `version` 2, `row_version`, `row_size`, and
@@ -2064,10 +2065,10 @@ recording is two files named by the first eight bytes of its audio's SHA-256. It
 ```
 offset  size          field
 0       u32           rows, a strike over a half each
-4       u32           values a row, 544
-8       4 x 544       row 0: the eleven terms the installed score weighs, then the
+4       u32           values a row, 570 (version 1: 544)
+8       4 x 570       row 0: the eleven terms the installed score weighs, then the
                       heads around the strike
-2184    ...           row 1
+2288    ...           row 1 (version 1: at 2184)
 ```
 
 Its `.json` file labels them, a strike a row in the same order:
@@ -2086,37 +2087,40 @@ Its `.json` file labels them, a strike a row in the same order:
 - `kept` is the installed verdict.
 
 `judge.py --rows <dir>... --leave-out <condition>... --out ripjudge.bin` fits a
-network a stage and writes the file audio's `LoadRipJudge` reads, 1,257,016 bytes at
-hidden layers of 256 and 64:
+network a stage on the row `rows.json` names and writes the file audio's
+`LoadRipJudge` reads. At hidden layers of 256 and 64 it is 1,310,680 bytes over
+rows of version 2 and 1,257,016 over version 1, at these offsets in each:
 
 ```
-offset   size        field
-0        4 bytes     magic "VIFJ"
-4        u32         version 2
-8        u32         row version 1
-12       u32         row size 544
-16       u32         first hidden layer 256
-20       u32         second hidden layer 64
-24       u64         the notes model's digest, as rows.json names it
-32       u64         the frame model's digest
-40       544         the reported stage: mean
-2216     544         spread
-4392     256 x 544   w1, an output's inputs together
-561448   256         b1
-562472   64 x 256    w2
-628008   64          b2
-628264   64          w3
-628520   1           b3
-628524               the dropped stage, the same eight again
-1257008  u64         FNV-1a 64 of every byte before it
+row 2    row 1    size        field
+0        0        4 bytes     magic "VIFJ"
+4        4        u32         version 2
+8        8        u32         row version, 2 or 1
+12       12       u32         row size, 570 or 544
+16       16       u32         first hidden layer 256
+20       20       u32         second hidden layer 64
+24       24       u64         the notes model's digest, as rows.json names it
+32       32       u64         the frame model's digest
+40       40       row size    the reported stage: mean
+2320     2216     row size    spread
+4600     4392     256 x row   w1, an output's inputs together
+588280   561448   256         b1
+589304   562472   64 x 256    w2
+654840   628008   64          b2
+655096   628264   64          w3
+655352   628520   1           b3
+655356   628524               the dropped stage, the same eight again
+1310672  1257008  u64         FNV-1a 64 of every byte before it
 ```
 
 Rows of a manifest of version 1 give a file of version 1, the notes weights'
 checksum at 24 in place of the two digests, every offset after it 8 less.
 
 A stage's odds for a row are the sigmoid of `w3 · relu(w2 · relu(w1 · (row - mean) /
-spread + b1) + b2) + b3`, in `float32`, and a strike stands at a half or more. The
-file names the row and the heads it was read through, so audio refuses it beside
-models whose heads the row reads are other weights, naming the model, and keeps it
-through a pass that trains other heads alone: a new trunk means new rows and a new
-fit. In the stapes root the file is `ripjudge.bin`, beside `ripnotes.bin`.
+spread + b1) + b2) + b3`, in `float32`, over the row's first values, as many as its
+row version holds, and a strike stands at a half or more: a judge fitted on version
+1 rules on the rows audio builds now as it did. The file names the row and the
+heads it was read through, so audio refuses it beside models whose heads the row
+reads are other weights, naming the model, and keeps it through a pass that trains
+other heads alone: a new trunk means new rows and a new fit. In the stapes root the
+file is `ripjudge.bin`, beside `ripnotes.bin`.

@@ -25,6 +25,7 @@ import torch
 
 import average
 import datacheck
+import judge
 import mixes
 import ripmodels
 import table
@@ -2312,6 +2313,74 @@ class TheMixes(unittest.TestCase):
         self.assertEqual((mix["beats"], mix["downbeats"]), (g["beats"], g["downbeats"]))
         self.assertTrue(all(min(abs(x - y) for y in mix["downbeats"]) <= mixes.TOL for x in k["downbeats"]))
         self.assertNotIn("beats", self.read(os.path.join(out, "a", f"{free[0]}-gk.json")))
+
+# what audio's LoadRipJudge makes of a judge's file beside heads of the digests named, in hex: nothing where it loads
+JUDGED_GO = """package main
+
+import (
+	"os"
+	"strconv"
+
+	"github.com/lixenwraith/audio"
+)
+
+func main() {
+	notes, err := strconv.ParseUint(os.Args[2], 16, 64)
+	if err != nil {
+		panic(err)
+	}
+	frame, err := strconv.ParseUint(os.Args[3], 16, 64)
+	if err != nil {
+		panic(err)
+	}
+	f, err := os.Open(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	if _, err := audio.LoadRipJudge(f, audio.RipWeights{Notes: notes, Frame: frame}); err != nil {
+		panic(err)
+	}
+}
+"""
+
+
+class TheJudge(unittest.TestCase):
+    def test_a_rows_directory_gives_a_judge_of_its_row_that_audio_loads(self):
+        """A rows directory as stapes' rows verb writes it, of audio's row version 1 (544 values a row) or 2 (570), is
+        fitted into a file that names that row and the digests its rows.json names, which audio's LoadRipJudge, at
+        the version stapes' go.mod names, loads beside heads of those digests."""
+        go = shutil.which("go")
+        if go is None:
+            self.skipTest("no go here to load the judge with")
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+        digests = ("1122334455667788", "99aabbccddeeff00")
+        with tempfile.TemporaryDirectory() as d:
+            prog = os.path.join(d, "judged.go")
+            with open(prog, "w") as f:
+                f.write(JUDGED_GO)
+            for version, size in ((1, 544), (2, 570)):
+                with self.subTest(row_version=version):
+                    rows = os.path.join(d, f"rows{version}")
+                    os.mkdir(rows)
+                    with open(os.path.join(rows, "rows.json"), "w") as f:
+                        json.dump({"version": 2, "row_version": version, "row_size": size, "notes_digest": digests[0], "frame_digest": digests[1]}, f)
+                    rng = np.random.default_rng(version)
+                    for name, cond in (("a", "fit"), ("b", "out")):  # each with both stages and both labels
+                        n = 40
+                        with open(os.path.join(rows, name + ".rows"), "wb") as f:
+                            f.write(struct.pack("<II", n, size) + rng.standard_normal((n, size)).astype("<f4").tobytes())
+                        strikes = [{"frame": 10 * k, "midi": 48 + k % 24, "reported": k % 2 == 0, "right": k % 3 == 0, "kept": k % 4 == 0} for k in range(n)]
+                        with open(os.path.join(rows, name + ".json"), "w") as f:
+                            json.dump({"source": name + ".wav", "condition": cond, "given": 14, "unanswered": 0, "strikes": strikes}, f)
+                    out = os.path.join(d, f"judge{version}.bin")
+                    argv = ["judge.py", "--rows", rows, "--leave-out", "out", "--out", out, "--device", "cpu"]
+                    with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+                        judge.main()
+                    with open(out, "rb") as f:
+                        self.assertEqual(struct.unpack("<4s3I", f.read(16)), (b"VIFJ", 2, version, size))
+                    got = subprocess.run([go, "run", prog, out, *digests], cwd=root, capture_output=True, text=True)
+                    self.assertEqual(got.returncode, 0, got.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

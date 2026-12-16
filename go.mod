@@ -3,7 +3,7 @@ module github.com/lixenwraith/stapes
 go 1.27.4
 
 require (
-	github.com/lixenwraith/audio v0.63.1
+	github.com/lixenwraith/audio v0.65.0
 	github.com/lixenwraith/color v0.1.9
 	github.com/lixenwraith/genetic v0.4.1
 	github.com/lixenwraith/terminal v0.13.0

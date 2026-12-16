@@ -4569,9 +4569,9 @@ func readRows(t *testing.T, dir string) (recs map[string]rowsRecording, rows map
 
 // TestRowsWritesEachStrikesRowAsTheRipReadIt: rows refuses with no model; with
 // one it rips a list's recording and writes every strike's row as the rip's
-// read gives it, with its stage, start, pitch and installed verdict, a strike
-// right where the truth has its note, under the notes weights' checksum; a
-// second run keeps the recording, and rows of other weights are refused there.
+// read gives it, its stage, start, pitch and installed verdict, right where the
+// truth has its note, under the digests of the heads the row reads; a second
+// run keeps the recording, and rows of other weights are refused there.
 func TestRowsWritesEachStrikesRowAsTheRipReadIt(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)

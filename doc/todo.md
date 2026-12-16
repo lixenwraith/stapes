@@ -783,9 +783,9 @@ measures it against the offline rip of the same recording, the measurement a
   still matches them untimed, through a fitted map and the transposition that
   matches most (`MatchNotes`): timed, as `truth ... timed` matches, a stream
   that hears late or a semitone off counts as wrong.
-- The stream's own reads (`Frames`, `Open`) are for the view; `live` does not
-  ask for them, so a recording does not yet check them through a trained
-  model.
+- The stream's own reads (`Frames`, `Open`) are for the view; `live` asks only
+  how many bars are open, on a screen, so a recording does not yet check them
+  through a trained model.
 - Next, since the bar grid waits on it and not on the ear: a recording is
   read in sections, tempo, meter, phase and key decided a part at a time and
   again at every bar until two decisions agree, nothing carried across a
@@ -840,14 +840,13 @@ rip are in place; what remains:
 3. Several voices in a register: where no note is told who plays it, the melody
    register's notes are parted into two lines by pitch, length and strength, the
    lead the busier line or the one the listener names (`rip ... lead`); a color
-   per note as one more
-   thing a line keeps in `streams`, from `RipNote.Bright`, an unmeasured note
-   (`RipUnmeasured`, its fundamental under a concurrent note's partial
-   throughout) costing a neutral amount; if the unmeasured share matters
-   there, subtract the covering partial, estimated from its own note's
+   per note as one more thing a line keeps in `streams`, from `RipNote.Bright`,
+   an unmeasured note (`RipUnmeasured`, its fundamental under a concurrent
+   note's partial throughout) costing a neutral amount; if the unmeasured share
+   matters there, subtract the covering partial, estimated from its own note's
    spectrum, and measure it against the rhythm truth; a third line, and a
-   chord's inner notes, are then not heard. The bass register's rows end at E3 and
-   the bass decoder reaches A3 over the melody's rows; a line that lives
+   chord's inner notes, are then not heard. The bass register's rows end at E3
+   and the bass decoder reaches A3 over the melody's rows; a line that lives
    around the join is still heard on two scales.
 4. The fit hears a note's window as the mix of what plays in it, each part at a
    gain of its own (`mixDistance`): fit on the frames a trained front end
@@ -1116,13 +1115,12 @@ minutes each ([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left
 
 - Beside the lag's and the silent hit's fits below, the heaviest set the
   shortest a job can be: the judge 269 s, a kit's passes 207 s, `fits` 177 s,
-  `live` 162 s, the fitted and refined song 152 s. Each runs what its rule takes at
-  the least. The refinement's
-  every judge renders and hears the whole song; the judge test's time is the
-  rip's accounting (`RipFrames.account`), which only audio shortens, a third of
-  it plain the walk for a loop the judge and the installed scores rule apart
-  (`truthFixture`'s `holds`); `live` hears twelve seconds through two ears, each
-  a stream and two rips.
+  `live` 162 s, the fitted and refined song 152 s. Each runs what its rule takes
+  at the least. The refinement's every judge renders and hears the whole song;
+  the judge test's time is the rip's accounting (`RipFrames.account`), which
+  only audio shortens, a third of it plain the walk for a loop the judge and the
+  installed scores rule apart (`truthFixture`'s `holds`); `live` hears twelve
+  seconds through two ears, each a stream and two rips.
 - Two splits were weighed and not taken, since each takes tests from the
   detector. Racing the light tests alone and running every test plain: the 27
   tests that render or hear audio for half a second skip under `-short`, and

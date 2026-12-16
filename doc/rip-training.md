@@ -466,13 +466,13 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    its beats and bar lines where the tempos put them: all 5,368 bar lines the drums
    play over carry a kick.
 9. **Meters.** `meters` draws a loop's meter by share (`corpusMeters`): 4/4 75%, three
-   loops in four as in the music heard most, and the rest, 3/4
-   6%, 6/8 5%, 12/8 4%, 2/4 3.5%, 7/8 3.5% (2+2+3, 3+2+2 or 2+3+2 eighths), 5/4 3%
-   (3+2 or 2+3), and starts three loops in ten part-way into a bar: half an anacrusis,
-   the melody leading in, the rest cut out of the music at a pulse, half of them half
-   a pulse further in. Of the 1,478: 1,136 in 4/4, 94 3/4, 78 6/8, 47 12/8, 44 2/4,
-   33 7/8 and 46 5/4; 413 start part-way. The label names the meter and lists a bar
-   line every bar's beats, a part-way start less than a bar's before its first.
+   loops in four as in the music heard most, and the rest, 3/4 6%, 6/8 5%, 12/8 4%, 2/4
+   3.5%, 7/8 3.5% (2+2+3, 3+2+2 or 2+3+2 eighths), 5/4 3% (3+2 or 2+3), and starts three
+   loops in ten part-way into a bar: half an anacrusis, the melody leading in, the rest
+   cut out of the music at a pulse, half of them half a pulse further in. Of the 1,478:
+   1,136 in 4/4, 94 3/4, 78 6/8, 47 12/8, 44 2/4, 33 7/8 and 46 5/4; 413 start part-way.
+   The label names the meter and lists a bar line every bar's beats, a part-way start
+   less than a bar's before its first.
 10. **Sections and tempos.** A quarter of the arranged loops (`sectionShare`) run as
     two sections, as music turns from a verse to a chorus: each a corpus's `bars` to
     twice them, so a loop of four bars runs 8 to 16, one 6 to 20 dB under the other,
@@ -1771,24 +1771,25 @@ Each constant comes from a procedure, and each procedure has its test (`TheRate`
 
 ## 9. The weight file
 
-[Transformer's format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md)
-is the contract. All numbers are little-endian. An FNV-1a 64 of every byte before it
-ends the file. The checksum catches damage, not tampering. A file only ever holds
-numbers, and `Load` checks its shape against its tensors. The trainer writes version 6:
-a `kind` word after the version, 0 for the frame model, seventeen heads, `beat`,
-`downbeat`, `struck` and `struckvel` of one value each after `family` and a kit's three
-pieces of one value each after them, an `out.weight` of 410 x 256 (fourteen and 407 x 256
-in a file of no pieces), and after the heads the constants it states, a count and for each
-a name and a float32: one, `layout`, the layout of the frames it hears, 1 (audio's
-`ripmodels.Layout`, §2). Audio refuses a file of another layout, or of none, by name, and
-so do the trainer's `--init` and `average.py`; it loads a
-frame model that holds `FrameSpec`'s heads by name wherever its file lays them, reads a kit's
-three pieces where a file gives all three (from v0.58.1, `HeadTom`, `HeadHat`, `HeadCymbal`),
-and reads nothing of a head it does not know.
-A frame model with a block's convolution or a gate writes version 7, the kernel and the
-gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`, `conv.depth`,
-`conv.ln2` and `conv.down` after its attention's and, with the gate, an `ff1` of twice
-`--ffn`, which needs transformer v0.9.0; one of neither writes 6, the bytes it did before.
+[Transformer's
+format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md) is the
+contract. All numbers are little-endian. An FNV-1a 64 of every byte before it ends the
+file. The checksum catches damage, not tampering. A file only ever holds numbers, and
+`Load` checks its shape against its tensors. The trainer writes version 6: a `kind` word
+after the version, 0 for the frame model, seventeen heads, `beat`, `downbeat`, `struck`
+and `struckvel` of one value each after `family` and a kit's three pieces of one value
+each after them, an `out.weight` of 410 x 256 (fourteen and 407 x 256 in a file of no
+pieces), and after the heads the constants it states, a count and for each a name and a
+float32: one, `layout`, the layout of the frames it hears, 1 (audio's
+`ripmodels.Layout`, §2). Audio refuses a file of another layout, or of none, by name,
+and so do the trainer's `--init` and `average.py`; it loads a frame model that holds
+`FrameSpec`'s heads by name wherever its file lays them, reads a kit's three pieces
+where a file gives all three (from v0.58.1, `HeadTom`, `HeadHat`, `HeadCymbal`), and
+reads nothing of a head it does not know. A frame model with a block's convolution or a
+gate writes version 7, the kernel and the gate (0 none, 1 GeGLU) after the towers, each
+block's `conv.ln1`, `conv.up`, `conv.depth`, `conv.ln2` and `conv.down` after its
+attention's and, with the gate, an `ff1` of twice `--ffn`, which needs transformer
+v0.9.0; one of neither writes 6, the bytes it did before.
 
 `--pitchnet` writes the same version, whose `kind` word, 1, makes the notes model
 transformer's cell net. Its sizes follow, from `bins` to the frame path's dilation and
@@ -1812,20 +1813,20 @@ a.pt` turns a `.pt` of either model into its file.
 
 `ripmodels`' `FrontEnd.Hear` runs a recording's frames through each model a step at a
 time, a notes model's as their harmonic stack, built in Go as §4 builds it, for the
-scores `Forward` gives over the whole, takes the sigmoid of
-each head and fills `RipFrames`, the same fields the analysis fills, and from a cents
-head `Cents`, a hundred times each offset, and `CentsError`, a hundred times e to each
-log error. What plays each pitch it keeps at each frame's twelve most salient pitches
-alone, as bytes: the softmax of the family's and of the wave's scores and the sigmoid of
-the genes (`RipFrames.VoiceAt`, `Voices`), and the measure once (`Sure`). A frame model's
-beat and downbeat heads fill `RipFrames.Beat` and `Downbeat`, and where the frames carry
-both, the tempo and the beats are read from the beat head and the bar lines from the
-downbeat head beside the cues' rules ([audio
+scores `Forward` gives over the whole, takes the sigmoid of each head and fills
+`RipFrames`, the same fields the analysis fills, and from a cents head `Cents`, a
+hundred times each offset, and `CentsError`, a hundred times e to each log error. What
+plays each pitch it keeps at each frame's twelve most salient pitches alone, as bytes:
+the softmax of the family's and of the wave's scores and the sigmoid of the genes
+(`RipFrames.VoiceAt`, `Voices`), and the measure once (`Sure`). A frame model's beat and
+downbeat heads fill `RipFrames.Beat` and `Downbeat`, and where the frames carry both,
+the tempo and the beats are read from the beat head and the bar lines from the downbeat
+head beside the cues' rules ([audio
 §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)).
-Its struck heads fill `RipFrames.Struck` and `StruckVel`, whose peaks over `struck` are the
-rip's strikes (`Rip.Struck`), which no bar holds. A kit's pieces fill `RipFrames.Pieces`, by
-which a rip names a tom and a cymbal among those strikes and the hihat's hits
-(`pieceHits`); they strike nothing alone.
+Its struck heads fill `RipFrames.Struck` and `StruckVel`, whose peaks over `struck` are
+the rip's strikes (`Rip.Struck`), which no bar holds. A kit's pieces fill
+`RipFrames.Pieces`, by which a rip names a tom and a cymbal among those strikes and the
+hihat's hits (`pieceHits`); they strike nothing alone.
 
 The decoders then read the frames: hits by peak picking, both registers' notes by strike
 peaks, the bass's hidden path kept only where no strike sounds. `strike` and
@@ -1948,12 +1949,12 @@ and 2/4 and 4/4 (7).
 `tool/rip-train/pipeline.sh readback table` reads a pair on recordings no fit saw, a
 kind of sound a condition of its list, and writes one table: the models alone, under
 their judge, and under each set a search kept for a kind, each row `tune 2 1 truth`'s
-figures before its search ([rip-train](../tool/rip-train/README.md)). A change to what
-a rip writes is read so before it merges, first on a list of mixes (`MIXES`, the table's
-first rows), then each kind beside what it read before. The
-pair in use, its judge fitted on the rows this build writes, on 20 clips of a guitarist
-and 100 takes of five singers no model heard, 185 generated loops of a seed no round
-drew and 40 of E-GMD's test takes, whose drummers its train split shares:
+figures before its search ([rip-train](../tool/rip-train/README.md)). A change to what a
+rip writes is read so before it merges, first on a list of mixes (`MIXES`, the table's
+first rows), then each kind beside what it read before. The pair in use, its judge
+fitted on the rows this build writes, on 20 clips of a guitarist and 100 takes of five
+singers no model heard, 185 generated loops of a seed no round drew and 40 of E-GMD's
+test takes, whose drummers its train split shares:
 
 ```
 kind       set          notes   ends     ends right  loudness  drums   bars  parts    key  chords

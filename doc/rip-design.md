@@ -99,21 +99,20 @@ flowchart TD
      recording starts with on its nearest step, stated at the start. Where the
      frames carry the beat and the downbeat head, they are read by their level
      as a plain tracker reads them: the tempo is how the beat head repeats,
-     under the same prior, cut to the finest beat it marks, its halves or
-     thirds where they stand near its beats' height, and the beats are
-     tracked on it; a line falls every
-     bar's beats from the place where the downbeat head, summed over the whole
-     clip, stands highest over its mean beat, weighed beside the cues, which
-     decide where its margin is small, the head never read at a beat on the
-     clip's last frames. The meter is chosen by the cues' margins, with two
-     rules of the heads' own: six beats are read against four only where the
+     under the same prior, cut to the finest beat it marks, its halves or thirds
+     where they stand near its beats' height, and the beats are tracked on it; a
+     line falls every bar's beats from the place where the downbeat head, summed
+     over the whole clip, stands highest over its mean beat, weighed beside the
+     cues, which decide where its margin is small, the head never read at a beat
+     on the clip's last frames. The meter is chosen by the cues' margins, with
+     two rules of the heads' own: six beats are read against four only where the
      head stands at their lines over four's, as a head that marks the half bar
      marks both alike, and no reading is told by how it repeats under six bars.
      A pickup bar opens on a beat the head marks as on a sound, and a clip the
      heads give no reading of is the cues'. The key and each bar's chord come
-     from the chroma, the hits from each drum's
-     onsets, a drum the frame model is never sure of silent, and a tom's and a
-     cymbal's from what is struck where it names a kit's pieces (`pieceHits`).
+     from the chroma, the hits from each drum's onsets, a drum the frame model
+     is never sure of silent, and a tom's and a cymbal's from what is struck
+     where it names a kit's pieces (`pieceHits`).
    - **The notes.** Where the front end hears each pitch struck, both
      registers' notes start where a strike peaks over `strike` (`strike_low`
      under E3), as hard as it was struck, and last while the pitch sounds or
@@ -271,24 +270,23 @@ on its bar line (`song <name> play`), and renders one offline (`song <name>
 ## 3. Learning
 
 - **Corpus.** The engine renders it (`corpus`): arranged loops (below) across
-  tempos and keys, each with its WAV, its band
-  frames and its events in frames, with the wave and genes of the voice each note
-  was played with. Labels cost nothing and are exact. What it lacks: chance steps
-  as optional targets, and recordings played from public-domain scores and held
-  out with them, so neither a model nor a tuned set learns the synthesizer
-  ([todo](todo.md#tune-the-rip)). The generative lead is left out: the sequencer
-  writes its notes bar by bar as it plays, so no label read off the pattern
-  holds them.
-  Every event carries the family it sounds as (`families` in the manifest):
-  the engine's voices by one table, a voice redrawn far from every bank voice
-  unknown, NSynth's instruments by name (`sampled`), and a recording's notes
-  by its list's `family` cell or, without one, each note's MIDI program, every
-  part of the file included (`corpus <dir> from`). A recorded note's velocity
-  is its MIDI's, or none where its list's `velocity` cell is `none`, the word
-  for a set whose MIDI velocities say nothing, which asks the velocity heads
-  nothing, or where it is `measured` the velocity at which the engine would
-  play the note as loud as the recording does, none where the notes sounding
-  with it hide its level ([Rip training §3](rip-training.md#a-recordings-velocities)).
+  tempos and keys, each with its WAV, its band frames and its events in frames,
+  with the wave and genes of the voice each note was played with. Labels cost
+  nothing and are exact. What it lacks: chance steps as optional targets, and
+  recordings played from public-domain scores and held out with them, so neither
+  a model nor a tuned set learns the synthesizer ([todo](todo.md#tune-the-rip)).
+  The generative lead is left out: the sequencer writes its notes bar by bar as
+  it plays, so no label read off the pattern holds them. Every event carries the
+  family it sounds as (`families` in the manifest): the engine's voices by one
+  table, a voice redrawn far from every bank voice unknown, NSynth's instruments
+  by name (`sampled`), and a recording's notes by its list's `family` cell or,
+  without one, each note's MIDI program, every part of the file included
+  (`corpus <dir> from`). A recorded note's velocity is its MIDI's, or none where
+  its list's `velocity` cell is `none`, the word for a set whose MIDI velocities
+  say nothing, which asks the velocity heads nothing, or where it is `measured`
+  the velocity at which the engine would play the note as loud as the recording
+  does, none where the notes sounding with it hide its level ([Rip training
+  §3](rip-training.md#a-recordings-velocities)).
 - **Augmentation.** `corpus ... aug` puts a room and a mix behind each loop,
   drawn per loop: a gain and a swell of up to 6 dB, for half the loops a
   one-pole low-pass at 4 to 11 kHz, two equalizer bands within 6 dB from 80 Hz
@@ -490,9 +488,9 @@ and the checkpoint earn their keep.
      into a part it has nothing to do with.
    - A corpus or a fit takes the engine's generated parts and mixes, the
      public-domain scores it renders and the sets the [credits](../CREDITS.md)
-     list as training; those they list as measuring only measure. A round's notes
-     name every collection it took, for the credits.
-   Code alone, a thread each, in parallel:
+     list as training; those they list as measuring only measure. A round's
+     notes name every collection it took, for the credits. Code alone, a thread
+     each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.
      `Agreement` counts every note as one line (`All`) and `MatchNotes`
      matches a truth on the recording's own clock without a map (`timed`);

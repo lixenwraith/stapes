@@ -20,10 +20,9 @@ own files.
 
 ## The order
 
-1. A set lands under one folder (`datasets/fetch.sh` fetches NSynth and E-GMD,
-   its audio by `datasets/egmd/batches.tsv`, which the tree does not hold) and is
-   looked at before anything is read from it: `datasets/wavscan.py <set>
-   datasets/logs/<set>-wavscan.tsv`, that folder made first.
+1. A set lands under one folder (`datasets/fetch.sh` fetches NSynth and E-GMD, its audio by
+   `datasets/egmd/batches.tsv`, which the tree does not hold) and is looked at before anything is read from it:
+   `datasets/wavscan.py <set> datasets/logs/<set>-wavscan.tsv`, that folder made first.
 2. GuitarSet: `labels/guitar.py <out dir>`, then `audit/guitarcount.py <out
    dir>/guitar-list.csv`. Its pickup, for a list of takes and their labels:
    `labels/pickup.py sum <out dir> <takes list>`, then `corpus <dir> from <out
@@ -56,11 +55,9 @@ own files.
    (`audit/corpusheard.py`), and heard on `audit/loop_sheet.py`'s page, or
    `audit/from_sheet.py`'s where it is made from recordings.
 
-A tool writes only where its arguments say. The sets' folders come from the
-environment, each with the default of the machine the labels were made on:
-`VOCALSET`, `GUITARSET`, `MUSICNET` and `VOCADITO`. A rendered take's sound
-follows the engine the renderer is built on, so a fit is run on the draws its
-own build rendered.
+A tool writes only where its arguments say. The sets' folders come from the environment, each with the default of the
+machine the labels were made on: `VOCALSET`, `GUITARSET`, `MUSICNET` and `VOCADITO`. A rendered take's sound follows
+the engine the renderer is built on, so a fit is run on the draws its own build rendered.
 
 ## What a label is refused for
 
@@ -92,8 +89,8 @@ at its pitch.
 
 ## The tools
 
-Each file's own header is five lines; what it does at length is here, but for
-`datasets/fetch.sh` and `labels/measured.py`, whose headers hold it.
+Each file's own header is five lines; what it does at length is here, but for `datasets/fetch.sh` and
+`labels/measured.py`, whose headers hold it.
 
 ### labels/label.py
 

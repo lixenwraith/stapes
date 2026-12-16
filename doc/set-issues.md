@@ -16,6 +16,7 @@ against the set's archive and mended at its source.
   the largest sample of a file against the largest a 16-bit file can hold.
 - Every entry was measured on the day it gives, in November and December 2026, on the files alone; none is taken from an
   earlier reading. An entry is added when a fault is found, and a count taken on a part of a set says so.
+- What was read and found right, and what was not read yet, closes the page, so that no check is run twice.
 - Three readings come back below. An **onset curve** is the rise of a recording's log spectrum, summed over its bins, in
   windows of 1,024 samples every 256 (2,048 every 512 for MusicNet). A MIDI file's **lag** is the shift, within 2 s, at
   which its note starts meet the most of that curve, and it **stands out** by how far that shift's score lies over the
@@ -212,11 +213,45 @@ Found wrong:
       - `organ_electronic_107`: right to 66, 12 under from 76 (138 of 305).
   - A label taken from these names asks a key an octave or two over what sounds. A user of the set would want to refuse
     those files, or name them by their sound.
+- **Instruments that sound an octave or two over the pitch their files name** (16 December 2026; the training split).
+  - **The measure:** the power at the multiples of the named pitch that such a sound does not have (1, 3 and 5 for an
+    octave; 1, 2, 3, 5, 6 and 7 for two) against that at those it has (2, 4 and 6; 4 and 8), in half a second from 0.1
+    s. 20 dB or more under is a file that sounds over its name. Of up to 60 files of each of the 953 instruments, 27
+    instruments hold three such in ten or more.
+  - **How they were confirmed:** on every file of those 27, by the same measure with the half-partials among what is
+    missing, and by the pitch at the shortest lag at which the autocorrelation comes within 0.05 of its highest peak,
+    looked for from 14 semitones under the name to 30 over. Both say it of the 25 named here.
+  - **The whole range:** `flute_acoustic_014` (185 files), `flute_acoustic_020` (185) and `keyboard_electronic_092`
+    (88) an octave over, `flute_acoustic_003` (245) two; by both measures in 0.99, 0.94, 0.83 and 0.97 of their files.
+    The keyboard's others are 15 of its highest keys, from 74 up.
+  - **The low range,** every file there:
+    - an octave over: `organ_electronic_003`, `_023`, `_033`, `_035`, `_045`, `_097`, `_098` and `_109` from 24 to 47,
+      `_022` from 36 to 59, `_060` from 24 to 41, `_009` and `_081` from 24 to 35; `mallet_acoustic_037` from 36 to 54
+    - two octaves over: `organ_electronic_006` from 24 to 47; `mallet_acoustic_038` from 21 to 60, but for its softest
+      layer
+  - **The soft layers:** `bass_synthetic_035` sounds an octave over at velocities 25, 50 and 75, every file from 21 to
+    81, and its name's pitch at 100 and 127.
+  - **Here and there,** in 0.20 to 0.50 of their files: `bass_synthetic_006` and `_082`, `guitar_electronic_027`,
+    `guitar_synthetic_006` and `mallet_electronic_000`.
+  - `flute_acoustic_003` is also one of the 208 of the entry above, by 61 of its files: with nothing at its first
+    three partials, that measure took what lies between them for a sound an octave under.
+- **Two synthetic basses 40 cents flat at every key** (16 December 2026): `bass_synthetic_023` (365 files named 24 to
+  96) and `bass_synthetic_109` (305). The pitch at the strongest peak of a file's autocorrelation, half a second from
+  0.1 s, lies a median 40 cents under the name in each; the strongest peak of the fundamental alone, 0.3 to 0.8 s into
+  the 245 files of each from 36 to 84, lies 42 and 41 under.
 
 Worth knowing:
 
 - A note's velocity is in its timbre and not in its level: over 400 pairs of an instrument and a pitch with three
   velocity layers or more, the loudest 50 ms of the hardest layer sat a median 0.1 dB from the softest's.
+- **Two synthetic basses start on another pitch than their name's** (16 December 2026), which is the patch's sound and
+  may be no fault; a label that says the named key sounds from the start is wrong about them.
+  - `bass_synthetic_012` falls into its pitch: its fundamental lies 790 to 890 cents over the name in the 60 ms from
+    0.06 s, 60 to 150 over in those from 0.12 s, and on it from 0.3 s (one file read at each of 36, 48, 60 and 72).
+  - `bass_synthetic_125` wavers about its own: 30 to 65 cents under at 0.06 s and 112 over at 0.12 s, in the same
+    four.
+  - By autocorrelation the first 0.06 s lie over 50 cents from the pitch at 0.3 s in every file that could be read
+    both times, 154 of the first (a median 510 cents) and 61 of the second (130).
 
 ## E-GMD v1.0.0
 
@@ -251,9 +286,10 @@ Musopen and Kimiko Ishizaka (12.1 hours).
 
 Found wrong, 10 December 2026:
 
-- **One test recording leaves its labels' pitch partway.** `2382` (a string quartet from the European Archive)
-  sounds 25 to 40 cents over its labels up to 72 s, where it can be read (the first 24 s and from 66 s), and 55 to 75
-  cents over from 78 to 108 s. Past half a semitone, the key that sounds is the one above the key named.
+- **One test recording leaves its labels' pitch partway.** `2382` (Beethoven's string quartet Op. 130, its second
+  movement, from the European Archive) sounds 25 to 40 cents over its labels up to 72 s, where it can be read (the
+  first 24 s and from 66 s), and 55 to 75 cents over from 78 to 108 s. Past half a semitone, the key that sounds is
+  the one above the key named.
   - **By tuning:** the shift, in steps of 5 cents, at which the labeled notes of 150 ms or more hold the most power
     in their first eight harmonics, 6 s at a time.
   - **By key:** in each 8 s up to 72 s, 0.67 to 0.83 of the labeled keys are heard. After it 0.18 to 0.45 are, and
@@ -367,19 +403,142 @@ Worth knowing:
 ## MAESTRO v3.0.0
 
 `maestro-v3.0.0.zip` (108,445,099,632 bytes), read a member at a time, each member's CRC checked against the zip's own:
-the CSV, the MIDI zip, and the train and validation recordings of 2004 and 2018; the test split was not read. Each
-recording is a Yamaha Disklavier's, its MIDI taken on the keys as it was played.
+the CSV, the MIDI zip, and the train and validation recordings of 2004, 2006, 2009, 2014 and 2018; the test split was
+not read. Each recording is a Yamaha Disklavier's, its MIDI taken on the keys as it was played.
 
-Read on 2004's 119 train and validation recordings, 12 December 2026, and nothing found wrong. Each was read in two cuts of
-90 s, 20 s in and 20 s from its end (225 cuts): its notes' median rise on the sound lies 0.0 ms from their starts (at most
-5.8 ms off), their own rise lies within a frame (11.6 ms) of them for 0.35 to 0.85 of them against 0.10 to 0.18 at random
-times, and their key is heard at their start for 0.80 to 0.99.
+Read on those five years' 504 train and validation recordings (114.5 hours, 3,817,899 notes), 2004 and 2018 on 12
+December 2026 and the others on the 14th, and nothing found wrong. Each was read in two cuts of 90 s, 20 s in and 20 s
+from its end (961 cuts, a short recording one): the median rise of its notes on the sound lies 0.0 ms from their
+starts (at most 11.6 ms off in any cut), their own rise lies within a frame (11.6 ms) of them for 0.35 to 0.88 of them
+against 0.08 to 0.20 at random times, and their key is heard at their start for 0.75 to 1.00.
 
 Worth knowing:
 
-- **Two rates:** 2004's recordings are at 44,100 Hz and 2018's at 48,000 Hz, both 16 bits on two channels.
+- **Two rates:** the recordings of 2004, 2006, 2009 and 2014 are at 44,100 Hz and 2018's at 48,000 Hz, all 16 bits on
+  two channels.
 - **A key's release is not where its note ends:** 517,023 of 2004's 762,936 notes (67.8%) sound on past their key's
-  release, held by the sustain pedal, a median 0.28 s (90th percentile 1.01 s). A label that ends a note at its note-off
-  ends two in three early; ended where the pedal next rises, cut at its key's next strike, it ends where the damper falls.
-- **In dense pedaled playing a random time finds a rise near most notes:** within four frames for 0.41 to 0.54 of them,
-  so the share of a recording's notes that rise near their start says how dense its playing is, not where its MIDI lies.
+  release, held by the sustain pedal, a median 0.28 s (90th percentile 1.01 s); in 2006, 2009, 2014 and 2018 it is
+  69.5%, 66.6%, 65.1% and 61.2%, a median 0.26 to 0.28 s. A label that ends a note at its note-off ends two in three
+  early; ended where the pedal next rises, cut at its key's next strike, it ends where the damper falls.
+- **In dense pedaled playing a random time finds a rise near most notes:** within four frames for 0.38 to 0.56 of
+  them, so the share of a recording's notes that rise near their start says how dense its playing is, not where its
+  MIDI lies.
+
+## ChoraleBricks v1.1.0
+
+The archive `01_AudioAndAnnotations.zip` of Zenodo record 20849469: 193 takes of one player each under `tracks/`, ten
+chorales on 13 wind instruments, 2.17 hours, every one 44.1 kHz mono 16-bit, each with a table of its notes (9,097 in
+all), an F0 file and an alignment table. The conducting videos were not read, nor the sheet music but for the pitches
+its CSV tables hold.
+
+Found wrong, 16 December 2026:
+
+- **Six takes name a performer the set does not list.** In `metadata_tracks.csv`, `performer_1` (4 takes: `01_fh`,
+  `01_tp`, `02_fh` and `02_tp`) and `performer_3` (2: `03_bar` and `04_bar`), all of
+  `Vulpius_DieHelleSonnLeuchtJetztHerfuer`, are not in `metadata_performers.csv`, whose names run from `performer_01`
+  to `performer_11`. `performer_01` plays the other 36 flugelhorn and trumpet takes, and `performer_03` 15 of the
+  other 22 baritone ones, so a zero is likely missing.
+- **A take an octave under its notation does not say so.** All 26 notes of `Vulpius_ChristusDerIstMeinLeben`'s
+  `01_bar` have a `pitch` 12 under their `pitch_written`, and its `comments` field is empty, where 21 other takes have
+  "Octave lower than notated" or "Octave higher than notated". Five more takes play a few notes an octave low with no
+  word of it: `Crueger_AufAufMeinHerzMitFreuden`'s `03_bcl` (10 of 54), `04_bcl` and `04_bs` (1 of 51 each),
+  `Jan_DuGrosserSchmerzensmann`'s `04_tb` (1 of 53) and `Vulpius_ChristusDerIstMeinLeben`'s `04_bs` (1 of 26). The
+  tables' `pitch` is what sounds in all of them; only the comment is missing.
+- **Nine notes start before the one before has ended,** by 3 to 35 ms, in eight takes of instruments that sound one
+  note at a time. By each note table's own times, at the later note's start:
+  - `Anonymous_AusMeinesHerzensGrunde`: `02_as` at 44.780 s, `04_tba` at 11.099 s
+  - `Crueger_AufAufMeinHerzMitFreuden`: `01_fl` at 9.639 s, `01_tp` at 43.503 and 44.153 s, `04_tba` at 21.507 s
+  - `Drese_JesuGehVoran`: `02_as` at 26.041 s; `Gesius_DuFriedensfuerstHerrJesuChrist`: `03_bar` at 18.588 s;
+    `Jan_DuGrosserSchmerzensmann`: `02_fh` at 12.492 s
+
+Nothing else: no recording is held twice (by hash) and none is clipped (the highest peak of `tracks/` is -0.4 dB),
+every path of the metadata is there, no note outlasts its recording, and every alignment table has its note table's
+notes.
+
+Worth knowing:
+
+- **A note's key is the score's, and a note may sound nearer the next one.** By the tables' `pitch_dev_cents`, 60 of
+  the 9,097 notes lie over 50 cents from their key, 40 of them among the tuba's 466. The furthest are 99 cents over
+  (`Drese_JesuGehVoran`'s `04_tba` at 19.24 s, `Vulpius_DieHelleSonnLeuchtJetztHerfuer`'s at 3.75 s) and 124 under
+  (`Crueger_AufAufMeinHerzMitFreuden`'s `04_tb` at 26.06 s).
+- **A start lies some 10 ms after the change it names.** At 2,927 changes from one key to another with no rest
+  between, the first six harmonics of the new key take over from the old one's a median 10 ms before the labeled
+  start, and within 20 ms of it in nine in ten; the tuba's, only 46, within 41. At two more no such moment was found
+  within 0.15 s.
+- **An end lies where the sound ends.** Before a rest of 0.25 s or more (1,016 notes, all but 9 read) the level has
+  fallen 20 dB a median 6 ms before the labeled end, from 42 ms before to 60 after in eight in ten.
+- The velocities are 100 (7,955 notes) and 102 (1,142) and say nothing of how loud a note was played.
+
+## KRAISLER v1.0
+
+Zenodo record 21082251: 20 cuts of pieces for violin and piano, 25 minutes, each as the violin, the piano and their
+mix, dry and with two rooms' sound (180 recordings, 44.1 kHz 16-bit), the violin's notes as a table (3,428) and the
+piano's as a Disklavier's MIDI.
+
+Found wrong, 16 December 2026:
+
+- **One cut's piano MIDI lies 27 ms before its sound:** `performance_midi/02_PF.mid`. Of 42 notes that start alone
+  (none in the 0.12 s before, and struck at over 25 of 127), the power of a note's own first three partials in
+  `02_PF_dry.wav` comes half way up a median 27 ms after its note-on, 22 to 37 ms in nine in ten. In the other 19 cuts
+  that median lies from 5 ms before to 7 after. The whole file's lag against the onset curve says the same: 30 ms,
+  against 0 to 10. A shift of the file mends it.
+
+Nothing else: no recording is held twice (by hash), none is clipped (the highest peak is -0.9 dB), the nine recordings
+of a cut are of one length, every path of the metadata is there, and no note of the violin outlasts its recording.
+
+Worth knowing:
+
+- **A violin note's start lies some 25 ms before the sound changes, and in one cut after it.** At 1,815 places where
+  one note follows another with no third near, the first three harmonics of the new key take over from the old one's a
+  median 25 ms after the labeled start, within 65 ms of it in nine in ten. By cut the median runs from 0 to 45 ms, but
+  for cut 20, where the sound changes 25 ms before (77 places). At 19 of the 1,815 no such moment was found within 0.2
+  s, at most three in a cut. Double stops were not read.
+- **A violin note's end is mostly the next note's start:** 1,906 of the 3,428 end within a millisecond of it, so such
+  an end is the score's and was not taken from the sound.
+- **The violin's table is nearly the score's part, not quite.** Counted by key, whatever the order, with tied notes as
+  one: of the 3,444 notes of the cuts' `_VN.musicxml`, 50 are not in the tables, most in cuts 02 (9), 16 (8), 08 and
+  18 (7 each), and 34 of the tables' notes are not in the score, most in 08 (11). Cuts 02, 16 and 18 hold grace notes.
+  Which of the two was played was not heard.
+- Every violin note's velocity is 127, so the set says nothing of how loud one was played.
+
+## Read and found right
+
+What was read in the same days and needs no second reading while a set's version stands: a new check begins where this
+list ends. An entry above is not repeated here.
+
+- **VocalSet:** all 3,613 recordings for format, level and clipping, and by hash; but for the three held twice and the
+  three clipped, every one is a file of its own, unclipped, at 44.1 kHz mono 16-bit. 15 November 2026.
+- **GuitarSet:** all 360 microphone recordings, the same; the starts and ends of every `note_midi` annotation, string
+  by string, which but for the seven notes named lie in order; the starts against the debleeded pickups in all 360, of
+  which 358 hold (the two others are named above); the pickups' clock against the microphone's in all 360. 15 November
+  to 8 December 2026.
+- **NSynth:** the training split's 289,205 notes are all there, each of one size, and the same bytes as the archive's
+  (15 November 2026). Of its 953 instruments, 745 hold no note an octave or more under its name (4 December), and all
+  but the 25 named above hold under three in ten that sound an octave or two over theirs (up to 60 notes of each, 16
+  December). Of the 344 reed, brass, flute, string and bass instruments, 272 sound within 35 cents of their names in
+  0.85 or more of the notes read, by two measures (up to 24 and 60 notes of each, 16 December).
+- **E-GMD:** the offset between MIDI and sound in 1,812 recordings, 1,503 of which hold one offset throughout. 10
+  December 2026.
+- **MusicNet:** the ten test recordings and the 129 of solo piano: no label starts after its recording ends, and the
+  keys labeled are the keys heard in all but the test recording named. 10 December 2026.
+- **Guitar-TECHS:** all 104 takes: the 312 files of direct input, microphone and MIDI, none held twice; formats,
+  levels and clipping of the 208 recordings, of which 207 are clean; the two recordings of a take, of one length to 3
+  ms; no note past the end of its recording but in the MIDI file of the wrong tempo. 10 and 16 December 2026.
+- **GOAT:** all 172 items: the direct inputs, the unaligned MIDI and the Guitar Pro files, none held twice; formats,
+  levels and clipping of the direct inputs, 167 of them clean; the 860 amplifier renders, each as long as its direct
+  input; the tablatures, of which no test item shares one with a training item. 10 December 2026.
+- **MAESTRO:** 2004, 2006, 2009, 2014 and 2018, all 504 train and validation recordings: every one right, by its
+  archive's CRC, its starts, its keys and its one offset. 12 and 14 December 2026.
+- **ChoraleBricks:** all 193 takes and their normalized copies, for format, level, clipping, hash and paths; their
+  note tables against the sound, the F0 files, the alignment tables and the score. 16 December 2026.
+- **KRAISLER:** all 180 recordings, the same; the piano's MIDI against its sound, right in 19 cuts of 20; the violin's
+  table against the sound and the score. 16 December 2026.
+
+Not read yet, so that nobody takes silence for a clean result:
+
+- **Levels and clipping:** E-GMD, MusicNet, MAESTRO, NSynth and GOAT's renders. **By hash:** E-GMD, MusicNet, MAESTRO,
+  and NSynth past the 48,635 notes counted above.
+- **Labels against the sound:** MusicNet's other 191 training recordings; MAESTRO's other years and its test split;
+  the pitch of NSynth's guitars, keyboards, mallets, organs and leads but for the octave.
+- **Not opened:** Guitar-TECHS's head-worn and room microphones, ChoraleBricks' conducting videos, NSynth's validation
+  split. Of vocadito, which only measures, no check is on record.

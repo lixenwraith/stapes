@@ -79,11 +79,11 @@ proves wrong or that a document now states, and link the document instead.
 
 ## The race suite and CI
 
-- By the weights of `.github/race-seconds.txt` the suite takes 68 minutes under the race
-  detector on four cores; a CI runner takes from 0.7 to 1.6 times that. A test that renders or
-  hears audio runs 9 to 20 times slower raced, and 85% of that CPU is the
-  detector watching one goroutine's arithmetic; a light test costs 0.65 s
-  raced, a session's start and stop.
+- By the weights of `.github/race-seconds.txt` the suite takes 68 minutes under
+  the race detector on four cores; a CI runner takes from 0.7 to 1.6 times that.
+  A test that renders or hears audio runs 9 to 20 times slower raced, and 85% of
+  that CPU is the detector watching one goroutine's arithmetic; a light test
+  costs 0.65 s raced, a session's start and stop.
 - CI races the suite as seven jobs (`.github/workflows/test.yml`): each lists
   the tests, deals them heaviest first to the lightest of seven shares, and runs
   its own. `.github/race-seconds.txt` weighs the tests of five seconds and over and
@@ -294,9 +294,6 @@ proves wrong or that a document now states, and link the document instead.
   takes a root of its own (`tool/rip-train/pipeline.sh readback`). A condition's
   `grids` line counts its rips by the path that decoded their grid (audio's
   `Rip.Path`), which a set's `grid_margin` chooses.
-- **A label's truth is `timed`**, the list's fourth field: a label is on its
-  recording's clock, and untimed the matcher fits a map from the notes, which a
-  change to the notes moves.
 - **A reading takes minutes where `genes` names one gene its path never
   moves** (`joint_margin` under `grid_margin` 2): `tune 2 1 truth` settles each gene
   it moved over every loop, an hour for 580, and its before figures are the same.
@@ -394,9 +391,9 @@ proves wrong or that a document now states, and link the document instead.
   a short recording's F1 far.
 - Two transcripts of one piece are a check no single rip gives: two recordings
   of it, compared by `agree` (the transposition that matches most, a fitted time
-  map), show how far the pitch content agrees
-  and what the ear misses. Ask for the melody as notes and for a solo take of
-  the lead; they are the ground truth the numbers lack.
+  map), show how far the pitch content agrees and what the ear misses. Ask for
+  the melody as notes and for a solo take of the lead; they are the ground truth
+  the numbers lack.
 - **A score of the mix drifts the parts.** Fidelity grades the whole render,
   so a voice that fills the spectrum scores above the voice that sounds like
   its line, and `refine` turned every voice electronic while the number rose.
@@ -408,24 +405,23 @@ proves wrong or that a document now states, and link the document instead.
   size term and the greedy pass apply the same pressure.
 - **A truth's lines are its file's, not the rip's.** `MatchNotes` pairs a note
   only within its line, and a MIDI truth files notes by `ReadMIDI`'s rule: a
-  guitar's has no bass line, so the low strings a rip not told who plays puts on its
-  own count as
-  an extra and a miss each. `truth`'s `notes` row and `tune ... truth` count by
-  pitch and onset (`Agreement.All`); `truth`'s rows by line and its `every part`
-  row still count within lines.
-- A truth on the recording's own clock (GuitarSet's) needs no time map, and the
-  matcher's costs it. Say `timed`, to `truth` or as a list line's fourth field;
-  its hits too: a groove matches as well a whole number of beats off, and a
-  search put a drum take's hits two beats off.
-- The voice a model hears for a line is the fit's first seed, what the fit's end is
-  held to (`keepHeard`) and the voice `rip` leaves the line on. A front end with no
-  voice head, the tests'
-  analysis, leaves every line on the shipped lead and bass, so the rip's own
-  patterns name those and a `fit` after registers voices they do not name: a test
-  that wants a song on fitted voices runs `fit` before `compress`, which names
-  the voices in hand. A change to the fit's measure is read apart from the rip
-  first, `fits ... given` on loops whose lines are each rendered alone and on
-  their whole loops, then on ripped notes.
+  guitar's has no bass line, so the low strings a rip not told who plays puts on
+  its own count as an extra and a miss each. `truth`'s `notes` row and `tune ...
+  truth` count by pitch and onset (`Agreement.All`); `truth`'s rows by line and
+  its `every part` row still count within lines.
+- A truth on the recording's own clock (a label's, GuitarSet's) needs no time
+  map, and the matcher's, fitted from the notes and moved as they change, costs
+  it. Say `timed`, to `truth` or as a list line's fourth field; its hits too: a
+  groove matches as well a whole number of beats off, and a search put a drum
+  take's hits two beats off.
+- The voice a model hears for a line is the fit's first seed, what the fit's end
+  is held to (`keepHeard`) and the voice `rip` leaves the line on. A front end
+  with no voice head, the tests' analysis, leaves every line on the shipped lead
+  and bass, so the rip's own patterns name those and a `fit` after registers
+  voices they do not name: a test that wants a song on fitted voices runs `fit`
+  before `compress`, which names the voices in hand. A change to the fit's
+  measure is read apart from the rip first, `fits ... given` on loops whose
+  lines are each rendered alone and on their whole loops, then on ripped notes.
 - **`fits` holds a line to its label's voice by the genes, at the rip's notes.**
   A bank voice rebuilt from its genes (`VoiceFromGenes`) renders 0.0000 in mel
   distance from itself, so `own` is the voice that played; but it plays the
@@ -522,7 +518,7 @@ proves wrong or that a document now states, and link the document instead.
   distance summed over the lines whose wave uses it), or where every line goes
   back the least of those. Where the fit names another wave than the models
   heard (68 of 267 lines), the label's was the heard on 44 and the fit's on 14,
-  hence the wave's bar. Both were fitted through the installed notes model
+  hence the wave's bar. Both were fitted through the notes model installed then
   (937c16dc), whose heard voices the fit is held to: another notes model's
   heard voices want them fitted again, which `bars` does on `fits` rows
   (`hold` in `tool/rip-train`) into the root's `ripbars.toml`.
@@ -1044,8 +1040,7 @@ proves wrong or that a document now states, and link the document instead.
 
 - The bench draws its loops from the tree's code, so rounds whose trees generate
   or augment otherwise bench on different loops: bench one round's weights
-  through the other's stapes
-  (`STAPES`).
+  through the other's stapes (`STAPES`).
 - A model's decoder thresholds belong to its weights: a new head's scale moves
   them, so tune them (`tune ... truth <list>`) before judging a round, and pin
   them in the root's `rip.toml` beside the weights. Compare rounds on one tree's
@@ -1104,8 +1099,8 @@ proves wrong or that a document now states, and link the document instead.
   steps without them and read the strikes, beside a second run taught alike: the
   starting draw alone parts two runs.
 - Loops of the engine's voices cannot judge a family's name: a note the engine
-  rendered is asked none. Read names on recorded families; a container run shows that the heads,
-  the measure and the file work, not how well they hear.
+  rendered is asked none. Read names on recorded families; a container run shows
+  that the heads, the measure and the file work, not how well they hear.
 - A notes model of a few thousand steps rips few notes at the shipped strike
   thresholds. To see what a rip says of such a model's notes, set `strike`,
   `strike_low` and `strike_again` in the root's `rip.toml` and say so beside the
@@ -1177,9 +1172,9 @@ proves wrong or that a document now states, and link the document instead.
   long recording in chunks with the trainer's 128 frames before each; a
   training window never reaches it.
 - A model run over a whole recording in Python takes memory to match. Chunk it
-  (3,584 frames with 284 of context, a frame model's reach) and run any long job as a capped unit
-  (`systemd-run --user -p MemoryMax=...`), where running out stops the unit and
-  not the session.
+  (3,584 frames with 284 of context, a frame model's reach) and run any long job
+  as a capped unit (`systemd-run --user -p MemoryMax=...`), where running out
+  stops the unit and not the session.
 - `tune ... truth` hears every recording of its list before it weighs a
   candidate: give it `frames <dir>`, and a later run reads them back, as each
   rip of a take past `hold` does, where without it a model hears the take

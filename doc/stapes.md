@@ -203,30 +203,29 @@ Over the library's rip (library
   `generations`, `seed`), on the wave `wave` names its genes alone; and
   `genes` says a voice's wave and genes as a label states them
   (`VoiceDef.Genes`).
-- `fits` reads that search against voices that are known: each loop of a
-  corpus directory that kept its audio is ripped and fitted as `rip` and `fit`
-  do it, its kind unread (`Session.ripper`, `fitVoice`), or with `given` each
-  voice the label states is a line fitted on its own notes at the label's
-  tuning, nothing ripped, so the measure is read apart from the rip. A row a
-  line (`fitRow`) says whose
-  line it is, the label's voice that plays most of the line's notes that
-  match a labeled note (`lineOwner`, `MatchNotes` timed, a voice a wave and
-  its genes), its share of those notes and of the notes listened to
-  (`windows`), and four distances by the fit's measure (`fitDistance`) on the
-  notes the fit listened to and on the line's other notes: the voice the
-  front end heard, the best seed, the fit, and the label's own voice, rebuilt
-  from its genes (`VoiceFromGenes`), played at the same notes. The label's
-  own voice nearer than the fit is a search that stopped short; the fit
-  nearer than it is a measure that prefers another voice. A loop is a file
-  under its audio's checksum, so a run keeps what is there and `part k/n`
-  needs no numbering; `fits.json` names the sizes, the wave held, the bars
-  and the weights, or `given`, and a row the wave the front end heard and,
-  where it heard one, the search's end before the hold: its best's wave and
-  genes, and the measure's rise with each gene put back alone to the voice
-  heard's and on the heard wave's best. The search
-  draws its candidates from one seeded stream and scores them side by side,
-  so a seed's rows are the same on any number of cores
-  ([todo](todo.md#close-the-rips-loop), item 9, for the one way they may not be).
+- `fits` reads that search against voices that are known: each loop of a corpus
+  directory that kept its audio is ripped and fitted as `rip` and `fit` do it,
+  its kind unread (`Session.ripper`, `fitVoice`), or with `given` each voice the
+  label states is a line fitted on its own notes at the label's tuning, nothing
+  ripped, so the measure is read apart from the rip. A row a line (`fitRow`)
+  says whose line it is, the label's voice that plays most of the line's notes
+  that match a labeled note (`lineOwner`, `MatchNotes` timed, a voice a wave and
+  its genes), its share of those notes and of the notes listened to (`windows`),
+  and four distances by the fit's measure (`fitDistance`) on the notes the fit
+  listened to and on the line's other notes: the voice the front end heard, the
+  best seed, the fit, and the label's own voice, rebuilt from its genes
+  (`VoiceFromGenes`), played at the same notes. The label's own voice nearer
+  than the fit is a search that stopped short; the fit nearer than it is a
+  measure that prefers another voice. A loop is a file under its audio's
+  checksum, so a run keeps what is there and `part k/n` needs no numbering;
+  `fits.json` names the sizes, the wave held, the bars and the weights, or
+  `given`, and a row the wave the front end heard and, where it heard one, the
+  search's end before the hold: its best's wave and genes, and the measure's
+  rise with each gene put back alone to the voice heard's and on the heard
+  wave's best. The search draws its candidates from one seeded stream and scores
+  them side by side, so a seed's rows are the same on any number of cores
+  ([todo](todo.md#close-the-rips-loop), item 9, for the one way they may not
+  be).
 - `bars <file> from <fits dir>...` fits the hold's bars on those rows, ripped
   through the root's models with no wave held, and writes them as a root's
   `ripbars.toml` holds them, with the sha256 of the notes model's file they
@@ -442,16 +441,15 @@ Over the library's rip (library
 ## 5. The rip view
 
 Rip, the TUI's place where a recording becomes a song (`tui_rip.go`, the
-[README](../README.md#tui) its keys): Tab from Synth lands on the rip the
-list's selection is of, else on Rip as it was left, at first the row of rips
+[README](../README.md#tui) its keys): Tab from Synth lands on the rip the list's
+selection is of, else on Rip as it was left, at first the row of rips
 (`ripNames`), this session's and an earlier one's whose patterns the documents
 hold, and Tab from Rip on Synth as it was left. The row's cursor is no state of
 its own: it is on the rip the view shows, or on the plus (`ripSel`), so a rip
-that goes takes it along.
-Every key is a command line through `Execute`, so a script does what a key
-does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
-`rip ... again` for a correction, `compress`, `fit`, `refine`, `song` and
-`notes` for the rest.
+that goes takes it along. Every key is a command line through `Execute`, so a
+script does what a key does: `hear` for Space and `r s n`, `rip` for the line a
+rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
+`refine`, `song` and `notes` for the rest.
 
 - The view lays a rip of the session out (`ripLanes`): `Rip.Notes` a lane a
   line, the bass under the lines, and the bars' hits a lane a drum, on steps of

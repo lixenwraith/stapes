@@ -188,17 +188,16 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   `MIXES`, a list of [mixes](#mixes), is read once, as `rip` rips: under
   `KINDS`, else `START`, else the judge. A reading stands while its root and
   the list do, and one whose set is gone leaves the logs.
-- `table` writes `$FIT/table.txt` from those logs (`table.py`): the mixes'
-  rows first, every figure with its interval, then the read-back's, a kind a
-  block and a set a row, notes (a minute, where a kind's truths give none:
-  what a rip writes over drums alone), ends (their share and the notes whose
-  end is right), loudness, drums, what is struck by instant and beside it the
-  lines' hits counted so (`by line`), either a minute where none plays, bars,
-  the rips whose grid the joint path decoded (`joint grids`), parts, key and
-  chords, and before the rows
-  each fitted set's falls of more than 0.005 against the start, else the judge,
-  else the models, or `BASE`, and with them such notes where they rose
-  by over 0.5 a minute; with none of those, no row is set beside another.
+- `table` writes `$FIT/table.txt` from those logs (`table.py`): the mixes' rows first,
+  every figure with its interval, then the read-back's, a kind a block and a set a
+  row, notes (a minute, where a kind's truths give none: what a rip writes over drums
+  alone), ends (their share and the notes whose end is right), loudness, drums, what
+  is struck by instant and beside it the lines' hits counted so (`by line`), either a
+  minute where none plays, bars, the rips whose grid the joint path decoded (`joint
+  grids`), parts, key and chords, and before the rows each fitted set's falls of more
+  than 0.005 against the start, else the judge, else the models, or `BASE`, and with
+  them such notes where they rose by over 0.5 a minute; with none of those, no row is
+  set beside another.
 - `keep` copies the pair, its checkpoints, the judge, the hold's bars, the
   sets and `TABLE` under `$WEIGHTS/$NAME`, a file not there yet or changed,
   each with its line in `$WEIGHTS/MANIFEST.txt`, `SET` and `KINDS` as a root
@@ -383,14 +382,12 @@ python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voic
 What a training round needs, as a hand-off to whoever or whatever runs it,
 and what to bring back.
 
-**The machine.** A stapes checkout; Go as `go.mod` names it; Python 3.11 or
-later with PyTorch (the
-[setup](#setup) above); 106 GB of free disk for a corpus of 40000 loops of four
-bars at the default tempos (2.6 MB of frames and 31 KB of labels a loop; `WAV=`
-to keep each loop's audio adds about 85 GB)
-and 50 MB for the checkpoint; memory for the labels' events, each window's
-frames and targets being read and built as the training draws them; four
-cores or more.
+**The machine.** A stapes checkout; Go as `go.mod` names it; Python 3.11 or later with
+PyTorch (the [setup](#setup) above); 106 GB of free disk for a corpus of 40000 loops
+of four bars at the default tempos (2.6 MB of frames and 31 KB of labels a loop;
+`WAV=` to keep each loop's audio adds about 85 GB) and 50 MB for the checkpoint;
+memory for the labels' events, each window's frames and targets being read and built
+as the training draws them; four cores or more.
 
 **The run**, from the checkout's root, in a corpus directory of its own (a
 checkpoint of another shape there is refused) and every knob at its default
@@ -1037,17 +1034,16 @@ a file through the transformer module stapes' `go.mod` names, which `go` must ha
 (`go mod download`), and hold it to the forward in float64: a grown notes model's,
 and a frame model's with a block's convolution or a gate.
 
-It writes the file's version 6, which states the band frames' layout as a
-constant after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s
-cell net, no bins for its regions to pool, and needs audio v0.30.0 (transformer
-v0.7.0), and a frame model with a block's convolution or a gate version 7, which
-needs transformer v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads
-nothing of it, from v0.49.0 but the struck heads and from v0.58.1 a kit's pieces. Audio
-refuses a file of another layout or of none, naming its own,
-and a file without a head its specs name but a notes model's cents head, which a
-probe's file lacks; the measure is a frame head of one value whose weights are
-zero and whose bias is the measure.
-A change to either side is a change to both: check a random model's outputs on
-a corpus loop from the two before trusting a trained file, as the module's
-[agent notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
+It writes the file's version 6, which states the band frames' layout as a constant
+after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no
+bins for its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a
+frame model with a block's convolution or a gate version 7, which needs transformer
+v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads nothing
+of it, from v0.49.0 but the struck heads and from v0.58.1 a kit's pieces. Audio
+refuses a file of another layout or of none, naming its own, and a file without a head
+its specs name but a notes model's cents head, which a probe's file lacks; the measure
+is a frame head of one value whose weights are zero and whose bias is the measure. A
+change to either side is a change to both: check a random model's outputs on a corpus
+loop from the two before trusting a trained file, as the module's [agent
+notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
 describe.

@@ -3055,12 +3055,13 @@ bars = [["oom", "", "", ""], ["oom", "", "", ""]]
 
 // TestASongOnRecordedNotesPlaysItsOwnBars: song ... sampled plays a song's notes
 // on recorded ones where its bars put them, a bar's meter and tempo holding from
-// its bar line, for the song's length, and an instrument named sounds alone
+// its bar line, for the song's length, a line on the instrument of the player its
+// voice names, and an instrument named sounds alone
 func TestASongOnRecordedNotesPlaysItsOwnBars(t *testing.T) {
 	dir := t.TempDir()
-	doc, nsynth := filepath.Join(dir, "turn.toml"), filepath.Join(dir, "nsynth")
+	doc, voice, nsynth := filepath.Join(dir, "turn.toml"), filepath.Join(dir, "voice.toml"), filepath.Join(dir, "nsynth")
 	os.Mkdir(nsynth, 0o755)
-	for _, name := range sampledLines {
+	for _, name := range sampledPlayers {
 		if err := writeNSynth(nsynth, name, 0.5, 24, 108, 6); err != nil {
 			t.Fatal(err)
 		}
@@ -3077,7 +3078,7 @@ name = "tune"
 steps = 16
 role = "melody"
 [[pattern.track]]
-instr = "lead"
+instr = "turn_piano_voice"
 event = [{pos = 4, vel = 0.8, deg = 2, oct = 1, dur = 4}]
 [[pattern]]
 name = "low"
@@ -3094,10 +3095,11 @@ root = 43
 scale = "minor"
 bars = [["four", "tune", "", ""], ["3/4", "60bpm", "", "", "", "low"]]
 `)
+	writeFile(t, voice, "[[voice]]\nname = \"turn_piano_voice\"\nwave = \"saw\"\n")
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	runOrFatal(t, s, &out, "load "+doc+"\n")
+	runOrFatal(t, s, &out, "load "+voice+"\napply\nload "+doc+"\n")
 	// a beat at 105 bpm is 25,200 samples and at 60 44,100: the kick on the
 	// first bar's third step, the melody on its second beat and the bass on
 	// the second beat of the bar in 3/4 at 60
@@ -3105,7 +3107,7 @@ bars = [["four", "tune", "", ""], ["3/4", "60bpm", "", "", "", "low"]]
 	for _, c := range []struct {
 		word string
 		at   int
-	}{{"", 12600}, {"kick", 12600}, {"lead", 25200}, {"bass", 4*25200 + 44100}} {
+	}{{"", 12600}, {"kick", 12600}, {"turn_piano_voice", 25200}, {"bass", 4*25200 + 44100}} {
 		wav := filepath.Join(dir, "turn"+c.word+".wav")
 		runOrFatal(t, s, &out, fmt.Sprintf("song turn %s sampled %s %s\n", wav, nsynth, c.word))
 		f, err := os.Open(wav)
@@ -3118,6 +3120,52 @@ bars = [["four", "tune", "", ""], ["3/4", "60bpm", "", "", "", "low"]]
 		if err != nil || len(x) != length || first < c.at || first > c.at+44 {
 			t.Errorf("song turn sampled %q: %d samples (%v), sounding from %d, want %d from %d:\n%s", c.word, len(x), err, first, length, c.at, out.String())
 		}
+	}
+	if want := "the piano on " + sampledPlayers["piano"] + ", the bass on " + sampledPlayers["bass"] + ", the beat on its kit\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("the song does not say %q:\n%s", want, out.String())
+	}
+}
+
+// TestARipsLinesEachPlayOnTheirPlayersInstrument: notes ... sampled plays a line
+// on the instrument of who plays it, the melody's where its name is no player's,
+// and asks a set for those alone, refusing one that lacks one by its name
+func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
+	s := newTestSession(t, &bytes.Buffer{}) // which registers the kit the hits play on
+	defer teardown(t, s)
+	r := synthRip(1, []string{"voice", "piano", "guitar", "drums"})
+	r.Notes = append(r.Notes, audio.RipNote{Start: 1, End: 1.5, MIDI: 40, Vel: 0.7, Bass: true})
+	dir := t.TempDir()
+	lacks := func(player string) {
+		t.Helper()
+		set, err := loadSampleSet(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("no %s, which plays the %s line", sampledPlayers[player], player)
+		if _, _, err := set.sampledRip(r, 0); err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("a set without the %s's instrument: %v, want %q", player, err, want)
+		}
+	}
+	sounds := func(player string) {
+		t.Helper()
+		if err := writeNSynth(dir, sampledPlayers[player], 0.5, 36, 72, 6); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sounds("strings") // which no line here asks for
+	for _, p := range []string{"voice", "piano", "guitar", "bass"} {
+		lacks(p)
+		sounds(p)
+	}
+	set, err := loadSampleSet(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, on, err := set.sampledRip(r, 0)
+	want := fmt.Sprintf("the voice on %s, the piano on %s, the guitar on %s, the melody on %s, the bass on %s, the hits on the kit",
+		sampledPlayers["voice"], sampledPlayers["piano"], sampledPlayers["guitar"], sampledPlayers["melody"], sampledPlayers["bass"])
+	if err != nil || on != want || !slices.ContainsFunc(x, func(v float64) bool { return v != 0 }) {
+		t.Errorf("the rip played %q over %d samples (%v), want %q", on, len(x), err, want)
 	}
 }
 
@@ -5903,7 +5951,7 @@ save sound %s
 	// its transcript on recorded notes, the same bytes at every render
 	nsynth, onceWAV, twiceWAV := filepath.Join(dir, "nsynth"), filepath.Join(dir, "once.wav"), filepath.Join(dir, "twice.wav")
 	os.Mkdir(nsynth, 0o755)
-	for _, name := range sampledLines {
+	for _, name := range sampledPlayers {
 		if err := writeNSynth(nsynth, name, 0.5, 24, 108, 6); err != nil {
 			t.Fatal(err)
 		}

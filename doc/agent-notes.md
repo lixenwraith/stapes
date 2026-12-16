@@ -237,7 +237,7 @@ proves wrong or that a document now states, and link the document instead.
   `Rip.LineVoice`: the line's family, or melody and under) wherever the models
   heard a voice, and the shipped `lead` and `bass` where none was (the tests'
   analysis before a `fit`), every line over the bass then on one voice;
-  `sampledSong` reads a line so, the melody's by the rip of the song's name.
+  `sampledSong` reads a line so.
 - A song's `kit` names sounds `SetKit` finds in the registry, and its
   patterns' tracks voices `DefinePattern` does: `load sound` leaves what it
   brings unregistered until `apply`, so `songTimeline` applies the dirty ones a

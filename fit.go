@@ -187,7 +187,7 @@ func cmdNotes(s *Session, a []string) error {
 		if err != nil {
 			return err
 		}
-		x, err := set.sampledRip(r, float64(len(rp.x))/float64(max(rp.rate, 1)))
+		x, on, err := set.sampledRip(r, float64(len(rp.x))/float64(max(rp.rate, 1)))
 		if err != nil {
 			return err
 		}
@@ -202,8 +202,7 @@ func cmdNotes(s *Session, a []string) error {
 		if werr != nil {
 			return werr
 		}
-		fmt.Fprintf(s.out, "%s: %d note(s) and %d hit(s) written to %s (%.1fs), the melody on %s, the line under it on %s, the bass on %s, the hits on the kit\n",
-			a[0], len(r.Notes), len(r.Hits()), a[1], float64(len(x))/audio.AudioSampleRate, sampledLines[0], sampledLines[1], sampledLines[2])
+		fmt.Fprintf(s.out, "%s: %d note(s) and %d hit(s) written to %s (%.1fs), %s\n", a[0], len(r.Notes), len(r.Hits()), a[1], float64(len(x))/audio.AudioSampleRate, on)
 		return nil
 	}
 	if len(a) > 1 {

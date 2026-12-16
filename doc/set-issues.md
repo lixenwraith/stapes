@@ -220,7 +220,8 @@ Worth knowing:
 
 ## E-GMD v1.0.0
 
-A part of the set is unpacked; what follows is from a draw of 194 recordings (128,601 notes), 18 November 2026.
+A part of the set is unpacked; what follows is from a draw of 194 recordings (128,601 notes), 18 November 2026, where an
+entry names no other.
 
 Worth knowing:
 

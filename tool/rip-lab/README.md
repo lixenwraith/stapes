@@ -20,9 +20,10 @@ own files.
 
 ## The order
 
-1. A set lands under one folder (`datasets/fetch.sh` fetches NSynth and E-GMD)
-   and is looked at before anything is read from it: `datasets/wavscan.py <set>
-   datasets/logs/<set>-wavscan.tsv`.
+1. A set lands under one folder (`datasets/fetch.sh` fetches NSynth and E-GMD,
+   its audio by `datasets/egmd/batches.tsv`, which the tree does not hold) and is
+   looked at before anything is read from it: `datasets/wavscan.py <set>
+   datasets/logs/<set>-wavscan.tsv`, that folder made first.
 2. GuitarSet: `labels/guitar.py <out dir>`, then `audit/guitarcount.py <out
    dir>/guitar-list.csv`. Its pickup, for a list of takes and their labels:
    `labels/pickup.py sum <out dir> <takes list>`, then `corpus <dir> from <out
@@ -57,8 +58,9 @@ own files.
 
 A tool writes only where its arguments say. The sets' folders come from the
 environment, each with the default of the machine the labels were made on:
-`VOCALSET` and `GUITARSET`. A rendered take's sound follows the engine the
-renderer is built on, so a fit is run on the draws its own build rendered.
+`VOCALSET`, `GUITARSET`, `MUSICNET` and `VOCADITO`. A rendered take's sound
+follows the engine the renderer is built on, so a fit is run on the draws its
+own build rendered.
 
 ## What a label is refused for
 
@@ -90,7 +92,8 @@ at its pitch.
 
 ## The tools
 
-Each file's own header is five lines; what it does at length is here.
+Each file's own header is five lines; what it does at length is here, but for
+`datasets/fetch.sh` and `labels/measured.py`, whose headers hold it.
 
 ### labels/label.py
 
@@ -141,14 +144,14 @@ ends, and whether the take is its exercise at all, chosen after labels cut from 
   slide is the note before's; where it settles is its key, or with `settle` where its own frames do (`settled`:
   the median of the half of them that moves least), since a singer's note sits a little off its key and a start
   that waits for the key may wait too long. A note after silence starts with its first sound.
-  With `split`, a step of `split` semitones or fewer is cut another way (the audit's idea, 15 November 2026): where
+  With `split`, a step of `split` semitones or fewer is cut another way: where
   the two notes' joint span parts into two levels with the least spread, the second level on the side the step
   says (`cut`), with a straight slide of up to `ramp` seconds between the levels, the second note starting where
   the slide ends (two bare levels part in the middle of a slide, which is early by half of it). A semitone sung
   narrow never arrives within a share of the step from its key, and the path, which
   measures from the keys, then gives one note of the pair twice its length and the other a sliver: on VocalSet's
   slow scales the longer note of a semitone pair is twice the shorter or more in 14.5% of pairs, of a tone pair
-  in 5.5% (the audit's count on the labels of 07:48 UTC).
+  in 5.5%.
   With `fold`, a frame read one octave over or under its note's key is that note's frame all the same, paying
   `fold` of a semitone more than one read on it, and is moved onto its key in the pitch as placed: on a loud low
   note whose second harmonic stands 11 to 17 dB over its first a period's measure reads the octave over, a whole

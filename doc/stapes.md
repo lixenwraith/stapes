@@ -82,7 +82,9 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   that is not its bytes, or one of these it does not name, is refused by name;
   refused, no model loads and a rip refuses, at the built-in parameters. A set
   that names a key only audio's analysis reads (audio's `RipHarnessKeys`) loads
-  silently, and no rip with models reads the key.
+  silently, and no rip with models reads the key;
+- `sampled/`, a folder of NSynth's recorded notes: what `hear <name> notes` plays
+  a transcript on where no `sampled <dir>` names another.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:
@@ -203,9 +205,10 @@ Over the library's rip (library
   (`VoiceDef.Genes`).
 - `fits` reads that search against voices that are known: each loop of a
   corpus directory that kept its audio is ripped and fitted as `rip` and `fit`
-  do it (`Session.ripper`, `fitVoice`), or with `given` each voice the label states
-  is a line fitted on its own notes at the label's tuning, nothing ripped, so
-  the measure is read apart from the rip. A row a line (`fitRow`) says whose
+  do it, its kind unread (`Session.ripper`, `fitVoice`), or with `given` each
+  voice the label states is a line fitted on its own notes at the label's
+  tuning, nothing ripped, so the measure is read apart from the rip. A row a
+  line (`fitRow`) says whose
   line it is, the label's voice that plays most of the line's notes that
   match a labeled note (`lineOwner`, `MatchNotes` timed, a voice a wave and
   its genes), its share of those notes and of the notes listened to
@@ -311,10 +314,10 @@ Over the library's rip (library
 - `tune ... truth <list>` searches with `lixenwraith/genetic`'s generational
   engine, the current set seeding the pool, the thresholds the loaded models'
   decoders read (`modelGenes`), the rest held, against recordings, a line
-  `wav<TAB>truth[<TAB>condition[<TAB>[timed] [drumless]]]` each, from a pool
-  drawn near the current thresholds (`search`'s `near`). A truth gives notes,
-  and may give
-  drum hits (a `.mid`'s drum channel, a corpus label's) and bars (a label's
+  `wav<TAB>truth[<TAB>condition[<TAB>[timed] [drumless] [pieces]]]` each, from a
+  pool drawn near the current thresholds (`search`'s `near`). A truth gives
+  notes, and may give drum hits (a `.mid`'s drum channel, a corpus label's, by a
+  kit's five drums where its line says `pieces`, `byPiece`) and bars (a label's
   alone, its `beats` and `downbeats`, `corpusLoop.grid`, a recording's from
   its list's beats, GuitarSet's its JAMS files' `beat_position`; a
   transcription's `.mid` holds its writer's default signature). Each
@@ -434,17 +437,17 @@ Over the library's rip (library
   from the nearest, cut into its recording's release at the note-off, mixed
   against the rest of the loop, and labeled with no voice.
 
-[Rip design](rip-design.md) is where the rip is going from here: the loop that
-refines voices and patterns against that score.
+[Rip design](rip-design.md) is where the rip is going from here.
 
 ## 5. The rip view
 
 Rip, the TUI's place where a recording becomes a song (`tui_rip.go`, the
 [README](../README.md#tui) its keys): Tab from Synth lands on the rip the
-list's selection is of, else on the row of rips (`ripNames`), this session's
-and an earlier one's whose patterns the documents hold, and Tab from Rip on
-Synth as it was left. The row's cursor is no state of its own: it is on the rip
-the view shows, or on the plus (`ripSel`), so a rip that goes takes it along.
+list's selection is of, else on Rip as it was left, at first the row of rips
+(`ripNames`), this session's and an earlier one's whose patterns the documents
+hold, and Tab from Rip on Synth as it was left. The row's cursor is no state of
+its own: it is on the rip the view shows, or on the plus (`ripSel`), so a rip
+that goes takes it along.
 Every key is a command line through `Execute`, so a script does what a key
 does: `hear` for Space and `r s n`, `rip` for the line a rip is asked for on,
 `rip ... again` for a correction, `compress`, `fit`, `refine`, `song` and
@@ -512,8 +515,8 @@ What a host forces, the verbs and keys the same on each:
   a generation, a loop checks it between its steps, and a rip's hearing runs
   apart from the verb, so the verb returns at once and the hearing runs out
   unseen, its result dropped. The verb puts back what it changed (the lead, a
-  line's voice) and says what stands. `render`, `song`, `notes`, `compress`,
-  `fits`, `corpus` and `bench` run to their end.
+  line's voice) and says what stands. `render`, `song`, `notes`,
+  `hear ... notes`, `compress`, `fits`, `corpus` and `bench` run to their end.
 - One long verb runs at a time, behind the screen. The screen closes at once
   on `^Q` twice, a host's `EventClosed` or input that ends (`EventError`: a
   hung-up terminal over ssh or on a tty reads EOF), and a verb still running

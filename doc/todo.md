@@ -28,7 +28,7 @@ The search over the parameters is in place (`tune`), as are the corpus the
 engine exports (`corpus`), the frame model and the notes model, their trainer
 (`tool/rip-train`) and the front-end seam. What remains, in the design's order:
 
-1. A corpus beyond a bank's patterns: `corpus ... aug meters overlaps`
+1. A corpus beyond a bank's patterns: `corpus ... aug codec meters overlaps`
    arranges every loop over the 88 keys in seven meters or lays single notes
    in none ([Rip training §3](rip-training.md#arranged-loops)), and puts a
    room, a mix, saturation, a codec and a tuning off A440 behind it; what it
@@ -48,8 +48,7 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    ([Rip live on Android](#rip-live-on-android)). Then: real recordings with
    their notes in the corpus (item 1: `corpus <dir> from` writes E-GMD's, its
    hits moved onto their sound or the recording left out and a hit that draws no
-   sound left out of its label, `train.py --mix` mixes them in; still lacking a
-   held-out score for a `from` corpus, E-GMD's ET split being the clean one,
+   sound left out of its label, `train.py --mix` mixes them in; still lacking
    drum velocity in the labels, its list saying `none` till a kit's law is
    decided, the lag's and the silent hit's constants read back on E-GMD itself
    (by drummer and session, whether a performance's kits agree, `left.tsv`'s
@@ -73,8 +72,9 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    for a recording nothing tuned for.
 3. Key changes within a recording are outside the rip: a key per phrase (a
    chromatic note is an accidental on its step now). From a model's strikes
-   any number of notes sound at once, parted into two lines, so a chord's
-   inner notes land in the under line rather than a line of their own.
+   any number of notes sound at once, a line a player where the notes model says
+   who plays (audio's `players`), so a chord's inner notes lie on their player's
+   line rather than a line of their own.
 4. A sustained note with a wide vibrato can still read as two: a model's front
    end reads no tuning, and a vibrato wider than a quarter tone would still
    cross rows. A pitch prior that holds a semitone wobble (a
@@ -139,13 +139,8 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    `release`, `voicing`) are searched by `tune ... truth <list>` through the
    loaded models by pitch and onset, as the mean over its list's conditions
    under a guard, the frames kept between runs ([Rip design
-   §7](rip-design.md#7-plan)). Left of it: the real validation list,
-   GuitarSet's player 04, is guitar alone, so it wants a condition a kind, of
-   the collections and renders a fit may hold, `timed`
-   on GuitarSet's lines and `drumless` on every line no drum plays in (a
-   `.mid` says nothing of drums without it, and the phantom hits on a guitar
-   or a singer alone are then unseen), before a run after every round writes
-   a `rip.toml`; and kept frames outlive a change to the models' code, which
+   §7](rip-design.md#7-plan)), a kind of sound at a time (`pipeline.sh fit`).
+   Left of it: kept frames outlive a change to the models' code, which
    their names do not hold. It scores the drums and the bars
    beside the notes where a truth gives them, a hit heard where a truth
    knows no drum plays against the drums, and then searches `onset_min` and
@@ -180,8 +175,9 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
 6. The pedal: a piano arpeggio under pedal rings three or four notes at once,
    and a model's strikes start every note struck however many ring; what the
    arrangement still lacks is a chord read per beat as the set of ringing
-   pitches, rendered as a pad under the lines. The corpus plays no pedal: one
-   that holds the notes, with labels that say so, is still to build.
+   pitches, rendered as a pad under the lines. The corpus plays a pedal and its
+   labels say where each ring ends (`rings`), which no trainer reads yet
+   ([below](#the-rings-a-label-states)).
 7. The judge as a trained stage ([Rip design](rip-design.md) §7) is built, and
    every pair installed comes with a judge fitted on its rows: `rows`,
    `tool/rip-train`'s `judge.py` and the root's `ripjudge.bin`
@@ -287,21 +283,16 @@ list's `beats` column, the mask, the loss with no weight, each head's F1 on the
 lines ([Rip training §3, §5 and §8](rip-training.md#a-recordings-beats),
 [rip-train](../tool/rip-train/README.md#the-beat-and-the-bar-line)). Since
 v0.25.2 audio reads the heads by level, as a plain tracker does, the downbeat
-head beside the cues. What is left is the reading on trained weights:
+head beside the cues. What is left is the reading of trained heads:
 
-- **A round with the heads**, from the frame model trained again (below)
-  through `--init`, on `meters` corpora and on recordings whose lists name
-  their beats (GuitarSet's JAMS files, E-GMD's own MIDI). `--probe` first: it
-  trains the two heads alone and cannot cost the heads the decoders read, and
-  says whether that model's features hold the beat at all; a fine-tune only if
-  they do not. Then GuitarSet's clips no round met, each with the heads and
-  with the same weights' heads left out, and what [audio's
+- **The heads left out**: GuitarSet's clips no round met, each with the heads
+  and with the same weights' heads left out, and what [audio's
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#hear-the-beat-and-the-bar-line-on-trained-weights)
   leaves to them, read by [the rule](rip-training.md#11-reading-a-candidate).
 - **What a round must change**, in the order of what is left:
   - Which note is the beat: no decoder reads a level the head does not state,
     so the meter is to be heard before the beat is, and a model's reach is
-    2.97 s either side, a bar or two.
+    3.3 s either side, a bar or two.
   - Every beat alike. The decoder reads the head's heights (audio's `finest`),
     and the first round's head drops them where the decoder needs them: on a
     solo line with no chord under it, its marks fall on a fifth to a third of
@@ -317,8 +308,8 @@ head beside the cues. What is left is the reading on trained weights:
     drumless loops still want is the first point, and recordings with their
     beats.
 - Left open by what landed, each with the option not taken:
-  - The two losses count once each in the total, beside ten heads' losses,
-    and a bar line's mark is under 2 frames in a hundred.
+  - The two losses count once each in the total, beside the other heads'
+    losses, and a bar line's mark is under 2 frames in a hundred.
     Not taken: a weight on the two losses whole, which leaves a posterior a
     posterior and hands them more of the shared layers; it is the first
     thing to try, as a pair of runs. Never a weight on the positive class.
@@ -350,8 +341,8 @@ design §7](rip-design.md#7-plan)): a family, a wave and the genes of each pitch
 cell's note, so that every note has a voice the engine plays and a name only
 where one is sure. `corpus` labels each event's family and, for the engine's
 notes, its wave and genes; the frame model has a family head a frame, which
-names the highest note alone, so never a lower line, and is taught `unknown`
-on every engine voice far from the bank. Landed: the heads a cell, their
+names the highest note alone, so never a lower line, and is asked nothing
+where the engine renders it. Landed: the heads a cell, their
 targets and their reading into a note's voice ([Rip training §5, §7 and
 §8](rip-training.md#5-the-targets)), a family asked only of a note an instrument
 played (one the engine rendered asks its wave and genes alone), and no name
@@ -442,12 +433,11 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
   has been read. Close: such a list, read under the sets.
 - **Drums alone are not told from drums under music**: over a kit the pitch head finds
   pitches and the family head a bass, and the pair writes a median of 40 notes a minute
-  on E-GMD's test takes, where none plays. No reading counts them. Close: `tune ...
-  truth` counts the notes a minute heard on a recording whose truth holds hits alone,
-  as it counts hits where no drum plays, and the table carries it.
+  on E-GMD's test takes, where none plays, which `tune ... truth` and the table say a
+  minute.
 - **The notes model states no measure** (`sure` 0), so no note is named a family and
-  the kind is read from the frame model's family head. Close: a measure from a family
-  held out, or the names dropped from a note.
+  the kind is read from the frame model's family head
+  ([below](#read-the-trainers-switches-no-pass-passes-or-delete-them)).
 - **Drums at a rate under a sure family, a stopgap.** Where the family head is sure of
   a guitar or a voice, `kindOf` reads drums only at 49.1 first-rip hits a minute or more
   (`kindDrums`), the middle on a log scale of the lab's fit rows' most with no drum
@@ -484,8 +474,9 @@ the root's ([Stapes §4](stapes.md#4-the-rips-verbs)). Left:
 - Affected files: `tool/rip-train/pipeline.sh` (`readback`), `lixenwraith/audio`
   (`rip.go`)
 
-The read-back holds no real mix, so what an ear test found on real mixes counts
-nowhere: a quiet passage of a loud recording written faint, notes far over a line and
+The read-back's mixes are recorded takes laid over each other (`MIXES`), none a real
+mix, so what an ear test found on real mixes is counted on laid ones alone: a quiet
+passage of a loud recording written faint, notes far over a line and
 octave doubles written, and drums written where none play (the lab's
 `rounds/ear-twin/RECORD.md`, 2026-12-04; the first is mended in audio's rip, the others
 open), until the read-back holds real mixes, which only measure, and counts each.
@@ -553,7 +544,8 @@ the page that plays them beside the song decides each: where the transcript's
 does not let a listener judge a rip's notes better than the song does, its word and
 `sampledRip` go, by 2026-12-26; where the song's does not help a listener tell
 wrong notes from a wrong sound, its word and `sampledSong` go, by 2026-12-28;
-`playLines` and `sampledPlayers` go with the last.
+`playLines` and `sampledPlayers` go with the last, and with `hear ... notes` and Rip's
+`n`, which play the transcript through them (`sampledSpan`).
 
 ### Hear what is struck
 
@@ -573,20 +565,20 @@ read-back of the frame model in use, the two trained alone on it
 (`--probe struck,struckvel`), gives, on E-GMD's test takes, more of the instants than its
 lines' hits do, no more strikes a minute than those hold hits on a guitar's and on
 singing, and every reading it had as it was; else they go. A recorded kit's hits are
-labeled with their keys, which name a piece to three heads of the trainer's, tom, hat
-and cymbal, in no model in use and read by no rip
-([rip-train](../tool/rip-train/README.md#a-kits-pieces)). The heads of a strike's place and
-genes stand on the branch `drums-places`, in no model in use. What remains, each read
-before the next:
+labeled with their keys, which name a piece to three heads of the frame model, tom, hat
+and cymbal, by which a rip writes a tom and a cymbal
+([rip-train](../tool/rip-train/README.md#a-kits-pieces)). Heads of a strike's place and
+genes were built and are in no tree now. What remains, each read before the next:
 
 - A kit from the recording's own strikes: grouped into pieces by the sound the recording
-  holds at each, and by the genes the branch's heads state, the two read against each
+  holds at each, and by the genes such heads state, the two read against each
   other on E-GMD's takes by the pairs of strikes told alike or apart as their keys are. An
   instant's strikes are one hit to a rip: 39% of the strikes of E-GMD's train labels
   (92,762 in 142 takes) lie within `onset_gap` of the one before, 11% on its very frame.
 - A kit of pieces the engine plays ([audio
   todo](https://github.com/lixenwraith/audio/blob/main/doc/todo.md#play-what-is-struck)):
-  a song plays the three lines' hits still, and no strike.
+  a song plays the three lines' hits still, a tom's and a cymbal's where a model names
+  them, and no strike.
 - How hard a recorded strike was: no label in use states one, so no reading counts it,
   and `struckvel` is taught on rendered loops alone.
 - A strike heard where a label leaves a hit out counts false in the reading, where the
@@ -596,13 +588,8 @@ before the next:
 - The places: a grouping of the bands, which the count's share of same-frame strikes
   that share a place, for each count of places, decides.
 - The heads that say a strike's place and genes, and the trainer that reads `piece`
-  for them, from the branch, with the decoder and `tune` reading strikes so in the
-  same change: a head lands with what reads it.
-- A rip that reads the three pieces' heads, the decoder and `tune` in the same change,
-  read by piece on E-GMD's test takes; unread by 2027-01-31, they go. Three and not six,
-  by their pass on E-GMD relabeled, named right then F1 on its test takes:
-  - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
-  - three heads: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788
+  for them, with the decoder and `tune` reading strikes so in the same change: a head
+  lands with what reads it.
 
 Left open by what landed:
 
@@ -692,7 +679,7 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
 - A raised head moves its rows of the layer that outputs it alone; what it shares
   with the other heads moves at fine.
 - `better` reads each head of the sum at its own noise: past it by chance alone,
-  one of three or four refuses up to one good raise in eleven, and a head at its
+  one of three to six refuses up to one good raise in eight, and a head at its
   floor drifts past a noise near zero.
 - A pass that carries on, resumed, has no test.
 
@@ -703,7 +690,8 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
   `doc/rip-training.md` (§6)
 
 Eleven of `train.py`'s flags leave a path off by default and no script passes
-them; five change what a window holds and no pass of the lines in use has passed
+them but `--channel`, by a knob of `pipeline.sh` (`CHANNEL`) empty by default;
+five change what a window holds and no pass of the lines in use has passed
 those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each is read
 once by a twin of a pass with trained models: one start, one corpus, one seed,
 the switch the one thing more, its control the pass itself, by kind on the
@@ -746,7 +734,8 @@ The tools that fetch a set, write its labels and its list and check them are in
 - A round's fit and read-back are `pipeline.sh`'s stages. The lists they read
   (a judge's, a search's and a read-back's sides that share no recording) are
   still drawn by a script of the lab's, not in the tree.
-- Only `audit/corpuscount.py` has a test: a smoke test each for the others.
+- `audit/corpuscount.py` and `audit/sheetkit.py`, `labels/pickup.py` and the three of
+  `readings/` have a test: a smoke test each for the others.
 - `datasets/fetch.sh egmd` reads `datasets/egmd/batches.tsv`, each file's byte
   range in the set's archive, which the tree does not hold: the batches fetch
   only beside the lab's copy of it.
@@ -780,16 +769,16 @@ measures it against the offline rip of the same recording, the measurement a
   bar grid is not the offline rip's. Not measured since the refresh: how many
   of the offline rip's notes and bar lines the stream finds, `pace`, and a
   phone.
-- The wait. The ear waits the frame model's reach, 2.97 s, so the stream's
+- The wait. The ear waits the frame model's reach, 3.3 s, so the stream's
   frames are the offline rip's; audio's `FrontEnd.Ahead` waits less and no
   verb sets it. Half a second leaves the notes where they are and moves the
   drums ([Rip design §7](rip-design.md#7-plan)). A pitched note needs the
   notes model's 0.53 s alone: each model's frames at its own reach is audio's
   todo.
-- The lines. The stream parts the melody register's two lines over the window
-  it holds when a bar freezes (`streams`), the offline rip over the whole
-  recording, so a note can land on the other line. A view that colors a line
-  shows it.
+- The lines. The stream deals its notes to their players, or where none is told
+  parts the melody register's two lines, over the window it holds when a bar
+  freezes (`players`, `streams`), the offline rip over the whole recording, so a
+  note can land on another line. A view that colors a line shows it.
 - The clock. The stream and the offline rip share the recording's, and `live`
   still matches them untimed, through a fitted map and the transposition that
   matches most (`MatchNotes`): timed, as `truth ... timed` matches, a stream
@@ -805,7 +794,7 @@ measures it against the offline rip of the same recording, the measurement a
 ### Show a live rip as it is made
 
 - Priority: P2
-- Affected files: `session.go` (`Options`), `tui.go`, `tui_panes.go`,
+- Affected files: `session.go` (`Options`), `tui.go`, `tui_rip.go`,
   `cmd_doc.go` (`live`)
 - Guide: [Rip design §7](rip-design.md#7-plan)
 
@@ -848,20 +837,21 @@ rip are in place; what remains:
 2. Matching by reconstruction: a bar's distance to a member as the rip of the
    member's render against the bar, in place of `BarDistance`, with `Memoize`
    paying for each render once; measure it against the mechanical grouping.
-3. Several voices in a register: the melody register's notes are parted into
-   two lines by pitch, length and strength, the lead the busier line or
-   the one the listener names (`rip ... lead`); a color per note as one more
+3. Several voices in a register: where no note is told who plays it, the melody
+   register's notes are parted into two lines by pitch, length and strength, the
+   lead the busier line or the one the listener names (`rip ... lead`); a color
+   per note as one more
    thing a line keeps in `streams`, from `RipNote.Bright`, an unmeasured note
    (`RipUnmeasured`, its fundamental under a concurrent note's partial
    throughout) costing a neutral amount; if the unmeasured share matters
    there, subtract the covering partial, estimated from its own note's
    spectrum, and measure it against the rhythm truth; a third line, and a
-   chord's inner notes, are not heard. The bass register's rows end at E3 and
+   chord's inner notes, are then not heard. The bass register's rows end at E3 and
    the bass decoder reaches A3 over the melody's rows; a line that lives
    around the join is still heard on two scales.
-4. The fit's sample notes are the mix around them: subtract the other register's
-   estimate from the recording before the mel frames, or fit on the frames a
-   trained front end attributes to the note.
+4. The fit hears a note's window as the mix of what plays in it, each part at a
+   gain of its own (`mixDistance`): fit on the frames a trained front end
+   attributes to the note.
 5. `refine` takes minutes a round, every judge a render and a hearing of the
    song: candidates judged in parallel through private engines (the registry
    is the one shared thing).
@@ -944,7 +934,7 @@ stand. What remains:
   (`mute track`, `solo track`), or edits what a slot plays and makes a pattern
   in a chosen one.
 
-### Rebuild Rip in its place
+### Finish Rip
 
 - Priority: P1
 - Affected files: `tui_rip.go`, `tui_files.go`, `tui.go`, `cmd_doc.go`, and
@@ -1110,7 +1100,7 @@ permission asked at first use) and hands its blocks to the session as its
 source, as the speaker is its sink. What closes it: a song ripped as the phone
 hears it, shown as it is made and saved, measured as `live` measures a file
 ([A live rip](#a-live-rip)). Not known until it is built: how far behind the
-sound a phone's rip runs, beside the ear's 2.97 s wait.
+sound a phone's rip runs, beside the ear's 3.3 s wait.
 
 ## The tests
 
@@ -1120,14 +1110,14 @@ sound a phone's rip runs, beside the ear's 2.97 s wait.
 - Affected files: `stapes_test.go`, `.github/workflows/test.yml`,
   `.github/race-seconds.txt`
 
-The suite takes sixteen minutes under the race detector on four cores, up to
-twenty-five on a CI runner, which the workflow splits over seven jobs, each
-about as long as the heaviest test
-([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left:
+The suite takes over an hour under the race detector on four cores by the weights of
+`.github/race-seconds.txt`, which the workflow splits over seven jobs of some ten
+minutes each ([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left:
 
 - Beside the lag's and the silent hit's fits below, the heaviest set the
-  shortest a job can be: the judge 269 s, the fitted and refined song 129 s,
-  `live` 97 s. Each runs what its rule takes at the least. The refinement's
+  shortest a job can be: the judge 269 s, a kit's passes 207 s, `fits` 177 s,
+  `live` 162 s, the fitted and refined song 152 s. Each runs what its rule takes at
+  the least. The refinement's
   every judge renders and hears the whole song; the judge test's time is the
   rip's accounting (`RipFrames.account`), which only audio shortens, a third of
   it plain the walk for a loop the judge and the installed scores rule apart

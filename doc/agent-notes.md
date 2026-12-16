@@ -12,9 +12,6 @@ proves wrong or that a document now states, and link the document instead.
 - The `gofmt` on a container's `PATH` can be older than the module's Go and reject
   generic methods ("method must have no type parameters"); run
   `"$(go env GOROOT)/bin/gofmt" -l`.
-- The engine is `github.com/lixenwraith/audio` and the searches' engine
-  `github.com/lixenwraith/genetic`: a change to either lands there, under its own
-  `AGENTS.md` and `doc/agent-notes.md`, and stapes takes its tag.
 - `lixenwraith/transformer` and `tool/rip-train` agree to float32 rounding: redo
   the check its [agent notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md#the-float32-check)
   give before trusting a trained file after any change to either side. A corpus
@@ -82,8 +79,8 @@ proves wrong or that a document now states, and link the document instead.
 
 ## The race suite and CI
 
-- The suite takes 69 s plain and 16 minutes under the race detector on four
-  cores; a CI runner takes from 0.7 to 1.6 times that. A test that renders or
+- By the weights of `.github/race-seconds.txt` the suite takes 68 minutes under the race
+  detector on four cores; a CI runner takes from 0.7 to 1.6 times that. A test that renders or
   hears audio runs 9 to 20 times slower raced, and 85% of that CPU is the
   detector watching one goroutine's arithmetic; a light test costs 0.65 s
   raced, a session's start and stop.
@@ -94,11 +91,11 @@ proves wrong or that a document now states, and link the document instead.
   runs all the same, and a name no test has is ignored. A new test that renders
   or hears audio for a third of a second plain goes in at fifteen times its
   plain seconds, until the list is measured again.
-- To measure it: `go test -race -count=1 -v . > raced.log`, sixteen minutes,
+- To measure it: `go test -race -timeout 3h -count=1 -v . > raced.log`, over an hour,
   then under the file's comment lines
   `awk '/^--- PASS/ { gsub(/[()s]/, "", $4); if ($4 + 0 >= 5) printf "%.0f %s\n", $4, $3 }' raced.log | sort -k1,1nr -k2,2`.
-  More jobs than the suite's time over its heaviest test's gain nothing: 941 s
-  over 129 is seven, a share of 134 s here.
+  More jobs than the suite's time over its heaviest test's gain nothing: by the list,
+  4,087 s over 384 is ten, where the seven jobs take shares of 584 s.
 - What a test costs raced is the seconds of audio it renders and hears, so a
   fixture is sized by its seconds: a rip refuses under four, which two bars at
   110 bpm clear, and `live` hears twelve, since of ten no bar freezes ahead of
@@ -127,11 +124,6 @@ proves wrong or that a document now states, and link the document instead.
 - A command line splits on blanks (`splitArgs`); a path with a space travels in
   double quotes, which the TUI's files add. Quotes at an argument's start are
   grammar now, so a `set` value in quotes loses them.
-- A recipe's relative paths were the process's: `run /elsewhere/play.slab`
-  failed to find the documents beside it, and an installed stapes has no
-  working directory worth the name. A running script's relative paths are
-  read from its own directory (`Session.base`, `RunScriptFile`), nested runs
-  from theirs, and a recipe names its files from where it lies.
 - `-config-dir` names the root alone: the search path still holds vif's audio
   folder under `os.UserConfigDir()`, and the bank vif installed under it, so a
   run that must play the instruments alone, a corpus or a bench to compare,
@@ -191,7 +183,7 @@ proves wrong or that a document now states, and link the document instead.
   stapes made saves as it did before a change, run one `.slab` (render, rip,
   compress, save, load, edit, save) through a binary of each tree, headless with
   an empty `XDG_CONFIG_HOME` and a `-config-dir` holding `ripframe.bin`: the rip
-  and the default fit repeat, so the files `cmp` equal, ten seconds a run.
+  repeats, so the files `cmp` equal, ten seconds a run.
 
 ## Songs and the TUI
 
@@ -304,8 +296,7 @@ proves wrong or that a document now states, and link the document instead.
   `Rip.Path`), which a set's `grid_margin` chooses.
 - **A label's truth is `timed`**, the list's fourth field: a label is on its
   recording's clock, and untimed the matcher fits a map from the notes, which a
-  change to the notes moves. A corpus's loops under four seconds `tune ...
-  truth` refuses: list by the WAV's length.
+  change to the notes moves.
 - **A reading takes minutes where `genes` names one gene its path never
   moves** (`joint_margin` under `grid_margin` 2): `tune 2 1 truth` settles each gene
   it moved over every loop, an hour for 580, and its before figures are the same.
@@ -318,11 +309,6 @@ proves wrong or that a document now states, and link the document instead.
   its last frame (an event's `end` past the label's `frames`), which the trainer
   clamps; `truth` reads such an end at the recording's (audio's
   `Agreement.Until`) and says how many there were and were wrong as given.
-- **A reading's search can cost more than the reading.** `tune ... truth` scores a
-  set before its search and then puts each gene the best set moved back alone, a
-  pass over every loop a gene: with every notes', bars' and key's gene free that
-  was tens of passes over 580 loops after the before was printed. `genes strike`
-  holds the search to one gene where only the before is wanted.
 - **A new count's before is the change put back beside the count.** The beats a
   grid lacks at its edges are counted by a verb that came with the change, so
   main cannot say them: a scratch build of the branch with `pickup`, `closing`
@@ -355,7 +341,8 @@ proves wrong or that a document now states, and link the document instead.
   stream.** `RipStream.Final` rips the samples the stream kept as float32,
   which a 16-bit WAV's are exactly (a 32-bit integer or 64-bit float one's
   are rounded), so the rip `live` registers is `rip`'s to the last field,
-  voices included (`TestLiveKeepsTheRipRipMakes`). The stream's own
+  voices included (`TestLiveKeepsTheRipRipMakes`), but in a root with a set for a
+  kind of sound, which `live` does not read. The stream's own
   rip differs by design:
   through the test's random model it reads another tempo than the offline
   rip, so nothing in a test should pin the measure's numbers.
@@ -377,11 +364,6 @@ proves wrong or that a document now states, and link the document instead.
   recordings through the installed pair, the offline rip's note counts against
   the last reading and the two `corpus` digests take minutes and say whether
   the merge holds on what the rip is for.
-- **An installed root's frame model is `ripframe.bin`.** A root from before
-  v0.23.0 holds `ripmodel.bin`, which stapes names at the start ("frame model:
-  ripmodel.bin is now ripframe.bin, so rename ...") and never loads, so a rip
-  refuses, the notes model and the judge unread.
-
 - A truth holds one note a frame and pitch, since a rip reports one, and none
   outside the pitches the rip's front end tells apart, or notes no rip can give
   cap its recall. `tune ... truth` and `rows` leave the second kind out
@@ -410,26 +392,11 @@ proves wrong or that a document now states, and link the document instead.
 - Write a truth from a score or a MIDI file, never from memory.
 - Score recordings pooled (every note once) beside their mean: a few notes move
   a short recording's F1 far.
-- Under `DefaultRipParams` the shipped bank's loops fall short of the test loop
-  (`CompareRips.Total`) in busy drum lanes whose chance hits count as misses,
-  several tracks a slot and melodies under chord changes, not in the thresholds.
-  A set tuned on renders alone pushes `tightness` and `kick_share` to their
-  range's ends, which a recording with tempo drift would pay for, so the
-  defaults stay hand-set until the corpus has real material.
 - Two transcripts of one piece are a check no single rip gives: two recordings
-  of it, compared after transposition and a fitted time map (a scratch
-  comparison over two `notes` listings), show how far the pitch content agrees
+  of it, compared by `agree` (the transposition that matches most, a fitted time
+  map), show how far the pitch content agrees
   and what the ear misses. Ask for the melody as notes and for a solo take of
   the lead; they are the ground truth the numbers lack.
-- The sweep's moves were all relative to the note the rip heard, so a note it
-  missed had no way in and one wrong by a third no way out. The recording's
-  own strongest pitch over a step (its salience rows, which the fidelity's
-  sound already holds) is the proposal: tried as a move on a step that has a
-  note and as an insertion on one that has none, kept when the bar gains.
-- A search over every step's genes at once keeps no move: one note's move
-  changes a sliver of the fidelity, under the noise of a dozen genes moving with
-  it. A sweep that tries each step's five moves alone and keeps a gain sees it;
-  five renders a step is the price.
 - **A score of the mix drifts the parts.** Fidelity grades the whole render,
   so a voice that fills the spectrum scores above the voice that sounds like
   its line, and `refine` turned every voice electronic while the number rose.
@@ -441,16 +408,18 @@ proves wrong or that a document now states, and link the document instead.
   size term and the greedy pass apply the same pressure.
 - **A truth's lines are its file's, not the rip's.** `MatchNotes` pairs a note
   only within its line, and a MIDI truth files notes by `ReadMIDI`'s rule: a
-  guitar's has no bass line, so the low strings the rip puts on its own count as
+  guitar's has no bass line, so the low strings a rip not told who plays puts on its
+  own count as
   an extra and a miss each. `truth`'s `notes` row and `tune ... truth` count by
-  pitch and onset (`Agreement.All`); `truth`'s rows by line, its `every part`
-  row and the wide table still count within lines.
+  pitch and onset (`Agreement.All`); `truth`'s rows by line and its `every part`
+  row still count within lines.
 - A truth on the recording's own clock (GuitarSet's) needs no time map, and the
   matcher's costs it. Say `timed`, to `truth` or as a list line's fourth field;
   its hits too: a groove matches as well a whole number of beats off, and a
   search put a drum take's hits two beats off.
-- The voice a model hears for a line is the fit's first seed, no more, and the
-  voice `rip` leaves the line on. A front end with no voice head, the tests'
+- The voice a model hears for a line is the fit's first seed, what the fit's end is
+  held to (`keepHeard`) and the voice `rip` leaves the line on. A front end with no
+  voice head, the tests'
   analysis, leaves every line on the shipped lead and bass, so the rip's own
   patterns name those and a `fit` after registers voices they do not name: a test
   that wants a song on fitted voices runs `fit` before `compress`, which names
@@ -641,10 +610,8 @@ proves wrong or that a document now states, and link the document instead.
   heard the rest's performances on other kits. Of its takes free of every
   training, validation and fit list, few share a GuitarSet song's tempo, so few
   mixes lay a kit in time with a guitar.
-- **What trains.** The engine's generated parts and mixes and the public-domain
-  scores it renders train, and of the sets [CREDITS](../CREDITS.md) credits,
-  E-GMD, VocalSet, NSynth, GuitarSet and MusicNet's train split train, and
-  vocadito only measures. At a fresh start, list every input with where it came
+- **What trains** is the [data rule](../AGENTS.md#data)'s to say, and of the sets
+  [CREDITS](../CREDITS.md)'. At a fresh start, list every input with where it came
   from.
 - A set a round adds joins [CREDITS](../CREDITS.md) with its title, creators,
   link, license and what stapes changed in it.
@@ -887,7 +854,7 @@ proves wrong or that a document now states, and link the document instead.
   key's release), and one ringing into a cut's first frame unlabeled teaches a model
   to hold back a note it hears. `Take.audio` reads the cut alone: a recording of half
   an hour read whole is over a gigabyte of samples.
-- `TheMixes`' `TODAYS_MIXES` is the digest of what main 20ce3c4's `mixes.py` drew over
+- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.95.1's `mixes.py` drew over
   its fixture with no piano. To take it again from another version, load that file
   under the module name `mixes` before importing `test_train`, and run the test's two
   `run_main` calls and `digest`.
@@ -1075,11 +1042,9 @@ proves wrong or that a document now states, and link the document instead.
 
 ## Training rounds
 
-- A training round runs from its own copy of the tree: `pipeline.sh` builds
-  stapes from the checkout at every stage, so an edit to the checkout while a
-  round trains changes the corpus or the bench under it. The bench draws its
-  loops from the tree's code too, so rounds whose `aug` or `gen` differ bench on
-  different loops: bench one round's weights through the other's stapes
+- The bench draws its loops from the tree's code, so rounds whose trees generate
+  or augment otherwise bench on different loops: bench one round's weights
+  through the other's stapes
   (`STAPES`).
 - A model's decoder thresholds belong to its weights: a new head's scale moves
   them, so tune them (`tune ... truth <list>`) before judging a round, and pin
@@ -1131,17 +1096,15 @@ proves wrong or that a document now states, and link the document instead.
   (`strikes`, `hits`, `beats`) and joins that list, as a head named alike would
   overwrite it.
 - A family's name is learned long after its sound, the wave and the genes moving
-  from the start. Each engine voice far from the bank is a synth, so read a
-  family's own share, never the total.
+  from the start. Read a family's own share, never the total.
 - The heads of what plays a pitch teach the cells the decoders read. With the
   gradient stopped at the cells they learn only the commonest name, and at the
   whole weight of the frame's like heads they cost the strikes, so they weigh a
   quarter (`PLAYS`). Before changing that weight or those heads, run the same
   steps without them and read the strikes, beside a second run taught alike: the
   starting draw alone parts two runs.
-- Generated loops cannot judge a family's name: a piano or a guitar there is an
-  engine voice within 0.2 of a bank voice's genes among random ones on the same
-  waves. Read names on recorded families; a container run shows that the heads,
+- Loops of the engine's voices cannot judge a family's name: a note the engine
+  rendered is asked none. Read names on recorded families; a container run shows that the heads,
   the measure and the file work, not how well they hear.
 - A notes model of a few thousand steps rips few notes at the shipped strike
   thresholds. To see what a rip says of such a model's notes, set `strike`,
@@ -1214,7 +1177,7 @@ proves wrong or that a document now states, and link the document instead.
   long recording in chunks with the trainer's 128 frames before each; a
   training window never reaches it.
 - A model run over a whole recording in Python takes memory to match. Chunk it
-  (3,584 frames with 256 of context) and run any long job as a capped unit
+  (3,584 frames with 284 of context, a frame model's reach) and run any long job as a capped unit
   (`systemd-run --user -p MemoryMax=...`), where running out stops the unit and
   not the session.
 - `tune ... truth` hears every recording of its list before it weighs a
@@ -1431,17 +1394,13 @@ proves wrong or that a document now states, and link the document instead.
 - **The notes model's family names tell a recording of one kind, not a line in
   a mix.** On singers and a guitarist it never trained on it names `voice` for
   0.99 of the notes and `guitar` for 0.98; on held-out generated mixes 0.55 of
-  the notes, a sung one 0.08. No decoder reads the name.
+  the notes, a sung one 0.08. The lines are dealt by it all the same: a note's
+  player is the family it names highest (audio's `players`).
 - **A root that holds a bundle is loaded by it alone**: `tune` writes the root's
   `rip.toml`, and at the next start the bundle refuses the root by that file's
   name and a rip refuses. A reading or a search runs in a copy of the
   fit's root, which holds none (`pipeline.sh`'s `reading`, `fit`), and
   `install` writes the bundle again over what it put there.
-- **`tune 2 1 truth` is the smallest reading, and it writes.** A pool is two at
-  least and a search one generation: the figures `before` are the root's own
-  set's, and a set that beats it lands in the root's `rip.toml`. So a read-back
-  and a search each run in a copy of the fit's root (`pipeline.sh`'s `reading`
-  and `fit`), and a table takes the figures before.
 - **A mix trains through `corpus <dir> from` as one recording.** A list's
   columns state one thing a recording (`family`, `velocity`, `starts`,
   `pitch`), so `mixes.py corpus` carries a mix's parts in its files: each part's

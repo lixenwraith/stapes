@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GOPRIVATE: 'github.com/lixenwraith/*'
+
 jobs:
   build:
     name: Vet and build
@@ -17,6 +20,13 @@ jobs:
     steps:
     - name: Checkout code
       uses: actions/checkout@v6
+
+    - name: Own modules at tagged versions only
+      run: |
+        bad=$(grep -nE 'github\.com/lixenwraith/[^ ]+ v[^ ]*[0-9]{14}-[0-9a-f]{12}' go.mod
+          grep -nE '^(replace)?[[:space:]]+github\.com/lixenwraith/.*=>' go.mod
+          git grep -nE 'github\.com/lixenwraith/[^ @]*@(latest|main|master|HEAD|[0-9a-f]{7,64})\b') || true
+        [ -z "$bad" ] || { echo "$bad"; exit 1; }
 
     - name: Set up Go
       uses: actions/setup-go@v6

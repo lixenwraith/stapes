@@ -101,7 +101,7 @@ const strikeAt = 4
 // hit at full velocity, take 0, which the loop's drum plays at that velocity
 // (riseBand)
 func strikeBand(d *audio.SoundDef) (int, error) {
-	x, err := audio.RenderHit(d, audio.SoundShape{}, 1, 0)
+	x, err := audio.RenderHit(d, audio.SoundShape{}, 1, 0, 0)
 	if err != nil {
 		return 0, err
 	}

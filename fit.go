@@ -486,7 +486,7 @@ func (s *Session) scene(x []float64, rate int, cents float64, hits []audio.RipHi
 	for _, d := range fitDrums {
 		name := audio.InstrumentName(d)
 		if sd := audio.SoundDefByName(cmp.Or(s.kit[name], name)); sd != nil {
-			if take, err := audio.RenderHit(sd, audio.SoundShape{}, 1, 0); err == nil {
+			if take, err := audio.RenderHit(sd, audio.SoundShape{}, 1, 0, 0); err == nil {
 				sc.drums[d] = take
 			}
 		}

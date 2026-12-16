@@ -61,6 +61,10 @@ says what is owed.
   `lixenwraith/color` and `lixenwraith/toml`. A change the engine or the searches
   need lands in that module, under its own rules, and stapes takes its tag. No
   file carries a build tag.
+- A lixenwraith library is imported at a tagged version only: never at `@latest`,
+  a branch, a commit or a pseudo-version, and never through a `replace` in
+  `go.mod`. Naming a version whose tag is still to come is fine, and so are other
+  people's untagged modules.
 - The module is at v0: a change may break the API, a verb or a document's keys,
   and takes the next minor version; never hold or narrow a fix for backward
   compatibility.

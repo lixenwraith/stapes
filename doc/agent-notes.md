@@ -283,6 +283,11 @@ proves wrong or that a document now states, and link the document instead.
 - The command line stays open after Enter, so a key test that runs a line and
   goes on presses Esc first; `song` is a long verb, so a test settles after
   Space on a song's row.
+- No test sends a frame through the terminal's output: `frameTerm` drops it. A
+  terminal version that changes what is sent is read by running `stapes -T
+  -headless` in a pty over the same keys on each build, under
+  `TERM=xterm-256color`, `TERM=linux` and `COLORTERM=truecolor`, the screens a
+  terminal emulator (`pyte`) reads compared cell by cell, and the bytes sent.
 
 ## The rip and its truths
 
@@ -965,6 +970,10 @@ proves wrong or that a document now states, and link the document instead.
   with an empty `XDG_CONFIG_HOME` and one root holding the models: the hash of
   `corpus <dir> 24 4 aug gen meters overlaps nowav`'s files, `bench 12 4` and
   `bench 24 16 meters`.
+- A corpus is its architecture's as well as its commit's: rendered on arm64
+  (`qemu-aarch64-static` runs one in a container, 15 s a loop) its bands and the
+  last digits of its labels' floats differ from amd64's, as Go fuses a multiply
+  and an add there. Compare a corpus before and after on one architecture.
 - A gene at its range's floor is not near the voice: an unset parameter reads
   as gene 0, so a draw about it held to 0..1 can only raise it, and turned a
   sub, a filter or FM on in half the redraws. `VoiceFromGenes(w, v.Genes())`

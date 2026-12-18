@@ -940,7 +940,7 @@ func voiceFamily(known map[string]*audio.VoiceDef, name string, v *audio.VoiceDe
 // bands, for a third a soft clip, for half a compressor, a booth's reverb or for
 // a third a hall's further back, and for half a noise floor 40 to 65 dB down
 func degrade(x []float64, rng *rand.Rand) []float64 {
-	out, _, _ := room(x, rng)
+	out, _, _ := room(x, rng, false)
 	return out
 }
 
@@ -960,13 +960,19 @@ type corpusRoom struct {
 	Noise   float64       `json:"noise"`
 }
 
-// room is degrade, what it drew, and what carries a sound x sums from at
-// through it in place as its share: the gains it gave x sample by sample, the
-// clip's split in proportion, the compressor's turn and the reverb, and none
-// of the noise
-func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64), corpusRoom) {
+// room is degrade, what it drew, and where carry asks, what carries a sound x
+// sums from at through it in place as its share: the gains it gave x sample by
+// sample, the clip's split in proportion, the compressor's turn and the reverb,
+// and none of the noise
+func room(x []float64, rng *rand.Rand, carry bool) ([]float64, func(at int, st []float64), corpusRoom) {
 	sr := float64(audio.AudioSampleRate)
-	out, share := make([]float64, len(x)), make([]float64, len(x))
+	out := make([]float64, len(x))
+	var share []float64
+	var shares [][]float64 // turned by the compressor as out is: the share, where carry asks
+	if carry {
+		share = make([]float64, len(x))
+		shares = append(shares, share)
+	}
 	var drew corpusRoom
 	drew.Gain = rng.Float64()*9 - 6
 	gain := math.Pow(10, drew.Gain/20)
@@ -994,18 +1000,21 @@ func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64), c
 	}
 	mixEQ := eq()
 	var lp float64
+	clip := math.Tanh(drive)
 	for i, v := range x {
 		lp += a * (v*g(i) - lp)
 		y := mixEQ(lp)
-		out[i] = math.Tanh(drive*y) / math.Tanh(drive)
-		share[i] = drive / math.Tanh(drive)
-		if y != 0 {
-			share[i] = out[i] / y
+		out[i] = math.Tanh(drive*y) / clip
+		if carry {
+			share[i] = drive / clip
+			if y != 0 {
+				share[i] = out[i] / y
+			}
 		}
 	}
 	if rng.Float64() < 0.5 {
 		drew.Squeeze = [2]float64{2 + rng.Float64()*4, 3 + rng.Float64()*9}
-		compress(out, drew.Squeeze[0], drew.Squeeze[1], sr, share)
+		compress(out, drew.Squeeze[0], drew.Squeeze[1], sr, shares...)
 	}
 	// a Schroeder reverb: four combs in parallel into two allpasses, at a decay
 	// and a mix of the draw's
@@ -1069,6 +1078,9 @@ func room(x []float64, rng *rand.Rand) ([]float64, func(at int, st []float64), c
 		for i := range out {
 			out[i] /= peak
 		}
+	}
+	if !carry {
+		return out, nil, drew
 	}
 	return out, func(at int, st []float64) {
 		eq, lp := eq(), 0.0
@@ -2053,7 +2065,7 @@ func corpusRecording(base, wav, source string, family int, vel func(float64) flo
 	}
 	if through.room != nil {
 		lab.Room = new(corpusRoom)
-		x, _, *lab.Room = room(x, through.room)
+		x, _, *lab.Room = room(x, through.room, false)
 	}
 	if labels {
 		if frames, whole = bandsLength(base + ".bands"); !whole {
@@ -2592,8 +2604,10 @@ func writeRows(file string, rows [][]float32) error {
 	}
 	binary.Write(w, le, uint32(len(rows)))
 	binary.Write(w, le, uint32(values))
+	buf := make([]byte, 0, 4*values) // binary.Write would allocate one a row
 	for _, row := range rows {
-		binary.Write(w, le, row)
+		buf, _ = binary.Append(buf[:0], le, row)
+		w.Write(buf)
 	}
 	if err := w.Flush(); err != nil {
 		f.Close()

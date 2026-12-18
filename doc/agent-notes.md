@@ -794,9 +794,11 @@ proves wrong or that a document now states, and link the document instead.
   partials' energies) finds a tail note's cause in minutes.
 - A note's truth in a room is the note alone carried through that room: `room`
   returns, beside the mix, what carries one sound through the gains, the clip's
-  share, the compressor's turn and the reverb the mix met, the noise left out.
-  Carry a stem cut to its span: one the loop's length runs the filters on
-  subnormal numbers after its sound has died, many times slower.
+  share, the compressor's turn and the reverb the mix met, the noise left out,
+  where its caller asks (`carry`): an 8 s loop's room took 51.9 ms and 5.7 MB
+  with it, and takes 45.8 and 2.9 without. Carry a stem cut to its span: one the
+  loop's length runs the filters on subnormal numbers after its sound has died,
+  many times slower.
 - A lone low note is measured up to 0.2 dB from its RMS: the RMS is a plain
   window's, in which a low note's partials, a few bins apart, beat, and the
   fit's Hann does not see that beat. The sampler lays the note at its velocity;

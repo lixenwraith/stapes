@@ -181,7 +181,10 @@ flowchart TD
    and each drum's hits on the kit, every part at the gain that brings their
    mix nearest the recording in log-mel bands (`mixDistance`, `fitDistance`),
    so neither a note's neighbors nor another line's sound is the candidate's
-   to imitate and no part's level counts. A line two voices share is named
+   to imitate and no part's level counts. The gains' search keeps each cell's
+   mix and its log1p from the cost that took a step for the next step's
+   Jacobian, the same bits sooner: a call on random windows of one to five
+   parts took 215 µs and takes 173. A line two voices share is named
    by its other voice's loud, long notes, which the candidate plays too
    ([agent notes](agent-notes.md#the-rip-and-its-truths)). A line no voice was
    heard for plays in the others' windows on the registered voice nearest its

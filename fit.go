@@ -662,9 +662,13 @@ func fitDistance(v *audio.VoiceDef, notes []audio.RipNote, targets []fitTarget, 
 // log1p(100 Σ g c) less y over the window's frames and bands, as MelDistance
 // counts, the gains found by Levenberg-Marquardt over their logs
 func mixDistance(parts [][]float64, y []float64) float64 {
-	k := len(parts)
+	k, n := len(parts), len(y)
 	g := make([]float64, k)
-	cost := func(theta []float64) float64 {
+	// each cell's mix and its log1p at theta, as the cost that moved theta there
+	// wrote them: the next step's Jacobian reads them rather than taking them again
+	kept := make([]float64, 4*n)
+	mix, logs, tryMix, tryLogs := kept[:n], kept[n:2*n], kept[2*n:3*n], kept[3*n:]
+	cost := func(theta, ms, ls []float64) float64 {
 		for i := range k {
 			g[i] = math.Exp(theta[i])
 		}
@@ -674,7 +678,8 @@ func mixDistance(parts [][]float64, y []float64) float64 {
 			for i, c := range parts {
 				m += g[i] * c[j]
 			}
-			r := math.Log1p(100*m) - want
+			ms[j], ls[j] = m, math.Log1p(100*m)
+			r := ls[j] - want
 			sum += r * r
 		}
 		return sum / float64(max(len(y), 1))
@@ -688,12 +693,12 @@ func mixDistance(parts [][]float64, y []float64) float64 {
 	}
 	theta := make([]float64, k)
 	if heard <= 0 || have <= 0 {
-		return cost(theta) // silence on either side: no gain brings them nearer
+		return cost(theta, mix, logs) // silence on either side: no gain brings them nearer
 	}
 	for i := range theta {
 		theta[i] = math.Log(heard / 100 / have) // every part at the gain that matches the energy heard
 	}
-	now, lambda := cost(theta), 1e-3
+	now, lambda := cost(theta, mix, logs), 1e-3
 	jtj, jtr, step, next := make([]float64, k*k), make([]float64, k), make([]float64, k), make([]float64, k)
 	for range mixSteps {
 		clear(jtj)
@@ -702,16 +707,13 @@ func mixDistance(parts [][]float64, y []float64) float64 {
 			g[i] = math.Exp(theta[i])
 		}
 		for j, want := range y {
-			var m float64
-			for i, c := range parts {
-				m += g[i] * c[j]
-			}
-			r, d := math.Log1p(100*m)-want, 100/(1+100*m)
+			r, d := logs[j]-want, 100/(1+100*mix[j])
 			for i, c := range parts {
 				ji := d * g[i] * c[j]
 				jtr[i] += ji * r
+				jd, row := ji*d, jtj[i*k:i*k+k]
 				for l := i; l < k; l++ {
-					jtj[i*k+l] += ji * d * g[l] * parts[l][j]
+					row[l] += jd * g[l] * parts[l][j]
 				}
 			}
 		}
@@ -721,9 +723,10 @@ func mixDistance(parts [][]float64, y []float64) float64 {
 				for i := range k {
 					next[i] = theta[i] - step[i]
 				}
-				if d := cost(next); d < now {
+				if d := cost(next, tryMix, tryLogs); d < now {
 					moved = d < now*(1-1e-6)
 					copy(theta, next)
+					mix, tryMix, logs, tryLogs = tryMix, mix, tryLogs, logs
 					now, lambda = d, lambda/4
 					break
 				}

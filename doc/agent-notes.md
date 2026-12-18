@@ -46,7 +46,10 @@ proves wrong or that a document now states, and link the document instead.
   `go.sum`'s two lines for the version are a hash of the module's files, so
   they can be computed from the audio branch's tree before the tag and are
   the tag's while a squash merge leaves that tree as it is; compute them
-  again when the audio branch changes.
+  again when the audio branch changes. `golang.org/x/mod`'s
+  `zip.CreateFromVCS` of the branch's commit into `dirhash.HashZip`, and
+  `dirhash.Hash1` over its `go.mod`, give them; run on a tag already in
+  `go.sum`, the same tool gives its lines back.
 - A test that needs a property of a loop writes the loop or walks a bounded draw
   for one, failing as no fixture: the bank's voices and mix move every render,
   and a loop that held one held it by chance (`truthFixture`'s `holds`, the

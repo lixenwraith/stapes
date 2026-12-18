@@ -1101,6 +1101,43 @@ hears it, shown as it is made and saved, measured as `live` measures a file
 ([A live rip](#a-live-rip)). Not known until it is built: how far behind the
 sound a phone's rip runs, beside the ear's 3.3 s wait.
 
+## Lab
+
+### Keep a corpus's frames in less disk, losslessly
+
+- Priority: P2
+- Affected files: `tune.go` (`writeRows`, `bandsLength`), `lag.go` (`bandsRows`),
+  `tool/rip-train/train.py` (`FrameFile`), `tool/rip-train/datacheck.py`,
+  `tool/rip-lab/audit/corpuscount.py`, their tests
+
+A corpus is its `.bands` but for its labels ([Rip
+training §2](rip-training.md#2-the-frames-loop_nnnbands)). Each value's four
+bytes laid out as planes and deflated keep the frames to the bit in 0.61 of the
+space, on eight loops of `corpus <dir> 24 4 aug gen nowav`. Close: blocks of
+frames each so stored, under an index the trainer seeks a window's blocks by,
+read by every reader above, and the trainer's builders' windows a second before
+and after.
+
+### Keep a corpus's frames in half precision
+
+- Priority: P3
+- Affected files: as the item above, and the corpus manifest
+
+Frames as float16 take half the space and stack with the item above, but every
+value moves, so a corpus so kept is another corpus. Close: a round trained on
+each, read as a change to the corpus is ([AGENTS.md](../AGENTS.md#training)).
+
+### Name a loop's voices once in its label
+
+- Priority: P3
+- Affected files: `tune.go` (`corpusEvent`, `corpusLoop`), `tool/rip-train`
+  (`train.py`'s `Label`, `mixes.py`, `table.py`), `tool/rip-lab`'s label readers
+
+An event carries its voice's genes whole, so a label repeats a voice at every
+note: 916 of 1,474 KB over 24 loops, where the distinct voices are 18. Labels
+are a small share of a corpus, so the gain is the trainer's reading of them.
+Close: a table of the loop's voices, each event naming its row.
+
 ## The tests
 
 ### Take the race suite's time down

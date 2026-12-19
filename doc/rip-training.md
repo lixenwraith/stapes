@@ -56,7 +56,9 @@ Each value is `log1p(100 e)`, made by audio's `BandFrames`, the layout `RipLayou
    semitone there: level 0 from band 158 (544 Hz) up, a level down for each 36 bands
    under it, and level 5, a window of 2.97 s, under band 14 (34 Hz). The sharp plane
    hears every band at level 0, the analysis's 93 ms window, so a strike reads where
-   it comes.
+   it comes. From band 158 up both planes hear at level 0, so a frame's last 157
+   values are its values 158 to 314 again, to the bit: a quarter of a frame is held
+   twice.
 
 Going back: `e = expm1(v) / 100`. The file holds energy only: with the phase gone, it
 can't be played back exactly. Every key from A0 to C8 peaks at its own band, two keys a

@@ -1105,7 +1105,7 @@ sound a phone's rip runs, beside the ear's 3.3 s wait.
 
 ### Keep a corpus's frames in less disk, losslessly
 
-- Priority: P2
+- Priority: P3
 - Affected files: `tune.go` (`writeRows`, `bandsLength`), `lag.go` (`bandsRows`),
   `tool/rip-train/train.py` (`FrameFile`), `tool/rip-train/datacheck.py`,
   `tool/rip-lab/audit/corpuscount.py`, their tests
@@ -1113,19 +1113,22 @@ sound a phone's rip runs, beside the ear's 3.3 s wait.
 A corpus is its `.bands` but for its labels ([Rip
 training §2](rip-training.md#2-the-frames-loop_nnnbands)). Each value's four
 bytes laid out as planes and deflated keep the frames to the bit in 0.61 of the
-space, on eight loops of `corpus <dir> 24 4 aug gen nowav`. Close: blocks of
-frames each so stored, under an index the trainer seeks a window's blocks by,
-read by every reader above, and the trainer's builders' windows a second before
-and after.
+space, on eight loops of `corpus <dir> 24 4 aug gen nowav` and on recorded sets
+alike. A disk made to compress the files as they stand keeps 0.72 with no change
+here ([Agent notes](agent-notes.md#corpus-and-bench)), so the format is owed for
+the 0.11 between. Close: blocks of frames each so stored, under an index the
+trainer seeks a window's blocks by, read by every reader above, and the
+trainer's builders' windows a second before and after.
 
 ### Keep a corpus's frames in half precision
 
 - Priority: P3
 - Affected files: as the item above, and the corpus manifest
 
-Frames as float16 take half the space and stack with the item above, but every
-value moves, so a corpus so kept is another corpus. Close: a round trained on
-each, read as a change to the corpus is ([AGENTS.md](../AGENTS.md#training)).
+Frames as float16, laid out and deflated as in the item above, keep 0.25 of the
+space, but every value moves, a model's dB planes by up to 0.16 dB, so a corpus
+so kept is another corpus. Close: a round trained on each, read as a change to
+the corpus is ([AGENTS.md](../AGENTS.md#training)).
 
 ### Name a loop's voices once in its label
 

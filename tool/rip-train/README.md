@@ -241,9 +241,11 @@ Takes of the recorded sets laid over each other, as music is: `mixes.py` draws
 a guitar, a piano, a kit and a singer by a seed from lists of takes (a line a
 recording and its label, `wav<TAB>label<TAB>set|who|take`, as `tune ... truth`
 reads them, `who` the singer whose takes one voice strings one after another),
-cuts them to 20 to 40 s, sets each part at a level drawn 6 dB either side of
-equal sounding loudness (its power over the blocks within 30 dB of its
-loudest), and lays the kit under the guitar downbeat on downbeat, unstretched,
+cuts them to 20 to 40 s, no longer than any take laid free, so that each part
+but the singer's is a window of its take over the whole cut (a take under 20 s
+refuses the draw), sets each part at a level drawn 6 dB either side of equal
+sounding loudness (its power over the blocks within 30 dB of its loudest), and
+lays the kit under the guitar downbeat on downbeat, unstretched,
 where their labels' tempos agree within 0.2% and their meters do, every beat
 and bar line within three frames; a pair that cannot be is laid free, and a
 piano, whose label holds no beats, always is. A piano's take is long (a
@@ -311,7 +313,15 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   are given, a combo listed twice drawn twice as often), each
   mix drawn from the seed and its number, so a run stopped goes on where it
   stopped, and with `--codec` a third of them through a lossy codec and back
-  (the verb's `codec`). A mix is a WAV, gone once stapes has written its
+  (the verb's `codec`). Each part but the singer's is drawn from the takes of
+  20 s or more, the run saying how many of each part's it leaves out, and a mix
+  is kept only where every part plays throughout its cut (`absent`): its first
+  note within 2.5 s of the start (`EDGE`), its last ended within 2.5 s of the
+  end, no rest over 8 s (`REST`), each player apart where a take's label names
+  who plays each note (an event's `voice`). Else it is drawn again from its own
+  streams, its combo kept, and after 20 draws (`TRIES`) refused, its
+  `mixes.tsv` row `none` and the reason; each batch's line counts the mixes
+  drawn again and refused. A mix is a WAV, gone once stapes has written its
   frames, a MIDI file of its notes, each part on its own channel and program
   (its family by `programFamilies`: a guitar 25, a piano 0, a singer 52), a
   note that starts under another of its key on a spare channel of its
@@ -332,8 +342,8 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   (`o` in a combo) and `--bass` (`b`), lists of takes whose labels give each
   note its family, which the note keeps, on a program of that family. Each
   is drawn from a stream of its own, so every other part of a mix is as
-  without it, and laid free on a cut of its own, begun on the frame, of forty
-  drawn, that its notes begun before it ring past least: a player rarely rests.
+  without it, and laid free, begun on the frame, of forty drawn, that its notes
+  begun before it ring past least: a player rarely rests.
 
 ```bash
 python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] --stapes <binary> [--codec] --mixes 1000

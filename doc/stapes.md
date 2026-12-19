@@ -484,7 +484,15 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
   dropping them. A tap is read as it is pressed, the output's latency in it.
   `y` on the lines row in doubt asks on the line which line plays those notes
-  (`playerPass`), and `Enter` runs `pass ... player` with the answer.
+  (`playerPass`), and `Enter` runs `pass ... player` with the answer. A pass
+  settles its bars' doubt of its kind. The passes kept are the `you` row over
+  the grid (`rowYou`, `youLine`), its lane a mark at each tap or note given a
+  player (`youLane`, `ripPass.at`), and a row a pass changed ends in `‹ you`
+  and its span where no `?` stands (`ripRow.passed`, `passedMark`).
+- A rip's change is an edit undo steps back over with the patterns it wrote:
+  `takeRip` keeps the rip it replaces (`noteRip`), and the edit puts it back
+  (`ripsEdit`), so `^Z` in Rip takes back a pass or a rip again, and the
+  first rip of a name goes with its patterns; `^Y` makes it again.
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the

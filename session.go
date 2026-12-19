@@ -99,7 +99,8 @@ type Session struct {
 	kit        map[string]string // the sound each drum the transport plays, the last song's matched kit
 	base       string            // the running script's directory, its relative paths read from there; empty outside one
 	ticked     bool
-	hist       history // what undo steps back over
+	hist       history   // what undo steps back over
+	ripEdit    *ripsEdit // the rips the edit in progress changed, as they were
 	// noModel is what a rip of a recording refuses with where no model loaded:
 	// errNoModels and why, the root's files missing, refused or a bundle's refusal
 	noModel error

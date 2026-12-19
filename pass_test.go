@@ -236,3 +236,59 @@ func TestYNamesThePlayerOfBarsInDoubt(t *testing.T) {
 		t.Errorf("bar 3's strings hold %d steps after the pass, want 8", got)
 	}
 }
+
+// TestAKeptPassIsARowThatUndoTakesBack: a pass kept is the you row, over the
+// grid, saying each pass in its span, its lane marking where it acted; the row
+// it changed ends in ‹ you and its span in the place of the ? it settled. ^Z in
+// Rip takes the pass back, the rip as it was and its row gone, and ^Y makes it
+// again; undo and redo do the same from a script.
+func TestAKeptPassIsARowThatUndoTakesBack(t *testing.T) {
+	a := newApp(t, 100, 30)
+	was := &ripped{rip: playedRip(3, 1, 2), x: make([]float64, 700), rate: 100, channels: 1, file: "take.wav"}
+	a.s.rips["take"] = was
+	a.openRip("take")
+	a.render()
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyUp, 0)
+	press(a, terminal.KeyRune, 'y')
+	typeIn(a, "strings")
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	a.render()
+	rows := func() string {
+		var names []string
+		for _, r := range a.rv.rows {
+			names = append(names, r.name)
+		}
+		return strings.Join(names, " ")
+	}
+	if got, want := rows(), "sound you grid strikes path lines bars patterns song"; got != want {
+		t.Errorf("the rows after a pass %q, want %q", got, want)
+	}
+	lacks(t, a, "a pass kept",
+		"   you         pass 1 · bars 2 to 3, 8 notes of no sure player given to strings",
+		"‹ you, bars 2 to 3", "^Z undo")
+	if scr := screenOf(a); strings.Contains(scr, "? player") {
+		t.Errorf("the pass's bars still doubted:\n%s", scr)
+	}
+	if lane := a.rv.rows[1].lanes[0]; len(lane.marks) != 8 {
+		t.Errorf("the you lane marks %d notes, want 8", len(lane.marks))
+	}
+	passed := a.s.rips["take"]
+	press(a, terminal.KeyCtrlZ, 0)
+	if a.s.rips["take"] != was {
+		t.Fatal("^Z left the pass's rip")
+	}
+	a.render()
+	if got, want := rows(), "sound grid strikes path lines bars patterns song"; got != want {
+		t.Errorf("the rows after ^Z %q, want %q", got, want)
+	}
+	lacks(t, a, "^Z", "? player, bars 2 to 3")
+	press(a, terminal.KeyCtrlY, 0)
+	if a.s.rips["take"] != passed {
+		t.Error("^Y did not bring the pass back")
+	}
+	if err := Execute(a.s, "undo"); err != nil || a.s.rips["take"] != was {
+		t.Errorf("undo: %v, the rip back %v", err, a.s.rips["take"] == was)
+	}
+}

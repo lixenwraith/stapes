@@ -945,8 +945,14 @@ the line over the keys. What remains: rows for what a finished rip does not
 keep, the bands and what the frame and notes models heard, which wait on the
 library keeping them or on a live rip drawing the stream's reads; a rip of a
 file filling its rows as it runs, as `live` does, which waits on the library
-saying how far each stage has come; and a listener's correction of a rip made on the view, with its undo, which `^Z` is
-to be in Rip too.
+saying how far each stage has come. The listener's passes stand, the beat
+tapped and who plays the notes, with their undo; what is owed of them: a tap
+is read as it is pressed, so the output's latency is in it, which the engine
+could say and the pass take off; a span heard for more than the 30 s `hear`
+plays cannot be tapped whole; the player's doubt is measured on the front
+end's word that it is unsure, checked here on made-up rips alone, and wants a
+listen on a real rip with the models; and a pass ends with any rip again
+under other words, which is given none of them.
 
 ### Stop every long verb
 

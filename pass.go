@@ -21,13 +21,14 @@ type ripPass struct {
 	what     string
 	from, to int
 	line     string
-	says     string // what it changed, in a line
+	says     string    // what it changed, in a line
+	at       []float64 // where, in seconds of the recording: a tap each, or a note's start
 }
 
 // passKind is a kind of pass: its words after the span, and what it does
 type passKind struct {
 	usage string
-	run   func(s *Session, name string, rp *ripped, from, to int, words []string) (*ripped, string, error)
+	run   func(s *Session, name string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error)
 }
 
 // passKinds are the passes, by the word that names each
@@ -56,7 +57,7 @@ func cmdPass(s *Session, a []string) error {
 		return fmt.Errorf("pass: bars %s to %s: want two bars of %s's 1 to %d, the first not after the second", a[2], a[3], name, len(rp.rip.Bars))
 	}
 	line := "pass " + strings.Join(a, " ")
-	next, says, err := kind.run(s, name, rp, from-1, to, a[4:])
+	next, pass, err := kind.run(s, name, rp, from-1, to, a[4:])
 	if errors.Is(err, errStopped) {
 		return stoppedAs("pass", err, name+"'s rip stands as it was")
 	}
@@ -64,12 +65,24 @@ func cmdPass(s *Session, a []string) error {
 		return fmt.Errorf("pass: %w; %s's rip stands", err, name)
 	}
 	next.opts, next.opts.again = rp.opts, true
-	next.passes = append(slices.Clone(rp.passes), ripPass{what: what, from: from - 1, to: to, line: line, says: says})
+	pass.what, pass.from, pass.to, pass.line = what, from-1, to, line
+	next.passes = append(slices.Clone(rp.passes), pass)
 	if err := s.takeRip(rp.file, name, next, next.opts.patternBars(), next.opts.nodrums); err != nil {
 		return fmt.Errorf("pass: %w; %s's rip stands", err, name)
 	}
-	fmt.Fprintf(s.out, "%s, %s: %s\n", name, ripDoubt{from: from - 1, to: to}.span(), says)
+	fmt.Fprintf(s.out, "%s, %s: %s\n", name, ripDoubt{from: from - 1, to: to}.span(), pass.says)
 	return nil
+}
+
+// ripPassesSaid is how many passes a rip was given, as undo names it
+func ripPassesSaid(rp *ripped) string {
+	if len(rp.passes) == 0 {
+		return ""
+	}
+	if len(rp.passes) == 1 {
+		return " with its pass"
+	}
+	return fmt.Sprintf(" with %d passes", len(rp.passes))
 }
 
 // passNames are the passes' words, sorted
@@ -90,12 +103,12 @@ const ripOnsetLeadSec = 2 * audio.RipFrameSec
 
 // passBeat rips the recording again on the beats a listener tapped over the
 // span, in seconds of the recording, the rip's own beats kept outside it
-func passBeat(s *Session, name string, rp *ripped, from, to int, words []string) (*ripped, string, error) {
+func passBeat(s *Session, name string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error) {
 	taps := make([]float64, 0, len(words))
 	for _, w := range words {
 		t, err := strconv.ParseFloat(w, 64)
 		if err != nil || !finite(t) || t < 0 {
-			return nil, "", fmt.Errorf("%q is no second of the recording", w)
+			return nil, ripPass{}, fmt.Errorf("%q is no second of the recording", w)
 		}
 		taps = append(taps, t)
 	}
@@ -103,7 +116,7 @@ func passBeat(s *Session, name string, rp *ripped, from, to int, words []string)
 	bpb := r.Meter.Steps() / r.Meter.Beat()
 	span, filled, err := tappedBeats(r.Beats, bpb, from, to, taps)
 	if err != nil {
-		return nil, "", err
+		return nil, ripPass{}, err
 	}
 	given := make([]float64, 0, len(r.Beats))
 	for i, b := range r.Beats {
@@ -123,13 +136,13 @@ func passBeat(s *Session, name string, rp *ripped, from, to int, words []string)
 	meter := r.Meter
 	next, err := s.hearSamples(rp.file, rp.x, rp.rate, rp.channels, &audio.RipGrid{Beats: given}, &meter)
 	if err != nil {
-		return nil, "", err
+		return nil, ripPass{}, err
 	}
 	says := fmt.Sprintf("the beat as tapped, %s", plural(len(taps), "tap"))
 	if filled > 0 {
 		says += fmt.Sprintf(", %d filled in", filled)
 	}
-	return next, says, nil
+	return next, ripPass{says: says, at: slices.Sorted(slices.Values(taps))}, nil
 }
 
 // tappedBeats is the beats of bars from to to, to exclusive and bpb beats a
@@ -205,14 +218,14 @@ func tapLineFit(ys []float64) {
 // passPlayer gives the notes over the bass the span holds that the front end
 // named no player of surely to the line named, a player's or melody and under,
 // in the transcript and on the bars: the rest stay where the rip put them
-func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) (*ripped, string, error) {
+func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error) {
 	r := rp.rip
 	var names []string
 	for _, l := range r.Lines {
 		names = append(names, l.Name)
 	}
 	if len(words) != 1 || !slices.Contains(names, words[0]) {
-		return nil, "", fmt.Errorf("a pass of the player names one line of %s: %s", r.Lines[0].Name, strings.Join(names, " or "))
+		return nil, ripPass{}, fmt.Errorf("a pass of the player names one line of %s: %s", r.Lines[0].Name, strings.Join(names, " or "))
 	}
 	line := slices.Index(names, words[0])
 	next := *rp
@@ -226,7 +239,7 @@ func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) 
 		}
 	}
 	x, steps := axisOf(r), r.Meter.Steps()
-	moved := 0
+	var at []float64
 	for i, n := range nr.Notes {
 		b := ripBarOf(r, x, n.Start)
 		if b < from || b >= to || !unsurePlayer(n) || n.Line == line {
@@ -247,11 +260,11 @@ func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) 
 			}
 		}
 		nr.Notes[i].Line, nr.Notes[i].Second = line, line != 0
-		moved++
+		at = append(at, n.Start)
 	}
-	if moved == 0 {
-		return nil, "", fmt.Errorf("%s holds no note of no sure player off %s's line", ripDoubt{from: from, to: to}.span(), names[line])
+	if len(at) == 0 {
+		return nil, ripPass{}, fmt.Errorf("%s holds no note of no sure player off %s's line", ripDoubt{from: from, to: to}.span(), names[line])
 	}
 	next.rip = &nr
-	return &next, fmt.Sprintf("%s of no sure player given to %s", plural(moved, "note"), names[line]), nil
+	return &next, ripPass{says: fmt.Sprintf("%s of no sure player given to %s", plural(len(at), "note"), names[line]), at: at}, nil
 }

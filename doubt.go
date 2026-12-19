@@ -8,6 +8,7 @@ package stapes
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/lixenwraith/audio"
 )
@@ -58,12 +59,19 @@ const (
 )
 
 // ripDoubts are a rip's doubts, the player's and then the beat's, each in the
-// order of its bars. A score is given, not heard, so it doubts nothing.
+// order of its bars, but for the bars a listener's pass of its kind settled. A
+// score is given, not heard, so it doubts nothing.
 func ripDoubts(rp *ripped) []ripDoubt {
 	if rp == nil || rp.rip == nil || rp.x == nil {
 		return nil
 	}
-	return append(playerDoubts(rp.rip), beatDoubts(rp.rip)...)
+	var out []ripDoubt
+	for _, d := range append(playerDoubts(rp.rip), beatDoubts(rp.rip)...) {
+		out = append(out, runsOf(d.what, d.to, 1, func(b int) bool {
+			return b >= d.from && !slices.ContainsFunc(rp.passes, func(p ripPass) bool { return p.what == d.what && p.from <= b && b < p.to })
+		})...)
+	}
+	return out
 }
 
 // ripBarOf is the bar second t starts in on axis x, -1 outside the rip's bars

@@ -556,6 +556,7 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if err := s.setMeter(r.Meter); err != nil {
 		return err
 	}
+	s.noteRip(name)
 	s.rips[name] = rp
 	s.bpm = r.BPM
 	s.eng.SetMusicBPM(r.BPM)

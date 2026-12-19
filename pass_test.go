@@ -163,3 +163,76 @@ func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	}
 	lacks(t, a, "esc", "the beat's pass is dropped")
 }
+
+// TestAPassOfThePlayerGivesUnsureNotesToALine: pass ... player gives the notes
+// over the bass of the span that no player was told of surely to the line
+// named, in the transcript and on the bars, the rest where the rip put them,
+// and writes the patterns again; a line the rip has not, and a span with no
+// such note off the line, are refused, the rip standing.
+func TestAPassOfThePlayerGivesUnsureNotesToALine(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	r := playedRip(3, 1)
+	s.rips["take"] = &ripped{rip: r, x: make([]float64, 700), rate: 100, channels: 1, file: "take.wav"}
+	runOrFatal(t, s, &out, "pass take player 2 2 strings\n")
+	next := s.rips["take"].rip
+	if got := []int{len(next.Bars[1].Lines[0]), len(next.Bars[1].Lines[1])}; got[0] != 0 || got[1] != 8 {
+		t.Errorf("bar 2's lines hold %v steps, want [0 8]", got)
+	}
+	for _, b := range []int{0, 2} {
+		if got := []int{len(next.Bars[b].Lines[0]), len(next.Bars[b].Lines[1])}; got[0] != 4 || got[1] != 4 {
+			t.Errorf("bar %d's lines hold %v steps, want [4 4]", b+1, got)
+		}
+	}
+	if len(r.Bars[1].Lines[0]) != 4 {
+		t.Error("the pass changed the rip it was given, not a copy")
+	}
+	moved := 0
+	for _, n := range next.Notes {
+		if n.Line == 1 && n.MIDI == 60 {
+			moved++
+		}
+	}
+	if moved != 4 {
+		t.Errorf("%d of bar 2's piano notes are strings', want 4", moved)
+	}
+	if !strings.Contains(out.String(), "take, bar 2: 4 notes of no sure player given to strings") {
+		t.Errorf("the pass said:\n%s", out.String())
+	}
+	if d, ok := s.pats.get("take_melody_1"); !ok || len(d.Track) != 2 || len(d.Track[0].Event) != 8 || len(d.Track[1].Event) != 16 {
+		t.Errorf("take_melody_1 written again: %v %+v", ok, d)
+	}
+	before := s.rips["take"]
+	for _, bad := range []string{"pass take player 2 2 violin", "pass take player 1 1 strings", "pass take player 2 2 strings"} {
+		if err := Execute(s, bad); err == nil {
+			t.Errorf("%q taken", bad)
+		}
+	}
+	if s.rips["take"] != before {
+		t.Error("a refused pass changed the rip")
+	}
+}
+
+// TestYNamesThePlayerOfBarsInDoubt: on the lines row in doubt, y plays the
+// recording from the bar before the span and asks on the line who plays its
+// notes of no sure player, Enter giving the answer to pass.
+func TestYNamesThePlayerOfBarsInDoubt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.s.rips["take"] = &ripped{rip: playedRip(3, 1, 2), x: make([]float64, 700), rate: 100, channels: 1, file: "take.wav"}
+	a.openRip("take")
+	a.render()
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyUp, 0)
+	press(a, terminal.KeyRune, 'y')
+	lacks(t, a, "y", "who plays the notes of no sure player in bars 2 to 3, piano or strings:")
+	typeIn(a, "strings")
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	if log := strings.Join(a.log.lines, "\n"); !strings.Contains(log, "> pass take player 2 3 strings") {
+		t.Errorf("enter ran:\n%s", log)
+	}
+	if got := len(a.s.rips["take"].rip.Bars[2].Lines[1]); got != 8 {
+		t.Errorf("bar 3's strings hold %d steps after the pass, want 8", got)
+	}
+}

@@ -468,9 +468,11 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   (`Frames`, `Open`).
 - A rip says how sure it is of nothing, so stapes measures its doubt
   (`ripDoubts`, doubt.go), a span of bars at a time (`ripDoubt`), of a recording
-  and never of a score: the lead, where the two lines over the bass both sound
-  and the fewer notes are four fifths of the more's or more over two bars in a
-  row (`leadDoubts`), and the beat, in a bar of four onsets or more, the notes'
+  and never of a score: the player, in a bar where two or more of its notes
+  over the bass, and a quarter of them or more, were heard by a front end that
+  named no family of them surely (`unsurePlayer`, `RipVoice.Family` "", each
+  given the line of the family it said most of or of the note told nearest
+  it), where the rip has two lines or more (`playerDoubts`), and the beat, in a bar of four onsets or more, the notes'
   and the strikes' of no pitch, fewer than half of which start within a
   quarter of a step of its beats' steps, as onsets thrown at random would
   (`beatDoubts`). The lines row and the grid's end in a `?` and the span the
@@ -481,6 +483,8 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   `b` reading a tap by the clock from the hearing's start (`tuiNow`), `space`
   hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
   dropping them. A tap is read as it is pressed, the output's latency in it.
+  `y` on the lines row in doubt asks on the line which line plays those notes
+  (`playerPass`), and `Enter` runs `pass ... player` with the answer.
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -528,7 +532,13 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   taps put on the line that fits them best, since the library reads a bar's
   beats from its bar lines alone), and the rip's own around them, each given
   `ripOnsetLeadSec` later, as the library gives a grid's beats back that much
-  before the sound it read them from.
+  before the sound it read them from. `player` (`passPlayer`) gives the notes
+  of no sure player the span holds to the line named, in a copy of the rip:
+  each note's line in the transcript, and its step on the bars where they
+  kept it, found at its start's step and its pitch, moved to that line's.
+  The rip's lines are its players where the front end names families, the
+  lead picking only which is first over the whole rip (audio's `players`), so
+  which line leads is no pass: `rip ... lead` sets it.
 
 ### Hosts
 

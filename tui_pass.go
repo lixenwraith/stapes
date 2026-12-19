@@ -1,8 +1,10 @@
 package stapes
 
 // A listener's pass in Rip: y on a row that ends in a ? offers the pass its
-// doubt asks for. The beat's plays the recording from the bar before the span,
-// b taps each beat as it is heard, and Enter gives the taps to pass.
+// doubt asks for, the recording heard from the bar before the span. The
+// player's asks on the line which line plays the notes no player was sure of;
+// the beat's has b tap each beat as it is heard, and Enter gives the taps to
+// pass.
 
 import (
 	"fmt"
@@ -45,26 +47,57 @@ func (a *tuiApp) passOffer(rp *ripped) {
 		rv.tap = &tapPass{span: d}
 		a.tapPlay(rp)
 	default:
-		fmt.Fprintf(a.log, "%s is %s\n", row.name, d.says())
+		a.playerPass(rp, d)
 	}
+}
+
+// hearBefore hears the recording from the bar before span, stopping what
+// sounds first; the second it starts at, and false where it did not
+func (a *tuiApp) hearBefore(rp *ripped, span ripDoubt) (float64, bool) {
+	r := rp.rip
+	bpb := r.Meter.Steps() / r.Meter.Beat()
+	at := max(r.Beats[max(span.from-1, 0)*bpb], 0)
+	if a.s.sounding() {
+		a.execQ("hear stop")
+	}
+	err := a.exec(fmt.Sprintf("hear %s recording from %s", a.rv.name, strconv.FormatFloat(at, 'f', 3, 64)))
+	return at, err == nil
+}
+
+// playerPass hears the span and asks on the line which line plays the notes of
+// no sure player there, Enter giving the answer to pass
+func (a *tuiApp) playerPass(rp *ripped, d ripDoubt) {
+	name := a.rv.name
+	var lines []string
+	for _, l := range rp.rip.Lines {
+		lines = append(lines, l.Name)
+	}
+	a.hearBefore(rp, d)
+	a.openPrompt(fmt.Sprintf("who plays the notes of no sure player in %s, %s: ", d.span(), strings.Join(lines, " or ")), "", func(v string) {
+		v = strings.TrimSpace(v)
+		if a.s.sounding() {
+			a.execQ("hear stop")
+		}
+		line := fmt.Sprintf("pass %s %s %d %d %s", name, doubtPlayer, d.from+1, d.to, v)
+		if edited := a.s.ripEdited(name); len(edited) > 0 {
+			a.openPrompt(edited[0]+" was edited since the rip: enter passes over the edits, esc keeps them: ", "", func(string) { a.exec(line) })
+			return
+		}
+		a.exec(line)
+	})
 }
 
 // tapPlay hears the recording from the bar before the beat pass's span, the
 // taps given so far dropped
 func (a *tuiApp) tapPlay(rp *ripped) {
 	tp := a.rv.tap
-	r := rp.rip
-	bpb := r.Meter.Steps() / r.Meter.Beat()
-	tp.lead = max(r.Beats[max(tp.span.from-1, 0)*bpb], 0)
 	tp.taps = nil
-	if a.s.sounding() {
-		a.execQ("hear stop")
-	}
-	if err := a.exec(fmt.Sprintf("hear %s recording from %s", a.rv.name, strconv.FormatFloat(tp.lead, 'f', 3, 64))); err != nil {
+	at, ok := a.hearBefore(rp, tp.span)
+	if !ok {
 		a.rv.tap = nil
 		return
 	}
-	tp.start = tuiNow()
+	tp.lead, tp.start = at, tuiNow()
 }
 
 // tapKey takes the keys while a beat pass is given: b taps, space hears the

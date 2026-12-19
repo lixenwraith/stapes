@@ -1,9 +1,9 @@
 package stapes
 
-// A rip's doubt, as stapes measures it: the rip says how sure it is of
-// nothing, so a span of bars is in doubt where what it heard there could as
-// well have gone another way. Two doubts are measured, each a listener's pass
-// can settle: which line over the bass leads, and where the beat falls.
+// A rip's doubt, as stapes measures it: a span of bars is in doubt where what
+// the rip heard there could as well have gone another way. Two doubts are
+// measured, each a listener's pass can settle: who plays the notes over the
+// bass, where the front end named no player surely, and where the beat falls.
 
 import (
 	"fmt"
@@ -14,8 +14,8 @@ import (
 
 // Doubt's kinds, by the row of the stack each marks
 const (
-	doubtLead = "lead" // the lines row: which line leads
-	doubtBeat = "beat" // the grid row: where the beat falls
+	doubtPlayer = "player" // the lines row: who plays a note
+	doubtBeat   = "beat"   // the grid row: where the beat falls
 )
 
 // ripDoubt is a span of bars a rip is unsure of, to exclusive
@@ -34,34 +34,36 @@ func (d ripDoubt) span() string {
 
 // says is what the rip is unsure of, in a line
 func (d ripDoubt) says() string {
-	if d.what == doubtLead {
-		return "unsure which line leads in " + d.span()
+	if d.what == doubtPlayer {
+		return "unsure who plays some notes in " + d.span()
 	}
 	return "unsure where the beat falls in " + d.span()
 }
 
-// The bounds doubt is measured on. A lead is in doubt over leadDoubtBars bars
-// in a row, or more, where the two lines over the bass both sound and the
-// fewer notes are at least leadNear of the more's. A bar's beat is in doubt
-// where it holds beatDoubtOnsets onsets or more and fewer than beatNearShare
-// of them start within beatNearStep of a step of its beats: onsets thrown at
-// random land so a half of the time, so a bar under it is read no better than
-// a guess.
+// The bounds doubt is measured on. A bar's player is in doubt where it holds
+// playerDoubtNotes notes over the bass or more that the front end heard and
+// named no family of surely (RipVoice.Family ""), and they are playerDoubtShare
+// of its notes over the bass or more: such a note went to the line of the
+// family it said most of, or of the note told nearest it. A bar's beat is in
+// doubt where it holds beatDoubtOnsets onsets or more and fewer than
+// beatNearShare of them start within beatNearStep of a step of its beats:
+// onsets thrown at random land so a half of the time, so a bar under it is
+// read no better than a guess.
 const (
-	leadDoubtBars   = 2
-	leadNear        = 0.8
-	beatDoubtOnsets = 4
-	beatNearStep    = 0.25
-	beatNearShare   = 0.5
+	playerDoubtNotes = 2
+	playerDoubtShare = 0.25
+	beatDoubtOnsets  = 4
+	beatNearStep     = 0.25
+	beatNearShare    = 0.5
 )
 
-// ripDoubts are a rip's doubts, the lead's and then the beat's, each in the
+// ripDoubts are a rip's doubts, the player's and then the beat's, each in the
 // order of its bars. A score is given, not heard, so it doubts nothing.
 func ripDoubts(rp *ripped) []ripDoubt {
 	if rp == nil || rp.rip == nil || rp.x == nil {
 		return nil
 	}
-	return append(leadDoubts(rp.rip), beatDoubts(rp.rip)...)
+	return append(playerDoubts(rp.rip), beatDoubts(rp.rip)...)
 }
 
 // ripBarOf is the bar second t starts in on axis x, -1 outside the rip's bars
@@ -73,27 +75,34 @@ func ripBarOf(r *audio.Rip, x ripAxis, t float64) int {
 	return b
 }
 
-// leadDoubts are the spans where the melody and the line under it are as busy
-// as each other, so either could lead there
-func leadDoubts(r *audio.Rip) []ripDoubt {
+// unsurePlayer is a note over the bass the front end heard and named no
+// player of surely
+func unsurePlayer(n audio.RipNote) bool {
+	return !n.Bass && !n.Further && n.Line >= 0 && n.Voice != nil && n.Voice.Family == ""
+}
+
+// playerDoubts are the bars where the rip is unsure who plays its notes over
+// the bass, where it has two lines or more to give them to
+func playerDoubts(r *audio.Rip) []ripDoubt {
 	if len(r.Lines) < 2 || len(r.Bars) == 0 {
 		return nil
 	}
 	x := axisOf(r)
-	n := make([][2]int, len(r.Bars))
-	for _, note := range r.Notes {
-		if note.Bass || note.Further || note.Line < 0 || note.Line > 1 {
+	unsure, all := make([]int, len(r.Bars)), make([]int, len(r.Bars))
+	for _, n := range r.Notes {
+		if n.Bass || n.Further || n.Line < 0 {
 			continue
 		}
-		if b := ripBarOf(r, x, note.Start); b >= 0 {
-			n[b][note.Line]++
+		if b := ripBarOf(r, x, n.Start); b >= 0 {
+			all[b]++
+			if unsurePlayer(n) {
+				unsure[b]++
+			}
 		}
 	}
-	near := func(c [2]int) bool {
-		lo, hi := min(c[0], c[1]), max(c[0], c[1])
-		return lo > 0 && float64(lo) >= leadNear*float64(hi)
-	}
-	return runsOf(doubtLead, len(r.Bars), leadDoubtBars, func(b int) bool { return near(n[b]) })
+	return runsOf(doubtPlayer, len(r.Bars), 1, func(b int) bool {
+		return unsure[b] >= playerDoubtNotes && float64(unsure[b]) >= playerDoubtShare*float64(all[b])
+	})
 }
 
 // beatDoubts are the bars whose onsets, the notes' and the strikes' of no

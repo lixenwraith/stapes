@@ -344,10 +344,10 @@ func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 	if rp.x != nil {
 		rows = append(rows, ripRow{name: rowSound, whole: soundLine(rp), lanes: []ripLane{level}})
 	}
-	var lead, beat []ripDoubt
+	var player, beat []ripDoubt
 	for _, d := range ripDoubts(rp) {
-		if d.what == doubtLead {
-			lead = append(lead, d)
+		if d.what == doubtPlayer {
+			player = append(player, d)
 		} else {
 			beat = append(beat, d)
 		}
@@ -367,7 +367,7 @@ func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 			notes = append(notes, l)
 		}
 	}
-	rows = append(rows, ripRow{name: rowLines, whole: linesLine(notes), lanes: notes, doubts: lead})
+	rows = append(rows, ripRow{name: rowLines, whole: linesLine(notes), lanes: notes, doubts: player})
 	stage(audio.StagePicks)
 	did := stageLanes(r, x, audio.StageBars)
 	return append(rows,
@@ -1944,6 +1944,8 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 		line := row.name + " is " + d.says()
 		if d.what == doubtBeat {
 			line += " · y: hear it and tap the beat"
+		} else {
+			line += " · y: hear it and name the player"
 		}
 		if n := len(row.doubts) - 1; n > 0 {
 			line += fmt.Sprintf(" · %s more", plural(n, "span"))
@@ -2023,7 +2025,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 		keys = []keyHelp{space, again, keys[2], keys[1]}
 	}
 	if a.rv.layout(rp); !a.rv.open {
-		if d, ok := doubtAt(a.rv.rows[a.rv.rowAt()].doubts, a.rv.barAt(rp.rip)); ok && d.what == doubtBeat {
+		if _, ok := doubtAt(a.rv.rows[a.rv.rowAt()].doubts, a.rv.barAt(rp.rip)); ok {
 			keys = append([]keyHelp{{"y", "help it"}}, keys...)
 		}
 	}

@@ -32,7 +32,8 @@ type passKind struct {
 
 // passKinds are the passes, by the word that names each
 var passKinds = map[string]passKind{
-	doubtBeat: {"<seconds> ...", passBeat},
+	doubtBeat:   {"<seconds> ...", passBeat},
+	doubtPlayer: {"<line>", passPlayer},
 }
 
 // cmdPass gives a rip a listener's pass over bars from to to, counted from 1
@@ -199,4 +200,58 @@ func tapLineFit(ys []float64) {
 	for i := range ys {
 		ys[i] = at + slope*float64(i)
 	}
+}
+
+// passPlayer gives the notes over the bass the span holds that the front end
+// named no player of surely to the line named, a player's or melody and under,
+// in the transcript and on the bars: the rest stay where the rip put them
+func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) (*ripped, string, error) {
+	r := rp.rip
+	var names []string
+	for _, l := range r.Lines {
+		names = append(names, l.Name)
+	}
+	if len(words) != 1 || !slices.Contains(names, words[0]) {
+		return nil, "", fmt.Errorf("a pass of the player names one line of %s: %s", r.Lines[0].Name, strings.Join(names, " or "))
+	}
+	line := slices.Index(names, words[0])
+	next := *rp
+	nr := *r
+	nr.Notes = slices.Clone(r.Notes)
+	nr.Bars = slices.Clone(r.Bars)
+	for b := from; b < to; b++ {
+		nr.Bars[b].Lines = make([][]audio.Step, max(len(r.Bars[b].Lines), line+1))
+		for l := range r.Bars[b].Lines {
+			nr.Bars[b].Lines[l] = slices.Clone(r.Bars[b].Lines[l])
+		}
+	}
+	x, steps := axisOf(r), r.Meter.Steps()
+	moved := 0
+	for i, n := range nr.Notes {
+		b := ripBarOf(r, x, n.Start)
+		if b < from || b >= to || !unsurePlayer(n) || n.Line == line {
+			continue
+		}
+		// its step on the bars, where they kept it: at its start's step, of its pitch
+		pos := int(math.Round(x.step(n.Start))) - b*steps
+		bar := &nr.Bars[b]
+		if n.Line < len(bar.Lines) {
+			at := slices.IndexFunc(bar.Lines[n.Line], func(st audio.Step) bool {
+				return abs(st.Pos-pos) <= 1 && audio.StepPitch(r.Root, r.Scale, st.Deg, st.Oct, st.Acc) == n.MIDI
+			})
+			if at >= 0 {
+				st := bar.Lines[n.Line][at]
+				bar.Lines[n.Line] = slices.Delete(bar.Lines[n.Line], at, at+1)
+				bar.Lines[line] = append(bar.Lines[line], st)
+				slices.SortStableFunc(bar.Lines[line], func(a, b audio.Step) int { return a.Pos - b.Pos })
+			}
+		}
+		nr.Notes[i].Line, nr.Notes[i].Second = line, line != 0
+		moved++
+	}
+	if moved == 0 {
+		return nil, "", fmt.Errorf("%s holds no note of no sure player off %s's line", ripDoubt{from: from, to: to}.span(), names[line])
+	}
+	next.rip = &nr
+	return &next, fmt.Sprintf("%s of no sure player given to %s", plural(moved, "note"), names[line]), nil
 }

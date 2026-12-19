@@ -476,7 +476,11 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   (`beatDoubts`). The lines row and the grid's end in a `?` and the span the
   cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
   such a row the line over the keys says what the rip is unsure of. A row with
-  no doubt marks nothing.
+  no doubt marks nothing. `y` on the grid's row in doubt starts a beat's pass
+  (`tapPass`, tui_pass.go): the recording heard from the bar before the span,
+  `b` reading a tap by the clock from the hearing's start (`tuiNow`), `space`
+  hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
+  dropping them. A tap is read as it is pressed, the output's latency in it.
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -513,13 +517,25 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   transcript and recording gone with the session: the view says so, and `0`
   asks the line for the recording `compress` named in the song's `desc`
   (`ripDesc`, `ripFrom`).
+- `pass` gives a rip of this session a listener's pass over a span of its
+  bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
+  patterns written again as `rip ... again` writes them (`takeRip`) and the
+  pass kept on the rip (`ripped.passes`), the line that gave it among it, so a
+  script replays it after the rip; a rip again under other words is given
+  none. `beat` rips the recording's samples again (`hearSamples`) on the beats
+  given (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`:
+  a tap each, a gap of a beat and a half or more filled in evenly, each bar's
+  taps put on the line that fits them best, since the library reads a bar's
+  beats from its bar lines alone), and the rip's own around them, each given
+  `ripOnsetLeadSec` later, as the library gives a grid's beats back that much
+  before the sound it read them from.
 
 ### Hosts
 
 What a host forces, the verbs and keys the same on each:
 
-- `Esc` over a long verb that can stop (`rip`, `live`, `run`, `fit`, `refine`,
-  `tune`) asks, and `Enter` stops it at its next step through the session's
+- `Esc` over a long verb that can stop (`rip`, `pass`, `live`, `run`, `fit`,
+  `refine`, `tune`) asks, and `Enter` stops it at its next step through the session's
   stop: a search hands it to the genetic module's `Run`, which checks it once
   a generation, a loop checks it between its steps, and a rip's hearing runs
   apart from the verb, so the verb returns at once and the hearing runs out

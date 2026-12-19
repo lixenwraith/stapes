@@ -291,6 +291,12 @@ proves wrong or that a document now states, and link the document instead.
   -headless` in a pty over the same keys on each build, under
   `TERM=xterm-256color`, `TERM=linux` and `COLORTERM=truecolor`, the screens a
   terminal emulator (`pyte`) reads compared cell by cell, and the bytes sent.
+- A grid given to a rip (`RipGrid.Beats`) is read as the times of the sound,
+  every bar's first beat kept and the beats between laid evenly, and the rip
+  gives its beats two frames (23 ms, audio's `ripOnsetLead`) before the sound
+  it read them from: a rip's own `Beats` given back as a grid move 23 ms each
+  time unless given that much later (`ripOnsetLeadSec`), which
+  `TestAPassOfTheBeatRipsAgainOnTheTaps` holds.
 
 ## The rip and its truths
 

@@ -33,19 +33,20 @@ var ripZooms = [...]string{"step", "beat", "bar"}
 
 // ripView is the rip view's state: the rip it shows and where its cursor is
 type ripView struct {
-	name   string // the rip shown, by the name it was ripped under
-	zoom   int    // into ripZooms
-	src    string // what Space plays, the last of recording, song and notes heard; "" the rip's first
-	at     int    // the cursor's step, counted from the first bar's downbeat
-	row    string // the cursor's row of the stack, by its name
-	open   bool   // the cursor's row is opened: its lanes drawn, the keys in them
-	here   bool   // a row says what it holds at the cursor, not of the whole rip
-	lane   int    // the cursor's lane, of the opened row's
-	left   int    // the first cell shown
-	top    int    // the first line of the stack shown
-	pageW  int    // the cells the last frame showed, a screen for PgUp and PgDn
-	follow bool   // the cursor on the sound heard last, of a live rip, until it is moved
-	armed  string // a correction pressed once over hand edits, which the same key again runs
+	name   string   // the rip shown, by the name it was ripped under
+	zoom   int      // into ripZooms
+	src    string   // what Space plays, the last of recording, song and notes heard; "" the rip's first
+	at     int      // the cursor's step, counted from the first bar's downbeat
+	row    string   // the cursor's row of the stack, by its name
+	open   bool     // the cursor's row is opened: its lanes drawn, the keys in them
+	here   bool     // a row says what it holds at the cursor, not of the whole rip
+	lane   int      // the cursor's lane, of the opened row's
+	left   int      // the first cell shown
+	top    int      // the first line of the stack shown
+	pageW  int      // the cells the last frame showed, a screen for PgUp and PgDn
+	follow bool     // the cursor on the sound heard last, of a live rip, until it is moved
+	armed  string   // a correction pressed once over hand edits, which the same key again runs
+	tap    *tapPass // a beat's pass while its taps are given, nil otherwise
 	// the lanes of the rip they were laid out from, laid out again for another
 	lanesOf      *audio.Rip
 	lanes        []ripLane
@@ -808,6 +809,11 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	armed := rv.armed
 	rv.armed = ""
 	rp := a.s.rips[rv.name]
+	if rv.tap != nil && rp != nil {
+		a.tapKey(ev, r, rp)
+		return
+	}
+	rv.tap = nil
 	switch {
 	case ev.Key == terminal.KeyEscape:
 		if rp != nil && rv.open { // out of a row's lanes, then out of the rip
@@ -839,6 +845,9 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	rv.layout(rp)
 	m := rp.rip.Meter
 	switch {
+	case r == 'y':
+		a.passOffer(rp)
+		return
 	case ev.Key == terminal.KeyEnter:
 		a.ripEnter(rp)
 		return
@@ -1929,8 +1938,13 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	says := row.name + ": " + ripStageSays[row.name]
 	d, unsure := doubtAt(row.doubts, bar)
 	switch {
+	case rv.tap != nil:
+		return a.tapLine(rp), th.Warning
 	case unsure && !rv.open:
 		line := row.name + " is " + d.says()
+		if d.what == doubtBeat {
+			line += " · y: hear it and tap the beat"
+		}
 		if n := len(row.doubts) - 1; n > 0 {
 			line += fmt.Sprintf(" · %s more", plural(n, "span"))
 		}
@@ -1987,6 +2001,9 @@ func (a *tuiApp) ripBar() []keyHelp {
 	case rp == nil:
 		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
 	}
+	if a.rv.tap != nil {
+		return []keyHelp{{"b", "tap"}, {"space", "again"}, {"enter", "keep"}, {"esc", "drop"}}
+	}
 	// the stack's keys: Enter where the cursor's row opens, and t, which turns
 	// every row between the whole rip and the cursor
 	depth := keyHelp{"t", "here"}
@@ -2004,6 +2021,11 @@ func (a *tuiApp) ripBar() []keyHelp {
 	again := keyHelp{"0", "again"}
 	if a.rv.layout(rp); len(a.rv.lanes) == 0 { // a rip that heard nothing: the way out first
 		keys = []keyHelp{space, again, keys[2], keys[1]}
+	}
+	if a.rv.layout(rp); !a.rv.open {
+		if d, ok := doubtAt(a.rv.rows[a.rv.rowAt()].doubts, a.rv.barAt(rp.rip)); ok && d.what == doubtBeat {
+			keys = append([]keyHelp{{"y", "help it"}}, keys...)
+		}
 	}
 	keys = append(append(keys, stack...), keyHelp{"c", "compress"}, keyHelp{"- =", "zoom"})
 	if _, ok := a.s.songs.get(a.rv.name); ok {

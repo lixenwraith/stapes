@@ -1,0 +1,114 @@
+package stapes
+
+// A listener's pass in Rip: y on a row that ends in a ? offers the pass its
+// doubt asks for. The beat's plays the recording from the bar before the span,
+// b taps each beat as it is heard, and Enter gives the taps to pass.
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/lixenwraith/terminal"
+)
+
+// tuiNow is the clock a tap is read by, a test's own where it sets one
+var tuiNow = time.Now
+
+// tapPass is a beat pass while its taps are given: the span, the second of the
+// recording its hearing started at and when, and each tap's second
+type tapPass struct {
+	span  ripDoubt
+	lead  float64
+	start time.Time
+	taps  []float64
+}
+
+// want is the beats the span holds, a tap each
+func (tp *tapPass) want(rp *ripped) int {
+	m := rp.rip.Meter
+	return (tp.span.to - tp.span.from) * (m.Steps() / m.Beat())
+}
+
+// passOffer is y on the cursor's row: the pass its doubt asks for, the one
+// doubtAt names; nothing where the row doubts nothing
+func (a *tuiApp) passOffer(rp *ripped) {
+	rv := &a.rv
+	row := &rv.rows[rv.rowAt()]
+	d, ok := doubtAt(row.doubts, rv.barAt(rp.rip))
+	switch {
+	case !ok:
+		fmt.Fprintf(a.log, "%s doubts nothing here: y helps a row that ends in a ?\n", row.name)
+	case d.what == doubtBeat:
+		rv.tap = &tapPass{span: d}
+		a.tapPlay(rp)
+	default:
+		fmt.Fprintf(a.log, "%s is %s\n", row.name, d.says())
+	}
+}
+
+// tapPlay hears the recording from the bar before the beat pass's span, the
+// taps given so far dropped
+func (a *tuiApp) tapPlay(rp *ripped) {
+	tp := a.rv.tap
+	r := rp.rip
+	bpb := r.Meter.Steps() / r.Meter.Beat()
+	tp.lead = max(r.Beats[max(tp.span.from-1, 0)*bpb], 0)
+	tp.taps = nil
+	if a.s.sounding() {
+		a.execQ("hear stop")
+	}
+	if err := a.exec(fmt.Sprintf("hear %s recording from %s", a.rv.name, strconv.FormatFloat(tp.lead, 'f', 3, 64))); err != nil {
+		a.rv.tap = nil
+		return
+	}
+	tp.start = tuiNow()
+}
+
+// tapKey takes the keys while a beat pass is given: b taps, space hears the
+// span again from the bar before it, Enter gives the taps, Esc drops them
+func (a *tuiApp) tapKey(ev terminal.Event, r rune, rp *ripped) {
+	rv := &a.rv
+	tp := rv.tap
+	switch {
+	case ev.Key == terminal.KeyEscape:
+		rv.tap = nil
+		if a.s.sounding() {
+			a.execQ("hear stop")
+		}
+		fmt.Fprintf(a.log, "the beat's pass is dropped: %s stands as it was\n", rv.name)
+	case r == 'b':
+		tp.taps = append(tp.taps, tp.lead+tuiNow().Sub(tp.start).Seconds())
+	case r == ' ':
+		a.tapPlay(rp)
+	case ev.Key == terminal.KeyEnter:
+		if len(tp.taps) < 2 {
+			fmt.Fprintf(a.log, "no beat tapped yet: b on each beat of %s as it plays\n", tp.span.span())
+			return
+		}
+		words := []string{"pass", rv.name, doubtBeat, strconv.Itoa(tp.span.from + 1), strconv.Itoa(tp.span.to)}
+		for _, t := range slices.Sorted(slices.Values(tp.taps)) {
+			words = append(words, strconv.FormatFloat(t, 'f', 3, 64))
+		}
+		line := strings.Join(words, " ")
+		rv.tap = nil
+		if a.s.sounding() {
+			a.execQ("hear stop")
+		}
+		if edited := a.s.ripEdited(rv.name); len(edited) > 0 {
+			a.openPrompt(edited[0]+" was edited since the rip: enter passes over the edits, esc keeps them: ", "", func(string) { a.exec(line) })
+			return
+		}
+		a.exec(line)
+	default:
+		fmt.Fprintf(a.log, "b taps the beat · space hears %s again · enter keeps the taps · esc drops them\n", tp.span.span())
+	}
+}
+
+// tapLine is the line over the keys while a beat pass is given
+func (a *tuiApp) tapLine(rp *ripped) string {
+	tp := a.rv.tap
+	return fmt.Sprintf("b on each beat of %s as it plays: %d of %d tapped · enter keeps them · esc drops them", tp.span.span(), len(tp.taps), tp.want(rp))
+}

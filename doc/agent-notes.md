@@ -694,6 +694,13 @@ proves wrong or that a document now states, and link the document instead.
   render checks against the frames it heard, and a `.bands` header of another
   width (`bandsLength`) counts as no frames on disk. A field a label gains must
   be drawn before the render, or the pass cannot write it.
+- A disk that compresses only what looks worth it writes a `.bands` as it is:
+  three of a value's four bytes are noise, and a btrfs mounted `compress=zstd`
+  takes the file for that. Made to (`compress-force`, or `btrfs filesystem
+  defragment -czstd` over a corpus that stands) it keeps 0.72 of the space, the
+  bytes unchanged, most of it the quarter of a frame held twice ([Rip training
+  §2](rip-training.md#2-the-frames-loop_nnnbands)). `filefrag -v` shows a
+  compressed file's extents as `encoded`.
 - A `from` corpus's labels pass knows a recording by its label's `source`, so
   a label that does not read stops it. It reads the list again, its `velocity`
   column with it, so a list changed to `none` is relabeled in seconds; under

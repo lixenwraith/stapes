@@ -556,6 +556,7 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if err := s.setMeter(r.Meter); err != nil {
 		return err
 	}
+	s.noteRip(name)
 	s.rips[name] = rp
 	s.bpm = r.BPM
 	s.eng.SetMusicBPM(r.BPM)
@@ -621,11 +622,19 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 		long = "; a recording this long takes minutes"
 	}
 	fmt.Fprintf(s.out, "rip %s: hearing %s at %d Hz%s\n", file, clock(float64(len(x))/float64(rate)), rate, long)
-	ripper := s.ripper()
+	var grid *audio.RipGrid
 	if tempo > 0 { // the tempo the listener knows; the bar line is still decoded
-		ripper.Grid = &audio.RipGrid{BPM: tempo, Downbeat: -1}
+		grid = &audio.RipGrid{BPM: tempo, Downbeat: -1}
 	}
-	ripper.Meter = meter
+	return s.hearSamples(file, x, rate, channels, grid, meter)
+}
+
+// hearSamples rips a recording's samples on the grid and in the meter given,
+// nil for those heard: under the set of the kind it is read as where the root
+// holds one, its hits gone where they are a kind no drum plays in
+func (s *Session) hearSamples(file string, x []float64, rate, channels int, grid *audio.RipGrid, meter *audio.Meter) (*ripped, error) {
+	ripper := s.ripper()
+	ripper.Grid, ripper.Meter = grid, meter
 	var ear *heardOnce
 	if len(s.kinds) > 0 && ripper.FrontEnd != nil { // a model hears once what both rips read
 		ear = &heardOnce{fe: ripper.FrontEnd}

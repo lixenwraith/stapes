@@ -102,6 +102,9 @@ type ripped struct {
 	// wrote is each pattern the rip wrote as it wrote it, which a correction
 	// asks before it rips over a hand edit to
 	wrote map[string]*audio.PatternDef
+	// passes are the listener's passes this rip was given, in the order given;
+	// a rip again under other words is given none
+	passes []ripPass
 }
 
 // seconds is how long the rip runs: its recording's length, or a score's last

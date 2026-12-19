@@ -282,12 +282,12 @@ func (a *tuiApp) exec(line string) error {
 // longVerbs take seconds or minutes: a search, a render, a rip, a script. They
 // run on a goroutine of their own, so the screen stays alive under the frame
 // they found, and keys wait for them but Esc, : and quit.
-var longVerbs = map[string]bool{"rip": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
+var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
 	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true}
 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
-var stopVerbs = map[string]bool{"rip": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true}
+var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true}
 
 // ripPlace is where the keys were as a rip started
 type ripPlace struct {

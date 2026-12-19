@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -356,7 +357,45 @@ func (s *Session) settleDocs() []undoer {
 			out = append(out, u)
 		}
 	}
+	if e := s.ripEdit; e != nil && len(out) > 0 { // a rip changes its patterns too
+		out = append(out, e)
+	}
+	s.ripEdit = nil
 	return out
+}
+
+// ripsEdit is an edit's change to the session's rips, each as it was before it:
+// a rip again, or a listener's pass, puts back the rip with the patterns it wrote
+type ripsEdit struct {
+	s   *Session
+	was map[string]*ripped // nil for no rip of the name
+}
+
+// noteRip keeps the rip of name as it stands, the first time the edit in
+// progress changes it
+func (s *Session) noteRip(name string) {
+	if s.ripEdit == nil {
+		s.ripEdit = &ripsEdit{s: s, was: map[string]*ripped{}}
+	}
+	if _, ok := s.ripEdit.was[name]; !ok {
+		s.ripEdit.was[name] = s.rips[name]
+	}
+}
+
+func (e *ripsEdit) undo() (restored, undoer) {
+	back := &ripsEdit{s: e.s, was: map[string]*ripped{}}
+	r := restored{word: "rip"}
+	for _, n := range slices.Sorted(maps.Keys(e.was)) {
+		back.was[n] = e.s.rips[n]
+		if rp := e.was[n]; rp != nil {
+			e.s.rips[n] = rp
+			r.back = append(r.back, "rip "+n+ripPassesSaid(rp))
+		} else {
+			delete(e.s.rips, n)
+			r.gone = append(r.gone, "rip "+n)
+		}
+	}
+	return r, back
 }
 
 // beginLine opens an edit for a command line Execute runs, unless it is nested or

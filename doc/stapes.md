@@ -466,6 +466,33 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   (`Ripper.Stages`). A finished rip keeps no frames, so the bands and what the
   models heard have no row, and a live one draws none of the stream's own reads
   (`Frames`, `Open`).
+- A rip says how sure it is of nothing, so stapes measures its doubt
+  (`ripDoubts`, doubt.go), a span of bars at a time (`ripDoubt`), of a recording
+  and never of a score: the player, in a bar where two or more of its notes
+  over the bass, and a quarter of them or more, were heard by a front end that
+  named no family of them surely (`unsurePlayer`, `RipVoice.Family` "", each
+  given the line of the family it said most of or of the note told nearest
+  it), where the rip has two lines or more (`playerDoubts`), and the beat, in a bar of four onsets or more, the notes'
+  and the strikes' of no pitch, fewer than half of which start within a
+  quarter of a step of its beats' steps, as onsets thrown at random would
+  (`beatDoubts`). The lines row and the grid's end in a `?` and the span the
+  cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
+  such a row the line over the keys says what the rip is unsure of. A row with
+  no doubt marks nothing. `y` on the grid's row in doubt starts a beat's pass
+  (`tapPass`, tui_pass.go): the recording heard from the bar before the span,
+  `b` reading a tap by the clock from the hearing's start (`tuiNow`), `space`
+  hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
+  dropping them. A tap is read as it is pressed, the output's latency in it.
+  `y` on the lines row in doubt asks on the line which line plays those notes
+  (`playerPass`), and `Enter` runs `pass ... player` with the answer. A pass
+  settles its bars' doubt of its kind. The passes kept are the `you` row over
+  the grid (`rowYou`, `youLine`), its lane a mark at each tap or note given a
+  player (`youLane`, `ripPass.at`), and a row a pass changed ends in `‹ you`
+  and its span where no `?` stands (`ripRow.passed`, `passedMark`).
+- A rip's change is an edit undo steps back over with the patterns it wrote:
+  `takeRip` keeps the rip it replaces (`noteRip`), and the edit puts it back
+  (`ripsEdit`), so `^Z` in Rip takes back a pass or a rip again, and the
+  first rip of a name goes with its patterns; `^Y` makes it again.
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -502,13 +529,31 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   transcript and recording gone with the session: the view says so, and `0`
   asks the line for the recording `compress` named in the song's `desc`
   (`ripDesc`, `ripFrom`).
+- `pass` gives a rip of this session a listener's pass over a span of its
+  bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
+  patterns written again as `rip ... again` writes them (`takeRip`) and the
+  pass kept on the rip (`ripped.passes`), the line that gave it among it, so a
+  script replays it after the rip; a rip again under other words is given
+  none. `beat` rips the recording's samples again (`hearSamples`) on the beats
+  given (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`:
+  a tap each, a gap of a beat and a half or more filled in evenly, each bar's
+  taps put on the line that fits them best, since the library reads a bar's
+  beats from its bar lines alone), and the rip's own around them, each given
+  `ripOnsetLeadSec` later, as the library gives a grid's beats back that much
+  before the sound it read them from. `player` (`passPlayer`) gives the notes
+  of no sure player the span holds to the line named, in a copy of the rip:
+  each note's line in the transcript, and its step on the bars where they
+  kept it, found at its start's step and its pitch, moved to that line's.
+  The rip's lines are its players where the front end names families, the
+  lead picking only which is first over the whole rip (audio's `players`), so
+  which line leads is no pass: `rip ... lead` sets it.
 
 ### Hosts
 
 What a host forces, the verbs and keys the same on each:
 
-- `Esc` over a long verb that can stop (`rip`, `live`, `run`, `fit`, `refine`,
-  `tune`) asks, and `Enter` stops it at its next step through the session's
+- `Esc` over a long verb that can stop (`rip`, `pass`, `live`, `run`, `fit`,
+  `refine`, `tune`) asks, and `Enter` stops it at its next step through the session's
   stop: a search hands it to the genetic module's `Run`, which checks it once
   a generation, a loop checks it between its steps, and a rip's hearing runs
   apart from the verb, so the verb returns at once and the hearing runs out

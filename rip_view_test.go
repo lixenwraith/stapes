@@ -155,8 +155,8 @@ func scoreFile(t *testing.T, file string) {
 	writeFile(t, file, b.String())
 }
 
-// synthRip is a rip of bars bars at 120 bpm in 4/4 from half a second in: a
-// lane a name of lines, a note a beat on each, and a kick a beat
+// synthRip is a heard rip of bars bars at 120 bpm in 4/4 from half a second in:
+// a lane a name of lines, a note a beat on each, and a kick a beat
 func synthRip(bars int, lines []string) *audio.Rip {
 	r := &audio.Rip{BPM: 120, Meter: audio.Meter{Num: 4, Den: 4}, Root: 45, Downbeat: 0.5, Bars: make([]audio.RipBar, bars)}
 	for b := 0; b <= 4*bars; b++ {
@@ -170,7 +170,7 @@ func synthRip(bars int, lines []string) *audio.Rip {
 	for i, n := range lines {
 		r.Lines = append(r.Lines, audio.RipLine{Name: n})
 		for b := range 4 * bars {
-			r.Notes = append(r.Notes, audio.RipNote{Start: r.Beats[b], End: r.Beats[b+1], MIDI: 60 + i, Vel: 0.7, Line: i})
+			r.Notes = append(r.Notes, audio.RipNote{Start: r.Beats[b], End: r.Beats[b+1], MIDI: 60 + i, Vel: 0.7, Line: i, Program: -1})
 		}
 	}
 	return r

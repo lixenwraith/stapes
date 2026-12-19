@@ -269,10 +269,11 @@ Over the library's rip (library
   correct in a sequencer, and `notes <name> <file.wav> sampled <dir>` plays one
   on NSynth's notes in `dir` (`sampledRip`), so an ear judges its notes and not
   a voice: each line on the instrument of who plays it (`sampledPlayers`,
-  `playLines`), each note shifted from the nearest recorded pitch and cut into
-  its release as `corpus ... sampled` plays a part, the hits on the kit's own
-  sounds, each as long as the rip says it sounds (`RipHit.Length`), no room or
-  effect after.
+  `playLines`), a score's note on its program's family's where that table
+  holds one (`programFamily`), each note shifted from the nearest recorded
+  pitch and cut into its release as `corpus ... sampled` plays a part, the hits
+  on the kit's own sounds, each as long as the rip says it sounds
+  (`RipHit.Length`), no room or effect after.
   `corpus <dir> from` labels a file's other drum strikes (`MIDIScore.Struck`)
   as onsets alone.
 - `live` drives the library's stream over a file (`RipStream`): `Write` a

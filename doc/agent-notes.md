@@ -238,6 +238,10 @@ proves wrong or that a document now states, and link the document instead.
   hands `RipHit.Length` to `RenderHit`; a new place that plays hits by hand
   passes it too, or a rip's short cymbal rings whole there
   (`TestASampledHitSoundsItsOwnLength`).
+- **A note's program is 0, a grand piano, unless it is set.** Audio gives a
+  heard note and one given as text `Program` -1, and the sampler plays a note
+  of any other on its program's family (`sampledSpan`): a rip a test builds by
+  hand sets -1 on each note (`synthRip`), or every line plays as a piano.
 - A song's `kit` names sounds `SetKit` finds in the registry, and its
   patterns' tracks voices `DefinePattern` does: `load sound` leaves what it
   brings unregistered until `apply`, so `songTimeline` applies the dirty ones a

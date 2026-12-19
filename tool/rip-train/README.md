@@ -653,7 +653,9 @@ Batch k draws from a stream of `--seed`, `--shard-seed` and k alone, so it is
 the same whatever builds it ([Rip training §8](../../doc/rip-training.md#8-a-training-step)).
 `--checkpoint` saves every `--every` steps, with the best held-out step's
 weights, and resumes from the file when it exists, drawing from its step the
-batches the unbroken run drew; `--init` starts from a `.pt`'s weights alone (no
+batches the unbroken run drew; `--stop-at <step>` ends a run there, its
+checkpoint written and nothing exported, so a pass is trained in pieces, each
+run with the pass's `--steps`; `--init` starts from a `.pt`'s weights alone (no
 optimizer state, step 0), and with `--carry` carries on from it, the optimizer's
 state and the rate's too, the rate following the held-out readings in place of
 the cosine and `--wide` making a pass swing wide ([Rip training

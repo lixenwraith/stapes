@@ -1694,6 +1694,13 @@ and in a pass that carries on `rate` (below), with the weights and optimizer's s
 may go back to, up to twice the file; no stream, since the step is all a batch's draws
 need.
 
+A pass is trained in pieces by runs of its whole `--steps`, so its rate is the pass's,
+each carried on by the next from `--checkpoint`: `--stop-at <step>` ends a run once that
+step's scores and checkpoint are written, exiting 0 and exporting nothing, the pass not
+over. The step is a multiple of `--every` under `--steps`, and a run with no checkpoint
+is refused; one whose checkpoint already stands at or past it trains nothing. Stopped and
+carried on, a pass ends on the unbroken run's weights and file, to the bit.
+
 ### A pass that carries on
 
 `--carry` makes a pass start where the last one ended: from `--init`'s checkpoint it

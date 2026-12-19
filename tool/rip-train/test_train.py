@@ -7,6 +7,7 @@ import io
 import itertools
 import json
 import math
+import multiprocessing
 import os
 import random
 import re
@@ -1087,6 +1088,47 @@ class TheBatches(unittest.TestCase):
             rest = handed(*self.flags, "--checkpoint", os.path.join(d, "run.pt"), "--builders", "2", steps=6)
         self.assertTrue(same(first + rest, whole))
         self.assertFalse(same(rest, whole[:3]))
+
+    def test_a_pass_trained_in_pieces_ends_as_the_unbroken_run(self):
+        """A run stopped at a step ends once that step's checkpoint is written, exporting nothing and leaving no builder;
+        run again it trains nothing; carried on to the pass's end, its checkpoint and its file are the unbroken run's,
+        to the bit."""
+        with tempfile.TemporaryDirectory() as d:
+            at = lambda name: os.path.join(d, name)
+
+            def pass_(name, *more):  # each run numbering its voices' genes from none, as a process of its own does
+                with mock.patch.object(train, "GENES", array.array("f")):
+                    return run(*self.flags, "--every", "2", "--builders", "2", "--checkpoint", at(name + ".pt"), "--out", at(name + ".bin"), *more, steps=6)
+            pass_("whole")
+            self.assertEqual(pass_("piece", "--stop-at", "4").splitlines()[-1], "stopped at step 4, its checkpoint written; nothing exported")
+            self.assertFalse(os.path.exists(at("piece.bin")) or multiprocessing.active_children())
+            with open(at("piece.pt"), "rb") as f:
+                piece = f.read()
+            self.assertIn("nothing trained", pass_("piece", "--stop-at", "4"))
+            with open(at("piece.pt"), "rb") as f:
+                self.assertEqual(f.read(), piece)
+            self.assertEqual(torch.load(at("piece.pt"))["step"], 4)
+            pass_("piece")
+            whole, piece = (torch.load(at(name + ".pt")) for name in ("whole", "piece"))
+            self.assertEqual((piece["step"], piece["model"].keys(), piece["opt"]["param_groups"]), (6, whole["model"].keys(), whole["opt"]["param_groups"]))
+            for k, v in whole["model"].items():
+                self.assertTrue(torch.equal(piece["model"][k], v), k)
+            for i, state in whole["opt"]["state"].items():
+                for k, v in state.items():
+                    self.assertTrue(torch.equal(piece["opt"]["state"][i][k], v), (i, k))
+            with open(at("whole.bin"), "rb") as f, open(at("piece.bin"), "rb") as g:
+                self.assertEqual(f.read(), g.read())
+
+    def test_a_stop_where_no_piece_can_end_is_refused(self):
+        """A stop with no checkpoint to carry on from, at a step no checkpoint is written at, or at the pass's last step
+        is refused before anything is trained."""
+        with tempfile.TemporaryDirectory() as d:
+            ck = os.path.join(d, "run.pt")
+            for words in (("--stop-at", "4"), ("--checkpoint", ck, "--stop-at", "3"), ("--checkpoint", ck, "--stop-at", "6")):
+                with self.subTest(words=words), self.assertRaises(SystemExit) as err:
+                    run(*self.flags, "--every", "2", *words, steps=6)
+                self.assertTrue(str(err.exception).startswith("--stop-at "))
+            self.assertFalse(os.path.exists(ck))
 
     def test_two_shards_draw_different_batches(self):
         """Two shards of one seed draw no batch alike."""

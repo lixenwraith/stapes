@@ -67,7 +67,7 @@ about twenty a bin at A0, which is what the fine plane is for.
 
 ## 3. The labels: `loop_NNN.json` and `corpus.json`
 
-A label is UTF-8 JSON with no whitespace. The loop's fields:
+A label is UTF-8 JSON, with no whitespace as stapes writes it. The loop's fields:
 
 - `bpm`, `bars`, and `meter` when it is not 4/4 (`"3/4"`, `"7/8"`): the tempo it was
   drawn at, its length in bars and its time signature. A drifting loop's beats keep
@@ -85,7 +85,8 @@ A label is UTF-8 JSON with no whitespace. The loop's fields:
 - `source`: in a corpus of recordings, the file it was heard from.
 - `placed`: `true` in a corpus of recordings whose list says the notes' starts are
   placed on the recording, not heard struck (a recording's starts, below), and
-  absent otherwise.
+  absent otherwise. A mix's says so where one of its takes' starts are placed, and
+  its notes then say each whose start is (an event's `placed`, below).
 - `lag`: in a recording of hits alone, the seconds its sound sits after its file's
   hits, which its hits and beats are moved by; `skip`, in its place, why none could
   be told, the loop being in `skip.txt` (a recording's lag, below). Absent otherwise.
@@ -146,6 +147,10 @@ An event's fields:
   parts past the score's melody, under and bass too (`RipNote.Further`), so all five
   parts of a quintet sound in its labels.
 - `voice`: the 32 genes of the voice that played it, absent when unknown.
+- `placed`: in a loop of `mixes.py corpus`, on every note, `true` where its take's
+  starts are placed and `false` where its take's notes stand where they were struck,
+  as a singer's beside a guitar's; `mixes.py` writes it into the label stapes wrote,
+  each note matched to its mix's own by frame and key. Absent from every other loop.
 - `part`: a rendered loop's, the line it plays in: an arranged loop's `drums`, `bass`,
   `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, or a
   band's chords `comp` and its sung line `sung` (arranged loops, rule 6), an
@@ -1114,7 +1119,8 @@ A `from` list's `starts` column says how its notes' starts were found, a row a w
   velocities and cents are asked as any note's, and the release head at each end,
   which the same alignment places.
 
-Any other word is refused.
+Any other word is refused. A mix whose takes are some placed and some struck says
+`placed` and marks its notes one by one (an event's `placed`).
 
 The reach is measured where the placing was fitted, on known sound:
 `tool/rip-lab/labels/placefit.py <truth root> reach <corpus dir>...` places the
@@ -1122,7 +1128,8 @@ takes of its three engine-shapes draws under `place.py`'s bounds as a label is, 
 writes into each `corpus.json` the 0.95 quantile of how far a start of the right
 takes that pass sits from its known start, a high share and not the worst, in
 frames rounded up. A `corpus ... from` run writes `corpus.json` afresh, so the line
-runs again after it.
+runs again after it; `mixes.py corpus` copies in the widest reach of its placed
+takes' corpora.
 
 ## 4. The input: four planes
 

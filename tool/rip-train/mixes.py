@@ -7,7 +7,7 @@ frames are written. A guitar take's other recordings (`--sound`, a list line by 
 own is: in a list beside it on the same cut, in a corpus drawn in its place.
 
     python3 mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--seed 1]
-    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--seed 1]
+    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--seed 1]
 """
 from __future__ import annotations
 
@@ -28,17 +28,26 @@ SPREAD = 6.0  # a part's level is drawn this many dB either side of equal soundi
 SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
-PARTS = {"g": "guitar", "n": "piano", "k": "kit", "v": "voice"}  # a condition's letters stand in this order
+PARTS = {"g": "guitar", "n": "piano", "o": "other", "b": "bass", "k": "kit", "v": "voice"}  # a condition's letters stand in this order
+OTHERS = "ob"  # the parts whose takes name their own players: each note's family is its label's
 # a list's recordings a draw: each part alone, then the mixes, a piano's beside a guitar's last
 COMBOS = ("g", "n", "k", "v", "gk", "nk", "gv", "nv", "gkv", "nkv", "gn", "gnk", "gnv", "gnkv")
 # a mix against one part's label: that part's notes found under the rest
 SCORED = (("gkv", "g"), ("gkv", "v"), ("nkv", "n"), ("gnk", "g"), ("gnk", "n"))
-PROGRAMS = {"g": (0, 25), "n": (2, 0), "v": (1, 52)}  # a part's MIDI channel and program, its family by stapes' programFamilies
+# a part's MIDI channel and program, its family by stapes' programFamilies; another player's or a bass's by the family its label gives a note
+PROGRAMS = {"g": (0, 25), "n": (2, 0), "v": (1, 52), "o0": (3, 0), "o1": (8, 25), "o3": (4, 33), "o4": (5, 48), "o5": (6, 65), "o6": (12, 81),
+            "b3": (7, 33), "b4": (10, 48), "b5": (11, 65)}
 SPARE = (2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15)  # channels a note goes to where its key still sounds on its part's
 LINE_KEYS = (36, 38, 42)  # a kick's, a snare's and a hihat's key where a label names none
 # a guitar take's other recordings: the word its part's label says, and the letter a list's condition puts in the guitar's
 SOUNDS = {"pickup": "p", "driven": "d"}
 DRAWN = ("drive", "room")  # what a take's label says its sound was heard through, carried into a mix's label
+
+
+def part(e: dict) -> str:
+    """a mix's note's part as PROGRAMS names it: another player's with its family"""
+    p = next(p for p in PARTS if PARTS[p] == e["instr"])
+    return f"{p}{e['family']}" if p in OTHERS else p
 
 
 class Take:
@@ -75,6 +84,13 @@ class Take:
         if not len(at):
             raise ValueError(f"{self.wav}: no frame from {lo} to {hi} where none of its notes sounds")
         return int(at[rng.randrange(len(at))])
+
+    def least(self, hi: int, rng: random.Random) -> int:
+        """a frame up to hi where the notes sounding end soonest: several players rarely rest at once, so of forty frames
+        drawn the one whose unlabeled ring, the longest of the notes begun before it, is shortest"""
+        notes = [(e["frame"], e["end"]) for e in self.lab["events"] if e["drum"] < 0 and e.get("midi", 0) > 0]
+        ring = lambda t: max((z - t for a, z in notes if a < t < z), default=0)
+        return min((rng.randint(0, hi) for _ in range(40)), key=lambda t: (ring(t), t))
 
 
 def takes(path: str | None) -> list[Take]:
@@ -153,11 +169,12 @@ class Draw:
 
 
 def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: list[Take], spread: float,
-         shortest: float, longest: float, piano: Take | None = None) -> Draw:
+         shortest: float, longest: float, piano: Take | None = None, others: dict | None = None) -> Draw:
     """a draw of the takes given, a part given none left out: the cut within the guitar's take, else the piano's, else
     the kit's, a piano's begun where none of its notes sounds; a piano laid free, beside a guitar on a cut of its own; the
     kit under the guitar in time where laid finds a place, else where it covers the cut; then the singer's takes one after
-    another from near the start"""
+    another from near the start; another player (others, by part) laid free on a cut of its own, where the notes begun before it
+    ring shortest"""
     lo_n, hi_n = round(shortest / FRAME), round(longest / FRAME)
     off = laid(g, k, lo_n, rng) if g and k else None
     base = g or piano or k
@@ -168,7 +185,7 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
     if most < lo_n:
         raise ValueError(f"{base.wav}: {(hi - lo) * FRAME:.1f} s, under a cut's {shortest:g}")
     n = rng.randint(lo_n, most)
-    a = piano.start(lo, hi - n, rng) if base is piano else rng.randint(lo, hi - n)
+    a = piano.start(lo, hi - n, rng) if piano and base is piano else rng.randint(lo, hi - n)
     d = Draw(name, n, off is not None, spread)
     if g:
         d.parts["g"] = [(g, a, 0, n)]
@@ -182,6 +199,8 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
         d.parts["k"] = [(k, rng.randint(0, k.frames - n), 0, n)] if k.frames >= n else [(k, 0, rng.randint(0, n - k.frames), k.frames)]
     elif k:
         d.parts["k"] = [(k, a, 0, n)]
+    for p, t in (others or {}).items():
+        d.parts[p] = [(t, t.least(t.frames - n, rng), 0, n)] if t.frames >= n else [(t, 0, rng.randint(0, n - t.frames), t.frames)]
     at, segs = round(rng.uniform(*FIRST) / FRAME), []
     for t in voice:
         if (n - at) * FRAME < LEAST:
@@ -227,6 +246,8 @@ def events(d: Draw, combo: str) -> tuple[list, list]:
                 for e in t.lab.get(key, []):
                     if src <= e["frame"] < src + n:
                         e = dict(e, frame=e["frame"] - src + at, **({"instr": PARTS[p]} if key == "events" else {}))
+                        if t.lab.get("placed") and e.get("drum", -1) < 0 and e.get("midi", 0) > 0:
+                            e["placed"] = True  # its own start is placed; the other takes' stand where they were struck
                         if "end" in e:
                             e["end"] += at - src
                         out.append(e)
@@ -409,12 +430,34 @@ def jams(beats: tuple[list, list], notes: list) -> dict:
     return {"annotations": ann}
 
 
+def marked(path: str, own: dict) -> int:
+    """a corpus loop's label with each note whose start is placed marked so, from the mix's own label: a mix is placed where one
+    of its takes is, and its other takes' starts are exact; the notes matched by frame and key, all or an error"""
+    with open(path) as f:
+        lab = json.load(f)
+    want, n = {}, 0
+    for e in own["events"]:
+        if e["drum"] < 0 and e.get("midi", 0) > 0:
+            want.setdefault((e["frame"], e["midi"]), []).append(bool(e.get("placed")))
+    for e in lab["events"]:
+        if e["drum"] < 0 and e.get("midi", 0) > 0:
+            got = want.get((e["frame"], e["midi"]))
+            if not got:
+                raise SystemExit(f"{path}: a note at frame {e['frame']}, key {e['midi']}, is none of the mix's own")
+            e["placed"] = got.pop(0) if len(got) > 1 else got[0]
+            n += e["placed"]
+    with open(path, "w") as f:
+        json.dump(lab, f)
+    return n
+
+
 CSV_HEAD = "audio_filename,midi_filename,family,velocity,starts,beats,pitch"
 
 
 def corpus(args) -> None:
     """mixes of training takes through `corpus <dir> from`, a batch at a time: a mix's draw is its own, from the seed
-    and its number, so a run stopped goes on where it stopped; each mix's MIDI, JAMS and label stay for a later `labels`"""
+    and its number, so a run stopped goes on where it stopped; each mix's MIDI, JAMS and label stay for a later `labels`,
+    and each loop's label marks which of its notes' starts are placed"""
     pools = {p: takes(getattr(args, PARTS[p])) for p in PARTS}
     letters = sounded(pools["g"], args.sound)
     long = {p: [t for t in pools[p] if t.frames * FRAME >= args.shortest] for p in "gnk"}  # a part the cut lies within
@@ -430,11 +473,13 @@ def corpus(args) -> None:
             rng = random.Random(f"{args.seed}/{i}")
             c = rng.choice(combos)
             pick = {p: rng.choice(pools[p] if p == "k" and ("g" in c or "n" in c) else long[p]) for p in "gnk" if p in c}
+            side = random.Random(f"{args.seed}/{i}/others")  # by a stream apart, so every other draw is as without them
+            others = {p: side.choice(pools[p]) for p in OTHERS if p in c}
             singer = rng.choice(sorted({t.singer for t in pools["v"]})) if "v" in c else None
             voice = [t for t in pools["v"] if t.singer == singer]
             try:
                 d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.shortest, args.longest,
-                         pick.get("n"))
+                         pick.get("n"), others)
             except ValueError as e:
                 print(f"mix {i}: {e}")
                 made.append((i, c, None))
@@ -445,7 +490,7 @@ def corpus(args) -> None:
             x = sum(sound(d).values())
             write_wav(f"{work}/{d.name}.wav", x * 0.9 / max(np.abs(x).max(), 1e-9))
             ev, _ = events(d, c)
-            notes = [(next(p for p in PARTS if PARTS[p] == e["instr"]), e) for e in ev if e["drum"] < 0 and e.get("midi", 0) > 0]
+            notes = [(part(e), e) for e in ev if e["drum"] < 0 and e.get("midi", 0) > 0]
             with open(f"{work}/{d.name}.mid", "wb") as f:
                 f.write(midi(notes, [e for e in ev if e["drum"] >= 0 or e.get("midi", 0) == 0]))
             j = jams(bars(d, c), notes)
@@ -455,9 +500,9 @@ def corpus(args) -> None:
                 json.dump(label(d, c, 1.0), f)
             pitched = any(a["namespace"] == "pitch_contour" for a in j["annotations"])
             placed = [t for segs in d.parts.values() for t, *_ in segs if t.lab.get("placed")]
-            if placed and reach is None:  # a placed take's start is asked within its own corpus's reach
-                with open(os.path.join(os.path.dirname(placed[0].label), "corpus.json")) as f:
-                    reach = json.load(f)["reach"]
+            for t in placed:  # a placed take's start is asked within its own corpus's reach, the widest of a corpus's takes
+                with open(os.path.join(os.path.dirname(t.label), "corpus.json")) as f:
+                    reach = max(reach or 0, json.load(f)["reach"])
             rows.append(f"{d.name}.wav,{d.name}.mid,,none,{'placed' if placed else ''},{d.name + '.jams' if bars(d, c)[0] else ''},{d.name + '.jams' if pitched else ''}")
             made.append((i, c, d))
         with open(f"{work}/batch.csv", "w") as f:
@@ -467,6 +512,20 @@ def corpus(args) -> None:
         with tempfile.TemporaryDirectory() as bare:  # no model and no override of the bank, as pipeline.sh's corpus runs
             subprocess.run([args.stapes, "-headless", "-config-dir", bare, "-s", f"{work}/batch.slab"], check=True,
                            env=dict(os.environ, XDG_CONFIG_HOME=bare), stdin=subprocess.DEVNULL)
+        mine = {f"{d.name}.wav": label(d, c, 1.0) for _, c, d in made if d is not None}
+        loops = 0
+        if os.path.exists(os.path.join(args.dir, "corpus.json")):  # a stapes that writes no corpus leaves nothing to mark
+            with open(os.path.join(args.dir, "corpus.json")) as f:
+                loops = json.load(f)["loops"]
+        for k in range(max(loops - 2 * len(made), 0), loops):  # the batch's own loops, found by the recording they name
+            at = os.path.join(args.dir, f"loop_{k:03d}.json")
+            if os.path.exists(at):
+                with open(at) as f:
+                    src = os.path.basename(json.load(f).get("source", ""))
+                if src in mine:
+                    marked(at, mine.pop(src))
+        if mine and loops:
+            raise SystemExit(f"no loop of {len(mine)} mix(es) of the batch: {', '.join(sorted(mine)[:3])}")
         if reach is not None:
             with open(os.path.join(args.dir, "corpus.json")) as f:
                 m = json.load(f)
@@ -488,8 +547,9 @@ def main() -> None:
     for verb, where in (("lists", "out"), ("corpus", "dir")):
         p = sub.add_parser(verb)
         p.add_argument(where)
-        for s in PARTS.values():
-            p.add_argument(f"--{s}", required=verb == "lists" and s == "kit", help=f"{s} takes, a line `wav<TAB>label[...]`")
+        for k, s in PARTS.items():  # another player and a bass are a corpus's parts
+            if verb == "corpus" or k not in OTHERS:
+                p.add_argument(f"--{s}", required=verb == "lists" and s == "kit", help=f"{s} takes, a line `wav<TAB>label[...]`" + (", each note of the family its label gives" if k in OTHERS else ""))
         p.add_argument("--sound", action="append", help=f"<name>=<list>: the guitar takes' other recordings, line by line, a name of {', '.join(SOUNDS)}")
         p.add_argument("--seed", type=int, default=1)
         p.add_argument("--spread", type=float, default=SPREAD, help="dB a part's level is drawn either side of equal loudness")

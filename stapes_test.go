@@ -3133,7 +3133,7 @@ func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
 	s := newTestSession(t, &bytes.Buffer{}) // which registers the kit the hits play on
 	defer teardown(t, s)
 	r := synthRip(1, []string{"voice", "piano", "guitar", "drums"})
-	r.Notes = append(r.Notes, audio.RipNote{Start: 1, End: 1.5, MIDI: 40, Vel: 0.7, Bass: true})
+	r.Notes = append(r.Notes, audio.RipNote{Start: 1, End: 1.5, MIDI: 40, Vel: 0.7, Bass: true, Program: -1})
 	dir := t.TempDir()
 	lacks := func(player string) {
 		t.Helper()
@@ -3166,6 +3166,49 @@ func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
 		sampledPlayers["voice"], sampledPlayers["piano"], sampledPlayers["guitar"], sampledPlayers["melody"], sampledPlayers["bass"])
 	if err != nil || on != want || !slices.ContainsFunc(x, func(v float64) bool { return v != 0 }) {
 		t.Errorf("the rip played %q over %d samples (%v), want %q", on, len(x), err, want)
+	}
+}
+
+// TestAScoresNotePlaysOnItsProgramsInstrument: notes ... sampled plays a
+// score's note on the recorded instrument of its program's family, and by its
+// line where the file sets no program or the family has none
+func TestAScoresNotePlaysOnItsProgramsInstrument(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range sampledPlayers {
+		if err := writeNSynth(dir, name, 0.5, 36, 84, 6); err != nil {
+			t.Fatal(err)
+		}
+	}
+	score := func(programs ...byte) []byte { // a type-0 file: C5 on channel 1, then E4 on channel 2, a beat each
+		var ev []byte
+		for ch, p := range programs {
+			ev = append(ev, 0x00, 0xC0|byte(ch), p)
+		}
+		ev = append(ev, 0x00, 0x90, 72, 100, 0x83, 0x60, 0x80, 72, 0, 0x00, 0x91, 64, 100, 0x83, 0x60, 0x81, 64, 0, 0x00, 0xFF, 0x2F, 0)
+		head := []byte{'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xE0, 'M', 'T', 'r', 'k', 0, 0, 0, byte(len(ev))}
+		return append(head, ev...)
+	}
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	for _, c := range []struct {
+		name     string
+		programs []byte
+		plays    [2]string
+	}{
+		{"two", []byte{25, 71}, [2]string{"guitar", "winds"}}, // a steel guitar and a clarinet
+		{"none", nil, [2]string{"melody", "under"}},
+		{"timpani", []byte{47, 71}, [2]string{"melody", "winds"}},
+	} {
+		mid := filepath.Join(dir, c.name+".mid")
+		if err := os.WriteFile(mid, score(c.programs...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		runOrFatal(t, s, &out, fmt.Sprintf("rip %s %s\nnotes %[2]s %s sampled %s\n", mid, c.name, filepath.Join(dir, c.name+".wav"), dir))
+		if want := fmt.Sprintf("the %s on %s, the %s on %s, the hits on the kit\n", c.plays[0], sampledPlayers[c.plays[0]], c.plays[1], sampledPlayers[c.plays[1]]); !strings.Contains(out.String(), want) {
+			t.Errorf("a score of programs %v does not say %q:\n%s", c.programs, want, out.String())
+		}
 	}
 }
 

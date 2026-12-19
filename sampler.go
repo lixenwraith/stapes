@@ -31,9 +31,9 @@ const (
 
 // sampledPlayers is the recorded instrument of NSynth's training split a line
 // plays on in notes ... sampled and song ... sampled, by the line's name: who
-// plays it, or melody and under where nothing says. NSynth hears no reverb and no
-// distortion in them, every note of each sounds, and the piano and the guitar
-// fade as recorded ones do.
+// plays it (a score's note, its program's family), or melody and under where
+// nothing says. NSynth hears no reverb and no distortion in them, every note of
+// each sounds, and the piano and the guitar fade as recorded ones do.
 var sampledPlayers = map[string]string{
 	"melody": "keyboard_acoustic_007", "under": "guitar_acoustic_018",
 	"piano": "keyboard_acoustic_007", "guitar": "guitar_acoustic_018", "bass": "bass_electronic_030", "voice": "vocal_synthetic_015",
@@ -101,7 +101,9 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 	var lines sampledLines
 	for _, n := range notes {
 		name := "melody"
-		switch {
+		switch f := programFamily(n.Program); {
+		case f >= 0 && sampledPlayers[audio.RipFamilies[f]] != "": // a score's note: who its program says plays it
+			name = audio.RipFamilies[f]
 		case n.Bass:
 			name = "bass"
 		case n.Line < len(r.Lines):

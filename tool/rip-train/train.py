@@ -77,6 +77,14 @@ class Label:
         self.vel = np.array([e.get("vel", -1) for e in ev], np.float32)  # -1 where the recording's list says its velocities say nothing
         self.placed = bool(label.get("placed"))  # its notes' starts placed on the recording by an alignment, not heard struck
         self.reach = int(manifest["reach"]) if self.placed else 0  # the frames a placed start's known start lies within (§5)
+        # whose starts are placed: the notes the label marks so (a mix's, by its takes); a label that marks none, all of
+        # them, or where a singer and others play, the singer's alone, the others standing where they were struck
+        if any("placed" in e for e in ev):
+            self.laid = np.array([bool(e.get("placed")) for e in ev], bool) & self.placed
+        else:
+            sung = np.array([e.get("family", -1) == ripmodels.FAMILIES.index("voice") for e in ev], bool)
+            pitched = (self.drum < 0) & (self.midi > 0)
+            self.laid = np.full(len(ev), self.placed, bool) if not (sung & pitched).any() or (sung | ~pitched).all() else sung & self.placed
         self.struck = (self.drum >= 0) | (self.midi == 0)  # struck, of no pitch: a hit of a line, or a strike of no line at midi 0
         # the frames of the hits the label leaves out as drawing no sound (its corpus's left.tsv), each and one either side:
         # an ear may hear one, so they ask what hears a strike neither a strike nor silence
@@ -161,7 +169,7 @@ class Label:
         who = np.full(w, -1, np.int64)  # the event that is
         high = np.full(w, -1, np.int64)  # the same over every event, a hit at midi 0 on its frame, whose family the frame reports
         whose = np.full(w, -1, np.int64)
-        strikes, releases, vels = [], [], []
+        strikes, releases, vels, exact = [], [], [], []
         cents = np.zeros((w, pitches), np.float32)
         near = np.full((w, pitches), np.inf, np.float32)  # how far from a cell's center the sound it reports sits
         asked, moving = np.zeros((w, pitches), np.uint8), np.zeros((w, pitches), np.uint8)
@@ -183,7 +191,7 @@ class Label:
             if t < 0 or t >= frames or (self.struck[i] and not with_strikes):
                 continue
             mark, around = span(max(t - 1, 0), min(t + 2, frames)), span(max(t - self.reach - 1, 0), min(t + self.reach + 2, frames))
-            if self.placed and not self.struck[i]:  # a placed note's start; a strike is heard where it stands
+            if self.laid[i] and not self.struck[i]:  # a placed note's start; a strike is heard where it stands
                 stretch[around] = 2
                 starts[mark] = 1
             else:
@@ -239,7 +247,8 @@ class Label:
             if 0 <= first < pitches:
                 strikes.append((t - a, first))
                 vels.append(self.vel[i])
-                if self.placed:  # its strike asked within its reach at its pitch, as its onset is
+                exact.append(not self.laid[i])
+                if self.laid[i]:  # its strike asked within its reach at its pitch, as its onset is
                     pitchstretch[around, first], pitchstarts[mark, first] = 2, 1
             if 0 <= last < pitches and self.end[i] < frames:
                 releases.append((int(self.end[i]) - a, last))
@@ -263,7 +272,7 @@ class Label:
                 "drums": drums, "pieces": pieces, "struck": struck, "struckvel": struckvel, "struckask": struckask, "left": left,
                 "pitch": pitch, "voicing": (pitch.sum(1) > 0).astype(np.uint8),
                 "wave": wave, "voice": voice, "voiced": (top >= 0).astype(np.uint8), "family": family, "beat": beat, "downbeat": downbeat, "metered": metered,
-                "strikes": np.array(strikes, np.int32).reshape(-1, 2), "vels": np.array(vels, np.float32),
+                "strikes": np.array(strikes, np.int32).reshape(-1, 2), "vels": np.array(vels, np.float32), "exact": np.array(exact, bool),
                 "releases": np.array(releases, np.int32).reshape(-1, 2), "cents": cents, "asked": asked, "moving": moving,
                 "note": np.where(one, sole, -1), "pitchfamily": name, "pitchwave": of(self.wave), "pitchvoice": of(self.voice)}
 
@@ -403,9 +412,10 @@ def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) 
     out.update({k: take(t[k], -1) for k in ("wave", "family", "note", "pitchfamily", "pitchwave", "pitchvoice")})
     shape = (window, t["pitch"].shape[1])
     strike, release, velocity, heard = np.zeros(shape, np.uint8), np.zeros(shape, np.uint8), np.zeros(shape, np.float32), np.zeros(shape, np.uint8)
-    for (f, p), v in zip(t["strikes"], t["vels"]):
+    for (f, p), v, exact in zip(t["strikes"], t["vels"], t["exact"]):
         near = slice(max(f - 1, 0), max(min(f + 2, window), 0))
-        strike[near, p] = not lab.placed  # a placed start misses its strike by frames: its stretch asks one within its reach
+        if exact:  # a placed start misses its strike by frames: its stretch asks one within its reach
+            strike[near, p] = 1
         if v >= 0:
             velocity[near, p], heard[near, p] = v, 1
     for f, p in t["releases"]:
@@ -608,7 +618,7 @@ def peaks(logits: torch.Tensor, strike: torch.Tensor, valid: torch.Tensor, bar, 
     p = torch.sigmoid(logits)
     peak = ((p >= bar) & (p >= F.max_pool1d(p.T[None], 5, 1, 2)[0].T) & (valid[:, None] > 0)).expand(strike.shape)
     first = (strike > 0) & (F.pad(strike[:-1], (0, 0, 1, 0)) == 0)  # a mark's first frame; the strike is the next
-    onset = F.pad(first[:-1], (0, 0, 1, 0))
+    onset = F.pad(first[:-1], (0, 0, 1, 0)) & (valid[:, None] > 0)  # a mark in a frame not asked is none given
     near = lambda x: F.max_pool1d(x.float().T[None], 2 * reach + 1, 1, reach)[0].T > 0
     count = (lambda x: x.sum(0)) if each else torch.sum
     return torch.stack([count(peak & near(onset)), count(peak), count(onset & near(peak)), count(onset)])
@@ -1299,6 +1309,8 @@ def main() -> None:
     ap.add_argument("--wide", type=int, help="with --carry, a pass swings wide, from --lr down to the fine rate over the pass, after this many passes in a row kept no gain, "
                     "as its checkpoint counts them (3 by default); 0 swings this one. It ends on whichever is better, its start or its end")
     ap.add_argument("--every", type=int, default=200, help="steps between checkpoints and the held-out and validation scores")
+    ap.add_argument("--stop-at", type=int, default=0, metavar="STEP", help="end the run once this step's scores and its --checkpoint are written, exporting nothing: a pass "
+                    "trained in pieces, each run with the pass's --steps and carried on by the next from the checkpoint; a multiple of --every under --steps")
     ap.add_argument("--holdout", type=int, default=-1, help="loops held out of training and scored every --every steps; the step that scores best is what --out gets (default a tenth, none under five loops)")
     ap.add_argument("--validate", default="", help="a corpus of recordings (corpus <dir> from <list>) cut into fixed windows and scored every --every steps; the step that scores best on it is what --out gets, in place of the held-out loops' best: by the decoders' loss, a notes model by its strikes' F1 at the decoder's bars")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -1329,6 +1341,10 @@ def main() -> None:
         raise SystemExit("--carry with --probe: a probe holds the weights the rate moves")
     if args.wide is not None and (not args.carry or args.wide < 0):
         raise SystemExit(f"--wide {args.wide}: the passes before a wide one, 0 or more, of a pass that carries on (--carry)")
+    if args.stop_at and not args.checkpoint:
+        raise SystemExit(f"--stop-at {args.stop_at}: no --checkpoint for the next run to carry on from")
+    if args.stop_at and (args.stop_at % args.every or not 0 < args.stop_at < args.steps):
+        raise SystemExit(f"--stop-at {args.stop_at}: a piece ends at a checkpoint before the pass's last step, a multiple of --every {args.every} under --steps {args.steps}")
     heads = [h for h in ripmodels.PITCHNET_HEADS if h[0] != "cents" or args.probe is None]  # a probe's file rips as its start
     heard = dict(inputs=ripmodels.STACK_BINS + 1, channels=ripmodels.STACK_CHANNELS, outputs=heads) if args.pitchnet else \
         dict(channels=4 if args.pcen else 2, outputs=list(ripmodels.HEADS))
@@ -1342,6 +1358,9 @@ def main() -> None:
         raise SystemExit(ripmodels.refused(start, ck.get("layout")))
     if resume and args.carry != ("rate" in ck):
         raise SystemExit(f"{start} was written {'with' if 'rate' in ck else 'without'} --carry: resume it as it began")
+    if resume and args.stop_at and ck["step"] >= args.stop_at:
+        print(f"already at step {ck['step']}, at or past --stop-at {args.stop_at}: nothing trained", flush=True)
+        return
     had = None
     if ck is not None and "cfg" in ck:
         had = ripmodels.shape(ck["cfg"])  # a setting newer than the checkpoint takes the value it was built with
@@ -1561,7 +1580,7 @@ def main() -> None:
     # Processes, since a batch is Python holding the interpreter's lock; forked, they share the corpora's pages until a
     # write copies one, and the collector, frozen while they fork, writes to no header of theirs
     build = lambda rng: batch(draw, args.window, args.batch, rng, planes, channel, channel_share, pick, args.shuffle)
-    loader = torch.utils.data.DataLoader(Batches(build, args.seed, args.shard_seed), batch_size=None, sampler=range(step, args.steps),
+    loader = torch.utils.data.DataLoader(Batches(build, args.seed, args.shard_seed), batch_size=None, sampler=range(step, args.stop_at or args.steps),
                                          num_workers=args.builders, prefetch_factor=2, multiprocessing_context="fork")
     gc.freeze()
     batches = iter(loader)
@@ -1592,6 +1611,9 @@ def main() -> None:
                 # and validation steps, so a resumed run, or one run again once done, still exports its pick; the rate's
                 torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "step": step, "layout": ripmodels.LAYOUT, "cfg": asdict(cfg),
                             "best": (best_loss, best_step, best_state), "validated": validated, **({"rate": rate.state()} if rate else {})}, args.checkpoint)
+    if args.stop_at:  # the pass is not over: the next run carries it on from the checkpoint
+        print(f"stopped at step {step}, its checkpoint written; nothing exported", flush=True)
+        return
     if rate:
         print(rate.close())
     if hold:

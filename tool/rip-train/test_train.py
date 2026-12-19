@@ -7,6 +7,7 @@ import io
 import itertools
 import json
 import math
+import multiprocessing
 import os
 import random
 import re
@@ -1088,6 +1089,47 @@ class TheBatches(unittest.TestCase):
         self.assertTrue(same(first + rest, whole))
         self.assertFalse(same(rest, whole[:3]))
 
+    def test_a_pass_trained_in_pieces_ends_as_the_unbroken_run(self):
+        """A run stopped at a step ends once that step's checkpoint is written, exporting nothing and leaving no builder;
+        run again it trains nothing; carried on to the pass's end, its checkpoint and its file are the unbroken run's,
+        to the bit."""
+        with tempfile.TemporaryDirectory() as d:
+            at = lambda name: os.path.join(d, name)
+
+            def pass_(name, *more):  # each run numbering its voices' genes from none, as a process of its own does
+                with mock.patch.object(train, "GENES", array.array("f")):
+                    return run(*self.flags, "--every", "2", "--builders", "2", "--checkpoint", at(name + ".pt"), "--out", at(name + ".bin"), *more, steps=6)
+            pass_("whole")
+            self.assertEqual(pass_("piece", "--stop-at", "4").splitlines()[-1], "stopped at step 4, its checkpoint written; nothing exported")
+            self.assertFalse(os.path.exists(at("piece.bin")) or multiprocessing.active_children())
+            with open(at("piece.pt"), "rb") as f:
+                piece = f.read()
+            self.assertIn("nothing trained", pass_("piece", "--stop-at", "4"))
+            with open(at("piece.pt"), "rb") as f:
+                self.assertEqual(f.read(), piece)
+            self.assertEqual(torch.load(at("piece.pt"))["step"], 4)
+            pass_("piece")
+            whole, piece = (torch.load(at(name + ".pt")) for name in ("whole", "piece"))
+            self.assertEqual((piece["step"], piece["model"].keys(), piece["opt"]["param_groups"]), (6, whole["model"].keys(), whole["opt"]["param_groups"]))
+            for k, v in whole["model"].items():
+                self.assertTrue(torch.equal(piece["model"][k], v), k)
+            for i, state in whole["opt"]["state"].items():
+                for k, v in state.items():
+                    self.assertTrue(torch.equal(piece["opt"]["state"][i][k], v), (i, k))
+            with open(at("whole.bin"), "rb") as f, open(at("piece.bin"), "rb") as g:
+                self.assertEqual(f.read(), g.read())
+
+    def test_a_stop_where_no_piece_can_end_is_refused(self):
+        """A stop with no checkpoint to carry on from, at a step no checkpoint is written at, or at the pass's last step
+        is refused before anything is trained."""
+        with tempfile.TemporaryDirectory() as d:
+            ck = os.path.join(d, "run.pt")
+            for words in (("--stop-at", "4"), ("--checkpoint", ck, "--stop-at", "3"), ("--checkpoint", ck, "--stop-at", "6")):
+                with self.subTest(words=words), self.assertRaises(SystemExit) as err:
+                    run(*self.flags, "--every", "2", *words, steps=6)
+                self.assertTrue(str(err.exception).startswith("--stop-at "))
+            self.assertFalse(os.path.exists(ck))
+
     def test_two_shards_draw_different_batches(self):
         """Two shards of one seed draw no batch alike."""
         a, b = (handed(*self.flags, "--shard-seed", shard, steps=3) for shard in ("0", "1"))
@@ -1660,6 +1702,16 @@ def rises(lab, start, window, at, head="onset", struck=()) -> float:
     return train.losses(model, x, t)[head].item()
 
 
+def placed_apart(test: unittest.TestCase, events, laid, struck) -> tuple:
+    """a placed loop's targets of its starts beside those of a placed loop of laid's notes and a struck loop of struck's,
+    each of them asked as it is alone: the starts' marks and stretches, then the onset and the strike"""
+    both = train.targets(Frames(40), label(events, reach=2, placed=True), 0, 40)
+    alone = train.targets(Frames(40), label(laid, reach=2, placed=True), 0, 40), train.targets(Frames(40), label(struck), 0, 40)
+    test.assertTrue(alone[0]["pitchstarts"].any() and alone[1]["strike"].any())
+    keys = [(k, 0) for k in PLACED_STARTS] + [(k, 1) for k in ("onset", "strike")]
+    return [both[k].tolist() for k, _ in keys], [alone[i][k].tolist() for k, i in keys]
+
+
 class ThePlacedStart(unittest.TestCase):
     def test_a_loop_whose_starts_are_placed_marks_each_strike_as_a_stretch_at_its_pitch(self):
         """A loop whose label says its starts are placed, as corpus writes for a list whose starts column says so, marks
@@ -1680,6 +1732,29 @@ class ThePlacedStart(unittest.TestCase):
         self.assertFalse(struck["pitchstretch"].any() or struck["pitchstarts"].any())
         _, spliced = train.shuffled(lambda rng: (Frames(200), label(events, 200, reach=2, placed=True)), 256, 2, random.Random(3))
         self.assertEqual(spliced["placed"].min(), 1)
+
+    def test_a_label_that_marks_its_notes_placed_places_those_alone(self):
+        """A placed loop whose label marks its notes one by one, as a mix's does, places the starts it marks alone, even
+        where a singer's is not among them: each asks a rise within its reach, at its pitch too, as in a placed loop of
+        its own, and every other note's start, struck where it stands, marks the onset and its strike as in a struck loop."""
+        sung, played = note(4, 20, 64, "voice", placed=False), note(20, 36, 60, "guitar", placed=True)
+        self.assertEqual(*placed_apart(self, [sung, played], laid=[played], struck=[sung]))
+
+    def test_a_loop_placed_whole_places_every_start_but_a_singers_alone_beside_others(self):
+        """A placed loop whose label marks no note, as a mix drawn before the mark was, places every note's start, and
+        where a singer and others play the singer's alone, the others' struck where they stand."""
+        sung, played = note(4, 20, 64, "voice"), note(20, 36, 60, "guitar")
+        self.assertEqual(*placed_apart(self, [sung, played], laid=[sung], struck=[played]))
+        alone = train.targets(Frames(40), label([played], reach=2, placed=True), 0, 40)
+        self.assertEqual((int(alone["strike"].sum()), int(alone["pitchstarts"].sum())), (0, 3))
+
+    def test_a_strike_marked_in_a_frame_no_score_asks_is_neither_found_nor_missed(self):
+        """A score counts a labeled strike only in a frame it asks, as the strikes' F1 asks no frame of a placed loop,
+        where a note standing where it was struck is still marked."""
+        strike, silent = torch.zeros(10, 1), torch.full((10, 1), -9.0)
+        strike[3:6] = 1
+        self.assertEqual(train.peaks(silent, strike, torch.ones(10), 0.5).tolist(), [0, 0, 0, 1])
+        self.assertEqual(train.peaks(silent, strike, torch.zeros(10), 0.5).tolist(), [0, 0, 0, 0])
 
     def test_a_placed_start_asks_one_rise_within_its_reach_wherever_it_is(self):
         """A placed start asks the onset head no mark but a rise within its stretch, its reach and its mark's frame
@@ -2151,6 +2226,22 @@ class TheMixes(unittest.TestCase):
                         h.update(fh.read().replace(out.encode(), b"OUT").replace(self.dir.name.encode(), b"D"))
         return h.hexdigest()
 
+    def stapes(self) -> str:
+        """stapes built from this tree once, where go is here to build it, else the test skipped"""
+        path = os.path.join(self.dir.name, "stapes")
+        if not os.path.exists(path):
+            go = shutil.which("go")
+            if go is None:
+                self.skipTest("no go here to build stapes and read a corpus with")
+            subprocess.run([go, "build", "-o", path, "./cmd/stapes"], cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."),
+                           check=True, capture_output=True)
+        return path
+
+    def loops(self, corpus: str) -> list:
+        """each loop's label stapes wrote into a corpus, beside the mix's own"""
+        heard = [self.read(os.path.join(corpus, f)) for f in sorted(os.listdir(corpus)) if f.startswith("loop_") and f.endswith(".json")]
+        return [(lab, self.read(os.path.join(corpus, "mixes", os.path.basename(lab["source"]).replace(".wav", ".json")))) for lab in heard]
+
     def pianos(self, out: str) -> list:
         """each piano part a list or a corpus laid, with its take's label: its take, its first frame and its frames"""
         got = []
@@ -2210,13 +2301,7 @@ class TheMixes(unittest.TestCase):
                 self.assertIn("piano", [p["part"] for p in lab["mix"]["parts"]])
                 self.assertTrue(notes)
                 self.assertEqual({(e["instr"], e["family"]) for e in notes}, {("piano", F["piano"])})
-        go = shutil.which("go")
-        if go is None:
-            self.skipTest("no go here to build stapes and read the piano's corpus with")
-        stapes = os.path.join(self.dir.name, "stapes")
-        subprocess.run([go, "build", "-o", stapes, "./cmd/stapes"], cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."),
-                       check=True, capture_output=True)
-        corpus = self.run_main("corpus", "named-corpus", "--piano", f"{self.dir.name}/piano.tsv", "--mixes", "4", "--combos", "gnk", "--stapes", stapes, "--seed", "3")
+        corpus = self.run_main("corpus", "named-corpus", "--piano", f"{self.dir.name}/piano.tsv", "--mixes", "4", "--combos", "gnk", "--stapes", self.stapes(), "--seed", "3")
         heard = {self.read(os.path.join(corpus, f))["source"]: self.read(os.path.join(corpus, f)) for f in os.listdir(corpus) if f.startswith("loop_") and f.endswith(".json")}
         self.assertEqual(len(heard), 4)
         for source, lab in heard.items():
@@ -2292,6 +2377,56 @@ class TheMixes(unittest.TestCase):
                     self.assertEqual((guitar["sound"], guitar["takes"][0]["wav"]), ("pickup", f"{d}/pickup{k}.wav"))
         with self.assertRaises(SystemExit):
             self.lists("crossed", 8, sound=[f"pickup={d}/crossed.tsv"])
+
+    def test_a_mixs_label_marks_each_note_whose_takes_starts_are_placed(self):
+        """A note of a take whose starts are placed is marked so in a mix's label, and the other takes' notes, struck
+        where they stand, are not: in a list's labels, and in each corpus loop's label, every note marked one or the
+        other, its manifest stating the placed takes' reach."""
+        d = self.dir.name
+        os.makedirs(f"{d}/placed", exist_ok=True)
+        with open(f"{d}/placed/corpus.json", "w") as f:
+            json.dump({"reach": 3}, f)
+        with open(f"{d}/voice.tsv") as f, open(f"{d}/placed-voice.tsv", "w") as out:
+            for wav, lab, *rest in (line.rstrip("\n").split("\t") for line in f if line.strip()):
+                placed = f"{d}/placed/{os.path.basename(lab)}"
+                with open(placed, "w") as g:
+                    json.dump({**self.read(lab), "placed": True}, g)
+                out.write("\t".join([wav, placed, *rest]) + "\n")
+        out = self.run_main("lists", "placed-list", "--name", "a", "--voice", f"{d}/placed-voice.tsv", "--seed", "5")
+        lab = self.read(os.path.join(out, "a", "a00-gkv.json"))
+        self.assertEqual({(e["instr"], e.get("placed")) for e in lab["events"] if e["midi"] > 0}, {("guitar", None), ("voice", True)})
+        corpus = self.run_main("corpus", "placed-corpus", "--voice", f"{d}/placed-voice.tsv", "--mixes", "3", "--combos", "gkv", "--stapes", self.stapes(), "--seed", "3")
+        self.assertEqual(self.read(os.path.join(corpus, "corpus.json"))["reach"], 3)
+        for lab, own in self.loops(corpus):
+            sung = {(e["frame"], e["midi"]) for e in own["events"] if e["instr"] == "voice"}
+            with self.subTest(mix=lab["source"]):
+                self.assertTrue(lab["placed"] and sung)
+                self.assertEqual([e["placed"] for e in lab["events"] if e["midi"] > 0], [(e["frame"], e["midi"]) in sung for e in lab["events"] if e["midi"] > 0])
+
+    def test_another_player_and_a_bass_keep_each_notes_family(self):
+        """Another player's notes and a bass's are each of the family its take's label gives, in the corpus stapes writes
+        from the mix as in the mix's own label."""
+        d = self.dir.name
+        tone = lambda midi, family: [{"frame": f, "end": f + 10, "drum": -1, "midi": midi, "vel": -1, "wave": -1, "family": family} for f in range(15, self.FRAMES, 47)]
+        for part, midi, family in (("other", 72, F["winds"]), ("bass", 40, F["bass"])):
+            with open(f"{d}/{part}.tsv", "w") as f:
+                f.write(take(d, f"{part}0", self.FRAMES, tone(midi, family)))
+        corpus = self.run_main("corpus", "others", "--other", f"{d}/other.tsv", "--bass", f"{d}/bass.tsv", "--mixes", "3", "--combos", "gob",
+                               "--stapes", self.stapes(), "--seed", "3")
+        for lab, own in self.loops(corpus):
+            with self.subTest(mix=lab["source"]):
+                self.assertEqual({(e["instr"], e["family"]) for e in own["events"]}, {("guitar", F["guitar"]), ("other", F["winds"]), ("bass", F["bass"])})
+                self.assertEqual({(e["midi"], e["family"]) for e in lab["events"]}, {(60, F["guitar"]), (72, F["winds"]), (40, F["bass"])})
+
+    def test_another_players_cut_begins_where_its_notes_ring_least(self):
+        """Another player rarely rests, so its cut begins on the frame, of forty drawn, that the notes begun before it ring
+        past least: in a take whose every note ends halfway, at its start or past that end."""
+        events = [{"frame": f, "end": 50, "drum": -1, "midi": 60 + k, "vel": -1, "wave": -1, "family": F["winds"]} for k, f in enumerate((0, 10, 30))]
+        t = mixes.Take(*take(self.dir.name, "rings", 100, events).split("\t")[:2])
+        for seed in range(8):
+            with self.subTest(seed=seed):
+                at = t.least(99, random.Random(seed))
+                self.assertTrue(at == 0 or at >= 50, at)
 
     def test_no_take_is_in_two_lists(self):
         """A list drawn apart from another holds none of its takes, though both draw from the same pools."""

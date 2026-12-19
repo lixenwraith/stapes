@@ -711,6 +711,17 @@ code and its paragraph go.
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
 
+### End a pass's pieces by `--stop-at`, or delete it
+
+- Priority: P2
+- Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
+  `doc/rip-training.md` (§8)
+
+No script passes `--stop-at` yet: a pass trained in pieces still ends each
+piece by watching its log and stopping the run. It stays once a pass's pieces
+end by it, each middle checkpoint holding the step it is named for; used by no
+pass by 2027-01-31, it goes.
+
 ### Delete the word `gen`
 
 - Priority: P3

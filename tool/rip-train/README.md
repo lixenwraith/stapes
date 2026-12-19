@@ -306,9 +306,9 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   wider interval. Each count is the log's F1 again to the third place or the
   table refuses the log.
 - **`corpus`** writes mixes of training takes into a corpus through `corpus
-  <dir> from`, a batch at a time without end (`--mixes` to stop), two to four
-  parts a mix, its parts drawn from `--combos` (by default every mix of two or
-  more whose lists are given, a combo listed twice drawn twice as often), each
+  <dir> from`, a batch at a time without end (`--mixes` to stop), a mix's
+  parts drawn from `--combos` (by default every mix of two or more whose lists
+  are given, a combo listed twice drawn twice as often), each
   mix drawn from the seed and its number, so a run stopped goes on where it
   stopped, and with `--codec` a third of them through a lossy codec and back
   (the verb's `codec`). A mix is a WAV, gone once stapes has written its
@@ -321,12 +321,22 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   file of its beats and of its parts' pitch over each note's own frames, tracks
   that hold one note at a time so each note's cents come back as its label gave
   them, and its own label; the list's row
-  says `velocity` none, and `starts` placed where a sung take is in it, its
-  corpus's `reach` copied into the manifest. `mixes.tsv` keeps each mix's parts,
-  levels and takes. `train.py` takes the corpus by `--extra`.
+  says `velocity` none, and `starts` placed where a take whose starts are placed
+  is in it, the widest `reach` of those takes' corpora copied into the manifest.
+  Once stapes has written a batch, each loop's label marks every note `placed`
+  where its take's starts are and not where they were struck, a guitar's beside
+  a singer's ([Rip training §3](../../doc/rip-training.md#3-the-labels-loop_nnnjson-and-corpusjson)).
+  `mixes.tsv` keeps each mix's parts, levels and takes. `train.py` takes the
+  corpus by `--extra`.
+- **Another player and a bass.** `corpus` takes two more parts, `--other`
+  (`o` in a combo) and `--bass` (`b`), lists of takes whose labels give each
+  note its family, which the note keeps, on a program of that family. Each
+  is drawn from a stream of its own, so every other part of a mix is as
+  without it, and laid free on a cut of its own, begun on the frame, of forty
+  drawn, that its notes begun before it ring past least: a player rarely rests.
 
 ```bash
-python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] --stapes <binary> [--codec] --mixes 1000
+python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] --stapes <binary> [--codec] --mixes 1000
 ```
 
 ## Reading a run
@@ -643,7 +653,9 @@ Batch k draws from a stream of `--seed`, `--shard-seed` and k alone, so it is
 the same whatever builds it ([Rip training §8](../../doc/rip-training.md#8-a-training-step)).
 `--checkpoint` saves every `--every` steps, with the best held-out step's
 weights, and resumes from the file when it exists, drawing from its step the
-batches the unbroken run drew; `--init` starts from a `.pt`'s weights alone (no
+batches the unbroken run drew; `--stop-at <step>` ends a run there, its
+checkpoint written and nothing exported, so a pass is trained in pieces, each
+run with the pass's `--steps`; `--init` starts from a `.pt`'s weights alone (no
 optimizer state, step 0), and with `--carry` carries on from it, the optimizer's
 state and the rate's too, the rate following the held-out readings in place of
 the cosine and `--wide` making a pass swing wide ([Rip training

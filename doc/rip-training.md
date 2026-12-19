@@ -67,7 +67,7 @@ about twenty a bin at A0, which is what the fine plane is for.
 
 ## 3. The labels: `loop_NNN.json` and `corpus.json`
 
-A label is UTF-8 JSON with no whitespace. The loop's fields:
+A label is UTF-8 JSON, with no whitespace as stapes writes it. The loop's fields:
 
 - `bpm`, `bars`, and `meter` when it is not 4/4 (`"3/4"`, `"7/8"`): the tempo it was
   drawn at, its length in bars and its time signature. A drifting loop's beats keep
@@ -85,7 +85,8 @@ A label is UTF-8 JSON with no whitespace. The loop's fields:
 - `source`: in a corpus of recordings, the file it was heard from.
 - `placed`: `true` in a corpus of recordings whose list says the notes' starts are
   placed on the recording, not heard struck (a recording's starts, below), and
-  absent otherwise.
+  absent otherwise. A mix's says so where one of its takes' starts are placed, and
+  its notes then say each whose start is (an event's `placed`, below).
 - `lag`: in a recording of hits alone, the seconds its sound sits after its file's
   hits, which its hits and beats are moved by; `skip`, in its place, why none could
   be told, the loop being in `skip.txt` (a recording's lag, below). Absent otherwise.
@@ -146,6 +147,10 @@ An event's fields:
   parts past the score's melody, under and bass too (`RipNote.Further`), so all five
   parts of a quintet sound in its labels.
 - `voice`: the 32 genes of the voice that played it, absent when unknown.
+- `placed`: in a loop of `mixes.py corpus`, on every note, `true` where its take's
+  starts are placed and `false` where its take's notes stand where they were struck,
+  as a singer's beside a guitar's; `mixes.py` writes it into the label stapes wrote,
+  each note matched to its mix's own by frame and key. Absent from every other loop.
 - `part`: a rendered loop's, the line it plays in: an arranged loop's `drums`, `bass`,
   `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, or a
   band's chords `comp` and its sung line `sung` (arranged loops, rule 6), an
@@ -1114,7 +1119,8 @@ A `from` list's `starts` column says how its notes' starts were found, a row a w
   velocities and cents are asked as any note's, and the release head at each end,
   which the same alignment places.
 
-Any other word is refused.
+Any other word is refused. A mix whose takes are some placed and some struck says
+`placed` and marks its notes one by one (an event's `placed`).
 
 The reach is measured where the placing was fitted, on known sound:
 `tool/rip-lab/labels/placefit.py <truth root> reach <corpus dir>...` places the
@@ -1122,7 +1128,8 @@ takes of its three engine-shapes draws under `place.py`'s bounds as a label is, 
 writes into each `corpus.json` the 0.95 quantile of how far a start of the right
 takes that pass sits from its known start, a high share and not the worst, in
 frames rounded up. A `corpus ... from` run writes `corpus.json` afresh, so the line
-runs again after it.
+runs again after it; `mixes.py corpus` copies in the widest reach of its placed
+takes' corpora.
 
 ## 4. The input: four planes
 
@@ -1183,6 +1190,9 @@ channels, each ending in its plane's scalar.
 
 `Label.window(a, b)` builds what each head should say for frames a to b. A note's pitch
 index is its MIDI number less 21, A0's, and one outside the piano's 88 keys sets no pitch.
+In a loop whose label says `placed` a note's start is placed where its own `placed`
+says so (§3); in one whose notes say nothing, every note's, but where a singer and
+others play the singer's alone (`Label.laid`). Any other start is struck where it stands.
 A note that carries `cents`
 sounds, is struck and is let go in the cell nearest its frequency at each frame, so a
 glide's pitch target walks the cells it crosses.
@@ -1222,8 +1232,8 @@ glide's pitch target walks the cells it crosses.
   row of the pitch it is struck at, where the strike's loss asks a rise somewhere and
   its peaks are read against the mark (§8); a pitch's stretches that touch are one,
   and two pitches' are two.
-- `placed`: a loop's frames whose starts are placed, which the strikes' F1 leaves out
-  (§8).
+- `placed`: the frames of a loop whose label says `placed`, which the strikes' F1
+  leaves out whole (§8), a start struck where it stands there too.
 - `release[p]`: within one frame of a note's `end`, unless that's past the loop.
 - `velocity[p]`: the note's `vel` on its strike frames, a placed note's about its
   placed start, scored only there, and nowhere for a `vel` of -1 (§3).
@@ -1548,7 +1558,7 @@ asked silence where it is, as any frame outside one.
 A loop whose label holds a kit drawn from the genome asks the drums head nothing: its
 pieces name no line, and the head would be taught silence under them.
 A strike in a loop of placed starts marks the onset where it is, as a drum hit does:
-it is heard, not placed.
+it is heard, not placed; and so does a note whose start is not placed (§5).
 
 The struck heads are the frame model's: that something of no pitch was struck, of a line
 or of none, and how hard. The first is asked at every frame of every window, a recording's
@@ -1664,8 +1674,9 @@ with the best `decoders` score is what gets written, unless `--validate` names a
 picked there by its strikes instead: the strike head's peaks over the decoder's bars
 (0.7, and 0.9 under E3) against the labeled strikes within four frames, as an F1
 over the frames not placed (§5), since its loss holds an onset head that no
-decoder reads from it. The wave, voice, velocity and family heads don't choose it,
-because they memorize the corpus. A positive
+decoder reads from it. Every such count takes a labeled mark only in a frame it
+asks: elsewhere the mark is neither found nor missed. The wave, voice, velocity and
+family heads don't choose it, because they memorize the corpus. A positive
 weight w shifts a head's scale: it scores a posterior p as wp / (wp + 1 - p), which is
 part of why thresholds belong to the weights (§10); the beat and the downbeat carry
 none and are read with no threshold.
@@ -1682,6 +1693,13 @@ weights and the held-out score there),
 and in a pass that carries on `rate` (below), with the weights and optimizer's state it
 may go back to, up to twice the file; no stream, since the step is all a batch's draws
 need.
+
+A pass is trained in pieces by runs of its whole `--steps`, so its rate is the pass's,
+each carried on by the next from `--checkpoint`: `--stop-at <step>` ends a run once that
+step's scores and checkpoint are written, exiting 0 and exporting nothing, the pass not
+over. The step is a multiple of `--every` under `--steps`, and a run with no checkpoint
+is refused; one whose checkpoint already stands at or past it trains nothing. Stopped and
+carried on, a pass ends on the unbroken run's weights and file, to the bit.
 
 ### A pass that carries on
 

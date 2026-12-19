@@ -2160,8 +2160,8 @@ def bursts(wav: str) -> list:
     return sorted({int(i) // mixes.HOP for i in on[np.diff(on, prepend=-mixes.HOP) > 64]})
 
 
-# what main 20ce3c4's mixes.py wrote over TheMixes' fixture, a list and a corpus of seed 3, before a piano was a part
-TODAYS_MIXES = "587c565da96f06ed73728afdf0ada1c1a5cc55ae645c63ad2dd1f62ebcda6be3"
+# the digest of what mixes.py writes over TheMixes' fixture with no piano's takes, a list and a corpus of seed 3
+TODAYS_MIXES = "b8674359f9e9836d61d3afa7ddc8cc04180c56b695748cac507f75f21bfe03e0"
 
 
 class TheMixes(unittest.TestCase):
@@ -2205,15 +2205,31 @@ class TheMixes(unittest.TestCase):
         return os.path.join(d, out)
 
     def run_main(self, verb: str, out: str, *words: str) -> str:
-        """mixes.py run as a command over the fixture's lists, a corpus's frames written by a stapes given or by none"""
+        """mixes.py run as a command over the fixture's lists, a corpus's frames written by a stapes given or by none, what
+        it prints kept as said"""
         d = self.dir.name
         given = [w for part in ("guitar", "kit", "voice") for w in (f"--{part}", f"{d}/{part}.tsv")]
         argv = ["mixes.py", verb, os.path.join(d, out), *given, "--shortest", "4", "--longest", "8", *words]
         if verb == "corpus" and "--stapes" not in words:
             argv += ["--stapes", shutil.which("true")]
-        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as said:
             mixes.main()
+        self.said = said.getvalue()
         return os.path.join(d, out)
+
+    @staticmethod
+    def notes(frames: range, midi: int, family: int, **more) -> list:
+        """a note of one key at each frame given, ten frames long, of a family and whatever else its label says"""
+        return [{"frame": f, "end": f + 10, "drum": -1, "midi": midi, "vel": -1, "wave": -1, "family": family, **more} for f in frames]
+
+    def parts(self, corpus: str) -> list:
+        """each part of each mix a corpus drew, as the mix's own label gives it: the cut's frames, the part and its takes"""
+        got = []
+        for f in sorted(os.listdir(os.path.join(corpus, "mixes"))):
+            if f.endswith(".json"):
+                lab = self.read(os.path.join(corpus, "mixes", f))
+                got += [(lab["frames"], p["part"], p["takes"]) for p in lab["mix"]["parts"]]
+        return got
 
     def digest(self, *outs: str) -> str:
         """every file under each folder by its path there, the folder's own path and the fixture's taken out of each"""
@@ -2270,8 +2286,8 @@ class TheMixes(unittest.TestCase):
         self.assertNotEqual(once, other)
 
     def test_without_a_pianos_list_a_draw_is_todays(self):
-        """A list and a corpus drawn with no piano's takes are, file for file, what mixes.py wrote before a piano was a
-        part (the digest main 20ce3c4's mixes.py gives over the same fixture), its default combos and all."""
+        """A list and a corpus drawn with no piano's takes are, file for file, the draw whose digest TODAYS_MIXES holds,
+        its default combos and all."""
         out = self.run_main("lists", "today-list", "--name", "a", "--seed", "3")
         corpus = self.run_main("corpus", "today-corpus", "--mixes", "12", "--batch", "5", "--seed", "3")
         self.assertEqual(self.digest(out, corpus), TODAYS_MIXES)
@@ -2407,16 +2423,78 @@ class TheMixes(unittest.TestCase):
         """Another player's notes and a bass's are each of the family its take's label gives, in the corpus stapes writes
         from the mix as in the mix's own label."""
         d = self.dir.name
-        tone = lambda midi, family: [{"frame": f, "end": f + 10, "drum": -1, "midi": midi, "vel": -1, "wave": -1, "family": family} for f in range(15, self.FRAMES, 47)]
         for part, midi, family in (("other", 72, F["winds"]), ("bass", 40, F["bass"])):
             with open(f"{d}/{part}.tsv", "w") as f:
-                f.write(take(d, f"{part}0", self.FRAMES, tone(midi, family)))
+                f.write(take(d, f"{part}0", self.FRAMES, self.notes(range(15, self.FRAMES, 47), midi, family)))
         corpus = self.run_main("corpus", "others", "--other", f"{d}/other.tsv", "--bass", f"{d}/bass.tsv", "--mixes", "3", "--combos", "gob",
                                "--stapes", self.stapes(), "--seed", "3")
         for lab, own in self.loops(corpus):
             with self.subTest(mix=lab["source"]):
                 self.assertEqual({(e["instr"], e["family"]) for e in own["events"]}, {("guitar", F["guitar"]), ("other", F["winds"]), ("bass", F["bass"])})
                 self.assertEqual({(e["midi"], e["family"]) for e in lab["events"]}, {(60, F["guitar"]), (72, F["winds"]), (40, F["bass"])})
+
+    def test_no_part_of_a_corpus_mix_is_laid_short_of_its_cut(self):
+        """Every part of a corpus's mix but the singer's is a window of its take over the whole cut, where the takes laid
+        free are shorter than a cut may be: a piano beside a guitar, another player, a bass, and those two alone."""
+        d = self.dir.name
+        lengths = {}
+        for name, frames, midi, family in (("short-piano", 520, 48, F["piano"]), ("short-other", 430, 72, F["winds"]), ("short-bass", 600, 40, F["bass"])):
+            with open(f"{d}/{name}.tsv", "w") as f:
+                f.write(take(d, name, frames, self.notes(range(15, frames, 47), midi, family)))
+            lengths[f"{d}/{name}.wav"] = frames
+        corpus = self.run_main("corpus", "covered", "--piano", f"{d}/short-piano.tsv", "--other", f"{d}/short-other.tsv", "--bass", f"{d}/short-bass.tsv",
+                               "--mixes", "12", "--combos", "gn,go,gb,gnob,ob", "--seed", "3")
+        parts = self.parts(corpus)
+        self.assertEqual({p for _, p, _ in parts}, {"guitar", "piano", "other", "bass"})
+        for cut, part, takes in parts:
+            with self.subTest(part=part, cut=cut):
+                self.assertEqual([(t["at"], t["frames"]) for t in takes], [(0, cut)])
+                self.assertLessEqual(takes[0]["from"] + cut, lengths.get(takes[0]["wav"], self.FRAMES))
+
+    def test_a_take_under_the_shortest_cut_is_never_picked(self):
+        """A corpus picks no take under the shortest cut for any part but the singer, whose takes follow each other, and
+        says how many of each part's it leaves out."""
+        d = self.dir.name
+        hits = [{"frame": f, "end": f, "drum": 0, "midi": 0, "vel": -1, "wave": -1, "family": F["drums"], "key": 36} for f in range(3, 250, 37)]
+        with open(f"{d}/kit.tsv") as f, open(f"{d}/with-brief-kit.tsv", "w") as out:
+            out.write(f.read() + take(d, "brief-kit", 250, hits))
+        with open(f"{d}/with-brief-other.tsv", "w") as f:
+            f.write("".join(take(d, name, frames, self.notes(range(15, frames, 47), 72, F["winds"])) for name, frames in (("long-other", self.FRAMES), ("brief-other", 250))))
+        corpus = self.run_main("corpus", "picked", "--kit", f"{d}/with-brief-kit.tsv", "--other", f"{d}/with-brief-other.tsv", "--mixes", "16",
+                               "--combos", "gk,go,gko,kv", "--seed", "3")
+        laid = {(part, t["wav"]) for _, part, takes in self.parts(corpus) for t in takes}
+        self.assertEqual({part for part, _ in laid}, {"guitar", "kit", "other", "voice"})
+        self.assertFalse({wav for _, wav in laid} & {f"{d}/brief-kit.wav", f"{d}/brief-other.wav"})
+        self.assertTrue(self.said.startswith("other: 1 of 2 takes under a cut's 4 s left out\nkit: 1 of 3 takes under a cut's 4 s left out\n"))
+
+    def test_a_draw_whose_player_enters_late_is_drawn_again(self):
+        """A draw is drawn again where a player of a take whose label names who plays each note (an event's voice) enters
+        over EDGE s into the cut, or not at all, though the take's notes together play throughout."""
+        d = self.dir.name
+        line = self.notes(range(15, self.FRAMES, 47), 72, F["winds"], voice="line")
+        bass = lambda first: self.notes(range(first, self.FRAMES, 47), 48, F["winds"], voice="bass")
+        with open(f"{d}/players.tsv", "w") as f:
+            f.write(take(d, "both-play", self.FRAMES, line + bass(20)) + take(d, "bass-late", self.FRAMES, line + bass(760)))
+        corpus = self.run_main("corpus", "players", "--other", f"{d}/players.tsv", "--mixes", "8", "--combos", "go", "--seed", "3")
+        self.assertEqual({t["wav"] for _, part, takes in self.parts(corpus) if part == "other" for t in takes}, {f"{d}/both-play.wav"})
+        again, refused = map(int, re.search(r"(\d+) drawn again and (\d+) refused by this run\n$", self.said).groups())
+        self.assertEqual((again > 0, refused), (True, 0))
+
+    def test_a_mix_that_cannot_be_drawn_is_refused_and_counted(self):
+        """A mix none of whose draws holds every player throughout is refused: written `none` with its reason, said as it is
+        refused, and counted in what the run prints."""
+        d = self.dir.name
+        late = self.notes(range(15, self.FRAMES, 47), 72, F["winds"], voice="line") + self.notes(range(760, self.FRAMES, 47), 48, F["winds"], voice="bass")
+        with open(f"{d}/late-only.tsv", "w") as f:
+            f.write(take(d, "bass-late", self.FRAMES, late))
+        corpus = self.run_main("corpus", "refused", "--other", f"{d}/late-only.tsv", "--mixes", "2", "--combos", "go", "--seed", "3")
+        rows = [r.split("\t") for r in self.read(os.path.join(corpus, "mixes.tsv")).splitlines()]
+        self.assertEqual([r[:3] for r in rows], [["0", "go", "none"], ["1", "go", "none"]])
+        for i, (*_, why) in enumerate(rows):
+            with self.subTest(mix=i):
+                self.assertRegex(why, r"^other bass(: no note| enters \d+\.\d s)$")
+                self.assertIn(f"mix {i}: {why}\n", self.said)
+        self.assertTrue(self.said.endswith("0 drawn again and 2 refused by this run\n"))
 
     def test_another_players_cut_begins_where_its_notes_ring_least(self):
         """Another player rarely rests, so its cut begins on the frame, of forty drawn, that the notes begun before it ring

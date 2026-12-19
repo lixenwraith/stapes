@@ -877,10 +877,14 @@ proves wrong or that a document now states, and link the document instead.
   key's release), and one ringing into a cut's first frame unlabeled teaches a model
   to hold back a note it hears. `Take.audio` reads the cut alone: a recording of half
   an hour read whole is over a gigabyte of samples.
-- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.95.1's `mixes.py` drew over
-  its fixture with no piano. To take it again from another version, load that file
-  under the module name `mixes` before importing `test_train`, and run the test's two
-  `run_main` calls and `digest`.
+- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.106.0's `mixes.py` drew over
+  its fixture with no piano: v0.95.1's list, and its corpus but for the 4 mixes of 12
+  whose singer stops over `EDGE` short of the cut (three takes of 3 s, strung while
+  2 s of the cut are left), which `corpus` draws again. A take a corpus test lays
+  sounds from its first 2.5 s to its last with no rest over 8 s, each player of it,
+  or its draws are drawn again and move. To take the digest again from another
+  version, load that file under the module name `mixes` before importing
+  `test_train`, and run the test's two `run_main` calls and `digest`.
 - An end read over exact silence comes late: a window that holds the last few
   samples of a cut note at its edge is found. GuitarSet's channels have a floor
   37 to 59 dB under their loudest windows, and the strings' truth lays one

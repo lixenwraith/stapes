@@ -1183,6 +1183,9 @@ channels, each ending in its plane's scalar.
 
 `Label.window(a, b)` builds what each head should say for frames a to b. A note's pitch
 index is its MIDI number less 21, A0's, and one outside the piano's 88 keys sets no pitch.
+In a loop whose label says `placed` a note's start is placed where its own `placed`
+says so (§3); in one whose notes say nothing, every note's, but where a singer and
+others play the singer's alone (`Label.laid`). Any other start is struck where it stands.
 A note that carries `cents`
 sounds, is struck and is let go in the cell nearest its frequency at each frame, so a
 glide's pitch target walks the cells it crosses.
@@ -1222,8 +1225,8 @@ glide's pitch target walks the cells it crosses.
   row of the pitch it is struck at, where the strike's loss asks a rise somewhere and
   its peaks are read against the mark (§8); a pitch's stretches that touch are one,
   and two pitches' are two.
-- `placed`: a loop's frames whose starts are placed, which the strikes' F1 leaves out
-  (§8).
+- `placed`: the frames of a loop whose label says `placed`, which the strikes' F1
+  leaves out whole (§8), a start struck where it stands there too.
 - `release[p]`: within one frame of a note's `end`, unless that's past the loop.
 - `velocity[p]`: the note's `vel` on its strike frames, a placed note's about its
   placed start, scored only there, and nowhere for a `vel` of -1 (§3).
@@ -1548,7 +1551,7 @@ asked silence where it is, as any frame outside one.
 A loop whose label holds a kit drawn from the genome asks the drums head nothing: its
 pieces name no line, and the head would be taught silence under them.
 A strike in a loop of placed starts marks the onset where it is, as a drum hit does:
-it is heard, not placed.
+it is heard, not placed; and so does a note whose start is not placed (§5).
 
 The struck heads are the frame model's: that something of no pitch was struck, of a line
 or of none, and how hard. The first is asked at every frame of every window, a recording's
@@ -1664,8 +1667,9 @@ with the best `decoders` score is what gets written, unless `--validate` names a
 picked there by its strikes instead: the strike head's peaks over the decoder's bars
 (0.7, and 0.9 under E3) against the labeled strikes within four frames, as an F1
 over the frames not placed (§5), since its loss holds an onset head that no
-decoder reads from it. The wave, voice, velocity and family heads don't choose it,
-because they memorize the corpus. A positive
+decoder reads from it. Every such count takes a labeled mark only in a frame it
+asks: elsewhere the mark is neither found nor missed. The wave, voice, velocity and
+family heads don't choose it, because they memorize the corpus. A positive
 weight w shifts a head's scale: it scores a posterior p as wp / (wp + 1 - p), which is
 part of why thresholds belong to the weights (§10); the beat and the downbeat carry
 none and are read with no threshold.

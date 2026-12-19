@@ -1660,6 +1660,16 @@ def rises(lab, start, window, at, head="onset", struck=()) -> float:
     return train.losses(model, x, t)[head].item()
 
 
+def placed_apart(test: unittest.TestCase, events, laid, struck) -> tuple:
+    """a placed loop's targets of its starts beside those of a placed loop of laid's notes and a struck loop of struck's,
+    each of them asked as it is alone: the starts' marks and stretches, then the onset and the strike"""
+    both = train.targets(Frames(40), label(events, reach=2, placed=True), 0, 40)
+    alone = train.targets(Frames(40), label(laid, reach=2, placed=True), 0, 40), train.targets(Frames(40), label(struck), 0, 40)
+    test.assertTrue(alone[0]["pitchstarts"].any() and alone[1]["strike"].any())
+    keys = [(k, 0) for k in PLACED_STARTS] + [(k, 1) for k in ("onset", "strike")]
+    return [both[k].tolist() for k, _ in keys], [alone[i][k].tolist() for k, i in keys]
+
+
 class ThePlacedStart(unittest.TestCase):
     def test_a_loop_whose_starts_are_placed_marks_each_strike_as_a_stretch_at_its_pitch(self):
         """A loop whose label says its starts are placed, as corpus writes for a list whose starts column says so, marks
@@ -1680,6 +1690,29 @@ class ThePlacedStart(unittest.TestCase):
         self.assertFalse(struck["pitchstretch"].any() or struck["pitchstarts"].any())
         _, spliced = train.shuffled(lambda rng: (Frames(200), label(events, 200, reach=2, placed=True)), 256, 2, random.Random(3))
         self.assertEqual(spliced["placed"].min(), 1)
+
+    def test_a_label_that_marks_its_notes_placed_places_those_alone(self):
+        """A placed loop whose label marks its notes one by one, as a mix's does, places the starts it marks alone, even
+        where a singer's is not among them: each asks a rise within its reach, at its pitch too, as in a placed loop of
+        its own, and every other note's start, struck where it stands, marks the onset and its strike as in a struck loop."""
+        sung, played = note(4, 20, 64, "voice", placed=False), note(20, 36, 60, "guitar", placed=True)
+        self.assertEqual(*placed_apart(self, [sung, played], laid=[played], struck=[sung]))
+
+    def test_a_loop_placed_whole_places_every_start_but_a_singers_alone_beside_others(self):
+        """A placed loop whose label marks no note, as a mix drawn before the mark was, places every note's start, and
+        where a singer and others play the singer's alone, the others' struck where they stand."""
+        sung, played = note(4, 20, 64, "voice"), note(20, 36, 60, "guitar")
+        self.assertEqual(*placed_apart(self, [sung, played], laid=[sung], struck=[played]))
+        alone = train.targets(Frames(40), label([played], reach=2, placed=True), 0, 40)
+        self.assertEqual((int(alone["strike"].sum()), int(alone["pitchstarts"].sum())), (0, 3))
+
+    def test_a_strike_marked_in_a_frame_no_score_asks_is_neither_found_nor_missed(self):
+        """A score counts a labeled strike only in a frame it asks, as the strikes' F1 asks no frame of a placed loop,
+        where a note standing where it was struck is still marked."""
+        strike, silent = torch.zeros(10, 1), torch.full((10, 1), -9.0)
+        strike[3:6] = 1
+        self.assertEqual(train.peaks(silent, strike, torch.ones(10), 0.5).tolist(), [0, 0, 0, 1])
+        self.assertEqual(train.peaks(silent, strike, torch.zeros(10), 0.5).tolist(), [0, 0, 0, 0])
 
     def test_a_placed_start_asks_one_rise_within_its_reach_wherever_it_is(self):
         """A placed start asks the onset head no mark but a rise within its stretch, its reach and its mark's frame

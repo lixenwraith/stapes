@@ -1340,6 +1340,13 @@ proves wrong or that a document now states, and link the document instead.
   lines match the unbroken run's: checked by raising `KeyboardInterrupt` from a
   patched `train.losses` between readings and running the same words again. No
   test holds it.
+- Two trainers' batches are set beside each other without training: each one's
+  `main()` with the run's words and `torch.utils.data.DataLoader` stood in for by
+  one that builds `dataset[k]` over the sampler's first indices, as a builder does,
+  `validation` handed no loops so no held-out window is built, and a digest of
+  each window's tensors. The corpora still load in the run's order, which numbers
+  a voice's row of `GENES`; over thirty thousand loops a trainer's first 200
+  batches took about a minute and 2 GB.
 - From a checkpoint of today's schedule, its rate near zero at the end, a pass that
   carries on at half `--lr` can read worse at its first reading on a toy corpus:
   the fall back halves the fine rate until readings hold, and the next pass carries

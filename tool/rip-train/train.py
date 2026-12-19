@@ -77,6 +77,14 @@ class Label:
         self.vel = np.array([e.get("vel", -1) for e in ev], np.float32)  # -1 where the recording's list says its velocities say nothing
         self.placed = bool(label.get("placed"))  # its notes' starts placed on the recording by an alignment, not heard struck
         self.reach = int(manifest["reach"]) if self.placed else 0  # the frames a placed start's known start lies within (§5)
+        # whose starts are placed: the notes the label marks so (a mix's, by its takes); a label that marks none, all of
+        # them, or where a singer and others play, the singer's alone, the others standing where they were struck
+        if any("placed" in e for e in ev):
+            self.laid = np.array([bool(e.get("placed")) for e in ev], bool) & self.placed
+        else:
+            sung = np.array([e.get("family", -1) == ripmodels.FAMILIES.index("voice") for e in ev], bool)
+            pitched = (self.drum < 0) & (self.midi > 0)
+            self.laid = np.full(len(ev), self.placed, bool) if not (sung & pitched).any() or (sung | ~pitched).all() else sung & self.placed
         self.struck = (self.drum >= 0) | (self.midi == 0)  # struck, of no pitch: a hit of a line, or a strike of no line at midi 0
         # the frames of the hits the label leaves out as drawing no sound (its corpus's left.tsv), each and one either side:
         # an ear may hear one, so they ask what hears a strike neither a strike nor silence
@@ -161,7 +169,7 @@ class Label:
         who = np.full(w, -1, np.int64)  # the event that is
         high = np.full(w, -1, np.int64)  # the same over every event, a hit at midi 0 on its frame, whose family the frame reports
         whose = np.full(w, -1, np.int64)
-        strikes, releases, vels = [], [], []
+        strikes, releases, vels, exact = [], [], [], []
         cents = np.zeros((w, pitches), np.float32)
         near = np.full((w, pitches), np.inf, np.float32)  # how far from a cell's center the sound it reports sits
         asked, moving = np.zeros((w, pitches), np.uint8), np.zeros((w, pitches), np.uint8)
@@ -183,7 +191,7 @@ class Label:
             if t < 0 or t >= frames or (self.struck[i] and not with_strikes):
                 continue
             mark, around = span(max(t - 1, 0), min(t + 2, frames)), span(max(t - self.reach - 1, 0), min(t + self.reach + 2, frames))
-            if self.placed and not self.struck[i]:  # a placed note's start; a strike is heard where it stands
+            if self.laid[i] and not self.struck[i]:  # a placed note's start; a strike is heard where it stands
                 stretch[around] = 2
                 starts[mark] = 1
             else:
@@ -239,7 +247,8 @@ class Label:
             if 0 <= first < pitches:
                 strikes.append((t - a, first))
                 vels.append(self.vel[i])
-                if self.placed:  # its strike asked within its reach at its pitch, as its onset is
+                exact.append(not self.laid[i])
+                if self.laid[i]:  # its strike asked within its reach at its pitch, as its onset is
                     pitchstretch[around, first], pitchstarts[mark, first] = 2, 1
             if 0 <= last < pitches and self.end[i] < frames:
                 releases.append((int(self.end[i]) - a, last))
@@ -263,7 +272,7 @@ class Label:
                 "drums": drums, "pieces": pieces, "struck": struck, "struckvel": struckvel, "struckask": struckask, "left": left,
                 "pitch": pitch, "voicing": (pitch.sum(1) > 0).astype(np.uint8),
                 "wave": wave, "voice": voice, "voiced": (top >= 0).astype(np.uint8), "family": family, "beat": beat, "downbeat": downbeat, "metered": metered,
-                "strikes": np.array(strikes, np.int32).reshape(-1, 2), "vels": np.array(vels, np.float32),
+                "strikes": np.array(strikes, np.int32).reshape(-1, 2), "vels": np.array(vels, np.float32), "exact": np.array(exact, bool),
                 "releases": np.array(releases, np.int32).reshape(-1, 2), "cents": cents, "asked": asked, "moving": moving,
                 "note": np.where(one, sole, -1), "pitchfamily": name, "pitchwave": of(self.wave), "pitchvoice": of(self.voice)}
 
@@ -403,9 +412,10 @@ def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) 
     out.update({k: take(t[k], -1) for k in ("wave", "family", "note", "pitchfamily", "pitchwave", "pitchvoice")})
     shape = (window, t["pitch"].shape[1])
     strike, release, velocity, heard = np.zeros(shape, np.uint8), np.zeros(shape, np.uint8), np.zeros(shape, np.float32), np.zeros(shape, np.uint8)
-    for (f, p), v in zip(t["strikes"], t["vels"]):
+    for (f, p), v, exact in zip(t["strikes"], t["vels"], t["exact"]):
         near = slice(max(f - 1, 0), max(min(f + 2, window), 0))
-        strike[near, p] = not lab.placed  # a placed start misses its strike by frames: its stretch asks one within its reach
+        if exact:  # a placed start misses its strike by frames: its stretch asks one within its reach
+            strike[near, p] = 1
         if v >= 0:
             velocity[near, p], heard[near, p] = v, 1
     for f, p in t["releases"]:
@@ -608,7 +618,7 @@ def peaks(logits: torch.Tensor, strike: torch.Tensor, valid: torch.Tensor, bar, 
     p = torch.sigmoid(logits)
     peak = ((p >= bar) & (p >= F.max_pool1d(p.T[None], 5, 1, 2)[0].T) & (valid[:, None] > 0)).expand(strike.shape)
     first = (strike > 0) & (F.pad(strike[:-1], (0, 0, 1, 0)) == 0)  # a mark's first frame; the strike is the next
-    onset = F.pad(first[:-1], (0, 0, 1, 0))
+    onset = F.pad(first[:-1], (0, 0, 1, 0)) & (valid[:, None] > 0)  # a mark in a frame not asked is none given
     near = lambda x: F.max_pool1d(x.float().T[None], 2 * reach + 1, 1, reach)[0].T > 0
     count = (lambda x: x.sum(0)) if each else torch.sum
     return torch.stack([count(peak & near(onset)), count(peak), count(onset & near(peak)), count(onset)])

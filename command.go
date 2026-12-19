@@ -348,6 +348,7 @@ var (
 		{"↑ ↓", "a row of the stack: the sound, the grid, each decoder's stage that did something, the lines, the bars, the patterns, the song; in an opened row a lane of its"},
 		{"enter", "open the row into its lanes, the keys in them: the sound's level, what a stage did, the lines, the bars' notes and hits; on patterns the cursor's bar's pattern in Synth, on song the song in Synth's list"},
 		{"t", "turn every row between what it holds of the whole rip and at the cursor"},
+		{"?", "a row that ends in ? and its bars is a span the rip is unsure of: lines, which line leads; grid, where the beat falls"},
 		{"= -", "zoom in, out: a cell a step, a beat or a bar"},
 		{"G", "while live hears a rip, follow its newest frozen bar again, or in the sound's row the sound heard last; any other move leaves the cursor where it is put"},
 		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the border says which"},

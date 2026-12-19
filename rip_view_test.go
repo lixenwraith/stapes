@@ -1631,3 +1631,79 @@ func TestALiveRipsLevelLaidAsItIsHeardIsTheLevelLaidWhole(t *testing.T) {
 		t.Errorf("the level laid as it was heard has %d marks, the level laid whole %d, and they differ", len(ls.level.marks), len(whole.marks))
 	}
 }
+
+// TestARipMarksWhatItIsUnsureOf: where the two lines over the bass are as busy
+// as each other the lines row ends in a ? and its bars, and on that row the
+// line over the keys says what the rip is unsure of; a rip of one line, and a
+// score, mark nothing. Notes that start off the steps of their beats mark the
+// grid's row the same way.
+func TestARipMarksWhatItIsUnsureOf(t *testing.T) {
+	a := takeIn(t, 100, 30, "melody", "under")
+	lacks(t, a, "two lines as busy", "? lead, bars 1 to 2")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyUp, 0)
+	if a.rv.row != rowLines {
+		t.Fatalf("the cursor's row %q, want lines", a.rv.row)
+	}
+	lacks(t, a, "on the lines row", "lines is unsure which line leads in bars 1 to 2")
+	if scr := screenOf(a); strings.Contains(scr, "? beat") {
+		t.Errorf("notes on their beats marked the grid:\n%s", scr)
+	}
+
+	a = takeIn(t, 100, 30, "melody")
+	if scr := screenOf(a); strings.Contains(scr, "? lead") {
+		t.Errorf("one line marked a lead in doubt:\n%s", scr)
+	}
+	a.s.rips["tune"] = &ripped{rip: synthRip(2, []string{"melody", "under"}), file: "tune.mid"}
+	a.openRip("tune")
+	a.render()
+	if scr := screenOf(a); strings.Contains(scr, "? lead") {
+		t.Errorf("a score marked a lead in doubt:\n%s", scr)
+	}
+
+	r := stagedRip(3, []string{"melody"})
+	for i := range r.Notes {
+		if n := &r.Notes[i]; n.Start >= r.Beats[4] && n.Start < r.Beats[8] { // bar 2's start half a step late
+			n.Start += 0.06
+		}
+	}
+	a.s.rips["off"] = &ripped{rip: r, x: make([]float64, 700), rate: 100, channels: 1, file: "off.wav"}
+	a.openRip("off")
+	a.render()
+	lacks(t, a, "bar 2 off its steps", "? beat, bar 2")
+}
+
+// TestDoubtIsMeasuredOverRunsOfBars: a lead is in doubt over two bars in a row
+// or more where the fewer notes are four fifths of the more's or more; a beat
+// in each bar of four onsets or more, fewer than half of them near a step.
+func TestDoubtIsMeasuredOverRunsOfBars(t *testing.T) {
+	r := synthRip(4, []string{"melody", "under"})
+	keep := r.Notes[:0]
+	for _, n := range r.Notes { // the under line plays only in bars 2 and 3, then 4 but one note
+		b := int((n.Start - r.Downbeat) / 2)
+		if n.Line == 0 || (b >= 1 && b <= 2) || (b == 3 && n.Start < r.Beats[13]) {
+			keep = append(keep, n)
+		}
+	}
+	r.Notes = keep
+	if got, want := leadDoubts(r), []ripDoubt{{doubtLead, 1, 3}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("lead doubts %v, want %v", got, want)
+	}
+	r.Notes = slices.DeleteFunc(slices.Clone(r.Notes), func(n audio.RipNote) bool { return n.Line == 1 && n.Start >= r.Beats[8] })
+	if got := leadDoubts(r); got != nil {
+		t.Errorf("a doubt of one bar kept: %v", got)
+	}
+	b := synthRip(2, []string{"melody"})
+	for i := range b.Notes {
+		if i%4 < 2 { // two of four off: half near is no doubt
+			b.Notes[i].Start += 0.06
+		}
+	}
+	if got := beatDoubts(b); got != nil {
+		t.Errorf("half the onsets on their steps doubted: %v", got)
+	}
+	b.Notes[2].Start, b.Notes[6].Start = b.Notes[2].Start+0.06, b.Notes[6].Start+0.06 // three of four off
+	if got, want := beatDoubts(b), []ripDoubt{{doubtBeat, 0, 2}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("beat doubts %v, want %v", got, want)
+	}
+}

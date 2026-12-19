@@ -77,11 +77,12 @@ type ripMark struct {
 // lanes Enter draws under it, none where it draws nothing. still is a line said
 // whole and at the cursor alike, of a row a live rip has nothing in yet.
 type ripRow struct {
-	name  string
-	whole string
-	still string
-	did   []ripLane
-	lanes []ripLane
+	name   string
+	whole  string
+	still  string
+	did    []ripLane
+	lanes  []ripLane
+	doubts []ripDoubt // the spans the rip is unsure of in this row, a ? each
 }
 
 // The rows of no decoder's stage, by name; the bars' is the stage's own name
@@ -342,7 +343,15 @@ func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 	if rp.x != nil {
 		rows = append(rows, ripRow{name: rowSound, whole: soundLine(rp), lanes: []ripLane{level}})
 	}
-	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r)})
+	var lead, beat []ripDoubt
+	for _, d := range ripDoubts(rp) {
+		if d.what == doubtLead {
+			lead = append(lead, d)
+		} else {
+			beat = append(beat, d)
+		}
+	}
+	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r), doubts: beat})
 	stage := func(st audio.RipStage) {
 		if did := stageLanes(r, x, st); len(did) > 0 {
 			rows = append(rows, ripRow{name: st.String(), whole: stageLine(st, did), did: did, lanes: did})
@@ -357,7 +366,7 @@ func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 			notes = append(notes, l)
 		}
 	}
-	rows = append(rows, ripRow{name: rowLines, whole: linesLine(notes), lanes: notes})
+	rows = append(rows, ripRow{name: rowLines, whole: linesLine(notes), lanes: notes, doubts: lead})
 	stage(audio.StagePicks)
 	did := stageLanes(r, x, audio.StageBars)
 	return append(rows,
@@ -1276,7 +1285,12 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 		}
 		c.Text(2, 1+y, tui.Truncate(row.name, ripLabW-3), fg, th.Bg, attr)
 		text, tfg := a.ripRowText(rp, row, cs)
-		c.Text(ripLabW, 1+y, fitParts(text, w), tfg, th.Bg, terminal.AttrNone)
+		room := w
+		if mark := doubtMark(row.doubts, rv.barAt(rp.rip)); mark != "" && w > tui.RuneLen(mark)+8 {
+			room -= tui.RuneLen(mark) + 1
+			c.Text(c.W-tui.RuneLen(mark), 1+y, mark, th.Warning, th.Bg, terminal.AttrBold)
+		}
+		c.Text(ripLabW, 1+y, fitParts(text, room), tfg, th.Bg, terminal.AttrNone)
 	}
 	a.drawRipCursor(c.Sub(0, 1+min(rows, len(lines)), c.W, 1), rp, ripLabW, cc-rv.left)
 }
@@ -1913,7 +1927,14 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	row := &rv.rows[rv.rowAt()]
 	bar := rv.barAt(rp.rip)
 	says := row.name + ": " + ripStageSays[row.name]
+	d, unsure := doubtAt(row.doubts, bar)
 	switch {
+	case unsure && !rv.open:
+		line := row.name + " is " + d.says()
+		if n := len(row.doubts) - 1; n > 0 {
+			line += fmt.Sprintf(" · %s more", plural(n, "span"))
+		}
+		return line, th.Warning
 	case rv.open && row.name == rowBars:
 		return a.ripSongLine(rp)
 	case rv.open:

@@ -466,6 +466,17 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   (`Ripper.Stages`). A finished rip keeps no frames, so the bands and what the
   models heard have no row, and a live one draws none of the stream's own reads
   (`Frames`, `Open`).
+- A rip says how sure it is of nothing, so stapes measures its doubt
+  (`ripDoubts`, doubt.go), a span of bars at a time (`ripDoubt`), of a recording
+  and never of a score: the lead, where the two lines over the bass both sound
+  and the fewer notes are four fifths of the more's or more over two bars in a
+  row (`leadDoubts`), and the beat, in a bar of four onsets or more, the notes'
+  and the strikes' of no pitch, fewer than half of which start within a
+  quarter of a step of its beats' steps, as onsets thrown at random would
+  (`beatDoubts`). The lines row and the grid's end in a `?` and the span the
+  cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
+  such a row the line over the keys says what the rip is unsure of. A row with
+  no doubt marks nothing.
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the

@@ -884,19 +884,23 @@ proves wrong or that a document now states, and link the document instead.
 - A JAMS track places a MIDI note by its pitch sounding at the note's onset alone
   (`trackOf`), whatever its channel or program: in a mix, a piano's note struck while a
   guitar or a singer sounds its key takes that part's cents.
-- A long take's cut begins on a frame none of its notes sounds across (`Take.start`): a
-  pedaled piano's note rings for seconds (67.8% of MAESTRO 2004's are held past their
-  key's release), and one ringing into a cut's first frame unlabeled teaches a model
-  to hold back a note it hears. `Take.audio` reads the cut alone: a recording of half
-  an hour read whole is over a gigabyte of samples.
-- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.106.0's `mixes.py` drew over
-  its fixture with no piano: v0.95.1's list, and its corpus but for the 4 mixes of 12
-  whose singer stops over `EDGE` short of the cut (three takes of 3 s, strung while
-  2 s of the cut are left), which `corpus` draws again. A take a corpus test lays
-  sounds from its first 2.5 s to its last with no rest over 8 s, each player of it,
-  or its draws are drawn again and move. To take the digest again from another
-  version, load that file under the module name `mixes` before importing
-  `test_train`, and run the test's two `run_main` calls and `digest`.
+- Every part's cut but a singer's begins on a frame none of its take's notes sounds
+  across and no hit of it was struck within `STRUCK` frames before (`Take.starts`): a
+  note or a hit rung into a cut's first frame unlabeled teaches a model to hold back
+  what it hears. A pedaled piano's note rings for seconds (67.8% of MAESTRO 2004's are
+  held past their key's release); a guitar's or a kit's cut begun at any frame began
+  so in 1,057 of 2,000 frame mixes. A take's first frame is always such a frame, so
+  only a kit laid in time, whose cut lies where both takes overlap, can find none:
+  `corpus` draws the mix again, and `lists`, whose guitar take is fixed, lays its
+  next kit. `Take.audio` reads the cut alone: a recording of half an hour read whole
+  is over a gigabyte of samples.
+- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.108.0's `mixes.py` drew over
+  its fixture with no piano, a list and a corpus whose guitars' and kits' cuts begin
+  where nothing of them still sounds. A take a corpus test lays sounds from its first
+  2.5 s to its last with no rest over 8 s, each player of it, or its draws are drawn
+  again and move. To take the digest again from another version, load that file
+  under the module name `mixes` before importing `test_train`, and run the test's
+  two `run_main` calls and `digest`.
 - An end read over exact silence comes late: a window that holds the last few
   samples of a cut note at its edge is found. GuitarSet's channels have a floor
   37 to 59 dB under their loudest windows, and the strings' truth lays one

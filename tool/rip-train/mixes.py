@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Recorded takes of different sets laid over each other, each at a level of its own about equal sounding loudness, on a
-cut of 20 to 40 s that every take but a singer's covers whole, a kit under a guitar downbeat on downbeat where their labels'
-tempos and meters agree and free where not, a piano laid free. `lists` writes a truth list of held-out takes, each part
-alone and each mix a recording beside its label; `corpus` writes mixes of training takes, each part playing throughout its
-cut, through `corpus <dir> from`, a batch at a time, each WAV gone once its frames are written. A guitar take's other
-recordings (`--sound`, a list line by line with the guitar's) are laid where its own is: in a list beside it on the same
-cut, in a corpus drawn in its place.
+cut of 20 to 40 s that every take but a singer's covers whole from a frame where nothing of it still sounds, a kit under a
+guitar downbeat on downbeat where their labels' tempos and meters agree and free where not, a piano laid free. `lists`
+writes a truth list of held-out takes, each part alone and each mix a recording beside its label; `corpus` writes mixes of
+training takes, each part playing throughout its cut, through `corpus <dir> from`, a batch at a time, each WAV gone once
+its frames are written. A guitar take's other recordings (`--sound`, a list line by line with the guitar's) are laid where
+its own is: in a list beside it on the same cut, in a corpus drawn in its place.
 
     python3 mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--seed 1]
     python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--seed 1]
@@ -13,6 +13,7 @@ cut, in a corpus drawn in its place.
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import math
 import os
@@ -29,6 +30,7 @@ SPREAD = 6.0  # a part's level is drawn this many dB either side of equal soundi
 SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
+STRUCK = 4  # frames a hit is heard as struck: a cut begins no nearer after one
 # a corpus's part plays throughout its cut: its first note within EDGE s of the start, its last ended within EDGE s of the
 # end and no rest over REST s, each player apart where its label names who plays; a mix is drawn up to TRIES times
 EDGE, REST, TRIES = 2.5, 8.0, 20
@@ -74,27 +76,28 @@ class Take:
             x = np.frombuffer(w.readframes(n * HOP), "<i2").astype(np.float64)
             return x.reshape(-1, w.getnchannels()).mean(1) / 32768
 
-    def start(self, lo: int, hi: int, rng: random.Random) -> int:
-        """a frame from lo to hi that no note of its label sounds across, its end where the damper falls: a cut begun
-        there hears no note its label leaves out"""
+    def starts(self, lo: int, hi: int) -> np.ndarray:
+        """the frames from lo to hi that no note of its label sounds across, its end where the damper falls, and that no
+        hit was struck within STRUCK frames before: a cut begun on one hears nothing its label leaves out"""
         if self.quiet is None:
             on = np.zeros(self.frames + 1, int)
             for e in self.lab["events"]:
-                if e["drum"] < 0 and e.get("midi", 0) > 0 and e["end"] > e["frame"] + 1:
-                    on[min(e["frame"] + 1, self.frames)] += 1
-                    on[min(e["end"], self.frames)] -= 1
+                a = e["frame"] + 1
+                z = e["end"] if e["drum"] < 0 and e.get("midi", 0) > 0 else a + STRUCK
+                if z > a:
+                    on[min(a, self.frames)] += 1
+                    on[min(z, self.frames)] -= 1
             self.quiet = np.flatnonzero(np.cumsum(on)[:self.frames] == 0)
-        at = self.quiet[(self.quiet >= lo) & (self.quiet <= hi)]
-        if not len(at):
-            raise ValueError(f"{self.wav}: no frame from {lo} to {hi} where none of its notes sounds")
+        return self.quiet[(self.quiet >= lo) & (self.quiet <= hi)]
+
+    def start(self, hi: int, rng: random.Random) -> int:
+        """one of starts(0, hi), drawn: the take's first frame always is one"""
+        at = self.starts(0, hi)
         return int(at[rng.randrange(len(at))])
 
-    def least(self, hi: int, rng: random.Random) -> int:
-        """a frame up to hi where the notes sounding end soonest: several players rarely rest at once, so of forty frames
-        drawn the one whose unlabeled ring, the longest of the notes begun before it, is shortest"""
-        notes = [(e["frame"], e["end"]) for e in self.lab["events"] if e["drum"] < 0 and e.get("midi", 0) > 0]
-        ring = lambda t: max((z - t for a, z in notes if a < t < z), default=0)
-        return min((rng.randint(0, hi) for _ in range(40)), key=lambda t: (ring(t), t))
+
+class Sounding(ValueError):
+    """a draw refused: wherever the cut of a guitar and a kit laid in time could begin, one of them still sounds"""
 
 
 def takes(path: str | None) -> list[Take]:
@@ -175,10 +178,11 @@ class Draw:
 def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: list[Take], spread: float,
          shortest: float, longest: float, piano: Take | None = None, others: dict | None = None) -> Draw:
     """a draw of the takes given, a part given none left out, each but the singer's a window of its take over the whole
-    cut: the cut within the guitar's take, else the piano's, else the kit's, and no longer than a take laid free, a take
-    under the shortest cut refused; a piano's begun where none of its notes sounds; a piano laid free beside a guitar; the
-    kit under the guitar in time where laid finds a place, else free; then the singer's takes one after another from near
-    the start; another player (others, by part) laid free, where the notes begun before it ring shortest"""
+    cut, begun where nothing of its take still sounds (Take.starts): the cut within the guitar's take, else the piano's,
+    else the kit's, and no longer than a take laid free, a take under the shortest cut refused; a piano laid free beside a
+    guitar; the kit under the guitar in time where laid finds a place, on a frame where neither still sounds or the draw
+    refused, else free; then the singer's takes one after another from near the start; another player (others, by part)
+    laid free"""
     lo_n, hi_n = round(shortest / FRAME), round(longest / FRAME)
     off = laid(g, k, lo_n, rng) if g and k else None
     base = g or piano or k
@@ -190,22 +194,28 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
         m, t = min(held, key=lambda mt: mt[0])
         raise ValueError(f"{t.wav}: {m * FRAME:.1f} s, under a cut's {shortest:g}")
     n = rng.randint(lo_n, most)
-    a = piano.start(lo, hi - n, rng) if piano and base is piano else rng.randint(lo, hi - n)
+    if off is not None:
+        at = np.intersect1d(g.starts(lo, hi - n), k.starts(lo - off, hi - n - off) + off)
+        if not len(at):
+            raise Sounding(f"{g.wav} over {k.wav} in time: no frame from {lo} to {hi - n} where neither still sounds")
+        a = int(at[rng.randrange(len(at))])
+    else:
+        a = base.start(hi - n, rng) if base else rng.randint(lo, hi - n)
     d = Draw(name, n, off is not None, spread)
     if g:
         d.parts["g"] = [(g, a, 0, n)]
     if piano and base is piano:
         d.parts["n"] = [(piano, a, 0, n)]
     elif piano:
-        d.parts["n"] = [(piano, piano.start(0, piano.frames - n, rng), 0, n)]
+        d.parts["n"] = [(piano, piano.start(piano.frames - n, rng), 0, n)]
     if k and off is not None:
         d.parts["k"] = [(k, a - off, 0, n)]
     elif k and (g or piano):
-        d.parts["k"] = [(k, rng.randint(0, k.frames - n), 0, n)]
+        d.parts["k"] = [(k, k.start(k.frames - n, rng), 0, n)]
     elif k:
         d.parts["k"] = [(k, a, 0, n)]
     for p, t in (others or {}).items():
-        d.parts[p] = [(t, t.least(t.frames - n, rng), 0, n)]
+        d.parts[p] = [(t, t.start(t.frames - n, rng), 0, n)]
     at, segs = round(rng.uniform(*FIRST) / FRAME), []
     for t in voice:
         if (n - at) * FRAME < LEAST:
@@ -319,8 +329,9 @@ def write_wav(path: str, x: np.ndarray) -> None:
 
 def lists(args) -> None:
     """a truth list of held-out takes: a draw a guitar take, else a piano take, each used once, a guitar's beside a piano's
-    where both are given, the kit laid in time where one is, else the least used kit laid free, and a singer's takes in
-    turn, each used once; a take a list named apart holds left out"""
+    where both are given, the least used kit laid in time where one is and their cut can begin where neither still sounds,
+    else the least used kit laid free, and a singer's takes in turn, each used once; a take a list named apart holds left
+    out"""
     if not args.guitar and not args.piano:
         raise SystemExit("a list draws a guitar's takes or a piano's: --guitar, --piano or both")
     rng = random.Random(args.seed)
@@ -344,17 +355,24 @@ def lists(args) -> None:
     rng.shuffle(pianos)
     used = {k.wav: 0 for k in kits}
     os.makedirs(f"{args.out}/{args.name}")
-    rows, kept = [], []
+    rows, kept, passed = [], [], 0
     leads = list(zip(guitars, pianos)) if guitars and pianos else [(g, None) for g in guitars] or [(None, p) for p in pianos]
     for i, (g, piano) in enumerate(leads[:args.draws or None]):
         pick = sorted(kits, key=lambda k: used[k.wav])  # the least used first, a list's kits laid again only when all are
-        k = next((k for k in pick if g and laid(g, k, shortest, random.Random(0)) is not None), pick[0])
-        used[k.wav] += 1
+        timed = lambda k: g is not None and laid(g, k, shortest, random.Random(0)) is not None
         tag = f"{args.name[0]}{i:02d}"
         voice = next((singers[v] for v in order[i % len(order):] + order if singers[v]), []) if order else []
         if voices and not voice:
             raise SystemExit(f"no singer's take left for draw {tag}")
-        d = draw(tag, rng, g, k, voice, args.spread, args.shortest, args.longest, piano)
+        for k in itertools.chain((k for k in pick if timed(k)), itertools.islice((k for k in pick if not timed(k)), 1)):
+            try:
+                d = draw(tag, rng, g, k, voice, args.spread, args.shortest, args.longest, piano)
+                break
+            except Sounding as e:
+                passed, why = passed + 1, e
+        else:
+            raise SystemExit(f"draw {tag}: {why}")
+        used[k.wav] += 1
         for t, *_ in d.parts.get("v", []):
             voice.remove(t)
         # the draw heard with its guitar's own recording and with each sound in its place, and each recording: its name,
@@ -380,7 +398,8 @@ def lists(args) -> None:
     draws = len({row.split("\t")[2].split("|")[1] for row in rows})
     print(f"{args.name}: {draws} draws, {len({row.split(chr(9))[0] for row in rows})} recordings, {sum(1 for r in rows if r.split(chr(9))[2].startswith('gk|') and '|time' in r)} "
           f"guitars with a kit laid in time, {sum(1 for _, p in leads[:draws] if p)} pianos, {len({k for k, n in used.items() if n})} kits, {len(kept)} takes; "
-          f"{left} take(s) of a list apart left out")
+          f"{left} take(s) of a list apart left out; {passed} draw(s) refused where a guitar and a kit in time still sound wherever "
+          f"their cut could begin, drawn with another kit")
 
 
 def struck(notes: list) -> list:
@@ -485,8 +504,9 @@ CSV_HEAD = "audio_filename,midi_filename,family,velocity,starts,beats,pitch"
 def corpus(args) -> None:
     """mixes of training takes through `corpus <dir> from`, a batch at a time: a mix's draw is its own, from the seed
     and its number, so a run stopped goes on where it stopped, drawn again from the same streams while a part does not play
-    throughout its cut, refused after TRIES; each mix's MIDI, JAMS and label stay for a later `labels`, and each loop's
-    label marks which of its notes' starts are placed"""
+    throughout its cut or a guitar and a kit in time still sound wherever it could begin, refused after TRIES, every draw
+    refused counted; each mix's MIDI, JAMS and label stay for a later `labels`, and each loop's label marks which of its
+    notes' starts are placed"""
     pools = {p: takes(getattr(args, PARTS[p])) for p in PARTS}
     letters = sounded(pools["g"], args.sound)
     long = {p: [t for t in pools[p] if t.frames * FRAME >= args.shortest] for p in PARTS if p != "v"}  # a take that covers a cut
@@ -496,7 +516,7 @@ def corpus(args) -> None:
     work, state = os.path.join(args.dir, "mixes"), os.path.join(args.dir, "mixes.tsv")
     os.makedirs(work, exist_ok=True)
     done = sum(1 for _ in open(state)) if os.path.exists(state) else 0
-    reach, again, refused = None, 0, 0
+    reach, again, refused, tries, sounding = None, 0, 0, 0, 0
     while args.mixes == 0 or done < args.mixes:
         batch = range(done, done + (args.batch if args.mixes == 0 else min(args.batch, args.mixes - done)))
         rows, made = [CSV_HEAD], []
@@ -513,13 +533,13 @@ def corpus(args) -> None:
                     d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.shortest,
                              args.longest, pick.get("n"), others)
                 except ValueError as e:
-                    d, why = None, str(e)
+                    d, why, tries, sounding = None, str(e), tries + 1, sounding + isinstance(e, Sounding)
                     continue
                 why = absent(d, c)
                 if why is None:
                     again += tried > 0
                     break
-                d = None
+                d, tries = None, tries + 1
             if d is None:
                 print(f"mix {i}: {why}")
                 refused += 1
@@ -579,7 +599,8 @@ def corpus(args) -> None:
                 if d is not None:
                     os.remove(f"{work}/{d.name}.wav")
         done = batch.stop
-        print(f"{done} mixes in {args.dir}, {again} drawn again and {refused} refused by this run", flush=True)
+        print(f"{done} mixes in {args.dir}; {tries} draws refused, {sounding} of them where a take still sounds wherever its cut "
+              f"could begin; {again} drawn again and {refused} refused by this run", flush=True)
 
 
 def main() -> None:

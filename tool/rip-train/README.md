@@ -248,20 +248,24 @@ sounding loudness (its power over the blocks within 30 dB of its loudest), and
 lays the kit under the guitar downbeat on downbeat, unstretched,
 where their labels' tempos agree within 0.2% and their meters do, every beat
 and bar line within three frames; a pair that cannot be is laid free, and a
-piano, whose label holds no beats, always is. A piano's take is long (a
-recording of half an hour), and its cut begins on a frame that none of its
-notes sounds across, by its label's ends, so no note rings into the cut
-unlabeled. Every place is in whole band frames, so a label moves with its
-sound to the frame.
+piano, whose label holds no beats, always is. Each part's cut but the singer's
+begins on a frame that none of its take's notes sounds across, by its label's
+ends (a pedaled piano's where the damper falls), and that no hit of it was
+struck within four frames before (`STRUCK`, `Take.starts`), so nothing rings
+or strikes into the cut unlabeled; a take's first frame always is one. A kit
+laid in time begins on a frame that is one for the guitar too, and a draw with
+none in reach is refused (`Sounding`). Every place is in whole band frames, so
+a label moves with its sound to the frame.
 
 ```bash
 python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] --seed <n>
 ```
 
 - **`lists`** draws one list, a draw a guitar take, else a piano take, each
-  used once, a guitar's beside a piano's where both lists are given: the kit
-  laid in time where one is, else the least used kit laid free, a kit laid
-  again only once every kit is, and a singer's takes in turn, each used once;
+  used once, a guitar's beside a piano's where both lists are given: the least
+  used kit laid in time where one is and their cut can begin where neither
+  still sounds, else the least used kit laid free, a kit laid again only once
+  every kit is, and a singer's takes in turn, each used once;
   `--apart` leaves out every take of another list, so no take is in both. A
   draw is a recording for each part alone on the cut (`g`, `n` for a piano,
   `k`, `v`) and for each mix of them (`gk`, `nk`, `gv`, `nv`, `gkv`, `nkv`, and
@@ -319,9 +323,10 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   note within 2.5 s of the start (`EDGE`), its last ended within 2.5 s of the
   end, no rest over 8 s (`REST`), each player apart where a take's label names
   who plays each note (an event's `voice`). Else it is drawn again from its own
-  streams, its combo kept, and after 20 draws (`TRIES`) refused, its
-  `mixes.tsv` row `none` and the reason; each batch's line counts the mixes
-  drawn again and refused. A mix is a WAV, gone once stapes has written its
+  streams, its combo kept, as it is where a take still sounds wherever its cut
+  could begin, and after 20 draws (`TRIES`) refused, its `mixes.tsv` row `none`
+  and the reason; each batch's line counts the draws refused, those where a
+  take still sounds among them, and the mixes drawn again and refused. A mix is a WAV, gone once stapes has written its
   frames, a MIDI file of its notes, each part on its own channel and program
   (its family by `programFamilies`: a guitar 25, a piano 0, a singer 52), a
   note that starts under another of its key on a spare channel of its
@@ -342,8 +347,7 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   (`o` in a combo) and `--bass` (`b`), lists of takes whose labels give each
   note its family, which the note keeps, on a program of that family. Each
   is drawn from a stream of its own, so every other part of a mix is as
-  without it, and laid free, begun on the frame, of forty drawn, that its notes
-  begun before it ring past least: a player rarely rests.
+  without it, and laid free.
 
 ```bash
 python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] --stapes <binary> [--codec] --mixes 1000

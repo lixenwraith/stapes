@@ -2174,7 +2174,7 @@ def bursts(wav: str) -> list:
 
 
 # the digest of what mixes.py writes over TheMixes' fixture with no piano's takes, a list and a corpus of seed 3
-TODAYS_MIXES = "b8674359f9e9836d61d3afa7ddc8cc04180c56b695748cac507f75f21bfe03e0"
+TODAYS_MIXES = "3f826cb38a3d19eec696f23728a1bf8b82763227c6c3ad889d7e082605407352"
 
 
 class TheMixes(unittest.TestCase):
@@ -2271,15 +2271,6 @@ class TheMixes(unittest.TestCase):
         heard = [self.read(os.path.join(corpus, f)) for f in sorted(os.listdir(corpus)) if f.startswith("loop_") and f.endswith(".json")]
         return [(lab, self.read(os.path.join(corpus, "mixes", os.path.basename(lab["source"]).replace(".wav", ".json")))) for lab in heard]
 
-    def pianos(self, out: str) -> list:
-        """each piano part a list or a corpus laid, with its take's label: its take, its first frame and its frames"""
-        got = []
-        for root, _, names in os.walk(out):
-            for f in sorted(n for n in names if n.endswith(".json") and not n.startswith("loop_")):
-                for part in self.read(os.path.join(root, f)).get("mix", {}).get("parts", []):
-                    got += [(self.read(t["label"]), t["from"], t["frames"]) for t in part["takes"] if part["part"] == "piano"]
-        return got
-
     def files(self, out: str) -> dict:
         """every file a list wrote, by its name, out's own path taken out of each"""
         got = {}
@@ -2305,18 +2296,47 @@ class TheMixes(unittest.TestCase):
         corpus = self.run_main("corpus", "today-corpus", "--mixes", "12", "--batch", "5", "--seed", "3")
         self.assertEqual(self.digest(out, corpus), TODAYS_MIXES)
 
-    def test_a_long_takes_cut_lies_within_it(self):
-        """A piano's cut lies within its take and begins on a frame that none of the take's notes sounds across, by their
-        ends, alone, under a kit and a singer and beside a guitar, in a list and in a corpus."""
-        laid = []
-        for k, (guitar, seed) in enumerate(((False, 3), (False, 9), (True, 5))):
-            laid += self.pianos(self.lists(f"long{k}", seed, guitar=guitar, piano=True))
-        laid += self.pianos(self.run_main("corpus", "long-corpus", "--piano", f"{self.dir.name}/piano.tsv", "--mixes", "12", "--combos", "nk,nkv,gnk", "--seed", "3"))
-        self.assertGreater(len(laid), 12)
-        for lab, src, frames in laid:
-            with self.subTest(src=src):
+    def test_every_cut_begins_where_nothing_of_its_take_still_sounds(self):
+        """Every part's cut but a singer's lies within its take and begins on a frame that no note of the take sounds
+        across, by their ends, and no hit was struck within STRUCK frames before: a guitar, a kit in time and free, a
+        piano and another player whose notes overlap but for a rest now and then, in a list and in a corpus."""
+        d = self.dir.name
+        rests = [{"frame": f, "end": f + (20 if k % 4 == 3 else 60), "drum": -1, "midi": 72, "vel": -1, "wave": -1, "family": F["winds"]}
+                 for k, f in enumerate(range(15, self.FRAMES, 47))]
+        with open(f"{d}/rests.tsv", "w") as f:
+            f.write(take(d, "rests", self.FRAMES, rests))
+        outs = [self.lists(f"long{k}", seed, guitar=guitar, piano=piano) for k, (guitar, piano, seed) in enumerate(((False, True, 3), (True, True, 5), (True, False, 7)))]
+        outs.append(self.run_main("corpus", "long-corpus", "--piano", f"{d}/piano.tsv", "--other", f"{d}/rests.tsv", "--mixes", "16",
+                                  "--combos", "gk,nk,gnk,ok,gok,kv", "--seed", "3"))
+        laid = [(part["part"], self.read(t["label"]), t["from"], t["frames"]) for out in outs for root, _, names in os.walk(out)
+                for f in sorted(n for n in names if n.endswith(".json") and not n.startswith("loop_"))
+                for part in self.read(os.path.join(root, f)).get("mix", {}).get("parts", []) if part["part"] != "voice" for t in part["takes"]]
+        self.assertEqual({p for p, *_ in laid}, {"guitar", "kit", "piano", "other"})
+        for part, lab, src, frames in laid:
+            with self.subTest(part=part, src=src):
                 self.assertLessEqual(src + frames, lab["frames"])
-                self.assertFalse([e for e in lab["events"] if e["frame"] < src < e["end"]])
+                self.assertFalse([e for e in lab["events"] if e["midi"] > 0 and e["frame"] < src < e["end"]])
+                self.assertFalse([e for e in lab["events"] if e["drum"] >= 0 and src - mixes.STRUCK <= e["frame"] < src])
+
+    def test_a_take_still_sounding_wherever_its_cut_could_begin_is_drawn_again(self):
+        """A guitar whose notes sound across every frame but its first, under a kit laid in time from its sixth, has no
+        frame both could begin on: the draw is refused and counted, and drawn again with the other kit laid free and the
+        guitar's cut from its first frame, a corpus's mix from its own streams and a list's draw with its next kit."""
+        d = self.dir.name
+        legato = [{"frame": f, "end": f + 50, "drum": -1, "midi": 60, "vel": -1, "wave": -1, "family": F["guitar"]} for f in range(0, self.FRAMES, 43)]
+        with open(f"{d}/legato.tsv", "w") as f:
+            f.write(take(d, "legato", self.FRAMES, legato, range(10, self.FRAMES, 43)))
+        corpus = self.run_main("corpus", "sounding", "--guitar", f"{d}/legato.tsv", "--mixes", "8", "--combos", "gk", "--seed", "3")
+        rows = [r.split("\t") for r in self.read(os.path.join(corpus, "mixes.tsv")).splitlines()]
+        self.assertEqual({(r[2], r[4].split(" ")[3].split("@")[1].split(">")[0], r[5].split(" ")[3].split("@")[0]) for r in rows}, {("free", "0", f"{d}/k2.wav")})
+        tries, sounding, again, refused = map(int, re.search(r"(\d+) draws refused, (\d+) of them where a take still sounds wherever its cut could "
+                                                              r"begin; (\d+) drawn again and (\d+) refused by this run\n$", self.said).groups())
+        self.assertEqual((tries == sounding > 0, again > 0, refused), (True, True, 0))
+        out = self.run_main("lists", "sounding-list", "--name", "a", "--guitar", f"{d}/legato.tsv", "--seed", "3")
+        mix = self.read(os.path.join(out, "a", "a00-gk.json"))["mix"]
+        self.assertEqual((mix["laid"], [(p["part"], p["takes"][0]["wav"], p["takes"][0]["from"]) for p in mix["parts"]]),
+                         ("free", [("guitar", f"{d}/legato.wav", 0), ("kit", f"{d}/k2.wav", mix["parts"][1]["takes"][0]["from"])]))
+        self.assertIn("; 1 draw(s) refused where a guitar and a kit in time still sound", self.said)
 
     def test_a_pianos_label_names_a_piano(self):
         """Every recording a piano plays in names its part and each of its notes a piano: a list's labels by part, and a
@@ -2507,17 +2527,8 @@ class TheMixes(unittest.TestCase):
             with self.subTest(mix=i):
                 self.assertRegex(why, r"^other bass(: no note| enters \d+\.\d s)$")
                 self.assertIn(f"mix {i}: {why}\n", self.said)
-        self.assertTrue(self.said.endswith("0 drawn again and 2 refused by this run\n"))
-
-    def test_another_players_cut_begins_where_its_notes_ring_least(self):
-        """Another player rarely rests, so its cut begins on the frame, of forty drawn, that the notes begun before it ring
-        past least: in a take whose every note ends halfway, at its start or past that end."""
-        events = [{"frame": f, "end": 50, "drum": -1, "midi": 60 + k, "vel": -1, "wave": -1, "family": F["winds"]} for k, f in enumerate((0, 10, 30))]
-        t = mixes.Take(*take(self.dir.name, "rings", 100, events).split("\t")[:2])
-        for seed in range(8):
-            with self.subTest(seed=seed):
-                at = t.least(99, random.Random(seed))
-                self.assertTrue(at == 0 or at >= 50, at)
+        self.assertTrue(self.said.endswith(f"; {2 * mixes.TRIES} draws refused, 0 of them where a take still sounds wherever its cut could begin; "
+                                           "0 drawn again and 2 refused by this run\n"))
 
     def test_no_take_is_in_two_lists(self):
         """A list drawn apart from another holds none of its takes, though both draw from the same pools."""

@@ -316,6 +316,10 @@ proves wrong or that a document now states, and link the document instead.
   judge it is read under. A condition's `grids` line counts its rips by the path
   that decoded their grid (audio's `Rip.Path`), which a set's `grid_margin`
   chooses.
+- **A condition line a search moved says its figures twice**: `<A> before; <B>
+  after`, where one it left says `<A>, before and after`. A pattern that reads a
+  line to its end takes the written set's figures: `table.py`'s stop at the
+  first (`OWN`, `UNSAID`).
 - **Beside the heads the decoders read the recording**: the bass's own-pitch
   and steady-rise rules, `dynamics`, the accounting, `bright` and the drums'
   tones, and a model's front end states no tuning, so the accounting measures

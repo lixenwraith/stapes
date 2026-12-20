@@ -2129,6 +2129,19 @@ class TheMixesTable(unittest.TestCase):
         self.assertEqual(row("sung notes on a line", "over a guitar ")[4:6], ["30", "0.500"])
         self.assertEqual(row("a line's next note", "with a kit too")[5:8], ["81", "0.000", "±"])
 
+    def test_the_false_notes_by_what_each_sounds_beside_are_read_before_a_search(self):
+        """A recording's false notes by what each sounds beside are its added line's figures before a search, whether
+        the line reads the same after or not."""
+        before = "added 2, by stage: strikes 2; beside the notes given, a harmonic 1, rung again 1, beside 0, at C6 or over 0, the rest 0"
+        after = "9, by stage: strikes 9; beside the notes given, a harmonic 3, rung again 3, beside 3, at C6 or over 3, the rest 3"
+        with tempfile.TemporaryDirectory() as d:
+            log = os.path.join(d, "mixes-kinds.log")
+            with open(log, "w") as f:
+                f.write(f"g|a|free: {before}, before and after\ng|b|free: {before} before; {after} after\n")
+            rows = table.read(log)
+        want = {"a harmonic": 1, "rung again": 1, "beside": 0, "at C6 or over": 0, "the rest": 0}
+        self.assertEqual([rows["g|a|free"]["unsaid"], rows["g|b|free"]["unsaid"]], [want, want])
+
     def test_a_fall_against_the_base_is_said_only_over_twice_its_interval(self):
         """Against a base, a share found that falls far from recordings that read alike is said first, as fallen; one
         that moves as little as its recordings differ is not said."""

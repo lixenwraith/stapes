@@ -3689,6 +3689,50 @@ func TestTuneTruthRefusesASetThatCostsACondition(t *testing.T) {
 	}
 }
 
+// TestAReadingScoresTheCurrentParametersAndWritesNoSet: tune truth over no
+// generations searches nothing where a lower bar would score more: it says each
+// condition's F1 under the current parameters before and after alike, and their
+// score as a search scores its start, and writes no set.
+func TestAReadingScoresTheCurrentParametersAndWritesNoSet(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	dir, fe, heard, write := truthFixture(t, s, 1, nil)
+	s.rip.Strike = 0.7
+	lower := s.rip
+	lower.Strike = 0.6
+	write("loop.mid", heard(lower))
+	list := filepath.Join(dir, "truths.txt")
+	writeFile(t, list, "loop.wav\tloop.mid\t\ttimed\n")
+	takes, conds, err := readTruthList(list, fe, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	given, err := conditionCounts(takes, len(conds), s.rip, s.lead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f1, before := given[0].notes.f1(), scores(given, given, nil)
+	if f1 >= 1 {
+		t.Fatalf("the current bar hears every note a lower one does (F1 %.3f): no fixture", f1)
+	}
+	start := s.rip
+	s.frontEnd, s.files.ripTarget = fe, filepath.Join(dir, ripFile)
+	runOrFatal(t, s, &out, fmt.Sprintf("tune 2 0 truth %s\n", list))
+	said := out.String()
+	for _, want := range []string{fmt.Sprintf("loop.wav: F1 %.3f before, %.3f after\n", f1, f1), fmt.Sprintf("the current parameters score %.3f; no set is searched or written\n", guarded(before, before, 0.01))} {
+		if !strings.Contains(said, want) {
+			t.Errorf("no %q:\n%s", want, said)
+		}
+	}
+	if strings.Contains(said, "generation ") || strings.Contains(said, "the genes free") {
+		t.Errorf("a reading searched:\n%s", said)
+	}
+	if _, err := os.Stat(s.files.ripTarget); err == nil || s.rip != start {
+		t.Errorf("a reading wrote a set or listens with another: %+v, from %+v", s.rip, start)
+	}
+}
+
 // TestAReadingJoinsTheScoresOnlyWhenWeighed: a condition's scores are its F1s
 // and bars until weigh names a reading, which then joins them where the
 // condition's labels state it, and only there, a rip that matched none of

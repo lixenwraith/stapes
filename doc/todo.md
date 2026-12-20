@@ -711,17 +711,6 @@ code and its paragraph go.
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
 
-### End a pass's pieces by `--stop-at`, or delete it
-
-- Priority: P2
-- Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
-  `doc/rip-training.md` (§8)
-
-No script passes `--stop-at` yet: a pass trained in pieces still ends each
-piece by watching its log and stopping the run. It stays once a pass's pieces
-end by it, each middle checkpoint holding the step it is named for; used by no
-pass by 2027-01-31, it goes.
-
 ### Delete the word `gen`
 
 - Priority: P3
@@ -1146,6 +1135,17 @@ Frames as float16, laid out and deflated as in the item above, keep 0.25 of the
 space, but every value moves, a model's dB planes by up to 0.16 dB, so a corpus
 so kept is another corpus. Close: a round trained on each, read as a change to
 the corpus is ([AGENTS.md](../AGENTS.md#training)).
+
+### Keep a mix's placed marks through a labels pass
+
+- Priority: P3
+- Affected files: `tool/rip-train/mixes.py` (`marked`, `corpus`)
+
+`corpus <dir> from <list> labels` writes each label from its list's row, where
+`placed` is the loop's word, and `mixes.py` marks each note after (`marked`), so
+the pass drops every note's mark over a corpus `mixes.py` drew (12,182 over 50
+mixes). Close: `mixes.py` marks a corpus that stands from the mixes' own labels
+its `mixes/` folder keeps, run after any labels pass over one.
 
 ### Name a loop's voices once in its label
 

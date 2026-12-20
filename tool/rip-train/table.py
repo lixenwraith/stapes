@@ -18,7 +18,7 @@ import numpy as np
 
 import mixes
 
-# a column, and how a condition's line of `tune ... truth` gives its figure before any search
+# a column, and how a condition's line of a reading (`tune 2 0 truth`, which searches nothing) gives its figure, the one before
 READINGS = (
     ("notes", r"F1 ([0-9.]+) before"),
     ("ends", r"ends ([0-9.]+) before, [0-9.]+ after, of (\d+) note"),
@@ -38,7 +38,7 @@ NOTELESS = r"notes ([0-9.]+) a minute before, [0-9.]+ after, heard where none pl
 LOST, ADDED = r"lost (\d+) of the notes given", r"added (\d+), by stage"
 HITS = r"hits (\d+) lost, by stage: .*?; (\d+) added, by stage"
 BY_DRUM = r"by drum before (.*?); after"  # each drum's F1, the hits given of it, those found and those false
-UNSAID = r"; beside the notes given, (.*)$"  # on the added line: the notes added by what each sounds beside
+UNSAID = r"; beside the notes given, (.*?)(?:, before and after| before;)"  # on the added line: the notes added by what each sounds beside, before any search
 SOUNDING = r"by the pitch that sounds F1 [0-9.]+ before, [0-9.]+ after, (\d+) and \d+ found of (\d+) given"
 LOUD = r"found by how far under its recording's loudest note given, (.*?) before;"
 KINDS = r"read as (.*), (\d+) and \d+ hit\(s\) dropped by a kind no drum plays in \((.*) before\)"

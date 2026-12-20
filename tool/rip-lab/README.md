@@ -352,8 +352,11 @@ tool/rip-lab/readings` runs them on readings their test makes.
   difference and half the 95% range of it over the same recordings drawn again
   together 2,000 times, said `rose` or `fell` where over twice that. Two
   readings of the same takes share most of a figure's spread, so their
-  difference is known far closer than either figure. Its columns are read by
-  position (title 34, row 28, figure 22), so they stay as they are.
+  difference is known far closer than either figure. A row whose kind of line
+  one reading's log prints nowhere (a count by drum, the notes found by
+  loudness) has no figure under it and is said `NOT PAIRED` at the end. Its
+  columns are read by position (title 34, row 28, figure 22), so they stay as
+  they are.
 - **`stages.py <reading>...`**: for each row of notes, read on its part's own
   label, the notes lost by the stage that lost them, those lost at the strikes
   by their cause, and the notes added by stage. A mix read against one part's

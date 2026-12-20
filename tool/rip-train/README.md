@@ -184,7 +184,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   under `START`, under each kind's set that is not the start's own, and under
   `KINDS`, each recording under the set of the kind stapes reads it as, which
   is what `rip` does with that root:
-  `tune 2 1 truth`, the smallest search, whose figures before are the set's.
+  `tune 2 0 truth`, which searches nothing and writes no set: its figures are the set's.
   `MIXES`, a list of [mixes](#mixes), is read once, as `rip` rips: under
   `KINDS`, else `START`, else the judge. A reading stands while its root and
   the list do, and one whose set is gone leaves the logs.

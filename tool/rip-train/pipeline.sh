@@ -337,7 +337,7 @@ fit() {
 }
 
 # reading reads set $2 on list $3 (readback or mixes) as $1, under the judge unless
-# $4 is alone: tune's smallest search, whose figures before are the set's own.
+# $4 is alone: tune over no generations, which searches nothing and writes no set.
 # A reading stands while the root it read from and the list do
 reading() {
 	local from
@@ -351,7 +351,7 @@ reading() {
 	from=$(cat "$FIT/read"/* "$FIT/lists/$3.tsv" | sha256sum)
 	if [ ! -s "$FIT/logs/$3-$1.log" ] || [ "$from" != "$(cat "$FIT/logs/$3-$1.from" 2> /dev/null)" ]; then
 		echo "== $3: $1"
-		slab "$3-$1" "$FIT/read" "tune 2 1 truth $FIT/lists/$3.tsv frames $FRAMES${HOLD:+ hold $HOLD}"
+		slab "$3-$1" "$FIT/read" "tune 2 0 truth $FIT/lists/$3.tsv frames $FRAMES${HOLD:+ hold $HOLD}"
 		echo "$from" > "$FIT/logs/$3-$1.from"
 	fi
 	rm -rf "$FIT/read"

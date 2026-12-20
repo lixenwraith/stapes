@@ -307,14 +307,19 @@ proves wrong or that a document now states, and link the document instead.
 - **A stage's loss is read off the rip's own record**: `truth` ends with its
   stages and `tune ... truth` says them a condition (audio's `ReadStages` over
   `Rip.Stages`, which the session's rips and every take keep). A reading is
-  `tune 2 1 truth <list>`, its figures before: a pool of 2 is the least, and a
-  set its search finds is written into the root's `rip.toml`, so each reading
-  takes a root of its own (`tool/rip-train/pipeline.sh readback`). A condition's
-  `grids` line counts its rips by the path that decoded their grid (audio's
-  `Rip.Path`), which a set's `grid_margin` chooses.
-- **A reading takes minutes where `genes` names one gene its path never
-  moves** (`joint_margin` under `grid_margin` 2): `tune 2 1 truth` settles each gene
-  it moved over every loop, an hour for 580, and its before figures are the same.
+  `tune 2 0 truth <list>`: no generation, so nothing searched and no set written,
+  each figure under the root's set said before and after alike. Over 480 mixes
+  from kept frames it took 220 s of one core where `tune 2 1 truth` took 2,352 s,
+  whose search found a set, put each gene it moved back alone over every
+  recording and read the list again under it. Each reading still takes a root of
+  its own (`tool/rip-train/pipeline.sh readback`), which holds the set and the
+  judge it is read under. A condition's `grids` line counts its rips by the path
+  that decoded their grid (audio's `Rip.Path`), which a set's `grid_margin`
+  chooses.
+- **A condition line a search moved says its figures twice**: `<A> before; <B>
+  after`, where one it left says `<A>, before and after`. A pattern that reads a
+  line to its end takes the written set's figures: `table.py`'s stop at the
+  first (`OWN`, `UNSAID`).
 - **Beside the heads the decoders read the recording**: the bass's own-pitch
   and steady-rise rules, `dynamics`, the accounting, `bright` and the drums'
   tones, and a model's front end states no tuning, so the accounting measures
@@ -724,6 +729,13 @@ proves wrong or that a document now states, and link the document instead.
   A recording gone from disk, whose sound does not read or with a level not
   finite keeps its label with every note at -1, which the run's last line
   counts by reason: a recording's labels are never lost to its measure.
+- **A labels pass over a corpus `mixes.py` drew drops each note's `placed`
+  mark.** `corpus <dir> from <list> labels` writes a label from its list's row,
+  where `placed` is the loop's word, and `mixes.py` marks the notes after
+  (`marked`): over 50 mixes the pass wrote every field as drawn but those,
+  12,182 marks gone, and the trainer then places by the loop's word alone
+  (`Label.laid`). Run none over such a corpus until the marks can be laid again
+  ([todo](todo.md#keep-a-mixs-placed-marks-through-a-labels-pass)).
 - A pitch track at 44.1 kHz and a hop of 256 has two samples a frame, one on
   the frame's own time, so a missing sample lies a whole step from its
   neighbors. A reach of a step read a neighbor's pitch there by a rounding's
@@ -1418,12 +1430,12 @@ proves wrong or that a document now states, and link the document instead.
   thresholds such a search found (`release` 0.38) and its judge, a matched
   note's end read right for 0.26 of an unheard guitarist's notes, 0.22 of
   unheard singers' and 0.39 of held-out loops'; under the built-in thresholds
-  with no judge 0.40, 0.47 and 0.53. `tune 2 1 truth` over kept frames prints
+  with no judge 0.40, 0.47 and 0.53. `tune 2 0 truth` over kept frames prints
   the ends beside the notes: `weigh ends` in any search that may move
   `release`.
 - **A list that names each recording gives the choice a pooled score hides.**
   Where a truth list's condition is the recording (`set|group|name`),
-  `tune 2 1 truth` scores every recording apart, and two such logs give the
+  `tune 2 0 truth` scores every recording apart, and two such logs give the
   better of two decoders a recording and a count by kind in minutes. For the
   two tempo paths: 357 of 737 by recording and 323 by kind alone (a lone
   guitar the present path, all else the joint), where either alone reads 266

@@ -315,7 +315,9 @@ Over the library's rip (library
   engine, the current set seeding the pool, the thresholds the loaded models'
   decoders read (`modelGenes`), the rest held, against recordings, a line
   `wav<TAB>truth[<TAB>condition[<TAB>[timed] [drumless] [pieces]]]` each, from a
-  pool drawn near the current thresholds (`search`'s `near`). A truth gives
+  pool drawn near the current thresholds (`search`'s `near`); over no
+  generations it searches nothing, a reading: each condition's figures under the
+  current set, before and after alike, and no set written. A truth gives
   notes, and may give drum hits (a `.mid`'s drum channel, a corpus label's, by a
   kit's five drums where its line says `pieces`, `byPiece`) and bars (a label's
   alone, its `beats` and `downbeats`, `corpusLoop.grid`, a recording's from

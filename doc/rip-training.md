@@ -353,8 +353,9 @@ patterns the engine renders (audio's `Step.Late` holds an onset off its step). I
 draws from a stream of its own, its meter and its start from another (`meters`), and
 each rule below has its test in `stapes_test.go` on the labels of `corpus <dir> 2000 4
 gen meters overlaps aug glide sampled <set> labels` over a set of four recorded
-instruments, no render and no weights needed. The figures are those 2,000 loops',
-1,478 of them arranged.
+instruments, no render and no weights needed, its loops of two sections as drawn and
+not heard (rule 10 hears loops of its own). The figures are those 2,000 loops', 1,478
+of them arranged.
 
 1. **The whole keyboard.** A loop's key has its root among C1 to B1 and its scale's
    steps run on under it and over it, so a part reaches every key of the 88 its scale
@@ -484,14 +485,31 @@ instruments, no render and no weights needed. The figures are those 2,000 loops'
    less than a bar's before its first.
 10. **Sections and tempos.** A quarter of the arranged loops (`sectionShare`) run as
     two sections, as music turns from a verse to a chorus: each a corpus's `bars` to
-    twice them, so a loop of four bars runs 8 to 16, one 6 to 20 dB under the other,
-    the softer first in half of them, a part coming in or leaving as the second does
-    (rule 5). A corpus's loops cycle through twelve tempos from 60 to 200 bpm, each
-    about 11.6% over the last (`corpusTempos`), where `tempos` names none; `bench`'s
-    through six from 96 to 176 (`tuneTempos`). Of the 1,478, 380 run as two sections,
-    and from 113 to 133 play at each tempo. Played twice, its sections level and then
-    14 dB apart, each of 40 loops sounds every note of its softer section 14 dB under
-    and every other as it was, a part on one side of the line alone.
+    twice them, so a loop of four bars runs 8 to 16, the softer first in half of
+    them, a part coming in or leaving as the second does (rule 5). The softer is
+    drawn 6 to 20 dB under the other and then heard (`heardUnder`): the parts that
+    play in both sections are rendered dry, a part that comes in or leaves being
+    arrangement and not level, and each section's level is their mean square over
+    the whole section. Where the softer lies more than half a dB under
+    (`sectionGap`), the loop is drawn again, every draw as it was, with every note
+    of its softer section raised by one factor aimed level with the other
+    (`sectionAim`), and heard again until it lies within half a dB either side, six
+    hearings at the most, the nearest kept: a note at `softest` rises less than its
+    factor and a recorded note can change its layer, so one raise can fall short,
+    and a drum's louder layer can step past level, where the raise is taken back
+    toward it, never under the draw. A layer speaks at a time of its own, so a
+    singer's held notes, and whether a part's recording speaks in time to play it,
+    follow the raise. The other section, each part's swell or fade, its accents and
+    its breaks stay as drawn, and a loop of one section is not heard. A corpus's
+    loops cycle through twelve tempos from 60 to 200 bpm, each about 11.6% over the
+    last (`corpusTempos`), where `tempos` names none; `bench`'s through six from 96
+    to 176 (`tuneTempos`). Of the 1,478, 380 run as two sections, and from 113 to
+    133 play at each tempo. Of the first 12 loops of two sections of a corpus of one
+    bar, all 12 are raised, by a median 14.6 dB, and lie from 0.13 dB over to 0.46
+    under the other heard again; every note of each softer section moves by its
+    loop's one factor and every other note stays as drawn, a part on one side of the
+    line alone. A loop of one section after a raised one sounds and is labeled as
+    drawn.
 11. **Ringing.** In four arranged loops in ten not steady (`ringShare`) the plucked
     and struck notes ring past their written ends under the notes after them, as an
     open string or a held pedal lets them: a note on a `string` or `modal` voice, or on
@@ -618,17 +636,24 @@ floor, from a stream of its own. Its test reads three such loops at -61.9, -65.3
 - `glide`, `aug` and `sampled` keep their words: each changes only what it names, as
   its test checks, a moving note's cents, the voices, the instruments, and with a
   bending note and a voice where a note let ring stops (`rings`).
+- A word that changes what a loop sounds like (`aug`, `glide`, `sampled`, `kits`)
+  changes too how far a loop of two sections is raised, which is heard on that
+  sound (rule 10): its softer section's velocities, and nothing else. Their test
+  compares the loops as drawn (`unheard`).
 
 ### Labels without a render
 
 A corpus's line with `labels` after it writes every `loop_NNN.json` of the line, and
-`corpus.json`, over those on disk, and renders nothing: each is what the line's export
+`corpus.json`, over those on disk, and renders no loop: each is what the line's export
 writes, byte for byte, and no `.bands` or WAV is touched. A field the labels gain
 reaches a corpus that way without its hours of render.
 
-- A loop's events are drawn and never heard: its arrangement or single notes, key,
-  tempo, meter, voices and tuning come from the line's seeded streams, the same with
-  audio and without.
+- A loop's events are drawn: its arrangement or single notes, key, tempo, meter,
+  voices and tuning come from the line's seeded streams, the same with audio and
+  without. A loop of two sections is heard as its render hears it (rule 10), the
+  parts both its sections play rendered dry two or three times, so its softer
+  section's notes are raised as the render raises them: about two seconds of a core
+  more a loop of two sections, where a loop of one takes a hundredth.
 - A label takes nothing from the render. Its length, `frames`, and with it the cut
   of the events that start past the end, is counted from the samples the loop is
   cut to as `BandFrames` makes frames of them (`loopFrames`), which a render checks
@@ -637,7 +662,8 @@ reaches a corpus that way without its hours of render.
   and `corpus.json` is then not written.
 - A `sampled` line's labels also say which recorded notes were loud enough to play
   and where each was let go. The pass reads those recordings again from the NSynth
-  folder, their level and length only: none is shifted or mixed.
+  folder, their level and length only: none is shifted or mixed but where a loop of
+  two sections is heard.
 - `part k/n` labels every n-th loop from the k-th, as it renders them, and leaves
   `corpus.json` to a run without it.
 - A `from` line writes each recording's label again from the list: its family, its

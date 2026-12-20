@@ -45,7 +45,8 @@ type tuneOptions struct {
 	steady                         bool           // the arranged loops keep their tempo and start on a bar line, as a rip's score asks
 	nowav                          bool           // an export keeps the frames and the labels only
 	codec                          bool           // a third of the loops go through a lossy codec and back
-	labels                         bool           // an export writes each loop's label over the one on disk and renders nothing
+	labels                         bool           // an export writes each loop's label over the one on disk and renders no loop
+	unheard                        bool           // a loop of two sections keeps its sections as drawn, neither heard nor raised (drawLoop)
 	tempos                         []int          // the tempos the loops cycle through; tuneTempos when nil, a corpus's corpusTempos
 	part, parts                    int            // an export renders the loops i%parts == part; all when parts is 0
 	skip                           func(int) bool // the loops drawn but not rendered
@@ -74,6 +75,7 @@ type tuneLoop struct {
 	tuning   float64        // cents off A440 the loop was rendered at
 	tonal    int            // its tonal parts
 	sampled  int            // those played on recorded notes
+	raised   float64        // the dB its softer section was raised by (drawLoop)
 }
 
 // tuneTempos are the tempos a bench's loops cycle through, and any loops drawn
@@ -180,53 +182,22 @@ func (s *Session) corpus(o tuneOptions) ([]tuneLoop, error) {
 // a word leaves alone is the same with it and without, and so is one after a
 // loop left out.
 func (s *Session) eachLoop(o tuneOptions, visit func(int, tuneLoop) error) error {
-	if o.kits && !o.labels {
+	if o.kits {
 		defer s.eng.SetKit(s.kit) // the transport's, which every kit's passes bound over
 	}
 	for i := range o.loops {
-		tempos := tuneTempos
-		if len(o.tempos) > 0 {
-			tempos = o.tempos
-		}
-		bpm := tempos[i%len(tempos)]
 		if o.skip != nil && o.skip(i) {
 			continue
 		}
-		stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(o.seed^salt, uint64(i)+1)) }
-		var srng *rand.Rand
-		if o.samples != nil {
-			srng = stream(0x3c3c3c3c)
-		}
-		var (
-			m   *music
-			err error
-		)
-		orng := stream(0x6f766572)
-		bars, sec := o.bars, sections{}
-		if !o.steady {
-			bars, sec = drawSections(stream(0x73656374), o.bars)
-		}
-		a := newArranger(stream(0x5a5a5a5a), stream(0x3e7e3e7e), bars, bpm, o.meters, !o.steady)
-		a.sections = sec
-		if o.overlaps > 0 && orng.Float64() < o.overlaps {
-			m, err = s.overlap(orng, o.samples)
-		} else {
-			var glrng, krng *rand.Rand
-			if o.glide {
-				glrng = stream(0x676c6964)
-			}
-			if o.kits {
-				krng = stream(kitSalt)
-			}
-			m, err = s.arrange(a, o.samples, srng, glrng, krng, o.steady)
-		}
+		m, srng, raised, err := s.drawLoop(o, i)
 		if err != nil {
 			return err
 		}
-		l, err := s.play(o, i, m, srng)
+		l, err := s.play(o, i, m, srng, nil)
 		if err != nil {
 			return err
 		}
+		l.raised = raised
 		if err := visit(i, l); err != nil {
 			return err
 		}
@@ -234,13 +205,114 @@ func (s *Session) eachLoop(o tuneOptions, visit func(int, tuneLoop) error) error
 	return nil
 }
 
+// drawLoop draws loop i, arranged at its tempo or single notes overlapping, and
+// the stream its recorded parts' levels come from. A loop of two sections is
+// heard (heardUnder) and, where its softer section lies past sectionGap from
+// the other, drawn again with it raised, every other draw as it was: raised dB
+func (s *Session) drawLoop(o tuneOptions, i int) (*music, *rand.Rand, float64, error) {
+	tempos := tuneTempos
+	if len(o.tempos) > 0 {
+		tempos = o.tempos
+	}
+	bpm := tempos[i%len(tempos)]
+	stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(o.seed^salt, uint64(i)+1)) }
+	bars, sec := o.bars, sections{}
+	if !o.steady {
+		bars, sec = drawSections(stream(0x73656374), o.bars)
+	}
+	draw := func(sc sections) (*music, *rand.Rand, error) {
+		var srng *rand.Rand
+		if o.samples != nil {
+			srng = stream(0x3c3c3c3c)
+		}
+		orng := stream(0x6f766572)
+		a := newArranger(stream(0x5a5a5a5a), stream(0x3e7e3e7e), bars, bpm, o.meters, !o.steady)
+		a.sections = sc
+		if o.overlaps > 0 && orng.Float64() < o.overlaps {
+			m, err := s.overlap(orng, o.samples)
+			return m, srng, err
+		}
+		var glrng, krng *rand.Rand
+		if o.glide {
+			glrng = stream(0x676c6964)
+		}
+		if o.kits {
+			krng = stream(kitSalt)
+		}
+		m, err := s.arrange(a, o.samples, srng, glrng, krng, o.steady)
+		return m, srng, err
+	}
+	m, srng, err := draw(sec)
+	if err != nil || m.split == 0 || o.unheard {
+		return m, srng, 0, err
+	}
+	// the under heard nearest level, and the unders heard past level and short of it
+	drawn, best, near := sec.under, sec.under, math.Inf(1)
+	lo, hi := math.Inf(-1), math.Inf(1)
+	for range 6 { // a hearing a raise, the drawn loop's and five more at the most: held notes slow a few
+		gap, err := s.heardUnder(o, i, m, srng)
+		if err != nil {
+			return nil, nil, 0, err
+		}
+		if math.Abs(gap) < near {
+			best, near = sec.under, math.Abs(gap)
+		}
+		if gap <= sectionGap && (gap >= -sectionGap || sec.under == drawn) {
+			break
+		}
+		if gap > 0 {
+			hi = sec.under
+		} else {
+			lo = sec.under
+		}
+		// a drum's louder layer can step past level either way: a step out of the bracket halves it
+		next := sec.under - (gap - sectionAim)
+		if next <= lo || next >= hi {
+			next = (lo + hi) / 2
+		}
+		sec.under = min(next, drawn)
+		if m, srng, err = draw(sec); err != nil {
+			return nil, nil, 0, err
+		}
+	}
+	sec.under = best
+	m, srng, err = draw(sec) // a hearing draws from the loop's streams: they are drawn afresh
+	return m, srng, drawn - sec.under, err
+}
+
+// heardUnder is how far the softer of a loop's two sections lies under the
+// other by the sound of the parts that play in both, in dB: their render, dry,
+// by its mean square over each section whole. A part that comes in or leaves
+// is arrangement, not level; with no part in both it is 0.
+func (s *Session) heardUnder(o tuneOptions, i int, m *music, srng *rand.Rand) (float64, error) {
+	if !slices.ContainsFunc(slices.Concat(m.parts[:]...), m.both) {
+		return 0, nil
+	}
+	l, err := s.play(o, i, m, srng, m.both)
+	if err != nil {
+		return 0, err
+	}
+	cut, power := m.split-m.from, meanSquare(l.audio)
+	if cut <= 0 || cut >= len(l.audio) {
+		return 0, nil
+	}
+	first, second := power(0, cut), power(cut, len(l.audio)-cut)
+	if first == 0 || second == 0 {
+		return 0, nil
+	}
+	if m.softer {
+		return 10 * math.Log10(second/first), nil
+	}
+	return 10 * math.Log10(first/second), nil
+}
+
 // play is a loop of m as the label tells it and, unless o writes labels
 // alone, as it sounds: its tonal parts on the engine's voices, under aug
 // redrawn, or on the recorded notes that speak them, in ringShare of the
 // arranged loops not steady their plucked and struck notes let ring (rings),
 // mixed, cut to the loop, through a room, a mix and a codec where the words
-// ask, at its level
-func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoop, error) {
+// ask, at its level. With only, it sounds the parts only admits alone, dry.
+func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand, only func(*part) bool) (tuneLoop, error) {
 	stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(o.seed^salt, uint64(i)+1)) }
 	events, written := m.expected()
 	own := map[*part][]int{}
@@ -303,7 +375,8 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 	if o.glide {
 		sway = stream(0x73776179)
 	}
-	voices, families, restore := s.loopVoices(instrs, spans, o.aug, arng, sway, !o.labels)
+	render := !o.labels || only != nil
+	voices, families, restore := s.loopVoices(instrs, spans, o.aug, arng, sway, render)
 	defer restore()
 	l.voices, l.families = voices, families
 	if o.aug {
@@ -333,7 +406,7 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 			for j, k := range own[p] {
 				evs[j].For = cmp.Or(gates[k], evs[j].For)
 			}
-			at, x, err := o.samples.play(p.sample, evs, n, l.tuning, cache, !o.labels)
+			at, x, err := o.samples.play(p.sample, evs, n, l.tuning, cache, render && (only == nil || only(p)))
 			if err != nil {
 				return l, err
 			}
@@ -342,20 +415,22 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 					rung[k] = at[j]
 				}
 			}
-			if x != nil {
+			if render { // every part's level drawn, so a part heard alone keeps its own
 				g := sampledLevel * math.Pow(10, (8*srng.Float64()-4)/20)
 				for j := range x {
 					x[j] *= g
 				}
-				lines = append(lines, x)
+				if x != nil {
+					lines = append(lines, x)
+				}
 			}
 		}
 	}
 	l.label = m.label(events, ends, rung, voices, families, l.tuning)
-	if o.labels { // a label holds what was drawn, and nothing of how it sounds
+	if !render { // a label holds what was drawn, and nothing of how it sounds
 		return l, nil
 	}
-	played := m.played(held)
+	played := m.played(held, only)
 	s.eng.SetTuning(l.tuning)
 	buf, err := s.renderKit(m, played, int64(i+1), cmp.Or(o.pass, kitPass))
 	s.eng.SetTuning(0)
@@ -369,6 +444,10 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 		}
 	}
 	buf = slices.Clip(buf[m.from:m.to])
+	if only != nil {
+		l.audio = buf
+		return l, nil
+	}
 	if !engine && len(lines) > 0 {
 		air(buf, stream(0x61697221))
 	}
@@ -393,26 +472,28 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand) (tuneLoo
 const sampledLevel = 0.25
 
 // played is the timeline the engine renders: a pattern with a part the recorded
-// notes play, or a note let ring, is cloned under corpus_played_<slot>_<n>, that
-// part's notes taken out and that note's step held its steps in held
-func (m *music) played(held map[stepOf]int) [][audio.MusicSlots]audio.PatternID {
+// notes play or only leaves out, or a note let ring, is cloned under
+// corpus_played_<slot>_<n>, that part's notes taken out and that note's step
+// held its steps in held
+func (m *music) played(held map[stepOf]int, only func(*part) bool) [][audio.MusicSlots]audio.PatternID {
+	silent := func(p *part) bool { return p.sample != nil || only != nil && !only(p) }
 	out := slices.Clone(m.timeline)
 	rung := map[[2]int]bool{}
 	for at := range held {
 		rung[[2]int{at.bar, at.slot}] = true
 	}
 	for slot, ps := range m.parts {
-		sampled := slices.ContainsFunc(ps, func(p *part) bool { return p.sample != nil })
+		quiet := slices.ContainsFunc(ps, silent)
 		clones, n := map[audio.PatternID]audio.PatternID{}, 0
 		for b := range out {
 			id, ringing := out[b][slot], rung[[2]int{b, slot}]
 			c, ok := clones[id]
-			if src := audio.GetPattern(id); (!ok || ringing) && src != nil && (sampled || ringing) {
+			if src := audio.GetPattern(id); (!ok || ringing) && src != nil && (quiet || ringing) {
 				cp := *src
 				cp.ID, cp.Name, cp.Tracks = audio.PatternSilence, fmt.Sprintf("corpus_played_%d_%d", slot, n), slices.Clone(src.Tracks)
 				n++
 				for t := range cp.Tracks {
-					if ps[t].sample != nil {
+					if silent(ps[t]) {
 						cp.Tracks[t].Events = nil
 						continue
 					}
@@ -2390,7 +2471,7 @@ func parseTempos(arg string) ([]int, error) {
 // the band frames a model hears (frames, values a frame, float32 rows, little-endian),
 // loop_NNN.json as its label and corpus.json naming the layout. A loop whose label
 // and frames are on disk is kept, so a rerun goes on; a part writes no layout, and
-// labels renders nothing, writes each label over, and the layout once all frames are.
+// labels renders no loop, writes each label over, and the layout once all frames are.
 func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -2415,6 +2496,7 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 		return err == nil && whole
 	}
 	var sampled, tonal, metered, starts, overlaps, arranged, kits, sectioned, ringing int
+	var raised []float64
 	err := s.eachLoop(o, func(i int, l tuneLoop) error {
 		written++
 		sampled, tonal = sampled+l.sampled, tonal+l.tonal
@@ -2427,6 +2509,9 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 			arranged++
 			if l.label.Bars > o.bars {
 				sectioned++
+			}
+			if l.raised > 0 {
+				raised = append(raised, l.raised)
 			}
 		}
 		if slices.ContainsFunc(l.label.Events, func(e corpusEvent) bool { return e.Rings > 0 }) {
@@ -2473,6 +2558,9 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 	}
 	if arranged > 0 {
 		how += fmt.Sprintf(", %d arranged over the keyboard, %d of them in two sections", arranged, sectioned)
+		if len(raised) > 0 {
+			how += fmt.Sprintf(", the softer raised to within %g dB of the other by its own sound in %d, by a median %.1f dB and %.1f at the most", sectionGap, len(raised), median(raised), slices.Max(raised))
+		}
 	}
 	if ringing > 0 {
 		how += fmt.Sprintf(", %d letting their plucked and struck notes ring", ringing)
@@ -2499,7 +2587,7 @@ func (s *Session) exportCorpus(dir string, o tuneOptions) error {
 		how += fmt.Sprintf("; %d were there", kept)
 	}
 	if o.labels {
-		how += "; their labels alone, over those there, and nothing rendered"
+		how += "; their labels alone, over those there, and no loop rendered"
 	}
 	if unheard > 0 {
 		how += fmt.Sprintf("; %d with no frames whole on disk, so no corpus.json", unheard)

@@ -1970,13 +1970,13 @@ and 2/4 and 4/4 (7).
 
 `tool/rip-train/pipeline.sh readback table` reads a pair on recordings no fit saw, a
 kind of sound a condition of its list, and writes one table: the models alone, under
-their judge, and under each set a search kept for a kind, each row `tune 2 1 truth`'s
-figures before its search ([rip-train](../tool/rip-train/README.md)). A change to what a
-rip writes is read so before it merges, first on a list of mixes (`MIXES`, the table's
-first rows), then each kind beside what it read before. The pair in use, its judge
-fitted on the rows this build writes, on 20 clips of a guitarist and 100 takes of five
-singers no model heard, 185 generated loops of a seed no round drew and 40 of E-GMD's
-test takes, whose drummers its train split shares:
+their judge, and under each set a search kept for a kind, each row a reading's figures
+(`tune 2 0 truth`, which searches nothing: [rip-train](../tool/rip-train/README.md)). A
+change to what a rip writes is read so before it merges, first on a list of mixes
+(`MIXES`, the table's first rows), then each kind beside what it read before. The pair
+in use, its judge fitted on the rows this build writes, on 20 clips of a guitarist and
+100 takes of five singers no model heard, 185 generated loops of a seed no round drew
+and 40 of E-GMD's test takes, whose drummers its train split shares:
 
 ```
 kind       set          notes   ends     ends right  loudness  drums   bars  parts    key  chords

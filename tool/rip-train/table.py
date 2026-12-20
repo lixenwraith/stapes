@@ -18,7 +18,7 @@ import numpy as np
 
 import mixes
 
-# a column, and how a condition's line of `tune ... truth` gives its figure before any search
+# a column, and how a condition's line of a reading (`tune 2 0 truth`, which searches nothing) gives its figure, the one before
 READINGS = (
     ("notes", r"F1 ([0-9.]+) before"),
     ("ends", r"ends ([0-9.]+) before, [0-9.]+ after, of (\d+) note"),

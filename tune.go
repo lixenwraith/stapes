@@ -98,8 +98,8 @@ func cmdTune(s *Session, a []string) error {
 	o := tuneOptions{loops: 12, bars: 4, generations: 8, pool: 16, seed: 1, guard: 0.01, hold: 2}
 	generations := func(w string) error {
 		n, err := strconv.Atoi(w)
-		if err != nil || n < 1 || n > 200 {
-			return fmt.Errorf("generations %q: want 1 to 200", w)
+		if err != nil || n < 0 || n > 200 {
+			return fmt.Errorf("generations %q: want 0 to 200, 0 to read the current parameters and search nothing", w)
 		}
 		o.generations = n
 		return nil
@@ -3168,7 +3168,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 		}
 		free = append(free, in...)
 	}
-	fmt.Fprintf(s.out, "the genes free: %s; the rest held at the current parameters\n", strings.Join(free, ", "))
+	if o.generations > 0 {
+		fmt.Fprintf(s.out, "the genes free: %s; the rest held at the current parameters\n", strings.Join(free, ", "))
+	}
 	before := scores(sums, sums, o.weigh)
 	// a take let go that cannot be read again refuses every set after it and
 	// ends the search, which writes nothing
@@ -3187,14 +3189,23 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 		}
 		return guarded(scores(counts, sums, o.weigh), before, o.guard)
 	}
-	over := fmt.Sprintf("%d recording(s) of %d condition(s) against %d note(s), %d hit(s), %d bar line(s) and %d beat(s) given, a set refused that takes over %g from a score",
-		len(takes), len(conds), all.notes.given, all.drums.given, all.lines, all.beats, o.guard)
+	given := fmt.Sprintf("%d recording(s) of %d condition(s) against %d note(s), %d hit(s), %d bar line(s) and %d beat(s) given",
+		len(takes), len(conds), all.notes.given, all.drums.given, all.lines, all.beats)
+	var weighing string
 	if len(o.weigh) > 0 {
-		over += ", weighing its " + strings.Join(o.weigh, ", ")
+		weighing = ", weighing its " + strings.Join(o.weigh, ", ")
 	}
-	best, base, err := s.search(o, over, bounds, start, true, score)
-	if err = cmp.Or(err, lost); err != nil {
-		return err
+	// a reading, over no generations, searches nothing: its best is the current
+	// parameters, scored from the counts in hand as a search scores its start
+	base := guarded(before, before, o.guard)
+	best := genetic.Candidate[[]float64, float64]{Data: start, Score: base}
+	if o.generations == 0 {
+		fmt.Fprintf(s.out, "reading %s%s: the current parameters score %.3f; no set is searched or written\n", given, weighing, base)
+	} else {
+		best, base, err = s.search(o, fmt.Sprintf("%s, a set refused that takes over %g from a score%s", given, o.guard, weighing), bounds, start, true, score)
+		if err = cmp.Or(err, lost); err != nil {
+			return err
+		}
 	}
 	after := sums
 	if best.Score > base {
@@ -3283,6 +3294,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 				fmt.Fprintf(s.out, "%s: %s %s before; %s after\n", name, l[0], l[1], now[i][1])
 			}
 		}
+	}
+	if o.generations == 0 {
+		return nil
 	}
 	if err := s.keepRip(file, params(best.Data), best.Score, base); err != nil || best.Score <= base {
 		return err

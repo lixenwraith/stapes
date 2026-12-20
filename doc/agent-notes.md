@@ -307,14 +307,12 @@ proves wrong or that a document now states, and link the document instead.
 - **A stage's loss is read off the rip's own record**: `truth` ends with its
   stages and `tune ... truth` says them a condition (audio's `ReadStages` over
   `Rip.Stages`, which the session's rips and every take keep). A reading is
-  `tune 2 1 truth <list>`, its figures before: a pool of 2 is the least, and a
-  set its search finds is written into the root's `rip.toml`, so each reading
-  takes a root of its own (`tool/rip-train/pipeline.sh readback`). A condition's
-  `grids` line counts its rips by the path that decoded their grid (audio's
-  `Rip.Path`), which a set's `grid_margin` chooses.
-- **A reading takes minutes where `genes` names one gene its path never
-  moves** (`joint_margin` under `grid_margin` 2): `tune 2 1 truth` settles each gene
-  it moved over every loop, an hour for 580, and its before figures are the same.
+  `tune 2 0 truth <list>`: no generation, so nothing searched and no set written,
+  each figure under the root's set said before and after alike. Each reading still
+  takes a root of its own (`tool/rip-train/pipeline.sh readback`), which holds the
+  set and the judge it is read under. A condition's `grids` line counts its rips
+  by the path that decoded their grid (audio's `Rip.Path`), which a set's
+  `grid_margin` chooses.
 - **Beside the heads the decoders read the recording**: the bass's own-pitch
   and steady-rise rules, `dynamics`, the accounting, `bright` and the drums'
   tones, and a model's front end states no tuning, so the accounting measures
@@ -1418,12 +1416,12 @@ proves wrong or that a document now states, and link the document instead.
   thresholds such a search found (`release` 0.38) and its judge, a matched
   note's end read right for 0.26 of an unheard guitarist's notes, 0.22 of
   unheard singers' and 0.39 of held-out loops'; under the built-in thresholds
-  with no judge 0.40, 0.47 and 0.53. `tune 2 1 truth` over kept frames prints
+  with no judge 0.40, 0.47 and 0.53. `tune 2 0 truth` over kept frames prints
   the ends beside the notes: `weigh ends` in any search that may move
   `release`.
 - **A list that names each recording gives the choice a pooled score hides.**
   Where a truth list's condition is the recording (`set|group|name`),
-  `tune 2 1 truth` scores every recording apart, and two such logs give the
+  `tune 2 0 truth` scores every recording apart, and two such logs give the
   better of two decoders a recording and a count by kind in minutes. For the
   two tempo paths: 357 of 737 by recording and 323 by kind alone (a lone
   guitar the present path, all else the joint), where either alone reads 266

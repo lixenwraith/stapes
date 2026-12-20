@@ -722,6 +722,13 @@ proves wrong or that a document now states, and link the document instead.
   A recording gone from disk, whose sound does not read or with a level not
   finite keeps its label with every note at -1, which the run's last line
   counts by reason: a recording's labels are never lost to its measure.
+- **A labels pass over a corpus `mixes.py` drew drops each note's `placed`
+  mark.** `corpus <dir> from <list> labels` writes a label from its list's row,
+  where `placed` is the loop's word, and `mixes.py` marks the notes after
+  (`marked`): over 50 mixes the pass wrote every field as drawn but those,
+  12,182 marks gone, and the trainer then places by the loop's word alone
+  (`Label.laid`). Run none over such a corpus until the marks can be laid again
+  ([todo](todo.md#keep-a-mixs-placed-marks-through-a-labels-pass)).
 - A pitch track at 44.1 kHz and a hop of 256 has two samples a frame, one on
   the frame's own time, so a missing sample lies a whole step from its
   neighbors. A reach of a step read a neighbor's pitch there by a rounding's

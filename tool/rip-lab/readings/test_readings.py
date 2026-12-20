@@ -65,6 +65,20 @@ class TheReadings(unittest.TestCase):
         self.assertTrue(row("a piano's notes", "under a kit", "found").endswith("rose"))
         self.assertFalse(row("a guitar's notes", "under a kit", "found").endswith(("rose", "fell")))
 
+    def test_paired_says_a_row_not_paired_where_one_log_prints_none_of_its_kind(self):
+        """A kit's false hits by drum, under a reading whose log prints no count by drum, have no figure there, never a zero:
+        their rows are said not paired."""
+        said, unsaid = self.reading("drummed", {}), self.reading("undrummed", {})
+        for folder, edit in ((said, lambda x: x.replace(" 0 false)", " 1 false)")), (unsaid, lambda x: "" if ": by drum before " in x else x)):
+            log = f"{folder}/fit/logs/mixes-{os.path.basename(folder)}.log"
+            with open(log) as f:
+                text = [edit(x) for x in f]
+            with open(log, "w") as f:
+                f.writelines(text)
+        out = self.run_tool("paired.py", said, unsaid)
+        self.assertFalse([x for x in out if x[2:36].strip() == "false hits a minute, by drum"], out)
+        self.assertTrue([x for x in out if x.startswith("NOT PAIRED") and "undrummed's log prints no count by drum" in x and "a kit alone: kick a minute" in x], out)
+
     def test_stages_reads_every_part_a_list_holds(self):
         out = self.run_tool("stages.py", self.reading("stages", {"nk": 4}))
         self.assertIn("  nk     lost   all 24, strikes 24", out)

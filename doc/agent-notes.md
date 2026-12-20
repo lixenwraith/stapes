@@ -308,11 +308,14 @@ proves wrong or that a document now states, and link the document instead.
   stages and `tune ... truth` says them a condition (audio's `ReadStages` over
   `Rip.Stages`, which the session's rips and every take keep). A reading is
   `tune 2 0 truth <list>`: no generation, so nothing searched and no set written,
-  each figure under the root's set said before and after alike. Each reading still
-  takes a root of its own (`tool/rip-train/pipeline.sh readback`), which holds the
-  set and the judge it is read under. A condition's `grids` line counts its rips
-  by the path that decoded their grid (audio's `Rip.Path`), which a set's
-  `grid_margin` chooses.
+  each figure under the root's set said before and after alike. Over 480 mixes
+  from kept frames it took 220 s of one core where `tune 2 1 truth` took 2,352 s,
+  whose search found a set, put each gene it moved back alone over every
+  recording and read the list again under it. Each reading still takes a root of
+  its own (`tool/rip-train/pipeline.sh readback`), which holds the set and the
+  judge it is read under. A condition's `grids` line counts its rips by the path
+  that decoded their grid (audio's `Rip.Path`), which a set's `grid_margin`
+  chooses.
 - **Beside the heads the decoders read the recording**: the bass's own-pitch
   and steady-rise rules, `dynamics`, the accounting, `bright` and the drums'
   tones, and a model's front end states no tuning, so the accounting measures

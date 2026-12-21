@@ -244,7 +244,9 @@ reads them, `who` the singer whose takes one voice strings one after another),
 cuts them to 20 to 40 s, no longer than any take laid free, so that each part
 but the singer's is a window of its take over the whole cut (a take under 20 s
 refuses the draw), sets each part at a level drawn 6 dB either side of equal
-sounding loudness (its power over the blocks within 30 dB of its loudest), and
+sounding loudness (its power over the blocks within 30 dB of its loudest;
+`--spread`), every level drawn again while a part but a kit lies 8 dB or more
+under the loudest as its label states them (`--under`, 0 for never), and
 lays the kit under the guitar downbeat on downbeat, unstretched,
 where their labels' tempos agree within 0.2% and their meters do, every beat
 and bar line within three frames; a pair that cannot be is laid free, and a

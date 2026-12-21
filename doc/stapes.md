@@ -417,20 +417,20 @@ Over the library's rip (library
   memory follows the threads and the hold, a recording in hand a worker beside
   those held. `BenchmarkTuneTruth` fits over 16 rendered loops, 122 s, heard
   through random models of the trained shapes, a pool of 12 over a generation,
-  before and after on a machine of four threads (`-cpu`), the median of three
-  runs, one at 8, whose spread at one thread is 9%:
+  before and after on a machine of four threads (`-cpu`), the median of seven
+  runs at one thread, whose spread is 13%, of three at four and one at eight:
 
   ```
   threads   seconds         threads busy    peak MB
             before  after   before  after   before  after
-  1         126     129     1.00    1.00    359     349
-  4         48.6    34.4    3.12    3.93    356     573
-  8         48.1    34.6    2.94    3.92    357     888
+  1         68.4    69.1    1.00    1.00    352     359
+  4         29.8    19.0    2.80    3.88    362     644
+  8         33.8    21.6    2.50    3.88    395     871
   ```
 
-  Before, the recordings were heard one at a time, 69% of a fit on four
-  threads. Its CPU is the models' layers, the notes model's cells over half of
-  it, and audio's decoders; stapes' own code is a sliver of it.
+  Before, the recordings were heard one at a time, 75% of a fit on four
+  threads. Its CPU is the models' layers, the notes model's cells about half
+  of it, and audio's decoders; stapes' own code is a sliver of it.
 - `compress` gives a first bar that starts partway the beat of the bar most
   like it (`Rip.MendPickup`), runs the grouping (`Rip.Cluster`) at each part's
   threshold (`compressPercent`), refines the assignment with

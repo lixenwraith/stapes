@@ -9697,9 +9697,9 @@ func TestThePatternsPartsAreNamedOnScreen(t *testing.T) {
 }
 
 // trainedShapes is a front end of random weights in the trained models'
-// shapes, as tool/rip-train makes them by default: the frame model's blocks
-// with a convolution over 15 frames and a GeGLU 682 wide and every head,
-// 4,236,266 weights, and the notes model's cells 210 wide, 1,146,084
+// shapes: the frame model's blocks with a convolution over 15 frames and a
+// GeGLU 682 wide and every head, 4,236,266 weights, and the notes model at its
+// line's widths (--dilations 3,9,27 --reduce 16 --span 32 --cell 128), 1,145,038
 func trainedShapes(tb testing.TB) *ripmodels.FrontEnd {
 	tb.Helper()
 	frame := ripmodels.FrameSpec()
@@ -9709,7 +9709,7 @@ func trainedShapes(tb testing.TB) *ripmodels.FrontEnd {
 	}
 	notes := ripmodels.NotesSpec()
 	cells := *notes.Cells
-	cells.Cell = 210
+	cells.Reduce, cells.Wide, cells.Cell, cells.Long = 16, 32, 128, []int{3, 9, 27}
 	notes.Cells = &cells
 	var m [2]*transformer.Model
 	for i, cfg := range []transformer.Config{frame, notes} {

@@ -75,9 +75,11 @@ says what is owed.
   `testdata/bank`: the six patterns the tests name or play, cut whole from
   vif's), so it reads no root and no search path; a test of resolution points
   `XDG_CONFIG_HOME` at a temporary directory.
-- `make verify` is the sweep CI runs, the FreeBSD and Android builds in it. CI has
-  no PyTorch: a change under `tool/rip-train` runs the trainer's own tests, `python3
-  -m unittest discover tool/rip-train` in its venv (`make venv`).
+- `make verify` is the Go sweep CI runs, the FreeBSD and Android builds in it, and
+  `make test-py` the Python one: every test under `tool/`, the trainer's and the
+  lab's, in the trainer's venv (`make venv`). A change under `tool/` runs it. Its log
+  ends with each test that skipped and why; one skipped for want of Go or a module
+  is the run's to mend, never the test's.
 
 ## Training
 

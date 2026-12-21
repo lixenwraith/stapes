@@ -78,3 +78,46 @@ jobs:
       env:
         # Halt on the first race; its report prints beside the failing package.
         GORACE: "halt_on_error=1"
+
+  python:
+    name: Python tests
+    runs-on: ubuntu-latest
+    # A forked builder that hangs stops here and not at a runner's six hours
+    timeout-minutes: 20
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v6
+
+    - name: Set up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+
+    - name: Set up Python
+      id: python
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.14'
+
+    - name: Name the PyTorch make venv will install
+      id: torch
+      run: |
+        index=$(sed -n 's/^TORCH_INDEX ?= //p' Makefile)
+        version=$(python3 -m pip index versions torch --json --index-url "$index" | jq -er .latest)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Cache pip's downloads
+      # The key names the PyTorch: setup-python's own cache is keyed by
+      # requirements.txt, which no release changes, and is never saved over, so
+      # each run after the next release would fetch PyTorch again.
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ steps.python.outputs.python-version }}-torch-${{ steps.torch.outputs.version }}-${{ hashFiles('tool/rip-train/requirements.txt') }}
+
+    - name: Make the trainer's Python
+      run: make venv
+
+    - name: Run the Python tests
+      run: make test-py

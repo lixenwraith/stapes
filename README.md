@@ -15,7 +15,7 @@ Go as `go.mod` names it; the release is built with cgo off:
 - `make release`: a stripped, trimmed `bin/stapes`; `make dev` one with the race detector.
 - `make install`, `make uninstall`: the binary, the license, [NOTICES](NOTICES), the license of the Go code it links, and [CREDITS.md](CREDITS.md), the credits of the collections the rip's models learn from or are measured on, with the CC BY 4.0 text, and the docs under `PREFIX` (`/usr/local`, or `~/.local` for a user who cannot write `/usr/local/bin`); uninstall keeps the root.
 - `make test`, `make verify`: the race suite, which renders and hears music for over an hour on four cores (CI runs it as seven jobs side by side), then vet, `gofmt` and the FreeBSD and Android builds.
-- `make venv`, `make smoke`: the trainer's Python with a CPU PyTorch, and the training path end to end at smoke scale in a temporary folder ([rip-train](tool/rip-train/README.md)).
+- `make venv`, `make test-py`, `make smoke`: the trainer's Python with a CPU PyTorch, then in it every Python test, the trainer's and the lab's, as CI runs them, and the training path end to end at smoke scale in a temporary folder ([rip-train](tool/rip-train/README.md)).
 
 ## Architecture & Concepts
 

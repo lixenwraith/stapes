@@ -408,7 +408,6 @@ Left open by what landed, each with the option not taken:
 - The lines count a note told on any frame: one never among a frame's twelve
   most salient pitches is in no share, so the count of notes moves a little
   with the notes model's salience from step to step.
-- `test_train.py` runs by hand: CI has no PyTorch.
 
 ### A set a kind of sound
 

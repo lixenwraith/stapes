@@ -1064,7 +1064,8 @@ The trainer's rules for the band frames and their layout, for what plays each
 pitch, for the beat and the bar line, for what is struck, for a list's velocities, for the batches,
 for growing the long convolutions and for `datacheck.py` are tests of their own, with no corpus, on
 the CPU whatever the machine has: `python3 -m unittest discover tool/rip-train`,
-a minute and a half on four cores, half of it the passes that carry on. Two hear
+a minute and a half on four cores, half of it the passes that carry on;
+`make test-py` runs them with the lab's, as CI does under Python 3.14. Two hear
 a file through the transformer module stapes' `go.mod` names, which `go` must have
 (`go mod download`), and hold it to the forward in float64: a grown notes model's,
 and a frame model's with a block's convolution or a gate.

@@ -3175,7 +3175,16 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	// the current parameters' rips hear every recording and read every
 	// transcript, as many at once as the workers, each held after while o.hold
 	// has room in the list's order: one heard ahead waits with its sound for
-	// those before it, and none starts more than the workers ahead of them
+	// those before it, none starts more than the workers ahead of them, and a
+	// take whose frames an earlier one keeps waits for it and reads them back
+	keptBy, keeper := make([]int, len(takes)), map[string]int{}
+	for i, t := range takes {
+		if j, ok := keeper[t.file]; ok && t.file != "" {
+			keptBy[i] = j
+		} else {
+			keptBy[i], keeper[t.file] = i, i
+		}
+	}
 	cur, sums, read := s.rip, make([]truthCount, len(conds)), 0
 	var sec, inHand float64 // the list's seconds of sound, and those held
 	var held int            // the bytes held
@@ -3216,7 +3225,7 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	}
 	genetic.Parallel(pass, len(takes), func(_ context.Context, i int) {
 		mu.Lock()
-		for i >= decided+ahead && first == nil && pass.Err() == nil {
+		for (i >= decided+ahead || keptBy[i] < i && !got[keptBy[i]].done) && first == nil && pass.Err() == nil {
 			room.Wait()
 		}
 		stop := first != nil || pass.Err() != nil

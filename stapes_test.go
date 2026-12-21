@@ -4472,6 +4472,39 @@ func TestTuneTruthReadsKeptFramesBack(t *testing.T) {
 	}
 }
 
+// TestTuneTruthHearsARecordingTwoRowsNameOnce: with frames, a recording two
+// rows of a list name is heard by the first and read back by the second from
+// what it kept, and the reading says the same on 1, 2 and 8 threads
+func TestTuneTruthHearsARecordingTwoRowsNameOnce(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	dir, fe, heard, write := truthFixture(t, s, 1, nil)
+	write("loop.mid", heard(s.rip))
+	list, kept := filepath.Join(dir, "truths.txt"), filepath.Join(dir, "frames")
+	writeFile(t, list, "loop.wav\tloop.mid\tone\ttimed\nloop.wav\tloop.mid\ttwo\ttimed\n")
+	was := runtime.GOMAXPROCS(0)
+	defer runtime.GOMAXPROCS(was)
+	var said string
+	for _, n := range []int{1, 2, 8} {
+		runtime.GOMAXPROCS(n)
+		if err := os.RemoveAll(kept); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		if err := s.tuneTruth(tuneOptions{hold: 2, frames: kept}, list, "", fe); err != nil {
+			t.Fatalf("on %d thread(s): %v\n%s", n, err, out.String())
+		}
+		if n == 1 {
+			if said = out.String(); !slices.Contains(strings.Split(said, "\n"), fmt.Sprintf("1 recording(s) heard and their frames kept in %s, 1 read back from it", kept)) {
+				t.Fatalf("on one thread the reading said\n%s\nwant one heard and one read back", said)
+			}
+		} else if out.String() != said {
+			t.Errorf("on %d thread(s) the reading said\n%s\nwhere on one\n%s", n, out.String(), said)
+		}
+	}
+}
+
 // TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll: a search that holds none of
 // its takes, each read again as it is ripped from its recording, its label and
 // the frames it kept, says and writes all one holding them as heard does, and a

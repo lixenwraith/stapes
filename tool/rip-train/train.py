@@ -15,7 +15,7 @@ import os
 import random
 import struct
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from itertools import accumulate
 
 import numpy as np
@@ -1280,11 +1280,11 @@ def main() -> None:
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
     ap.add_argument("--ring", type=float, default=0.0, help="the share of windows with a body's ring at every attack, at one pitch whatever the note")
-    ap.add_argument("--dilations", default="", help="PitchNet's long convolutions, their frames apart, comma-separated: 3,9,27 hears half a second either way; "
-                    "from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")
-    ap.add_argument("--cell", type=int, default=32, help="PitchNet's channels at each cell, its width; the weight file carries it")
-    ap.add_argument("--reduce", type=int, default=8, help="PitchNet's channels after its 1x1 over the stack's 32; the weight file carries it")
-    ap.add_argument("--span", type=int, default=16, help="PitchNet's channels of its convolution over thirteen semitones, which the cells and the frame's heads read; the weight file carries it")
+    ap.add_argument("--dilations", default=",".join(map(str, ripmodels.Config.dilations)), help="PitchNet's long convolutions, their frames apart, comma-separated, '' for none: "
+                    "3,9,27 hears half a second either way; from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")
+    ap.add_argument("--cell", type=int, default=ripmodels.Config.cell, help="PitchNet's channels at each cell, its width; the weight file carries it")
+    ap.add_argument("--reduce", type=int, default=ripmodels.Config.reduce, help="PitchNet's channels after its 1x1 over the stack's 32; the weight file carries it")
+    ap.add_argument("--span", type=int, default=ripmodels.Config.wide, help="PitchNet's channels of its convolution over thirteen semitones, which the cells and the frame's heads read; the weight file carries it")
     ap.add_argument("--family-unasked", action="store_true", help="a frame model's family head grown and asked nothing: no term for it in the loss and its rows of the output layer zero from the start, so every frame's shares are even and the file says nothing there")
     ap.add_argument("--plays", type=float, default=PLAYS, help="the weight of the heads of what plays each pitch in the total, against what plays the frame: a quarter by default")
     ap.add_argument("--probe", nargs="?", const="", metavar="HEADS", help="heads of one output layer, comma-separated, pieces for every one of a kit's, trained alone from --init's weights, every other weight held as it was; by itself a notes model's heads of what plays each pitch, or a frame model's beat and downbeat: a notes model carries no cents head, so its file rips as its start, and a frame model's other heads say what its start's did; the last step is exported")
@@ -1365,6 +1365,8 @@ def main() -> None:
     if ck is not None and "cfg" in ck:
         had = ripmodels.shape(ck["cfg"])  # a setting newer than the checkpoint takes the value it was built with
         had.outputs, had.dilations = [tuple(h) for h in had.outputs], tuple(had.dilations)
+        if not args.pitchnet:  # a frame model reads none of PitchNet's widths: its start's are the run's
+            had = replace(had, **{k: getattr(cfg, k) for k in ripmodels.WIDTHS})
         ck["cfg"] = asdict(had)
         # a block's part trains from no weights: grown onto a trunk that never had it, it would be read against that trunk
         if lacks := [part for k, part in (("kernel", "convolution"), ("gate", "gate")) if getattr(cfg, k) and not getattr(had, k)]:

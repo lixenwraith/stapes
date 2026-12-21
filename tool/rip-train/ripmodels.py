@@ -211,10 +211,10 @@ class Config:
     towers: list = field(default_factory=list)
     outputs: list = field(default_factory=lambda: list(HEADS))
     # the frames apart of each convolution over the cells after the near ones, PitchNet's alone
-    dilations: tuple = ()
-    cell: int = 32  # PitchNet's channels at each cell, its width
-    reduce: int = 8  # PitchNet's channels after its 1x1 over the stack's, and
-    wide: int = 16  # those of its convolution over thirteen semitones
+    dilations: tuple = (3, 9, 27)
+    cell: int = 128  # PitchNet's channels at each cell, its width
+    reduce: int = 16  # PitchNet's channels after its 1x1 over the stack's, and
+    wide: int = 32  # those of its convolution over thirteen semitones
 
     @property
     def pitches(self) -> int:
@@ -241,9 +241,13 @@ class Config:
         raise KeyError(name)
 
 
+# PitchNet's widths, which no frame model reads, at what they were before they were settings
+WIDTHS = dict(dilations=(), cell=32, reduce=8, wide=16)
+
+
 def shape(saved: dict) -> Config:
     """the Config a checkpoint recorded: a setting newer than the checkpoint takes the value it was built with"""
-    return Config(**{**asdict(Config()), **saved})
+    return Config(**{**asdict(Config()), **WIDTHS, **saved})
 
 
 class BlockConv(nn.Module):

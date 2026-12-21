@@ -1486,13 +1486,14 @@ writes has every head, but a probe's notes model no cents head; one from before 
 lacks it (§9).
 
 `--pitchnet` builds another model on the same heads but `family`, `beat`, `downbeat`, `struck`,
-`struckvel` and a kit's pieces, the frame model's to hear:
-convolutions only, the same weights at every pitch, so 172,181 weights in all, 66 of them the
-cents head's and 1,485 those of what plays each pitch, and stapes loads the one installed,
-trained wider (`--cell`), as 1,145,038. Its file is `ripnotes.bin` (§9).
-`--dilations 3,9,27` adds a residual 3x3 over the cells for each, its frames that far apart:
-each note head then hears half a second either way instead of 80 ms, 199,925 weights, about
-1.5 times the compute. `--init` grows them onto a model of none, or of the first of them, every
+`struckvel` and a kit's pieces, the frame model's to hear: convolutions only, the same weights
+at every pitch. With no flag for its shape it is the one stapes loads, `ripnotes.bin` (§9): a
+cell of 128 channels, a reduce of 16 and a span of 32, its long convolutions 3, 9 and 27 frames
+apart, 1,144,973 weights, which its file's sure row makes 1,145,038. At audio's `NotesSpec`
+widths (`--cell 32 --reduce 8 --span 16 --dilations ''`) it is 172,181, 66 of them the cents
+head's and 1,485 those of what plays each pitch. A long convolution is a residual 3x3 over the
+cells, its frames that far apart: with 3,9,27 each note head hears half a second either way
+instead of 80 ms, at those narrow widths 199,925 weights, about 1.5 times the compute. `--init` grows them onto a model of none, or of the first of them, every
 weight it had carried whole and the optimizer fresh, as a head grows. Each adds its cells back
 before its GELU, so one of zero weights would hand on gelu(c), not c: a grown one starts with
 its kernel's center reading each channel's own cell at a scale, a shift its bias, every other
@@ -1503,7 +1504,7 @@ the start's did. Its per-pitch heads are a table, `CELL_HEADS` in `ripmodels.py`
 head with the values it reads at a pitch; the cents head reads two, the offset in semitones
 and the log of the error it states, and what plays the pitch is three heads: `pitchfamily`,
 a score for each of the eight names, `pitchwave`, one for each wave, and `pitchvoice`, the 32
-genes. They are heads of their own, read straight off the cell's 32 channels as every other
+genes. They are heads of their own, read straight off the cell's channels as every other
 head is, and not a small embedding with linear readouts. A linear embedding of E values under
 linear readouts is the same map from the channels held to rank E, so it can say no more than
 the heads; what it could give is fewer bytes a pitch in audio's frames, which keeps the
@@ -1512,11 +1513,11 @@ heads at twelve pitches a frame, 552 bytes. The eight names share one softmax.
 ```
 input          B x T x 1264             the four planes
 stack          B x 32 x T x 271         the harmonic stack of section 4
-reduce         B x 8 x T x 270          1x1, GELU, the scalars set aside; --reduce
-wide           B x 16 x T x 270         3x39, thirteen semitones, GELU; --span
-cells          B x 32 x T x 90          7x3, stride 3 over features, one cell a semitone, GELU; --cell
-near           B x 32 x T x 90          7x3 with a residual, GELU
-long           B x 32 x T x 90          3x3 dilated in time, one each of --dilations, with a residual, GELU
+reduce         B x 16 x T x 270         1x1, GELU, the scalars set aside; --reduce
+wide           B x 32 x T x 270         3x39, thirteen semitones, GELU; --span
+cells          B x 128 x T x 90         7x3, stride 3 over features, one cell a semitone, GELU; --cell
+near           B x 128 x T x 90         7x3 with a residual, GELU
+long           B x 128 x T x 90         3x3 dilated in time, one each of --dilations, with a residual, GELU
 notes          B x 51 x T x 88          1x1: pitch, strike, release, velocity, the cents head's two,
                                         and the 8, 5 and 32 of what plays the pitch
 frame          B x T x 42               wide pooled to 16 regions over every bin plus the four

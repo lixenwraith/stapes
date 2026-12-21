@@ -923,7 +923,7 @@ class TheLongConvolutions(unittest.TestCase):
                 ck = torch.load(self.at(name + ".pt"))
                 model = ripmodels.build(ripmodels.shape(ck["cfg"])).eval()
                 model.load_state_dict(ck["model"])
-                self.assertEqual((model.reduce.out_channels, model.wide.out_channels), (widths.get("reduce", 8), widths.get("wide", 16)))
+                self.assertEqual((model.reduce.out_channels, model.wide.out_channels), (widths.get("reduce", ripmodels.Config.reduce), widths.get("wide", ripmodels.Config.wide)))
                 self.assertEqual(model.long[2].dilation, (27, 1))
                 x = torch.from_numpy(ripmodels.features(sounding(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(10)]), 4))[None]
                 with torch.no_grad():

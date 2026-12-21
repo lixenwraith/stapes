@@ -10,6 +10,7 @@
 177 TestFitsReadTheSameRowsWhateverTheCores
 162 TestLiveKeepsTheRipRipMakes
 152 TestAFittedRipCompressesToASong
+140 TestTuneTruthSearchesAsOneOnAnyThreads
 137 TestFitsGivenFitsEachVoiceOnItsOwnNotes
 128 TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll
 98 TestTuneTruthsBarsCountTheBeats

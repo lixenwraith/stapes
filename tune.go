@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/csv"
@@ -1820,30 +1821,55 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 		first      error
 		sat, notes int // of the recordings a pitch track is named for
 	)
-	// each takes as many recordings at once as the process runs threads, four at
-	// most: a recording's samples, and a measured one's rings, take hundreds of
-	// megabytes, and a process held to one thread holding four thrashes
-	each := func(do func(j *job) error) error {
-		var wg sync.WaitGroup
-		work := make(chan *job)
-		for range min(4, runtime.GOMAXPROCS(0)) {
-			wg.Go(func() {
-				for j := range work {
-					err := do(j)
-					mu.Lock()
-					first = cmp.Or(first, err)
-					mu.Unlock()
-				}
-			})
+	// each takes as many recordings at once as the process runs threads, in the
+	// list's order, while the bytes those taken hold, a recording's seconds at
+	// perSec of it, stay within half what the system says is free, the collector
+	// letting a heap grow to twice what is live: one alone however large, and the
+	// threads alone where the system does not say
+	free, said := freeMemory()
+	each := func(perSec func(j *job) float64, do func(j *job) error) error {
+		budget, costs := math.Inf(1), make([]float64, len(jobs))
+		if said {
+			budget = float64(free) / 2
 		}
 		for i := range jobs {
-			work <- &jobs[i]
+			if r := perSec(&jobs[i]); r > 0 {
+				if _, sec, err := wavHead(at(jobs[i].row[wav])); err == nil {
+					costs[i] = sec * r
+				}
+			}
 		}
-		close(work)
-		wg.Wait()
+		var held float64
+		turn, fits := 0, sync.NewCond(&mu)
+		genetic.Parallel(genetic.WithWorkers(context.Background(), 0), len(jobs), func(_ context.Context, i int) {
+			mu.Lock()
+			for turn != i || held > 0 && held+costs[i] > budget {
+				fits.Wait()
+			}
+			held, turn = held+costs[i], turn+1
+			fits.Broadcast()
+			mu.Unlock()
+			err := do(&jobs[i])
+			mu.Lock()
+			held, first = held-costs[i], cmp.Or(first, err)
+			fits.Broadcast()
+			mu.Unlock()
+		})
 		return first
 	}
-	if err := each(func(j *job) (err error) {
+	// a recording measured note by note holds its rings, and one read by its
+	// strings the strings: GuitarSet's held 0.8 GB of rings and 446 MB of
+	// strings at the most over some 30 s
+	heldWhile := func(j *job) float64 {
+		switch {
+		case strung(j.row) != "":
+			return 15e6
+		case velocityWords[velocity(j.row)].heard:
+			return 27e6
+		}
+		return 0
+	}
+	if err := each(heldWhile, func(j *job) (err error) {
 		if p := pitch(j.row); p != "" {
 			j.tracks, err = readPitch(at(p))
 		}
@@ -1928,7 +1954,7 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 			}
 		}
 	}
-	if err := each(func(j *job) error {
+	if err := each(func(*job) float64 { return ripBytesPerSecond }, func(j *job) error {
 		// a take's drive and room are drawn by the seed and its loop, as a rendered loop's room
 		through := heardThrough{wav: (aug || driven) && !nowav}
 		stream := func(salt uint64) *rand.Rand { return rand.New(rand.NewPCG(seed^salt, uint64(j.at)+1)) }
@@ -2889,17 +2915,17 @@ func benchScore(sc audio.RipScore) string {
 }
 
 // search runs the generational engine over genes within bounds from start, a
-// genome scored once and candidates in parallel: near, its first pool is start
-// and sets a step from it, the step widening while the best betters and
-// narrowing while it stalls, as the fit's; else draws across the ranges. A
-// score under zero is a set refused. It returns the best, settled, and the start's score.
-func (s *Session) search(o tuneOptions, over string, bounds []genetic.ParameterBounds, start []float64, near bool, eval func([]float64) float64) (genetic.Candidate[[]float64, float64], float64, error) {
+// genome scored once, on ctx's workers: near, its first pool is start and sets
+// a step from it, the step widening while the best betters and narrowing while
+// it stalls, as the fit's; else draws across the ranges. A score under zero is a
+// set refused. It returns the best, settled, and the start's score.
+func (s *Session) search(ctx context.Context, o tuneOptions, over string, bounds []genetic.ParameterBounds, start []float64, near bool, eval genetic.EvaluatorFunc[[]float64, float64]) (genetic.Candidate[[]float64, float64], float64, error) {
 	eval = genetic.Memoize(func(g []float64) string { return fmt.Sprint(g) }, eval)
-	base := eval(start)
+	base := eval(ctx, start)
 	fmt.Fprintf(s.out, "tuning over %s: the current parameters score %.3f\n", over, base)
 	cfg := genetic.DefaultConfig()
 	cfg.PoolSize, cfg.EliteCount, cfg.MaxIterations = o.pool, max(o.pool/8, 1), o.generations
-	cfg.Parallelism, cfg.Seed = runtime.NumCPU(), o.seed
+	cfg.Seed = o.seed
 	cfg.PerturbationRate, cfg.PerturbationStrength = 0.25, 0.15
 	step := &genetic.BoundedPerturbator{Bounds: bounds, Boundary: genetic.BoundaryReflect}
 	draw := func(rng *rand.Rand) []float64 {
@@ -2941,20 +2967,20 @@ func (s *Session) search(o tuneOptions, over string, bounds []genetic.ParameterB
 		return false
 	}
 	e.SetTerminator(say)
-	pool, err := e.Run(s.stopCtx())
+	pool, err := e.Run(ctx)
 	if err != nil {
 		return genetic.Candidate[[]float64, float64]{}, 0, cmp.Or(s.stopped(), err)
 	}
 	say(pool, pool.Generation) // the engine's loop ends before the last one's turn
-	return settled(pool.Members[0], start, base, eval), base, nil
+	return settled(ctx, pool.Members[0], start, base, eval), base, nil
 }
 
 // settled is a search's best with each gene whose move the score does not see
 // back at the start's: a pool moves genes the truths cannot read, the heads'
 // weights under a model without them, and they are not to be written by chance.
-// Each is put back alone, side by side; those that cost nothing go back
-// together, or one at a time where together they cost.
-func settled(best genetic.Candidate[[]float64, float64], start []float64, base float64, eval func([]float64) float64) genetic.Candidate[[]float64, float64] {
+// Each is put back alone, side by side on ctx's workers; those that cost
+// nothing go back together, or one at a time where together they cost.
+func settled(ctx context.Context, best genetic.Candidate[[]float64, float64], start []float64, base float64, eval genetic.EvaluatorFunc[[]float64, float64]) genetic.Candidate[[]float64, float64] {
 	back := func(data []float64, genes ...int) []float64 {
 		out := slices.Clone(data)
 		for _, k := range genes {
@@ -2969,16 +2995,7 @@ func settled(best genetic.Candidate[[]float64, float64], start []float64, base f
 		}
 	}
 	alone := make([]float64, len(moved))
-	var wg sync.WaitGroup
-	free := make(chan struct{}, runtime.NumCPU())
-	for i, k := range moved {
-		wg.Go(func() {
-			free <- struct{}{}
-			alone[i] = eval(back(best.Data, k))
-			<-free
-		})
-	}
-	wg.Wait()
+	genetic.Parallel(ctx, len(moved), func(ctx context.Context, i int) { alone[i] = eval(ctx, back(best.Data, moved[i])) })
 	var unseen []int
 	for i, k := range moved {
 		if alone[i] >= best.Score {
@@ -2986,14 +3003,14 @@ func settled(best genetic.Candidate[[]float64, float64], start []float64, base f
 		}
 	}
 	if all := back(best.Data, unseen...); len(unseen) > 0 {
-		if score := eval(all); score >= best.Score {
+		if score := eval(ctx, all); score >= best.Score {
 			best.Data, best.Score = all, score
 			return best
 		}
 	}
 	for _, k := range unseen {
 		one := back(best.Data, k)
-		if score := eval(one); score >= best.Score {
+		if score := eval(ctx, one); score >= best.Score {
 			best.Data, best.Score = one, score
 		}
 	}
@@ -3152,42 +3169,83 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	if err != nil {
 		return err
 	}
+	// every phase, the search's candidates and each one's takes, on the threads given
+	ahead := runtime.GOMAXPROCS(0)
+	ctx := genetic.WithWorkers(s.stopCtx(), ahead)
 	// the current parameters' rips hear every recording and read every
-	// transcript, a take at a time, each held after while o.hold has room
+	// transcript, as many at once as the workers, each held after while o.hold
+	// has room in the list's order: one heard ahead waits with its sound for
+	// those before it, and none starts more than the workers ahead of them
 	cur, sums, read := s.rip, make([]truthCount, len(conds)), 0
 	var sec, inHand float64 // the list's seconds of sound, and those held
 	var held int            // the bytes held
 	var letGo, heard bool   // of the takes let go: any, one its ear heard
-	for _, t := range takes {
-		if err := s.stopped(); err != nil {
-			return err
+	type heardTake struct {
+		snd  *takeSound
+		c    truthCount
+		err  error
+		done bool
+	}
+	got, decided := make([]heardTake, len(takes)), 0
+	pass, failed := context.WithCancel(ctx)
+	defer failed()
+	var mu sync.Mutex
+	room := sync.NewCond(&mu)
+	var first error
+	commit := func(i int) error { // mu held
+		t, h := takes[i], &got[i]
+		if h.err != nil {
+			return h.err
 		}
-		t.judge, t.kinds = s.judge, s.kinds
-		snd, err := t.sound()
-		if err != nil {
-			return err
-		}
-		c, err := t.count(snd, cur, s.lead)
-		if kerr := snd.ear.keep(); err == nil {
-			err = kerr
-		}
-		if err != nil {
-			return err
-		}
-		if c.notes.given+c.drums.given+c.struck.own.given+c.lines == 0 {
+		if h.c.notes.given+h.c.drums.given+h.c.struck.own.given+h.c.lines == 0 {
 			return fmt.Errorf("%s: no notes, hits or bars given", t.truthFile)
 		}
-		t.given, sums[t.cond] = c, sums[t.cond].plus(c)
-		if snd.ear.read {
+		t.given, sums[t.cond] = h.c, sums[t.cond].plus(h.c)
+		if h.snd.ear.read {
 			read++
 		}
-		d := float64(len(snd.x)) / audio.RipRate
+		d := float64(len(h.snd.x)) / audio.RipRate
 		sec += d
-		if b := snd.bytes(); held+b <= int(o.hold*1e9) {
-			t.held, held, inHand = snd, held+b, inHand+d
+		if b := h.snd.bytes(); held+b <= int(o.hold*1e9) {
+			t.held, held, inHand = h.snd, held+b, inHand+d
 		} else {
-			letGo, heard = true, heard || snd.ear.f != nil
+			letGo, heard = true, heard || h.snd.ear.f != nil
 		}
+		h.snd = nil
+		return nil
+	}
+	genetic.Parallel(pass, len(takes), func(_ context.Context, i int) {
+		mu.Lock()
+		for i >= decided+ahead && first == nil && pass.Err() == nil {
+			room.Wait()
+		}
+		stop := first != nil || pass.Err() != nil
+		mu.Unlock()
+		if stop {
+			return
+		}
+		t := takes[i]
+		t.judge, t.kinds = s.judge, s.kinds
+		h := heardTake{}
+		if h.snd, h.err = t.sound(); h.err == nil {
+			h.c, h.err = t.count(h.snd, cur, s.lead)
+			if kerr := h.snd.ear.keep(); h.err == nil {
+				h.err = kerr
+			}
+		}
+		h.done = true
+		mu.Lock()
+		got[i] = h
+		for ; first == nil && decided < len(takes) && got[decided].done; decided++ {
+			if first = commit(decided); first != nil {
+				failed()
+			}
+		}
+		room.Broadcast()
+		mu.Unlock()
+	})
+	if err := cmp.Or(s.stopped(), first); err != nil {
+		return err
 	}
 	var all truthCount
 	for _, c := range sums {
@@ -3262,16 +3320,17 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	before := scores(sums, sums, o.weigh)
 	// a take let go that cannot be read again refuses every set after it and
 	// ends the search, which writes nothing
-	var mu sync.Mutex
 	var lost error
-	score := func(data []float64) float64 {
+	score := func(ctx context.Context, data []float64) float64 {
 		if s.stopped() != nil {
 			return math.Inf(-1)
 		}
-		counts, err := conditionCounts(takes, len(conds), params(data), s.lead)
+		counts, err := conditionCounts(ctx, takes, len(conds), params(data), s.lead)
 		if err != nil {
 			mu.Lock()
-			lost = cmp.Or(lost, err)
+			if ctx.Err() == nil { // a stop loses nothing
+				lost = cmp.Or(lost, err)
+			}
 			mu.Unlock()
 			return math.Inf(-1)
 		}
@@ -3290,15 +3349,15 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	if o.generations == 0 {
 		fmt.Fprintf(s.out, "reading %s%s: the current parameters score %.3f; no set is searched or written\n", given, weighing, base)
 	} else {
-		best, base, err = s.search(o, fmt.Sprintf("%s, a set refused that takes over %g from a score%s", given, o.guard, weighing), bounds, start, true, score)
-		if err = cmp.Or(err, lost); err != nil {
+		best, base, err = s.search(ctx, o, fmt.Sprintf("%s, a set refused that takes over %g from a score%s", given, o.guard, weighing), bounds, start, true, score)
+		if err = cmp.Or(s.stopped(), err, lost); err != nil {
 			return err
 		}
 	}
 	after := sums
 	if best.Score > base {
-		if after, err = conditionCounts(takes, len(conds), params(best.Data), s.lead); err != nil {
-			return err
+		if after, err = conditionCounts(ctx, takes, len(conds), params(best.Data), s.lead); err != nil {
+			return cmp.Or(s.stopped(), err)
 		}
 	}
 	rate, struckRate := all.hitRate(), all.struck.rate()
@@ -4184,17 +4243,29 @@ func drumFigures(b [audio.DrumCount]noteCount) string {
 }
 
 // conditionCounts is each of n conditions' count under p, its recordings' as
-// one, a take at a time: a rip that fails hears none of what its truth gives,
-// and a take let go that cannot be read again is the count's error
-func conditionCounts(takes []*truthTake, n int, p audio.RipParams, lead audio.LeadRule) ([]truthCount, error) {
-	sums := make([]truthCount, n)
-	for _, t := range takes {
-		snd, err := t.sound()
+// one, its takes counted at once on ctx's workers and summed in the list's
+// order, so a score is the same to the bit: a rip that fails hears none of what
+// its truth gives, and a take let go that cannot be read again, or a stop, is
+// the count's error
+func conditionCounts(ctx context.Context, takes []*truthTake, n int, p audio.RipParams, lead audio.LeadRule) ([]truthCount, error) {
+	counts, errs := make([]truthCount, len(takes)), make([]error, len(takes))
+	genetic.Parallel(ctx, len(takes), func(_ context.Context, i int) {
+		snd, err := takes[i].sound()
 		if err != nil {
-			return nil, err
+			errs[i] = err
+			return
 		}
-		c, _ := t.count(snd, p, lead)
-		sums[t.cond] = sums[t.cond].plus(c)
+		counts[i], _ = takes[i].count(snd, p, lead)
+	})
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	sums := make([]truthCount, n)
+	for i, t := range takes {
+		if errs[i] != nil {
+			return nil, errs[i]
+		}
+		sums[t.cond] = sums[t.cond].plus(counts[i])
 	}
 	return sums, nil
 }

@@ -216,7 +216,7 @@ func refineAssignment(r *audio.Rip, part audio.RipPart, greedy []int, threshold 
 	for i, b := range bars {
 		seed[i] = at[greedy[b]]
 	}
-	eval := genetic.Memoize(func(g []int) string { return fmt.Sprint(g) }, func(g []int) float64 {
+	eval := genetic.Memoize(func(g []int) string { return fmt.Sprint(g) }, func(_ context.Context, g []int) float64 {
 		used, k := make([]bool, n), 0
 		var over, fit float64
 		for i, rep := range g {
@@ -235,7 +235,7 @@ func refineAssignment(r *audio.Rip, part audio.RipPart, greedy []int, threshold 
 	})
 	cfg := genetic.DefaultConfig()
 	cfg.PoolSize, cfg.EliteCount, cfg.MaxIterations = max(o.pool, 4), max(o.pool/8, 1), o.generations
-	cfg.Parallelism, cfg.Seed = 1, o.seed
+	cfg.Parallelism, cfg.Seed = 1, o.seed // in turn: a score of microseconds pays less than workers cost
 	cfg.PerturbationRate, cfg.PerturbationStrength = 1/float64(n), 0
 	e := genetic.NewEngine[[]int, float64](eval, func(rng *rand.Rand) []int {
 		g := slices.Clone(seed) // the seed a few moves away
@@ -252,7 +252,7 @@ func refineAssignment(r *audio.Rip, part audio.RipPart, greedy []int, threshold 
 		return greedy
 	}
 	best := pool.Members[0].Data
-	if eval(best) <= eval(seed) {
+	if ctx := context.Background(); eval(ctx, best) <= eval(ctx, seed) {
 		return greedy
 	}
 	groups := map[int][]int{}
@@ -937,7 +937,7 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 			return err
 		}
 		var failure error
-		eval := genetic.Memoize(genomeKey, func(g []float64) float64 {
+		eval := genetic.Memoize(genomeKey, func(_ context.Context, g []float64) float64 {
 			v := voiceFromGenome(g)
 			if audio.ValidateVoice(v) != nil || s.stopped() != nil {
 				return math.Inf(-1)
@@ -966,7 +966,9 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 		n := audio.VoiceGeneCount + 1
 		cfg := genetic.DefaultConfig()
 		cfg.PoolSize, cfg.EliteCount, cfg.MaxIterations = max(o.pool, 4), max(o.pool/4, 1), o.generations
-		cfg.Parallelism, cfg.Seed = 1, o.seed+uint64(reg) // the registry holds each candidate
+		// in turn: a candidate is heard as the line's voice, registered under its
+		// name, which seeds the render's noise, so another name is another score
+		cfg.Parallelism, cfg.Seed = 1, o.seed+uint64(reg)
 		cfg.PerturbationRate, cfg.PerturbationStrength = 0.15, 0.1
 		e := genetic.NewEngine[[]float64, float64](eval, func(rng *rand.Rand) []float64 {
 			g := make([]float64, n)
@@ -995,14 +997,15 @@ func (s *Session) refineVoices(name string, rp *ripped, d *audio.SongDef, base f
 			g, score = slices.Clone(pool.Members[0].Data), pool.Members[0].Score
 		}
 		if fl, h := floors[reg], heldAt(rp.heldTo(), reg); h != nil && len(fl.targets) > 0 && score > base {
-			dist := genetic.Memoize(genomeKey, func(x []float64) float64 {
+			dist := genetic.Memoize(genomeKey, func(_ context.Context, x []float64) float64 {
 				if v := voiceFromGenome(x); audio.ValidateVoice(v) == nil {
 					return fitDistance(v, fl.notes, fl.targets, rp.rip.Tuning)
 				}
 				return math.Inf(1)
 			})
-			if back := holdHeard(g, voiceGenome(h), dist, s.bars.genes, fl.distance*(1+refineDrift), runtime.NumCPU()); !slices.Equal(back, g) {
-				g, score = back, eval(back)
+			ctx := genetic.WithWorkers(context.Background(), runtime.GOMAXPROCS(0))
+			if back := holdHeard(ctx, g, voiceGenome(h), dist, s.bars.genes, fl.distance*(1+refineDrift)); !slices.Equal(back, g) {
+				g, score = back, eval(context.Background(), back)
 				err = failure
 			}
 		}

@@ -111,6 +111,18 @@ proves wrong or that a document now states, and link the document instead.
   job uses one of its runner's four cores: a session registers its sounds,
   voices and patterns in the audio module's process-wide registries, which
   `teardown` resets.
+- CI's Python job caches pip's downloads under a key that names the PyTorch the
+  index gives (`pip index versions`). `setup-python`'s own cache is keyed by
+  `requirements.txt`, which no release changes, and a cache found is not saved
+  again, so from the next release on every run would fetch PyTorch. A hash of the
+  index's page is no key either: the page ends in a timestamp that moves without
+  a release.
+- That job's Python is 3.14 because rounds run under it: every test passes under
+  3.15 too.
+- PyTorch's threads buy the Python tests little. On a container's four cores
+  `make test-py`, one process, takes 115 s and 335 s of processor; four processes
+  of one thread each (`OMP_NUM_THREADS=1`), the tests dealt by class with
+  `unittest discover -k`, take 63 and 146.
 
 ## Verbs, words and documents
 
@@ -1149,8 +1161,7 @@ proves wrong or that a document now states, and link the document instead.
   the cells' say weighed by salience, over the cells among a frame's twelve
   most salient (`VOICE_CELLS`, audio's `RipVoiceCells`). Change one side and
   the held-out line no longer says what a rip will. The rules are tests with
-  no corpus: `python3 -m unittest discover tool/rip-train`, which CI, without
-  PyTorch, does not run.
+  no corpus: `python3 -m unittest discover tool/rip-train`.
 - Two runs of `train.main()` in one process number their voices' genes on
   from each other, as `GENES` grows with every `Label`, so a cell's
   `pitchvoice`, a row of it, differs between them though the genes are the

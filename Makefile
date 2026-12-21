@@ -28,7 +28,7 @@ TORCH_INDEX ?= https://download.pytorch.org/whl/cpu
 # Goals run in the order given, so make release install installs what it built.
 .NOTPARALLEL:
 
-.PHONY: help check-go dev release install uninstall test verify venv smoke clean
+.PHONY: help check-go check-python dev release install uninstall test verify venv test-py smoke clean
 
 help:
 	@echo "Usage: make [target]"
@@ -42,6 +42,7 @@ help:
 	@echo "  test      Run the Go tests with the race detector"
 	@echo "  verify    Run test, vet, gofmt and the FreeBSD and Android builds"
 	@echo "  venv      Make the trainer's Python in $(VENV), with a CPU PyTorch"
+	@echo "  test-py   Run every Python test under tool/, as CI does, with PYTHON ($(VENV) by default)"
 	@echo "  smoke     Run the round end to end at smoke scale in a temporary folder, from a corpus"
 	@echo "            to an installed pair and its judge, with PYTHON ($(VENV) by default)"
 	@echo "  clean     Remove build artifacts"
@@ -79,6 +80,9 @@ check-go:
 			exit 1; \
 		fi; \
 	fi
+
+check-python:
+	@command -v '$(PYTHON)' >/dev/null || { echo "no Python at $(PYTHON): make venv, or name one with PYTHON=" >&2; exit 1; }
 
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
@@ -126,7 +130,7 @@ uninstall:
 test: check-go
 	$(GO) test -race -timeout 60m ./...
 
-# verify is what CI runs: the race suite, vet, gofmt by the toolchain's own
+# verify is what CI runs of Go: the race suite, vet, gofmt by the toolchain's own
 # gofmt, and the builds of the other hosts
 verify: test
 	$(GO) vet ./...
@@ -141,12 +145,18 @@ venv:
 	$(VENV)/bin/pip install torch --index-url $(TORCH_INDEX)
 	$(VENV)/bin/pip install -r tool/rip-train/requirements.txt
 
+# test-py is what CI runs of Python: the trainer's tests and the lab's. Some build
+# stapes or read a module go.mod names, and skip where it is not here, so those
+# come first, ours never from a proxy, since a version is named before its tag.
+test-py: check-go check-python
+	GOPRIVATE='github.com/lixenwraith/*' $(GO) mod download
+	$(PYTHON) tool/run_tests.py
+
 # smoke is the trainer README's smoke test of the whole path, corpus, train, bench
 # and install, in a folder of its own that holds the corpus, the weights and the
 # root they install to, so the root stapes hears with is never touched. The
 # folder is kept for a look and named at the start.
-smoke: check-go
-	@command -v '$(PYTHON)' >/dev/null || { echo "no Python at $(PYTHON): make venv, or name one with PYTHON=" >&2; exit 1; }
+smoke: check-go check-python
 	@set -eu; dir=$$(mktemp -d "$${TMPDIR:-/tmp}/stapes-smoke.XXXXXX"); echo "== smoke in $$dir"; \
 	export PYTHON='$(PYTHON)' STEPS=300 HOLDOUT=20 EVERY=100 BENCH_LOOPS=4 ROOT="$$dir/root" NOTES="$$dir/corpus/ripnotes.bin"; \
 	LOOPS=200 CORPUS="$$dir/corpus" tool/rip-train/pipeline.sh corpus train notes bench; \

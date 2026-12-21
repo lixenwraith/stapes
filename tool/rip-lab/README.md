@@ -4,10 +4,10 @@ What stands between a recorded set and the trainer: the tools that fetch a set
 and look at it, write its labels and its `corpus ... from` list, and check both.
 They are kept here so that every thread reads one copy. Python 3 with numpy
 (the trainer's `.venv` has it), outside the Go module but for `labels/lines`,
-the engine's line renderer. [Rip training](../../doc/rip-training.md) says what
-a list and its labels are to `corpus`; [the sets'
-issues](../../doc/set-issues.md) is what these tools found wrong in the sets'
-own files.
+the engine's line renderer; `make test-py` runs their tests with the trainer's.
+[Rip training](../../doc/rip-training.md) says what a list and its labels are to
+`corpus`; [the sets' issues](../../doc/set-issues.md) is what these tools found
+wrong in the sets' own files.
 
 - `datasets/`: a set fetched and looked at.
 - `labels/`: a set's labels and list, and the known lines a label procedure is

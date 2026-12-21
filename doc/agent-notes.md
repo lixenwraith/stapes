@@ -898,9 +898,15 @@ proves wrong or that a document now states, and link the document instead.
   `corpus` draws the mix again, and `lists`, whose guitar take is fixed, lays its
   next kit. `Take.audio` reads the cut alone: a recording of half an hour read whole
   is over a gigabyte of samples.
-- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.108.0's `mixes.py` drew over
+- A take's floor, the 5th percentile of its windows, is silence only where the take
+  rests: a GuitarSet take plays throughout and its floor, 15 to 20 dB under its
+  loudness, is its strings' ring; a made solo's or bass's is its room's noise, about
+  27 dB under; a synth pad has none. So `Take.died` asks both, near the floor and
+  `BELOW` under the loudness (30 dB would refuse the made takes' own silence), and a
+  GuitarSet take mostly begins at its first frame.
+- `TheMixes`' `TODAYS_MIXES` is the digest of what v0.109.4's `mixes.py` drew over
   its fixture with no piano, a list and a corpus whose guitars' and kits' cuts begin
-  where nothing of them still sounds. A take a corpus test lays sounds from its first
+  where nothing of them still sounds, by their labels and a guitar's own sound. A take a corpus test lays sounds from its first
   2.5 s to its last with no rest over 8 s, each player of it, or its draws are drawn
   again and move. To take the digest again from another version, load that file
   under the module name `mixes` before importing `test_train`, and run the test's

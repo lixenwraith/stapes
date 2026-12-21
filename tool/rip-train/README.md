@@ -251,8 +251,15 @@ and bar line within three frames; a pair that cannot be is laid free, and a
 piano, whose label holds no beats, always is. Each part's cut but the singer's
 begins on a frame that none of its take's notes sounds across, by its label's
 ends (a pedaled piano's where the damper falls), and that no hit of it was
-struck within four frames before (`STRUCK`, `Take.starts`), so nothing rings
-or strikes into the cut unlabeled; a take's first frame always is one. A kit
+struck within four frames before (`STRUCK`, `Take.starts`). A label can end
+a note before its string, its room or a pad's release has, so a take with a
+pitched note, each of its recordings, is also read by its sound, once
+(`Take.died`): over the nine frames from the cut it stands within 6 dB of its
+floor, the 5th percentile of its windows of nine frames, and 25 dB or more
+under its loudness (`HEARD`, `QUIET`, `FLOOR`, `BELOW`), so a take that never
+falls silent begins at its first frame; a kit is read by its label alone. So
+nothing rings or strikes into the cut unlabeled; a take's first frame always
+is one. A kit
 laid in time begins on a frame that is one for the guitar too, and a draw with
 none in reach is refused (`Sounding`). Every place is in whole band frames, so
 a label moves with its sound to the frame.

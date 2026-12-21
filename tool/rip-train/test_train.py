@@ -2174,7 +2174,7 @@ def bursts(wav: str) -> list:
 
 
 # the digest of what mixes.py writes over TheMixes' fixture with no piano's takes, a list and a corpus of seed 3
-TODAYS_MIXES = "3f826cb38a3d19eec696f23728a1bf8b82763227c6c3ad889d7e082605407352"
+TODAYS_MIXES = "3e074829fcc37294135dac7014de88ad0165c71e217834db9fff12acd66f16a5"
 
 
 class TheMixes(unittest.TestCase):
@@ -2317,6 +2317,32 @@ class TheMixes(unittest.TestCase):
                 self.assertLessEqual(src + frames, lab["frames"])
                 self.assertFalse([e for e in lab["events"] if e["midi"] > 0 and e["frame"] < src < e["end"]])
                 self.assertFalse([e for e in lab["events"] if e["drum"] >= 0 and src - mixes.STRUCK <= e["frame"] < src])
+
+    def test_a_pitched_cut_begins_where_its_takes_own_sound_has_died(self):
+        """A guitar whose label ends each note ten frames in while its microphone rings twenty and its pickup twenty-five
+        is cut where both recordings are silent for HEARD frames, and another player that sounds a pad throughout, its
+        label's notes ending as the guitar's, from its first frame, in a list and in a corpus: no ring a label left out."""
+        d = self.dir.name
+        notes = self.notes(range(10, self.FRAMES - 40, 43), 60, F["guitar"])
+        for name, ring in (("ringmic", 20), ("ringpickup", 25), ("pad", 0)):
+            x = np.zeros(self.FRAMES * mixes.HOP) + 0.05 * (ring == 0)
+            for e in notes:
+                x[e["frame"] * mixes.HOP:(e["frame"] + ring) * mixes.HOP] = 0.05
+            take(d, name, self.FRAMES, notes, range(10, self.FRAMES, 43))
+            mixes.write_wav(f"{d}/{name}.wav", x)
+        for name, line in (("ring", "ringmic"), ("ringp", "ringpickup"), ("pad", "pad")):
+            with open(f"{d}/{name}.tsv", "w") as f:
+                f.write(f"{d}/{line}.wav\t{d}/ringmic.json\tc\ttimed\n")
+        outs = [self.run_main("lists", "ring-list", "--name", "a", "--guitar", f"{d}/ring.tsv", "--sound", f"pickup={d}/ringp.tsv", "--seed", "3"),
+                self.run_main("corpus", "ring-corpus", "--guitar", f"{d}/ring.tsv", "--sound", f"pickup={d}/ringp.tsv", "--other", f"{d}/pad.tsv",
+                              "--mixes", "12", "--combos", "gk,ok,gv", "--seed", "3")]
+        cuts = {(part["part"], t["from"]) for out in outs for root, _, names in os.walk(out) for f in names if f.endswith(".json") and not f.startswith("loop_")
+                for part in self.read(os.path.join(root, f)).get("mix", {}).get("parts", []) if part["part"] in ("guitar", "other") for t in part["takes"]}
+        for src in (src for p, src in cuts if p == "guitar"):
+            for wav in ("ringmic", "ringpickup"):
+                with self.subTest(src=src, wav=wav):
+                    self.assertFalse(np.any(mixes.Take(f"{d}/{wav}.wav", f"{d}/ringmic.json").audio(src, mixes.HEARD)))
+        self.assertEqual((any(src > 0 for p, src in cuts if p == "guitar"), {src for p, src in cuts if p == "other"}), (True, {0}))
 
     def test_a_take_still_sounding_wherever_its_cut_could_begin_is_drawn_again(self):
         """A guitar whose notes sound across every frame but its first, under a kit laid in time from its sixth, has no

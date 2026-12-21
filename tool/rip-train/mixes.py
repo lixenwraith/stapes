@@ -31,6 +31,10 @@ SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
 STRUCK = 4  # frames a hit is heard as struck: a cut begins no nearer after one
+# a pitched take's cut begins where its sound over HEARD frames stands within QUIET dB of its floor, the FLOOR percentile of
+# its windows of HEARD frames, and BELOW dB or more under its loudness, so a take that never falls silent begins at its
+# first frame: a label can end a note before its string, its room or a pad's release has
+HEARD, QUIET, FLOOR, BELOW = 9, 6.0, 5, 25.0
 # a corpus's part plays throughout its cut: its first note within EDGE s of the start, its last ended within EDGE s of the
 # end and no rest over REST s, each player apart where its label names who plays; a mix is drawn up to TRIES times
 EDGE, REST, TRIES = 2.5, 8.0, 20
@@ -76,9 +80,28 @@ class Take:
             x = np.frombuffer(w.readframes(n * HOP), "<i2").astype(np.float64)
             return x.reshape(-1, w.getnchannels()).mean(1) / 32768
 
+    def died(self) -> np.ndarray:
+        """whether the HEARD frames from each frame sound within QUIET dB of the take's floor and BELOW dB under its
+        loudness (loudness()'s, over its whole), read a block at a time"""
+        p = []
+        with wave.open(self.wav) as w:
+            while len(b := w.readframes(4096 * HOP)):
+                x = (np.frombuffer(b, "<i2").astype(np.float64).reshape(-1, w.getnchannels()).mean(1) / 32768) ** 2
+                p.append(x[:len(x) // HOP * HOP].reshape(-1, HOP).mean(1))
+        p = np.concatenate(p)[:self.frames]
+        c = np.concatenate([[0.0], np.cumsum(p)])
+        db = lambda power: 10 * np.log10(power + 1e-12)
+        floor = np.percentile(db(np.diff(c[::HEARD]) / HEARD), FLOOR)
+        blocks = p[:len(p) // 4 * 4].reshape(-1, 4).mean(1)  # loudness()'s blocks of 2048 samples
+        loud = db(blocks[blocks >= blocks.max() * 1e-3].mean()) if blocks.max() > 0 else floor
+        at = np.arange(self.frames)
+        end = np.minimum(at + HEARD, self.frames)
+        return db((c[end] - c[at]) / (end - at)) <= min(floor + QUIET, loud - BELOW)
+
     def starts(self, lo: int, hi: int) -> np.ndarray:
         """the frames from lo to hi that no note of its label sounds across, its end where the damper falls, and that no
-        hit was struck within STRUCK frames before: a cut begun on one hears nothing its label leaves out"""
+        hit was struck within STRUCK frames before, and where a pitched take's sound has died, each of its recordings':
+        a cut begun on one hears nothing its label leaves out; the first frame always is one"""
         if self.quiet is None:
             on = np.zeros(self.frames + 1, int)
             for e in self.lab["events"]:
@@ -87,7 +110,11 @@ class Take:
                 if z > a:
                     on[min(a, self.frames)] += 1
                     on[min(z, self.frames)] -= 1
-            self.quiet = np.flatnonzero(np.cumsum(on)[:self.frames] == 0)
+            quiet = np.cumsum(on)[:self.frames] == 0
+            if any(e["drum"] < 0 and e.get("midi", 0) > 0 for e in self.lab["events"]):
+                for t in (self, *self.sounds.values()):
+                    quiet[1:] &= t.died()[1:]
+            self.quiet = np.flatnonzero(quiet)
         return self.quiet[(self.quiet >= lo) & (self.quiet <= hi)]
 
     def start(self, hi: int, rng: random.Random) -> int:

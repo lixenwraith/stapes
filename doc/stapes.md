@@ -409,11 +409,13 @@ Over the library's rip (library
   under a memory cap sets `GOMEMLIMIT` under the cap. A run takes the threads
   the process is given (`GOMAXPROCS`) as one budget of genetic's workers
   (`WithWorkers`) that every phase shares: the recordings are heard as many at
-  once, each held in the list's order once those before it are and none heard
-  more than the workers ahead of them, so what it holds and says is the same on
-  any number; a candidate counts its takes at once (`conditionCounts`) and sums
-  them in the list's order, a score the same to the bit; and the engine's
-  candidates, `settled`'s genes and the read-back run on the same workers. Its
+  once, each held in the list's order once those before it are, none heard
+  more than the workers ahead of them, and one that several rows name heard by
+  the first, the rest waiting to read back the frames it keeps in
+  `frames <dir>`, so what it holds and says is the same on any number; a
+  candidate counts its takes at once (`conditionCounts`) and sums them in the
+  list's order, a score the same to the bit; and the engine's candidates,
+  `settled`'s genes and the read-back run on the same workers. Its
   memory follows the threads and the hold, a recording in hand a worker beside
   those held. `BenchmarkTuneTruth` fits over 16 rendered loops, 122 s, heard
   through random models of the trained shapes, a pool of 12 over a generation,

@@ -88,13 +88,12 @@ says what is owed.
   on the same weights, in the round's record, and says whether the corpus bytes
   change (`corpus <dir> 24 4 aug gen nowav` before and after, `diff -r`), and so
   whether a new round is needed: the PR body says only whether the bytes change.
-- Weights live in the main checkout's `weights/`, which git ignores and Lixen
-  backs up: when a round ends, `pipeline.sh keep` copies there each model's
-  `.bin` and its checkpoint's `.pt` (the step a later round starts from), the
-  judge, the hold's bars, the sets, the table and its log, each with its line
-  in `MANIFEST.txt`, and their bundle; and the installed root's files whenever
-  they change. A weight file held only in a round's own folder is one disk from
-  lost.
+- The main checkout's `weights/`, which git ignores and Lixen backs up, holds
+  the installed line alone (`installed/`, `NOTICE.md`, `LICENSE`,
+  `MANIFEST.txt`), laid there by the lab's install (its
+  `audit/install-line.sh`). A round's files, which `pipeline.sh keep` copies
+  under the folder `WEIGHTS` names, stay in the lab's own folders, and weights
+  that are not installed leave the machine daily.
 - A change to what a rip decodes, to a model's heads or to a fit is read with
   trained models before it merges: first on mixes of held-out recorded takes
   (`tool/rip-train/mixes.py`, the table's mixes rows), each figure with its

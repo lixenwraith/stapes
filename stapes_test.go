@@ -5431,17 +5431,21 @@ corpus %[2]s 5 1 aug gen nowav part 1/2
 }
 
 // TestLabelsWritesWhatTheExportWrote: corpus ... labels writes every label and
-// the layout as the export of its line did, byte for byte, over labels cut short,
-// changed and gone, in parts too, and writes no frames. A loop with no frames on
-// disk is labeled all the same, its length the render's, and the layout is left.
+// the layout as the export of its line did, byte for byte, a loop of two sections
+// heard and raised as the export heard it, over labels cut short, changed and
+// gone, in parts too, and writes no frames. A loop with no frames on disk is
+// labeled all the same, its length the render's, and the layout is left.
 func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 	dir := t.TempDir()
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	at := func(name string) string { return filepath.Join(dir, name) }
-	line := fmt.Sprintf("corpus %s 6 2 aug gen meters overlaps glide nowav", dir)
+	line := fmt.Sprintf("corpus %s 6 2 aug gen meters overlaps glide nowav seed 2", dir)
 	runOrFatal(t, s, &out, line+"\n")
+	if !strings.Contains(out.String(), "the softer raised") {
+		t.Fatalf("no loop of two sections raised: %s", out.String())
+	}
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -7172,7 +7176,10 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 	defer teardown(t, s)
 	labels, engine := filepath.Join(dir, "labels"), filepath.Join(dir, "engine")
 	const drawn = 2000 // a voice alone gliding twice: about 4 loops in 1,000, wherever the draws put them
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s %d 2 gen glide labels\n", labels, drawn))
+	o := tuneOptions{loops: drawn, bars: 2, seed: 1, tempos: corpusTempos, glide: true, labels: true, unheard: true}
+	if err := s.exportCorpus(labels, o); err != nil {
+		t.Fatal(err)
+	}
 	var eng corpusLoop // the first loop that is a gliding voice alone
 	at, hole, cut := -1, -1, -1
 	for i := 0; i < drawn && at < 0; i++ {
@@ -7203,7 +7210,10 @@ func TestAPitchTrackPlacesARecordingsNotes(t *testing.T) {
 	if at < 0 {
 		t.Fatal("no loop of a gliding voice alone")
 	}
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s %d 2 gen glide part %d/%d\n", engine, drawn, at, drawn))
+	o.labels, o.part, o.parts = false, at, drawn
+	if err := s.exportCorpus(engine, o); err != nil {
+		t.Fatal(err)
+	}
 	name := fmt.Sprintf("loop_%03d", at)
 	wav, _ := os.ReadFile(filepath.Join(engine, name+".wav"))
 	rendered, _ := os.ReadFile(filepath.Join(engine, name+".json"))
@@ -8007,7 +8017,8 @@ type corpusLabels struct {
 
 // theLabels is what the tests of an arranged corpus read: `corpus <dir> 2000 4`
 // under every word, on four recorded instruments of partial ranges, labeled and
-// not rendered, made once and its folders gone
+// not rendered, its loops of two sections as drawn and unheard, which a raced
+// run could not hear (theSections hears its own), made once and its folders gone
 var theLabels = sync.OnceValues(func() (corpusLabels, error) {
 	dir, err := os.MkdirTemp("", "stapes-labels")
 	if err != nil {
@@ -8038,7 +8049,11 @@ var theLabels = sync.OnceValues(func() (corpusLabels, error) {
 		}
 		audio.ResetRegistries()
 	}()
-	if err := RunScript(s, strings.NewReader(fmt.Sprintf("corpus %s 2000 4 gen meters overlaps aug glide sampled %s labels\n", corpus, set))); err != nil {
+	o := tuneOptions{loops: 2000, bars: 4, seed: 1, tempos: corpusTempos, meters: true, overlaps: overlapShare, aug: true, glide: true, labels: true, unheard: true}
+	if o.samples, err = loadSampleSet(set); err != nil {
+		return corpusLabels{}, err
+	}
+	if err := s.exportCorpus(corpus, o); err != nil {
 		return corpusLabels{}, err
 	}
 	c := corpusLabels{loops: make([]corpusLoop, 2000), said: out.String()}
@@ -8628,7 +8643,7 @@ func TestASungLineIsHeldUntilItsSingerSpeaks(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 300, bars: 4, seed: 5, labels: true, samples: set})
+	loops, err := s.corpus(tuneOptions{loops: 300, bars: 4, seed: 5, labels: true, samples: set, unheard: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -8922,9 +8937,8 @@ func TestFourFourIsThreeLoopsInFour(t *testing.T) {
 }
 
 // TestLoopsRunAsTwoSectionsAndAt60To200Bpm: a quarter of the arranged loops run
-// as two sections of a corpus's bars to twice them each, one 6 to 20 dB under
-// the other, every note of it, and a part entering or leaving between them; and
-// the loops cycle through twelve tempos from 60 to 200 bpm
+// as two sections of a corpus's bars to twice them each; and the loops cycle
+// through twelve tempos from 60 to 200 bpm
 func TestLoopsRunAsTwoSectionsAndAt60To200Bpm(t *testing.T) {
 	c := labelCorpus(t)
 	arranged, two, tempos := 0, 0, map[int]int{}
@@ -8947,56 +8961,167 @@ func TestLoopsRunAsTwoSectionsAndAt60To200Bpm(t *testing.T) {
 	if got := slices.Sorted(maps.Keys(tempos)); !slices.Equal(got, corpusTempos) || got[0] != 60 || got[len(got)-1] != 200 {
 		t.Errorf("the loops run at %v", got)
 	}
-	rng, drawn, unders := rand.New(rand.NewPCG(1, 1)), 0, []float64{}
-	for range 4000 {
-		bars, sec := drawSections(rng, 4)
-		if sec.first == 0 {
+}
+
+// sectionPair is a loop of two sections as drawn and as heard (drawLoop), the
+// dB it was raised by and how far its softer section lies under after it
+type sectionPair struct {
+	drawn, heard *music
+	raised, gap  float64
+}
+
+// theSections is what the tests of two sections read: the first dozen loops of
+// two sections of a corpus of one bar under aug, glide and meters, each drawn
+// as drawn and as heard, then heard again
+var theSections = sync.OnceValues(func() ([]sectionPair, error) {
+	var out bytes.Buffer
+	s, err := NewSession(Options{Backend: "null", Out: &out})
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		s.Close()
+		for deadline := time.Now().Add(time.Minute); !s.eng.Stopped() && time.Now().Before(deadline); {
+			time.Sleep(5 * time.Millisecond)
+		}
+		audio.ResetRegistries()
+	}()
+	o := tuneOptions{bars: 1, seed: 3, tempos: []int{120, 150, 180}, meters: true, aug: true, glide: true}
+	drawn := o
+	drawn.unheard = true
+	var pairs []sectionPair
+	for i := 0; len(pairs) < 12; i++ {
+		m, _, _, err := s.drawLoop(drawn, i)
+		if err != nil {
+			return nil, err
+		}
+		if m.split == 0 {
 			continue
 		}
-		if drawn, unders = drawn+1, append(unders, sec.under); sec.first < 4 || sec.first > 8 || bars-sec.first < 4 || bars-sec.first > 8 || sec.under < 6 || sec.under > 20 {
-			t.Fatalf("two sections of %d and %d bars, one %.1f dB under", sec.first, bars-sec.first, sec.under)
+		heard, srng, raised, err := s.drawLoop(o, i)
+		if err != nil {
+			return nil, err
+		}
+		gap, err := s.heardUnder(o, i, heard, srng)
+		if err != nil {
+			return nil, err
+		}
+		pairs = append(pairs, sectionPair{m, heard, raised, gap})
+	}
+	return pairs, nil
+})
+
+func sectionPairs(t *testing.T) []sectionPair {
+	t.Helper()
+	pairs, err := theSections()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pairs
+}
+
+// TestASofterSectionIsHeardWithinItsGapOfTheOther: a loop of two sections whose
+// softer section, heard over the parts that play in both, lies past sectionGap
+// under the other is raised until it lies within it either side; drawn 6 to 20
+// dB apart, most are
+func TestASofterSectionIsHeardWithinItsGapOfTheOther(t *testing.T) {
+	pairs := sectionPairs(t)
+	var raised, gaps []float64
+	for i, p := range pairs {
+		if gaps = append(gaps, p.gap); p.raised > 0 {
+			raised = append(raised, p.raised)
+		}
+		if p.gap > sectionGap || p.raised > 0 && p.gap < -sectionGap {
+			t.Errorf("loop %d of two sections: its softer section %.2f dB under the other, raised %.2f", i, p.gap, p.raised)
 		}
 	}
-	if math.Abs(float64(drawn)/4000-sectionShare) > 0.02 || slices.Min(unders) > 7 || slices.Max(unders) < 19 {
-		t.Errorf("%d of 4000 drawn in two sections, from %.1f to %.1f dB under", drawn, slices.Min(unders), slices.Max(unders))
+	t.Logf("%d of %d loops of two sections raised, by a median %.1f dB; heard after, %.2f to %.2f dB apart", len(raised), len(pairs), median(raised), slices.Min(gaps), slices.Max(gaps))
+	if len(raised) < len(pairs)*3/4 {
+		t.Errorf("%d of %d loops of two sections raised", len(raised), len(pairs))
 	}
+}
+
+// TestEveryNoteOfASofterSectionIsRaisedByOneFactor: a loop of two sections is
+// heard and drawn again with every note of its softer section played louder by
+// the one factor it was raised by, as soft as the softest at the least and as
+// loud as the loudest at the most, and every other note as drawn; a part plays
+// in one section alone
+func TestEveryNoteOfASofterSectionIsRaisedByOneFactor(t *testing.T) {
+	for i, p := range sectionPairs(t) {
+		f, free, alone := math.Pow(10, p.raised/20), 0, false
+		drawn, heard := slices.Concat(p.drawn.parts[:]...), slices.Concat(p.heard.parts[:]...)
+		if len(drawn) != len(heard) {
+			t.Fatalf("loop %d: %d parts drawn and %d heard", i, len(drawn), len(heard))
+		}
+		for j, dp := range drawn {
+			hp := heard[j]
+			alone = alone || len(dp.notes) > 1 && !p.drawn.both(dp)
+			if len(dp.notes) != len(hp.notes) {
+				t.Fatalf("loop %d: a %s part of %d notes drawn and %d heard", i, dp.kind.name, len(dp.notes), len(hp.notes))
+			}
+			for k, x := range dp.notes {
+				y, want := hp.notes[k], x.vel
+				if x.soft {
+					want = min(max(x.vel*f, softest), 1)
+				}
+				if x.soft && x.vel > softest && x.vel < 1 && want < 1 {
+					free++
+				}
+				if x.at != y.at || x.dur != y.dur || x.midi != y.midi || x.soft != y.soft || math.Abs(y.vel-want) > 1e-9*want && !(x.soft && x.vel <= softest) {
+					t.Fatalf("loop %d: a %s note at step %.2f, soft %v, drawn at %.4f and heard at %.4f, raised %.2f dB", i, dp.kind.name, x.at, x.soft, x.vel, y.vel, p.raised)
+				}
+			}
+		}
+		if free == 0 || !alone {
+			t.Errorf("loop %d: %d notes of its softer section off the floor and the ceiling, a part in one section alone: %v", i, free, alone)
+		}
+	}
+}
+
+// TestALoopOfOneSectionSoundsAsDrawn: a loop of one section after a loop of two
+// sounds the same, and is labeled the same, whether the loop before is heard
+// and raised or kept as drawn
+func TestALoopOfOneSectionSoundsAsDrawn(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	drop := math.Pow(10, -14.0/20)
-	for seed := range uint64(40) { // a loop played with its sections level and 14 dB apart, else the same
-		var parts [2][]*part
-		var at float64
-		for k, under := range []float64{0, 14} {
-			a := newArranger(rand.New(rand.NewPCG(seed, 1)), rand.New(rand.NewPCG(seed, 2)), 12, 120, false, true)
-			a.sections = sections{first: 6, under: under, softer: seed%2 == 0}
-			if _, err := s.arrange(a, nil, nil, nil, nil, false); err != nil {
-				t.Fatal(err)
-			}
-			parts[k], at = a.parts, a.barAt(a.first+6)
+	o := tuneOptions{loops: 256, bars: 2, seed: 3, tempos: []int{150}, aug: true, glide: true}
+	two := func(i int) bool {
+		u := o
+		u.unheard = true
+		m, _, _, err := s.drawLoop(u, i)
+		if err != nil {
+			t.Fatal(err)
 		}
-		sides, enters := [2]int{}, false
-		for j, p := range parts[0] {
-			var on [2]int // its notes before the second section and in it
-			for n, x := range p.notes {
-				y := parts[1][j].notes[n]
-				softer, second := y.vel != x.vel, x.at >= at
-				if math.Abs(x.at-at) > 1 { // a step either side of the bar line, as it is performed
-					on[b2i(second)]++
-				}
-				if x.vel <= softest { // as soft as a note is played: no softer
-					continue
-				}
-				if x.at != y.at || softer && (y.vel/x.vel < drop*(1-1e-9) || y.vel >= x.vel) || math.Abs(x.at-at) > 1 && softer != (second != (seed%2 == 0)) {
-					t.Fatalf("seed %d: a %s note at step %.2f of %.2f, the second section's from %.0f, played at %.3f under %.3f", seed, p.kind.name, x.at, y.at, at, y.vel, x.vel)
-				}
-				sides[b2i(softer)]++
-			}
-			enters = enters || len(p.notes) > 1 && (on[0] == 0) != (on[1] == 0)
-		}
-		if sides[0] == 0 || sides[1] == 0 || !enters {
-			t.Errorf("seed %d: %d notes level, %d under, and no part entering or leaving between the sections", seed, sides[0], sides[1])
-		}
+		return m.split > 0
+	}
+	j := 0
+	for !two(j) || two(j+1) {
+		j++
+	}
+	o.skip = func(i int) bool { return i != j && i != j+1 }
+	heard, err := s.corpus(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.unheard = true
+	drawn, err := s.corpus(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if heard[0].raised == 0 || slices.Equal(heard[0].audio, drawn[0].audio) {
+		t.Fatalf("loop %d of two sections: raised %.2f dB, its sound as drawn", j, heard[0].raised)
+	}
+	a, err := json.Marshal(heard[1].label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(drawn[1].label)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(heard[1].audio, drawn[1].audio) || !bytes.Equal(a, b) {
+		t.Errorf("loop %d of one section after loop %d raised %.2f dB: its sound or its label is not as drawn", j+1, j, heard[0].raised)
 	}
 }
 
@@ -9113,7 +9238,7 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	draw := func(change func(o *tuneOptions)) []corpusLoop {
-		o := tuneOptions{loops: 80, bars: 4, seed: 9, labels: true}
+		o := tuneOptions{loops: 80, bars: 4, seed: 9, labels: true, unheard: true}
 		change(&o)
 		loops, err := s.corpus(o)
 		if err != nil {

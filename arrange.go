@@ -25,6 +25,8 @@ type music struct {
 	parts    [audio.MusicSlots][]*part
 	from, to int
 	kit      *loopKit // the kit its drums play, the bank's drums where nil
+	split    int      // the sample its second section starts at, 0 for one section
+	softer   bool     // the softer of its two sections is the first
 }
 
 // part is one line of a loop, a track of its slot's patterns: its kind, the
@@ -43,7 +45,8 @@ type part struct {
 
 // note is a part's note: its onset and length in steps, its pitch, 0 for a
 // drum's, its velocity, and its bend as a Step holds one; a drum's, whether it
-// is a fill's, and the kit's piece it is dealt to where not its line's
+// is a fill's, and the kit's piece it is dealt to where not its line's; and
+// whether it was written in the softer of two sections
 type note struct {
 	at, dur      float64
 	midi         int
@@ -51,6 +54,7 @@ type note struct {
 	bend, bendAt float64
 	fill         bool
 	piece        *kitPiece
+	soft         bool
 }
 
 // partKind is a kind of line: the slot it plays in, the families it is drawn
@@ -225,9 +229,15 @@ type arranger struct {
 
 // sectionShare is the share of a corpus's arranged loops that run as two
 // sections, as music turns from a verse to a chorus: each its corpus's bars to
-// twice them, one 6 to 20 dB under the other, a part entering or leaving as the
-// second comes in
+// twice them, one drawn 6 to 20 dB under the other, a part entering or leaving
+// as the second comes in
 const sectionShare = 0.25
+
+// sectionGap is the most dB the softer of two sections lies under the other by
+// the sound of the parts that play in both (heardUnder): a loop drawn further
+// apart is drawn again, every note of its softer section raised by one factor
+// aimed at sectionAim, level, and heard again until it lies within
+const sectionGap, sectionAim = 0.5, 0.0
 
 // sections is how a loop runs as two: its first's bars, 0 for one section, the
 // dB one plays under the other, and whether the softer is the first
@@ -1297,7 +1307,7 @@ func (a *arranger) play(p *part, rng *rand.Rand, starts []int) {
 		}
 		db += rng.NormFloat64() * 1.2
 		if s := a.sections; s.first > 0 && (n.at < a.barAt(a.first+s.first)) == s.softer {
-			db -= s.under
+			db, n.soft = db-s.under, true
 		}
 		n.vel = min(max(n.vel*gain*math.Pow(10, db/20), softest), 1)
 		n.at, n.dur = on+a.ms(feel+rng.NormFloat64()*k.jitter), off-on
@@ -1668,7 +1678,17 @@ func (a *arranger) music(steady bool) (*music, error) {
 		return starts[k] + int((x-float64(k*beat))*float64(audio.SamplesPerStep(tempo)))
 	}
 	m.from, m.to = sample(a.from), sample(a.to)
+	if s := a.sections; s.first > 0 {
+		m.split, m.softer = sample(a.barAt(a.first+s.first)), s.softer
+	}
 	return m, nil
+}
+
+// both is whether a part plays in both of a loop's sections, by where its notes
+// were written: a part that comes in or leaves with the second plays in one
+func (m *music) both(p *part) bool {
+	return m.split > 0 && slices.ContainsFunc(p.notes, func(n note) bool { return n.soft }) &&
+		slices.ContainsFunc(p.notes, func(n note) bool { return !n.soft })
 }
 
 // ringShare is the share of a corpus's arranged loops whose plucked and struck

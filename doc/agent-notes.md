@@ -98,7 +98,7 @@ proves wrong or that a document now states, and link the document instead.
   then under the file's comment lines
   `awk '/^--- PASS/ { gsub(/[()s]/, "", $4); if ($4 + 0 >= 5) printf "%.0f %s\n", $4, $3 }' raced.log | sort -k1,1nr -k2,2`.
   More jobs than the suite's time over its heaviest test's gain nothing: by the list,
-  4,087 s over 384 is ten, where the seven jobs take shares of 584 s.
+  4,555 s over 514 is nine, where the seven jobs take shares of 651 s.
 - What a test costs raced is the seconds of audio it renders and hears, so a
   fixture is sized by its seconds: a rip refuses under four, which two bars at
   110 bpm clear, and `live` hears twelve, since of ten no bar freezes ahead of
@@ -955,6 +955,21 @@ proves wrong or that a document now states, and link the document instead.
   expected event, which audio's `TestALateStepSoundsWhereItsEventSays` holds for
   late steps under drifting tempos and stapes' performance test for the kick
   on every bar line under drums.
+- **A softer section's level is read over the parts both sections play**
+  (`heardUnder`), never over the whole sound: a part that comes in with the louder
+  section is arrangement. A kit entering put one loop's whole sound 16 dB under
+  while its shared parts stepped 5 dB, and it was heard as right; another, its band
+  playing on, read 4.5 dB under whole and was heard as too low. No measure of the
+  whole sound (RMS, a K-weighted loudness, an envelope cut into level stretches)
+  told the two apart. One raise falls short where notes sat at `softest` or a
+  recorded note changed its layer (over 38 loops, a median 0.1 dB short of its aim
+  and up to 2.6), so a raised section is heard again until it holds; and a drum's
+  louder layer steps its sound past its factor, so a raise can land past level (by
+  6.4 dB in one loop of 8,000), taken back by the next hearing.
+- **A labels pass renders the loops of two sections' shared parts**, two or three
+  hearings each: `theLabels` would take some five minutes on a core and pass a race
+  job's twenty, so it keeps its sections as drawn (`unheard`), and the section tests
+  hear a dozen loops of their own (`theSections`).
 - **The arrangement's tests share one label corpus** (`theLabels`, 2,000 loops
   drawn once): drawing it closes a session of its own and resets audio's
   registries, so a test calls `labelCorpus` before it opens its own session. The

@@ -2174,7 +2174,7 @@ def bursts(wav: str) -> list:
 
 
 # the digest of what mixes.py writes over TheMixes' fixture with no piano's takes, a list and a corpus of seed 3
-TODAYS_MIXES = "3e074829fcc37294135dac7014de88ad0165c71e217834db9fff12acd66f16a5"
+TODAYS_MIXES = "8f5d12eb4314ca6767bf761acf5e52ba13e5652b9c4409c1f1bcf481abc0a872"
 
 
 class TheMixes(unittest.TestCase):
@@ -2214,7 +2214,7 @@ class TheMixes(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             mixes.lists(argparse.Namespace(out=os.path.join(d, out), name=name, guitar=f"{d}/guitar.tsv" if guitar else None, kit=f"{d}/kit.tsv",
                                            voice=f"{d}/voice.tsv", piano=f"{d}/piano.tsv" if piano else None, draws=draws, apart=apart, seed=seed,
-                                           spread=mixes.SPREAD, shortest=4.0, longest=8.0, sound=sound))
+                                           spread=mixes.SPREAD, under=mixes.UNDER, shortest=4.0, longest=8.0, sound=sound))
         return os.path.join(d, out)
 
     def run_main(self, verb: str, out: str, *words: str) -> str:
@@ -2562,6 +2562,25 @@ class TheMixes(unittest.TestCase):
         self.lists("apart", 6, name="b", apart=[os.path.join(out, "a", "takes.tsv")])
         a, b = ({line.split("\t")[2] for line in self.read(os.path.join(out, n, "takes.tsv")).splitlines()} for n in "ab")
         self.assertTrue(a and b and not a & b)
+
+    def test_no_part_but_a_kit_lies_under_the_loudest_by_under(self):
+        """Drawn 12 dB either side, no part but a kit lies 8 dB or more under its mix's loudest part by the levels a corpus's
+        mixes.tsv and each label state, a list's and a corpus's, which state the bound; a kit may, and --under 0 leaves
+        such a part as first drawn."""
+        def gaps(levels: dict) -> tuple:  # the furthest a part but a kit lies under the loudest, and the kit
+            top = max(levels.values())
+            return max([round(top - v, 2) for p, v in levels.items() if p != "kit"] or [0.0]), round(top - levels.get("kit", top), 2)
+        got = {}
+        for under in ("8", "0"):
+            outs = [self.run_main("corpus", f"under{under}", "--mixes", "24", "--spread", "12", "--under", under, "--combos", "gkv,gk,kv", "--seed", "3"),
+                    self.run_main("lists", f"under{under}-list", "--name", "a", "--spread", "12", "--under", under, "--seed", "3")]
+            rows = [r.split("\t") for r in self.read(os.path.join(outs[0], "mixes.tsv")).splitlines()]
+            stated = [{p.split(" ")[0]: float(p.split(" ")[1]) for p in r[4:]} for r in rows if r[2] != "none"]
+            mixed = [self.read(os.path.join(root, f))["mix"] for out in outs for root, _, names in os.walk(out) for f in sorted(names)
+                     if f.endswith(".json") and not f.startswith("loop_")]
+            self.assertEqual({m["under"] for m in mixed}, {float(under)})
+            got[under] = [gaps(levels) for levels in stated + [{p["part"]: p["level"] for p in m["parts"]} for m in mixed]]
+        self.assertEqual((max(g for g, _ in got["8"]) < 8, max(k for _, k in got["8"]) >= 8, max(g for g, _ in got["0"]) >= 8), (True, True, True))
 
     def test_a_kit_whose_tempo_agrees_is_laid_downbeat_on_downbeat(self):
         """The guitar and the kit that share a tempo are laid in time, the mix keeping the guitar's beats and every bar

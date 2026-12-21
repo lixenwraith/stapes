@@ -27,6 +27,7 @@ import numpy as np
 RATE, HOP = 44100, 512  # a take's samples a second, and a band frame's there: every place is in whole frames
 FRAME = HOP / RATE
 SPREAD = 6.0  # a part's level is drawn this many dB either side of equal sounding loudness
+UNDER = 8.0  # a draw's levels are drawn again while a part but a kit lies this many dB or more under the loudest
 SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
@@ -158,7 +159,7 @@ def sounded(guitars: list[Take], specs: list[str] | None) -> list[str]:
 
 def heard(d: "Draw", s: str) -> "Draw":
     """the draw with its guitar heard as its sound s, on the same cut at the same level"""
-    out = Draw(d.name, d.frames, d.timed, d.spread)
+    out = Draw(d.name, d.frames, d.timed, d.spread, d.under)
     out.parts, out.levels = dict(d.parts), d.levels
     out.parts["g"] = [(t.sounds[s], *rest) for t, *rest in d.parts["g"]]
     return out
@@ -196,20 +197,21 @@ class Draw:
     """takes laid on a cut of frames: each part's segments (take, its first frame, the cut's frame it starts at,
     frames) and its level in dB over equal sounding loudness"""
 
-    def __init__(self, name: str, frames: int, timed: bool, spread: float):
-        self.name, self.frames, self.timed, self.spread = name, frames, timed, spread
+    def __init__(self, name: str, frames: int, timed: bool, spread: float, under: float):
+        self.name, self.frames, self.timed, self.spread, self.under = name, frames, timed, spread, under
         self.parts: dict[str, list] = {}
         self.levels: dict[str, float] = {}
 
 
-def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: list[Take], spread: float,
+def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: list[Take], spread: float, under: float,
          shortest: float, longest: float, piano: Take | None = None, others: dict | None = None) -> Draw:
     """a draw of the takes given, a part given none left out, each but the singer's a window of its take over the whole
     cut, begun where nothing of its take still sounds (Take.starts): the cut within the guitar's take, else the piano's,
     else the kit's, and no longer than a take laid free, a take under the shortest cut refused; a piano laid free beside a
     guitar; the kit under the guitar in time where laid finds a place, on a frame where neither still sounds or the draw
     refused, else free; then the singer's takes one after another from near the start; another player (others, by part)
-    laid free"""
+    laid free; every level drawn again while a part but a kit lies `under` dB or more under the loudest, as stated to two
+    decimals"""
     lo_n, hi_n = round(shortest / FRAME), round(longest / FRAME)
     off = laid(g, k, lo_n, rng) if g and k else None
     base = g or piano or k
@@ -228,7 +230,7 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
         a = int(at[rng.randrange(len(at))])
     else:
         a = base.start(hi - n, rng) if base else rng.randint(lo, hi - n)
-    d = Draw(name, n, off is not None, spread)
+    d = Draw(name, n, off is not None, spread, under)
     if g:
         d.parts["g"] = [(g, a, 0, n)]
     if piano and base is piano:
@@ -256,8 +258,11 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
         raise ValueError(f"{voice[0].wav}: no singer's take fits")
     if segs:
         d.parts["v"] = segs
-    d.levels = {p: rng.uniform(-spread, spread) for p in d.parts}
-    return d
+    while True:
+        d.levels = {p: rng.uniform(-spread, spread) for p in d.parts}
+        said = {p: round(v, 2) for p, v in d.levels.items()}
+        if under <= 0 or all(round(max(said.values()) - v, 2) < under for p, v in said.items() if p != "k"):
+            return d
 
 
 def absent(d: Draw, combo: str) -> str | None:
@@ -341,7 +346,7 @@ def label(d: Draw, combo: str, scale: float) -> dict:
     if b:
         lab["beats"], lab["downbeats"] = b, db
     named = lambda p: {"sound": d.parts[p][0][0].sound} if d.parts[p][0][0].sound else {}  # a guitar heard as another of its recordings
-    lab["mix"] = {"draw": d.name, "laid": "time" if d.timed else "free", "spread": d.spread, "gain": round(20 * math.log10(scale), 2),
+    lab["mix"] = {"draw": d.name, "laid": "time" if d.timed else "free", "spread": d.spread, "under": d.under, "gain": round(20 * math.log10(scale), 2),
                   "parts": [{"part": PARTS[p], **named(p), "level": round(d.levels[p], 2),
                              "takes": [{"wav": t.wav, "label": t.label, "from": s, "at": a, "frames": n, **{k: t.lab[k] for k in DRAWN if k in t.lab}}
                                        for t, s, a, n in d.parts[p]]} for p in combo]}
@@ -393,7 +398,7 @@ def lists(args) -> None:
             raise SystemExit(f"no singer's take left for draw {tag}")
         for k in itertools.chain((k for k in pick if timed(k)), itertools.islice((k for k in pick if not timed(k)), 1)):
             try:
-                d = draw(tag, rng, g, k, voice, args.spread, args.shortest, args.longest, piano)
+                d = draw(tag, rng, g, k, voice, args.spread, args.under, args.shortest, args.longest, piano)
                 break
             except Sounding as e:
                 passed, why = passed + 1, e
@@ -557,8 +562,8 @@ def corpus(args) -> None:
                 singer = rng.choice(sorted({t.singer for t in pools["v"]})) if "v" in c else None
                 voice = [t for t in pools["v"] if t.singer == singer]
                 try:
-                    d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.shortest,
-                             args.longest, pick.get("n"), others)
+                    d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.under,
+                             args.shortest, args.longest, pick.get("n"), others)
                 except ValueError as e:
                     d, why, tries, sounding = None, str(e), tries + 1, sounding + isinstance(e, Sounding)
                     continue
@@ -642,6 +647,7 @@ def main() -> None:
         p.add_argument("--sound", action="append", help=f"<name>=<list>: the guitar takes' other recordings, line by line, a name of {', '.join(SOUNDS)}")
         p.add_argument("--seed", type=int, default=1)
         p.add_argument("--spread", type=float, default=SPREAD, help="dB a part's level is drawn either side of equal loudness")
+        p.add_argument("--under", type=float, default=UNDER, help="dB under the loudest part at which a part but a kit has the draw's levels drawn again, 0 for never")
         p.add_argument("--shortest", type=float, default=SHORTEST)
         p.add_argument("--longest", type=float, default=LONGEST)
     sub.choices["lists"].add_argument("--name", required=True, help="the list's name, its folder under out and its draws' first letter")

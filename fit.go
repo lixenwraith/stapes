@@ -3,6 +3,7 @@ package stapes
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,7 +21,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/genetic"
@@ -29,9 +29,9 @@ import (
 
 // fitOptions sizes a voice fit: the notes of a register it listens to, the
 // generations run over a pool of candidate voices, the seed every draw follows
-// and the candidates scored at once, the machine's cores at 0; a song whose
-// registered voices seed none of its lines, for a fit that starts again; and a
-// wave every line is held to, its genes alone searched, none at ""
+// and the candidates scored at once, the threads the process is given at 0; a
+// song whose registered voices seed none of its lines, for a fit that starts
+// again; and a wave every line is held to, its genes alone searched, none at ""
 type fitOptions struct {
 	notes, generations, pool int
 	seed                     uint64
@@ -822,7 +822,7 @@ func (s *Session) fitVoice(sc *fitScene, line int, prior, heard *audio.VoiceDef,
 	if have > 0 && want > 0 {
 		v.Level = min(max(v.Level*want/have, 0.1), 4) // the level ValidateVoice allows
 	}
-	return &fitted{voice: v, seed: fs.seed, to: -fs.eval(g), from: fs.from, search: fs, ended: ended}
+	return &fitted{voice: v, seed: fs.seed, to: -fs.eval(context.Background(), g), from: fs.from, search: fs, ended: ended}
 }
 
 // holdBars hold a fit to the voice the models heard (keepHeard): how much
@@ -912,7 +912,7 @@ func readBars(file string) (holdBars, string, error) {
 // measure's negative, the windows it listened to, the best genome, the best of
 // each wave with its score, the seed the measure put nearest and its distance
 type voiceSearch struct {
-	eval    func([]float64) float64
+	eval    genetic.EvaluatorFunc[[]float64, float64]
 	targets []fitTarget
 	best    []float64
 	waves   [len(audio.VoiceWaves)]waveBest
@@ -938,9 +938,9 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 	}
 	cents, notes := sc.cents, sc.lines[line].notes
 	genes := audio.VoiceGeneCount
-	fs := &voiceSearch{targets: targets, cores: cmp.Or(o.cores, runtime.NumCPU())}
+	fs := &voiceSearch{targets: targets, cores: cmp.Or(o.cores, runtime.GOMAXPROCS(0))}
 	var mu sync.Mutex
-	fs.eval = genetic.Memoize(genomeKey, func(g []float64) float64 {
+	fs.eval = genetic.Memoize(genomeKey, func(_ context.Context, g []float64) float64 {
 		v := voiceFromGenome(g)
 		if audio.ValidateVoice(v) != nil || s.stopped() != nil {
 			return math.Inf(-1)
@@ -965,7 +965,7 @@ func (s *Session) searchVoice(sc *fitScene, line int, prior *audio.VoiceDef, o f
 	}
 	best := math.Inf(-1)
 	for _, g := range seeds {
-		d := fs.eval(g)
+		d := fs.eval(context.Background(), g)
 		if fs.seed == nil || d > best {
 			fs.seed = voiceFromGenome(g) // decoded here, before the engine owns the seeds
 		}
@@ -1028,20 +1028,21 @@ func (fs *voiceSearch) keepHeard(heard *audio.VoiceDef, held bool, waveBar float
 		return g
 	}
 	h := voiceGenome(heard)
-	if w := fs.waves[waveOf(h)]; !held && waveOf(g) != waveOf(h) && w.g != nil && -w.score <= -fs.eval(g)*(1+waveBar) {
+	if w := fs.waves[waveOf(h)]; !held && waveOf(g) != waveOf(h) && w.g != nil && -w.score <= -fs.eval(context.Background(), g)*(1+waveBar) {
 		g = slices.Clone(w.g)
 	}
-	return holdHeard(g, h, func(x []float64) float64 { return -fs.eval(x) }, bars, math.Inf(1), fs.cores)
+	dist := func(ctx context.Context, x []float64) float64 { return -fs.eval(ctx, x) }
+	return holdHeard(genetic.WithWorkers(context.Background(), fs.cores), g, h, dist, bars, math.Inf(1))
 }
 
 // holdHeard walks genome g back to the genes h the models heard where dist
-// gains too little by leaving them: each gene put back alone, every one whose
-// rise is under its bar, a share of dist, goes back at once, the cheapest first
-// while dist stays within most, in rounds until none goes back. The wave and the
-// level (the last gene, which a fit sets after) stay g's.
-func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, most float64, cores int) []float64 {
+// gains too little by leaving them: each gene put back alone, side by side on
+// ctx's workers, every one whose rise is under its bar, a share of dist, goes
+// back at once, the cheapest first while dist stays within most, in rounds
+// until none goes back. The wave and the level (the last gene) stay g's.
+func holdHeard(ctx context.Context, g, h []float64, dist genetic.EvaluatorFunc[[]float64, float64], bars []float64, most float64) []float64 {
 	g = slices.Clone(g)
-	for d := dist(g); ; {
+	for d := dist(ctx, g); ; {
 		var back []int
 		for i := range audio.VoiceGeneCount - 1 {
 			if g[i] != h[i] {
@@ -1049,10 +1050,10 @@ func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, mos
 			}
 		}
 		alone := make([]float64, len(back))
-		inParallel(len(back), cores, func(k int) {
+		genetic.Parallel(ctx, len(back), func(ctx context.Context, k int) {
 			c := slices.Clone(g)
 			c[back[k]] = h[back[k]]
-			alone[k] = dist(c)
+			alone[k] = dist(ctx, c)
 		})
 		var order []int
 		for k, i := range back {
@@ -1072,11 +1073,11 @@ func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, mos
 		// the cheapest that do
 		at := make([]float64, len(order)+1)
 		if len(order) > 0 {
-			at[len(order)] = dist(prefix(len(order)))
+			at[len(order)] = dist(ctx, prefix(len(order)))
 		}
 		n := len(order)
 		if n > 0 && at[n] > most {
-			inParallel(n-1, cores, func(k int) { at[k+1] = dist(prefix(k + 1)) })
+			genetic.Parallel(ctx, n-1, func(ctx context.Context, k int) { at[k+1] = dist(ctx, prefix(k+1)) })
 			for n > 0 && at[n] > most {
 				n--
 			}
@@ -1091,20 +1092,6 @@ func holdHeard(g, h []float64, dist func([]float64) float64, bars []float64, mos
 // waveOf is the index in audio.VoiceWaves of a genome's wave
 func waveOf(g []float64) int {
 	return min(max(int(g[audio.VoiceGeneCount]*float64(len(audio.VoiceWaves))), 0), len(audio.VoiceWaves)-1)
-}
-
-// inParallel runs do for each of 0 to n-1 on at most cores goroutines
-func inParallel(n, cores int, do func(int)) {
-	var next atomic.Int64
-	var wg sync.WaitGroup
-	for range min(max(cores, 1), n) {
-		wg.Go(func() {
-			for k := int(next.Add(1)) - 1; k < n; k = int(next.Add(1)) - 1 {
-				do(k)
-			}
-		})
-	}
-	wg.Wait()
 }
 
 func rms(x []float64) float64 {
@@ -1484,12 +1471,12 @@ func (s *Session) fitRows(loop string, sc *fitScene, lines []fitLine, lab corpus
 			Heard: near(l.heard, notes, listened), Seed: finite(f.from), Fit: finite(f.to),
 			HeardHeld: near(l.heard, notes, held), SeedHeld: near(f.seed, notes, held), FitHeld: near(f.voice, notes, held), BestWave: waveName(best)}
 		if l.heard != nil {
-			h, d := voiceGenome(l.heard), -fs.eval(fs.best)
+			h, d := voiceGenome(l.heard), -fs.eval(context.Background(), fs.best)
 			row.Rises = make([]*float64, len(s.bars.genes))
-			inParallel(len(row.Rises), fs.cores, func(k int) {
+			genetic.Parallel(genetic.WithWorkers(context.Background(), fs.cores), len(row.Rises), func(ctx context.Context, k int) {
 				if c := slices.Clone(fs.best); c[k] != h[k] {
 					c[k] = h[k]
-					row.Rises[k] = finite(-fs.eval(c)/d - 1)
+					row.Rises[k] = finite(-fs.eval(ctx, c)/d - 1)
 				}
 			})
 			if w := f.ended[waveOf(h)]; waveOf(fs.best) != waveOf(h) && w.g != nil {

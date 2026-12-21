@@ -406,7 +406,31 @@ Over the library's rip (library
   sound where a rip takes some 20, and a model's hearing again many times that;
   a take that cannot be read again ends the search with its error, writing
   nothing. The collector lets the heap grow to twice what is live, so a run
-  under a memory cap sets `GOMEMLIMIT` under the cap.
+  under a memory cap sets `GOMEMLIMIT` under the cap. A run takes the threads
+  the process is given (`GOMAXPROCS`) as one budget of genetic's workers
+  (`WithWorkers`) that every phase shares: the recordings are heard as many at
+  once, each held in the list's order once those before it are and none heard
+  more than the workers ahead of them, so what it holds and says is the same on
+  any number; a candidate counts its takes at once (`conditionCounts`) and sums
+  them in the list's order, a score the same to the bit; and the engine's
+  candidates, `settled`'s genes and the read-back run on the same workers. Its
+  memory follows the threads and the hold, a recording in hand a worker beside
+  those held. `BenchmarkTuneTruth` fits over 16 rendered loops, 122 s, heard
+  through random models of the trained shapes, a pool of 12 over a generation,
+  before and after on a machine of four threads (`-cpu`), the median of seven
+  runs at one thread, whose spread is 13%, of three at four and one at eight:
+
+  ```
+  threads   seconds         threads busy    peak MB
+            before  after   before  after   before  after
+  1         68.4    69.1    1.00    1.00    352     359
+  4         29.8    19.0    2.80    3.88    362     644
+  8         33.8    21.6    2.50    3.88    395     871
+  ```
+
+  Before, the recordings were heard one at a time, 75% of a fit on four
+  threads. Its CPU is the models' layers, the notes model's cells about half
+  of it, and audio's decoders; stapes' own code is a sliver of it.
 - `compress` gives a first bar that starts partway the beat of the bar most
   like it (`Rip.MendPickup`), runs the grouping (`Rip.Cluster`) at each part's
   threshold (`compressPercent`), refines the assignment with

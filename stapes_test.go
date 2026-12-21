@@ -3,6 +3,7 @@ package stapes
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -21,18 +22,21 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/audio/bank"
 	"github.com/lixenwraith/audio/ripmodels"
+	"github.com/lixenwraith/genetic"
 	"github.com/lixenwraith/terminal"
 	"github.com/lixenwraith/terminal/tui"
 	"github.com/lixenwraith/transformer"
@@ -43,7 +47,7 @@ import (
 // voices are the instruments alone
 var testBank = Files{bankMusic: "testdata/bank/music.toml"}
 
-func newTestSession(t *testing.T, out *bytes.Buffer) *Session {
+func newTestSession(t testing.TB, out *bytes.Buffer) *Session {
 	t.Helper()
 	s, err := NewSession(Options{Backend: "null", SfxVolume: 0.5, Out: out, Files: testBank})
 	if err != nil {
@@ -61,7 +65,7 @@ func newTestSession(t *testing.T, out *bytes.Buffer) *Session {
 	return s
 }
 
-func writeWAV(t *testing.T, file string, buf []float64) {
+func writeWAV(t testing.TB, file string, buf []float64) {
 	t.Helper()
 	f, err := os.Create(file)
 	if err != nil {
@@ -80,7 +84,7 @@ func runOrFatal(t *testing.T, s *Session, out *bytes.Buffer, script string) {
 	}
 }
 
-func teardown(t *testing.T, s *Session) {
+func teardown(t testing.TB, s *Session) {
 	t.Helper()
 	s.Close()
 	// ResetRegistries is only defined once the mix goroutine has returned;
@@ -765,7 +769,7 @@ func TestCtrlZAndCtrlYUndoAndRedoAKeysEdit(t *testing.T) {
 // (reliably under -race); RegisterPattern is mutex-synchronous and needs no
 // wait. A loaded run drops ticks, and a verb under the race detector on a busy
 // runner takes many seconds, so the deadline is wide.
-func waitFor(t *testing.T, cond func() bool, msg string) {
+func waitFor(t testing.TB, cond func() bool, msg string) {
 	t.Helper()
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); {
 		if cond() {
@@ -1077,7 +1081,7 @@ func TestRollPlacesANoteOnItsPitch(t *testing.T) {
 }
 
 // writeFile writes a file a test lays out, its folders made first
-func writeFile(t *testing.T, file, data string) {
+func writeFile(t testing.TB, file, data string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)
@@ -1115,17 +1119,24 @@ func TestTheRootHoldsSettingsAndTheRip(t *testing.T) {
 }
 
 // saveModel writes random weights of cfg to file as the trainer's export writes
-// them: a notes model's sure head, frameout's last row, zero, and the checksum
-// written again
+// them (exported)
 func saveModel(t *testing.T, file string, cfg transformer.Config) {
 	t.Helper()
+	writeFile(t, file, string(exported(t, cfg)))
+}
+
+// exported is random weights of cfg as the trainer's export writes them: a
+// notes model's sure head, frameout's last row, zero, and the checksum written
+// again
+func exported(tb testing.TB, cfg transformer.Config) []byte {
+	tb.Helper()
 	m, err := transformer.NewRandom(cfg, 1)
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	var b bytes.Buffer
 	if err := m.Save(&b); err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
 	data, le := b.Bytes(), binary.LittleEndian
 	if slices.ContainsFunc(cfg.Outputs, func(h transformer.Head) bool { return h.Name == ripmodels.HeadSure }) {
@@ -1136,7 +1147,7 @@ func saveModel(t *testing.T, file string, cfg transformer.Config) {
 		h.Write(data[:len(data)-8])
 		le.PutUint64(data[len(data)-8:], h.Sum64())
 	}
-	writeFile(t, file, string(data))
+	return data
 }
 
 // TestTheNotesModelLoadsBesideTheFrameModel: ripnotes.bin beside ripframe.bin gives
@@ -3661,11 +3672,11 @@ func TestTuneTruthRefusesASetThatCostsACondition(t *testing.T) {
 		t.Fatal(err)
 	}
 	const guard = 0.01
-	given, err := conditionCounts(takes, len(conds), s.rip, s.lead)
+	given, err := conditionCounts(context.Background(), takes, len(conds), s.rip, s.lead)
 	if err != nil {
 		t.Fatal(err)
 	}
-	low, err := conditionCounts(takes, len(conds), lower, s.lead)
+	low, err := conditionCounts(context.Background(), takes, len(conds), lower, s.lead)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -3708,7 +3719,7 @@ func TestAReadingScoresTheCurrentParametersAndWritesNoSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	given, err := conditionCounts(takes, len(conds), s.rip, s.lead)
+	given, err := conditionCounts(context.Background(), takes, len(conds), s.rip, s.lead)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4535,10 +4546,71 @@ func TestTuneTruthPastItsHoldSearchesAsOneThatHoldsAll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, aerr := conditionCounts(held, len(conds), p, s.lead)
-	b, berr := conditionCounts(gone, len(conds), p, s.lead)
+	a, aerr := conditionCounts(context.Background(), held, len(conds), p, s.lead)
+	b, berr := conditionCounts(context.Background(), gone, len(conds), p, s.lead)
 	if aerr != nil || berr != nil || !reflect.DeepEqual(a, b) {
 		t.Errorf("under %+v, held: %+v (%v); heard again: %+v (%v)", p, a, aerr, b, berr)
+	}
+}
+
+// TestTuneTruthSearchesAsOneOnAnyThreads: on built models, a search over
+// recordings heard and counted at once says what it says, and writes the set
+// it writes to the byte, on 1, 2, 8 and all the machine's threads
+func TestTuneTruthSearchesAsOneOnAnyThreads(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	loops, err := s.corpus(tuneOptions{loops: 3, bars: 2, seed: 3, tempos: []int{96, 112}}) // two bars a rip reads
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	var list strings.Builder
+	for i, l := range loops {
+		writeWAV(t, filepath.Join(dir, fmt.Sprintf("%d.wav", i)), l.audio)
+		if err := writeJSON(filepath.Join(dir, fmt.Sprintf("%d.json", i)), l.label); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&list, "%d.wav\t%d.json\tgen%d\ttimed\n", i, i, i%2)
+	}
+	file := filepath.Join(dir, "list.tsv")
+	writeFile(t, file, list.String())
+	cfg := ripmodels.FrameSpec()
+	cfg.Dim, cfg.Heads, cfg.Layers, cfg.FFN = 8, 2, 1, 8
+	m, err := transformer.NewRandom(cfg, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fe, err := ripmodels.New(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	genes, err := parseGenes("notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, set, was := s.rip, filepath.Join(dir, "rip.toml"), runtime.GOMAXPROCS(0)
+	defer runtime.GOMAXPROCS(was)
+	var said, wrote []byte
+	for _, n := range []int{1, 2, 8, runtime.NumCPU()} {
+		runtime.GOMAXPROCS(n)
+		s.rip = start
+		out.Reset()
+		os.Remove(set)
+		if err := s.tuneTruth(tuneOptions{generations: 1, pool: 4, seed: 1, guard: 1, hold: 2, genes: genes}, file, set, fe); err != nil {
+			t.Fatalf("on %d thread(s): %v\n%s", n, err, out.String())
+		}
+		got, _ := os.ReadFile(set)
+		if said == nil {
+			said, wrote = slices.Clone(out.Bytes()), got
+			if len(wrote) == 0 {
+				t.Fatalf("no set written to compare:\n%s", said)
+			}
+			continue
+		}
+		if !bytes.Equal(out.Bytes(), said) || !bytes.Equal(got, wrote) {
+			t.Errorf("on %d thread(s) the search said and wrote\n%s\n%s\nwhere on one\n%s\n%s", n, out.Bytes(), got, said, wrote)
+		}
 	}
 }
 
@@ -4948,7 +5020,7 @@ func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
 	}
 	bars[2] = 0.5
 	// heard: gene 0 loud, gene 1 faint, gene 2 a fifth, gene 3 only while gene 4 is the fit's
-	dist := func(g []float64) float64 {
+	dist := func(_ context.Context, g []float64) float64 {
 		d := 1 + 10*math.Pow(g[0]-0.5, 2) + 0.01*math.Pow(g[1]-0.5, 2) + 0.2/0.09*math.Pow(g[2]-0.5, 2)
 		if g[4] != heard[4] {
 			d += 5 * math.Pow(g[3]-0.5, 2)
@@ -4959,7 +5031,7 @@ func TestAFitLeavesAHeardGeneOnlyWhereItsMeasureGains(t *testing.T) {
 		most float64
 		kept []int
 	}{{math.Inf(1), []int{0}}, {1.1, []int{0, 2}}} {
-		got := holdHeard(fit, heard, dist, bars, c.most, 3)
+		got := holdHeard(genetic.WithWorkers(context.Background(), 3), fit, heard, dist, bars, c.most)
 		for i, g := range got {
 			want := heard[i]
 			if slices.Contains(c.kept, i) || i >= n-1 {
@@ -4980,7 +5052,7 @@ func TestAFitKeepsTheHeardWaveUnlessAnotherGainsPastItsBar(t *testing.T) {
 		return voiceGenome(audio.VoiceFromGenes(wave, make([]float64, audio.VoiceGeneCount)))
 	}
 	saw, modal := genome("saw"), genome("modal")
-	fs := &voiceSearch{best: saw, cores: 1, eval: func(g []float64) float64 {
+	fs := &voiceSearch{best: saw, cores: 1, eval: func(_ context.Context, g []float64) float64 {
 		return map[int]float64{waveOf(saw): -1, waveOf(modal): -1.02}[waveOf(g)]
 	}}
 	fs.waves[waveOf(saw)].g, fs.waves[waveOf(saw)].score = saw, -1
@@ -9622,4 +9694,88 @@ func TestThePatternsPartsAreNamedOnScreen(t *testing.T) {
 	if o := out.String(); !strings.Contains(o, "the parts, by name") || !strings.Contains(o, "track 2 is new_1.track.2") || strings.ContainsRune(o, '⌫') {
 		t.Fatalf("the keys' help must name the parts, and draw no ⌫:\n%s", o)
 	}
+}
+
+// trainedShapes is a front end of random weights in the trained models'
+// shapes: the frame model's blocks with a convolution over 15 frames and a
+// GeGLU 682 wide and every head, 4,236,266 weights, and the notes model at its
+// line's widths (--dilations 3,9,27 --reduce 16 --span 32 --cell 128), 1,145,038
+func trainedShapes(tb testing.TB) *ripmodels.FrontEnd {
+	tb.Helper()
+	frame := ripmodels.FrameSpec()
+	frame.Kernel, frame.Gate, frame.FFN = 15, transformer.GateGELU, 682
+	for _, h := range []string{ripmodels.HeadStruck, ripmodels.HeadStruckVel, ripmodels.HeadTom, ripmodels.HeadHat, ripmodels.HeadCymbal} {
+		frame.Outputs = append(frame.Outputs, transformer.Head{Name: h, Size: 1})
+	}
+	notes := ripmodels.NotesSpec()
+	cells := *notes.Cells
+	cells.Reduce, cells.Wide, cells.Cell, cells.Long = 16, 32, 128, []int{3, 9, 27}
+	notes.Cells = &cells
+	var m [2]*transformer.Model
+	for i, cfg := range []transformer.Config{frame, notes} {
+		var err error
+		if m[i], err = transformer.Load(bytes.NewReader(exported(tb, cfg))); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	fe, err := ripmodels.New(m[0], m[1])
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return fe
+}
+
+// BenchmarkTuneTruth is a fit as a round runs one, on the threads -cpu gives:
+// the loops a corpus renders heard as recordings through random models of the
+// trained shapes, a pool of twelve near the current thresholds over a
+// generation, its best settled and the list read back under it
+func BenchmarkTuneTruth(b *testing.B) {
+	var out bytes.Buffer
+	s := newTestSession(b, &out)
+	defer teardown(b, s)
+	loops, err := s.corpus(tuneOptions{loops: 16, bars: 4, seed: 7, steady: true})
+	if err != nil {
+		b.Fatal(err)
+	}
+	dir := b.TempDir()
+	var list strings.Builder
+	for i, l := range loops {
+		name := fmt.Sprintf("loop%02d", i)
+		writeWAV(b, filepath.Join(dir, name+".wav"), l.audio)
+		if err := writeJSON(filepath.Join(dir, name+".json"), l.label); err != nil {
+			b.Fatal(err)
+		}
+		fmt.Fprintf(&list, "%s.wav\t%s.json\tgen\ttimed\n", name, name)
+	}
+	file, listFile := filepath.Join(dir, "rip.toml"), filepath.Join(dir, "list.tsv")
+	writeFile(b, listFile, list.String())
+	fe, start := trainedShapes(b), s.rip
+	os.WriteFile("/proc/self/clear_refs", []byte("5"), 0) // the peak from here, where the system keeps one
+	var cpu, wall float64
+	for b.Loop() {
+		s.rip = start
+		os.Remove(file)
+		out.Reset()
+		was, from := rusage(), time.Now()
+		if err := s.tuneTruth(tuneOptions{generations: 1, pool: 12, seed: 1, guard: 0.01, hold: 2}, listFile, file, fe); err != nil {
+			b.Fatalf("%v\n%s", err, out.String())
+		}
+		cpu, wall = cpu+rusage()-was, wall+time.Since(from).Seconds()
+	}
+	b.ReportMetric(cpu/wall, "threads-busy")
+	if status, err := os.ReadFile("/proc/self/status"); err == nil {
+		for l := range strings.Lines(string(status)) {
+			if kb, ok := strings.CutPrefix(l, "VmHWM:"); ok {
+				n, _ := strconv.ParseFloat(strings.TrimSuffix(strings.TrimSpace(kb), " kB"), 64)
+				b.ReportMetric(n/1e3, "peak-MB")
+			}
+		}
+	}
+}
+
+// rusage is the CPU the process has spent, in seconds
+func rusage() float64 {
+	var ru syscall.Rusage
+	syscall.Getrusage(syscall.RUSAGE_SELF, &ru)
+	return float64(ru.Utime.Sec+ru.Stime.Sec) + float64(ru.Utime.Usec+ru.Stime.Usec)/1e6
 }

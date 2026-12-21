@@ -98,7 +98,10 @@ proves wrong or that a document now states, and link the document instead.
   then under the file's comment lines
   `awk '/^--- PASS/ { gsub(/[()s]/, "", $4); if ($4 + 0 >= 5) printf "%.0f %s\n", $4, $3 }' raced.log | sort -k1,1nr -k2,2`.
   More jobs than the suite's time over its heaviest test's gain nothing: by the list,
-  4,555 s over 514 is nine, where the seven jobs take shares of 651 s.
+  4,695 s over 514 is nine, where the seven jobs take shares of 671 s.
+- A cloud container's four cores race the suite slower than the list's machine:
+  `TestAFittedRipCompressesToASong` took 398 s there on main against the list's
+  152. Weigh a new test raced there by a listed test raced beside it.
 - What a test costs raced is the seconds of audio it renders and hears, so a
   fixture is sized by its seconds: a rip refuses under four, which two bars at
   110 bpm clear, and `live` hears twelve, since of ten no bar freezes ahead of
@@ -577,8 +580,8 @@ proves wrong or that a document now states, and link the document instead.
 - **A fit is its seed's on any number of cores, but for its memo's key.** The
   engine draws every candidate from one stream and scores them side by side;
   `genomeKey` names a genome to three decimals, so two new candidates of one
-  generation that differ past the third take whichever was scored first. A
-  part read on one core matched the same loops read on four, byte for byte.
+  generation that differ past the third take whichever began first. A part
+  read on one core matched the same loops read on four, byte for byte.
 - A miss can be a note the notes model heard, with a strike over `strike` at its
   pitch within four frames: print the strike head at the missed notes before
   training for a miss, and try a rule on every condition before moving it.
@@ -721,11 +724,12 @@ proves wrong or that a document now states, and link the document instead.
   column with it, so a list changed to `none` is relabeled in seconds; under
   `measured` it opens every recording and hears each note, VocalSet's two
   splits in an hour and a half on half a core but GuitarSet's chords some 220 s
-  of a core a recording, their old rings in doubt and walked window by window,
-  and it takes as many recordings at once as the process runs threads: four at
-  once on one thread held 3.2 GB of rings and, under a memory cap, crawled.
-  Read by their strings, GuitarSet's 360 took 2.3 s of a core each and 446 MB
-  at the most, the set in under half an hour on half a core.
+  of a core a recording, their old rings in doubt and walked window by window:
+  four at once on one thread held 3.2 GB of rings and, under a memory cap,
+  crawled. Read by their strings, GuitarSet's 360 took 2.3 s of a core each and
+  446 MB at the most, the set in under half an hour on half a core. Hence it
+  takes as many at once as the process runs threads while what they hold, a
+  recording's seconds at those rates, fits half of what the system says is free.
   A recording gone from disk, whose sound does not read or with a level not
   finite keeps its label with every note at -1, which the run's last line
   counts by reason: a recording's labels are never lost to its measure.

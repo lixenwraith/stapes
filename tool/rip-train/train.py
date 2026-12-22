@@ -23,6 +23,7 @@ import torch
 import torch.nn.functional as F
 import torch.utils.data
 
+import judge
 import ripmodels
 
 # frames read before a window for PCEN's average to settle, over three of its time constants
@@ -1252,7 +1253,16 @@ class Rate:
         return f"the rate carries fine {self.fine:.1e} on, " + ("a gain kept this pass" if self.gained else self.passes())
 
 
-GROWN_WINDOWS = 8  # the windows of the first loops a grown long convolution's start is fitted on, a batch's at the default
+GROWN_WINDOWS = 8  # the windows of the first loops a grown start is read on and its long convolutions fitted to, a batch's at the default
+WIDENED = 1e-4  # the most a start made wider may move a value of a head, as audio reads it: the order its sums are taken in, no more
+
+
+def moved(was, model, x: torch.Tensor) -> dict:
+    """how far each head of a start, was, is off in the model grown from it over the planes x: the largest difference of
+    any value of it, as audio reads it"""
+    with torch.no_grad():
+        a, b = (ripmodels.read(m(x), m.cfg) for m in (was, model))
+    return {k: (b[k] - v).abs().max().item() for k, v in a.items()}
 
 
 def main() -> None:
@@ -1303,6 +1313,7 @@ def main() -> None:
     ap.add_argument("--checkpoint", default="", help="write a .pt every --every steps, and resume from it when present")
     ap.add_argument("--init", default="", help="start from this .pt's model weights, without its optimizer state (--carry carries it) or step: a training round's common start; a --checkpoint present wins. "
                     "A model whose heads, and a notes model's long convolutions, are the first of this run's grows, the optimizer fresh")
+    ap.add_argument("--judge", default="", help="with --steps 0, the judge fitted through --init's model, its root's ripjudge.bin: written again beside --out for the wider model, whose heads say what the start's did, so a root of both rips as the start's")
     ap.add_argument("--carry", action="store_true", help="a pass that carries on from --init's checkpoint, or starts a chain without one: its optimizer's state and its rate's carried as well as its weights "
                     "(a checkpoint of weights alone starts the optimizer fresh), the held-out loops read before a step, and the rate following their readings by doc/rip-training.md §8 rather than "
                     "running a cosine from --lr: fine while the decoders gain, raised to --lr after 3 readings without a gain, fallen back when a raise does not pay")
@@ -1374,14 +1385,22 @@ def main() -> None:
     # a start from a model of other heads, such as one from before the beat and the downbeat or one with a head this
     # run's has no more, or from a notes model of the long convolutions before the last: its weights carry over, each
     # head's rows by its name, a new head's rows fresh, a head this run lacks left behind, a new long convolution
-    # started to hand its cells on; a model in towers grows only by the heads after its last
-    grown = False
+    # started to hand its cells on; a model in towers grows only by the heads after its last. One of narrower layers
+    # is made wider first, saying what it said
+    grown, wider = False, {}
     if had is not None and not resume and asdict(had) != asdict(cfg):
-        rest = lambda c: {k: v for k, v in asdict(c).items() if k not in ("outputs", "dilations")}
+        if had.channels == cfg.channels:
+            try:
+                wider = ripmodels.wider(had, cfg)
+            except ValueError as err:
+                raise SystemExit(f"{start}: {err}")
+        rest = lambda c: {k: v for k, v in asdict(c).items() if k not in ("outputs", "dilations", *wider)}
         longs = cfg.dilations[:len(had.dilations)] if args.pitchnet else cfg.dilations  # a frame model has none
         sizes = dict(cfg.outputs)
         heads = all(sizes.get(k, n) == n for k, n in had.outputs) if args.pitchnet or not towers else had.outputs == cfg.outputs[:len(had.outputs)]
         grown = rest(had) == rest(cfg) and heads and had.dilations == longs
+    if args.judge and (args.steps or not wider):
+        raise SystemExit(f"--judge {args.judge}: a start's judge is carried to a wider --init before a step, --steps 0; after one it is fitted anew")
     # refused before the corpus loads: load_state_dict names only a tensor's size,
     # and takes another head count or window without a word
     if ck is not None and ck.get("cfg") != asdict(cfg) and not grown:
@@ -1430,19 +1449,37 @@ def main() -> None:
         print(f"resumed at step {step}")
     elif grown:
         try:
-            model.load_state_dict(ripmodels.carried(model, had, ck["model"]))
+            state = ripmodels.widened(model, had, ck["model"], args.seed) if wider else ck["model"]
+            model.load_state_dict(ripmodels.carried(model, replace(had, **wider), state))
         except ValueError as err:
             raise SystemExit(f"{start}: {err}")
         fresh, gone = [h for h, _ in cfg.outputs if h not in dict(had.outputs)], [h for h, _ in had.outputs if h not in dict(cfg.outputs)]
-        grew = [f"its heads but {', '.join(fresh)}, which start fresh"] if fresh else []
+        grew = [f"made wider: {', '.join(f'{k} {getattr(had, k)} to {n}' for k, n in wider.items())}"] if wider else []
+        if fresh:
+            grew.append(f"its heads but {', '.join(fresh)}, which start fresh")
         if gone:
             grew.append(f"without its {', '.join(gone)}, which this run's model has none of")
+        x = torch.cat(validation(loops[:GROWN_WINDOWS], args.window, planes)[0][:GROWN_WINDOWS])
         if cfg.dilations != had.dilations:
-            frs = validation(loops[:GROWN_WINDOWS], args.window, planes)[0][:GROWN_WINDOWS]
-            miss = ripmodels.start_long(model, len(had.dilations), torch.cat(frs).to(args.device))
+            miss = ripmodels.start_long(model, len(had.dilations), x.to(args.device))
             grew.append(f"its long convolutions but those {', '.join(map(str, cfg.dilations[len(had.dilations):]))} frames apart, "
                         f"which start handing its cells on, {miss:.3f} off them")
         print(f"started from {args.init}, " + ", and ".join(grew))
+        # both on the processor, where audio reads a model: a card's convolutions round to TF32, two widths of one model 0.002 apart
+        now, was = copy.deepcopy(model).cpu(), ripmodels.build(replace(had, outputs=[h for h in cfg.outputs if h[0] in dict(had.outputs)]))
+        was.load_state_dict(ripmodels.carried(was, had, ck["model"]))
+        off = moved(was, now, x)
+        most, bound = max(off, key=off.get), wider and cfg.dilations == had.dilations  # a long convolution's start is a fit, its miss said above
+        print("before a step each head is off the start's, as audio reads it, by " + " ".join(f"{k} {v:.1e}" for k, v in off.items()) + (f", of {WIDENED:g} a wider start may be" if bound else ""))
+        if off[most] > WIDENED and (bound or args.judge):
+            raise SystemExit(f"{start}: made this run's, its {most} is off by {off[most]:.1e}, over the {WIDENED:g} a wider start may be")
+        if args.judge:
+            ruled = os.path.join(os.path.dirname(args.out), "ripjudge.bin")
+            try:
+                judge.carry(args.judge, ruled, ripmodels.read_through(was), ripmodels.read_through(now))
+            except (OSError, ValueError) as err:
+                raise SystemExit(f"--judge {args.judge}: {err}")
+            print(f"wrote {ruled}: {args.judge}, which rules the wider model as it did the start")
         if rate:
             print(f"carried on, the optimizer fresh as the model grew: {rate.load(ck.get('rate'))}")
     elif ck is not None:

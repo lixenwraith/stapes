@@ -109,7 +109,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `ROOT` | `~/.config/stapes` | the stapes root, under `$XDG_CONFIG_HOME` when that is set: `install` copies the weights into it as `ripframe.bin`, and `bench` hears with its `rip.toml` |
 | `NOTES` | empty | a notes model's weight file: `notes` trains it by `train`'s knobs but the frame model's shape, with `--pitchnet`, its checkpoint beside it as `.pt`, and `bench`, `install` and the fit put it beside `OUT` as `ripnotes.bin` |
 | `DILATIONS` | empty | `notes`: the notes model's long convolutions, their frames apart, `train.py`'s `--dilations` (3,9,27) |
-| `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (128, 16 and 32); the weight file carries them, and a `CHECKPOINT` or `INIT` of other widths is refused |
+| `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (128, 16 and 32); the weight file carries them, a `CHECKPOINT` of other widths is refused, and an `INIT` of narrower ones is made wider ([a start made wider](#a-start-made-wider)), as a frame model's is under a larger `DIM` or `FFN` |
 | `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's three ([a kit's pieces](#a-kits-pieces)) |
 | `JUDGE`, `SET`, `HOLD_BARS` | empty | `install`: a judge's file, a `rip.toml`, one of the fit's sets, and the hold's bars, `$FIT/ripbars.toml`, put in the root as `ripjudge.bin`, `rip.toml` and `ripbars.toml`; `keep` keeps `SET` |
 | `KINDS` | empty | `install`, `keep`, `readback`: the sets a kind of sound is ripped under, `kind=file` blank-separated (`voice=$FIT/sets/voice.toml`), put in the root as `rip.<kind>.toml` |
@@ -945,8 +945,9 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   run under it, and the session and `stat` name it. It names the row's version
   and the digests `rows.json` names (version 2; of a directory of version 1, the
   notes weights' checksum, version 1): a pass that trains other heads alone on
-  either model leaves it, and another trunk or a new row refuses it by name, the
-  installed scores judging until it is fitted again; remove the file, and write
+  either model leaves it, a model made wider takes it written again for it
+  ([a start made wider](#a-start-made-wider)), and another trunk or a new row
+  refuses it by name, the installed scores judging until it is fitted again; remove the file, and write
   the root's bundle again where it holds one, to go back to them.
 
 ## Parity
@@ -1062,13 +1063,14 @@ name outvotes.
 
 The trainer's rules for the band frames and their layout, for what plays each
 pitch, for the beat and the bar line, for what is struck, for a list's velocities, for the batches,
-for growing the long convolutions and for `datacheck.py` are tests of their own, with no corpus, on
+for growing the long convolutions, for a start made wider and for `datacheck.py` are tests of their own, with no corpus, on
 the CPU whatever the machine has: `python3 -m unittest discover tool/rip-train`,
 a minute and a half on four cores, half of it the passes that carry on;
-`make test-py` runs them with the lab's, as CI does under Python 3.14. Two hear
+`make test-py` runs them with the lab's, as CI does under Python 3.14. Three hear
 a file through the transformer module stapes' `go.mod` names, which `go` must have
 (`go mod download`), and hold it to the forward in float64: a grown notes model's,
-and a frame model's with a block's convolution or a gate.
+a wider start's, and a frame model's with a block's convolution or a gate. One has
+audio load the judge of a pair made wider.
 
 It writes the file's version 6, which states the band frames' layout as a constant
 after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no
@@ -1083,3 +1085,33 @@ change to either side is a change to both: check a random model's outputs on a c
 loop from the two before trusting a trained file, as the module's [agent
 notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
 describe.
+
+### A start made wider
+
+`--init` of a model of narrower layers than the run's makes it wider before a step, and it
+says what it said: a notes model's `--reduce`, `--span` and `--cell` and a frame model's
+`--ffn` to any width over its own, a frame model's `--dim` to a whole multiple with its
+`--heads` kept, in towers too ([Rip training §7](../../doc/rip-training.md#a-start-made-wider)
+says how). It grows by heads and long convolutions in the same run. The run says what grew
+and how far each head moved, as audio reads it, over the first loops' windows, and refuses
+by name a shape it cannot grow to and a start that moved over 0.0001:
+
+```
+started from notes.pt, made wider: reduce 16 to 32, wide 32 to 64, cell 128 to 256
+before a step each head is off the start's, as audio reads it, by onset 4.0e-06 drums 4.5e-06 ..., of 0.0001 a wider start may be
+```
+
+`--steps 0` trains nothing and writes the start as the run grew it. Audio takes a judge only
+beside the weights its file names, so `--judge` writes the pair's again for the wider model,
+`ripjudge.bin` beside `--out`: a root of the two, the pair's other model and its sets rips as
+the pair did. The two models of a pair are made wider one after the other, the second run
+taking the judge the first wrote. A pass that trains either wants a judge fitted anew, as any
+pass does.
+
+```bash
+python3 tool/rip-train/train.py --corpus corpus --holdout 0 --steps 0 --init notes.pt --pitchnet --cell 256 --reduce 32 --span 64 --judge root/ripjudge.bin --out wide/ripnotes.bin
+python3 tool/rip-train/train.py --corpus corpus --holdout 0 --steps 0 --init frame.pt --dim 512 --ffn 1364 --block-conv 15 --gate gelu --judge wide/ripjudge.bin --out wide/ripframe.bin
+```
+
+The bars a fit is held to (`ripbars.toml`) name the notes model by its file's sha256, their
+`notes`: give it the wider file's. Write the root's bundle again where it holds one.

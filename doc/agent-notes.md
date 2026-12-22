@@ -1450,6 +1450,25 @@ proves wrong or that a document now states, and link the document instead.
   scales and shifts stalled at 0.039 after 200 iterations, one line search for
   curvatures that differ by channel; each channel's own reached 0.032 within 50
   and 0.031 within 200, 13 s for 65,536 cells a channel on four CPU cores.
+- **A copied channel read as its twin is read is no new channel**: the two take the
+  same gradient to the bit, so a model widened by copies at even shares trains as
+  the narrower one. Copies moved apart by a hundredth trained so too, and no longer
+  said what the start said. `ripmodels.widened` draws new channels fresh, read at
+  zero, and copies only under a layer norm, laying each weight that reads a copied
+  channel whole on one of its copies: of the ways tried on small models, none
+  learned more past its noise.
+- **On a card a convolution rounds to 0.001**: cuDNN's run in TF32 unless told not
+  to, so one notes model at two widths read 0.002 apart there and 0.0000006 on a
+  processor. A grown start is read beside its own on the processor, as audio reads
+  it (`moved`), and so is any difference that small.
+- **`--steps 0` writes no checkpoint**: a pass that trains a start made wider makes
+  it wider again itself, from the narrower `.pt`, its new channels drawn from
+  `--seed`: it steps from the file `--steps 0` wrote only under the same seed.
+- **What a judge's row reads is named in three places**: audio's `rowHeads`,
+  transformer's `Digest` and the trainer's `ROW_HEADS` and `digest`, which writes a
+  judge for a model made wider. A head added to the row, or a size to a digest,
+  is added to each: until then audio refuses the judge the trainer carried, which
+  a test asks of it.
 - A full-shape notes model trains on four CPU cores at 3.5 s a step of 8 windows
   of 512 frames, 4.2 s with `--dilations 3,9,27`, and at 0.75 s on windows of
   128: a container's checkpoint to measure against trains on the short windows,

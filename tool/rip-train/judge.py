@@ -182,6 +182,25 @@ def export(path: str, rows: Rows, stages: list[tuple[nn.Sequential, np.ndarray, 
         f.write(body)
 
 
+def carry(path: str, out: str, was: list, now: list) -> None:
+    """Write the judge at path again at out for a grown model: a judge rules only the models its file names, by the digests
+    of what its row reads through them, and a model made wider says the same from other weights. was and now are the
+    start's digests and the grown model's (ripmodels.read_through). ValueError where the judge names no such start."""
+    with open(path, "rb") as f:
+        body = bytearray(f.read())
+    if body[:4] != MAGIC or body[-8:] != struct.pack("<Q", ripmodels._fnv64a(body[:-8])):
+        raise ValueError("no judge file, or a damaged one")
+    if (version := struct.unpack_from("<I", body, 4)[0]) != VERSION:
+        raise ValueError(f"a judge file of version {version}, which names no digests")
+    named = struct.unpack_from("<2Q", body, 24)
+    if not any(a == n for a, n in zip(was, named)):
+        raise ValueError(f"it was fitted through {said(named)}, and this start's are {' and '.join(f'{a:016x}' for a in was if a is not None)}")
+    struct.pack_into("<2Q", body, 24, *(b if a == n else n for a, b, n in zip(was, now, named)))
+    body[-8:] = struct.pack("<Q", ripmodels._fnv64a(body[:-8]))
+    with open(out, "wb") as f:
+        f.write(body)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--rows", nargs="+", required=True, help="directories stapes' rows verb wrote, all read through the same heads")

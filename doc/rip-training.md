@@ -1525,6 +1525,37 @@ frame          B x T x 42               wide pooled to 16 regions over every bin
                                         and one of 9 dilated by 2, linear: the other heads
 ```
 
+### A start made wider
+
+`--init` of a model of narrower layers than the run's makes it wider before its heads and
+long convolutions grow (`ripmodels.widened`), and it says what it said: what is left is the
+rounding of sums taken in another order, 0.00002 at the most of any head as audio reads it
+on the models in use.
+
+- A notes model's reduce, span and cell, and a frame model's feed-forward, take any width at
+  or over the start's. A new channel starts as a new model's does, and what the start had
+  reads it at zero until the first step gives it a weight there.
+- A frame model's own width takes a whole multiple. A layer norm runs over it, whose mean
+  and spread stay the start's only where every channel has as many copies: a new channel is
+  a copy, and each weight that read the one it copies is laid whole on one of the copies,
+  drawn from `--seed`. Read by all alike, at even shares, a copy and its twin would say as
+  much and take the same gradient: the same weights at every step, and the wider model the
+  narrower one.
+- Its heads are kept, as a head's slope is its place among them. Each grows with the width,
+  by channels that start as new, their queries at zero; its own queries are laid at the root
+  of the multiple, as a score is a sum over the head's width divided by its root.
+
+The run reads the start and the grown model over a batch of its own windows, prints how far
+each head moved, and refuses a start that moved over 0.0001 (`WIDENED`). At one rate a wider
+model takes longer steps: AdamW moves each weight by about the rate whatever its gradient,
+and a wider layer sums more of them. Small models of either kind, made twice as wide, moved
+1.4 times as far in their first step.
+
+A judge names its models by the digests of the heads its row reads
+([§13](#13-a-judges-rows-and-file)), and a wider model's are others: `--steps 0 --judge`
+writes it again with them (`ripmodels.read_through`, `judge.carry`), its networks to the
+byte, so the grown pair rips as it did until a pass trains it.
+
 ## 8. A training step
 
 Each step: 8 windows, targets, forward, losses, backward, gradient clipped to norm 1,
@@ -2158,4 +2189,6 @@ spread + b1) + b2) + b3`, in `float32`, and a strike stands at a half or more. T
 file names the row and the heads it was read through, so audio refuses it beside
 models whose heads the row reads are other weights, naming the model, and keeps it
 through a pass that trains other heads alone: a new trunk means new rows and a new
-fit. In the stapes root the file is `ripjudge.bin`, beside `ripnotes.bin`.
+fit, but a start only made wider, whose heads say what they said, takes the file with its
+own digests in it ([§7](#a-start-made-wider)). In the stapes root the file is
+`ripjudge.bin`, beside `ripnotes.bin`.

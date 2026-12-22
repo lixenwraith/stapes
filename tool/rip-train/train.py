@@ -841,12 +841,19 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
 
 
 STRIKE_POS = 20.0  # a strike's weight against the frames without one
+# a mark's weight against the frames or cells without one in each yes-or-no head's loss; what is struck's and a kit's pieces' is STRUCK_POS
+POSITIVE = {"onset": 8.0, "drums": 8.0, "pitch": 12.0, "voicing": 2.0, "release": 20.0, "beat": 1.0, "downbeat": 1.0}
 DIP = 0.0  # the share of the channel's windows given a dip under the melody, as a phone across a room hears one
 STRIKE_AGAIN = 1.0  # and a strike of a pitch still sounding, the most missed of all, by this much more
 CENTS_GRAIN = 0.001  # a label's cents are written to a tenth: a miss under it, in semitones, says no more
 EVEN_GLIDES = False  # the gliding readings half the cents loss wherever a batch holds them, a few in a hundred of its readings
 SPREAD = 0.2  # the stated error's weight in the total: its own row of weights learns as fast as any, the layers under it less from it
 PLAYS = 0.25  # what plays a cell against what plays the frame: its heads teach the channels the decoders read, and at the whole weight the strikes are heard worse
+
+
+def positive(head: str) -> float:
+    """a mark's weight in a yes-or-no head's loss"""
+    return STRIKE_POS if head == "strike" else POSITIVE.get(head, STRUCK_POS)
 
 
 # The rate a pass that carries on follows, doc/rip-training.md §8, each constant by the procedure written there
@@ -976,12 +983,12 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
     weight = STRIKE_POS * (1 + (STRIKE_AGAIN - 1) * F.pad(t["pitch"][:, :-3], (0, 0, 3, 0)))  # a strike's, of a pitch still sounding the more
     hearing = valid * (1 - t["left"])  # a hit its label left out asks what hears a strike nothing
     out = {
-        "onset": rise_loss(y[..., cfg.slice("onset")], t["onset"][..., None], t["stretch"][..., None], torch.as_tensor(8.0, device=y.device), t["starts"][..., None], hearing),
-        "drums": bce("drums", t["drums"], 8.0, hearing * (1 - t["kit"])),  # a kit's pieces name no line
-        "pitch": bce("pitch", t["pitch"], 12.0),
-        "voicing": bce("voicing", t["voicing"], 2.0),
+        "onset": rise_loss(y[..., cfg.slice("onset")], t["onset"][..., None], t["stretch"][..., None], torch.as_tensor(positive("onset"), device=y.device), t["starts"][..., None], hearing),
+        "drums": bce("drums", t["drums"], positive("drums"), hearing * (1 - t["kit"])),  # a kit's pieces name no line
+        "pitch": bce("pitch", t["pitch"], positive("pitch")),
+        "voicing": bce("voicing", t["voicing"], positive("voicing")),
         "strike": rise_loss(y[..., cfg.slice("strike")], t["strike"], t["pitchstretch"], weight, t["pitchstarts"], valid),
-        "release": bce("release", t["release"], 20.0),
+        "release": bce("release", t["release"], positive("release")),
     }
     heard = t["heard"] * valid[..., None]
     velocity = torch.sigmoid(y[..., cfg.slice("velocity")])
@@ -1000,15 +1007,15 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
         ce = F.cross_entropy(logits, t["family"].reshape(-1).clamp(min=0), reduction="none").reshape(asked.shape)
         out["family"] = (ce * asked).sum() / asked.sum().clamp(min=1)
     if "struck" in dict(cfg.outputs):  # what is struck of no pitch, the frame model's alone
-        out["struck"] = bce("struck", t["struck"], STRUCK_POS, hearing)
+        out["struck"] = bce("struck", t["struck"], positive("struck"), hearing)
         asked = t["struckask"] * hearing
         out["struckvel"] = ((torch.sigmoid(y[..., cfg.slice("struckvel")][..., 0]) - t["struckvel"]) ** 2 * asked).sum() / asked.sum().clamp(min=1)
     if "beat" in dict(cfg.outputs):  # a beat weighs as a frame without one: audio reads each head's level as a posterior
-        out["beat"] = bce("beat", t["beat"], 1.0, t["metered"] * valid)
-        out["downbeat"] = bce("downbeat", t["downbeat"], 1.0, t["metered"] * valid)
+        out["beat"] = bce("beat", t["beat"], positive("beat"), t["metered"] * valid)
+        out["downbeat"] = bce("downbeat", t["downbeat"], positive("downbeat"), t["metered"] * valid)
     if all(p in dict(cfg.outputs) for p in ripmodels.PIECES):  # a kit's pieces, asked where a label names its hits' keys
         for k, p in enumerate(ripmodels.PIECES):
-            out[p] = bce(p, t["pieces"][..., k], STRUCK_POS, hearing * t["keyed"])
+            out[p] = bce(p, t["pieces"][..., k], positive(p), hearing * t["keyed"])
     if "cents" in dict(cfg.outputs):  # the notes model's alone
         place, spread = y[..., cfg.slice("cents")].chunk(2, -1)
         asked = t["asked"] * valid[..., None]
@@ -1031,14 +1038,66 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
         at = (t["pitchvoice"] >= 0) & (valid[..., None] > 0)
         want = torch.from_numpy(genes()[t["pitchvoice"][at].cpu().numpy()]).to(y.device)
         out["pitchvoice"] = ((torch.sigmoid(cells(y, cfg, "pitchvoice")[at]) - want) ** 2).mean(-1).sum() / at.sum().clamp(min=1)
-    # what plays a cell is weighed as what plays the frame is, by PLAYS of it, and a kit's pieces as one head, as its lines are
-    out["total"] = (out["onset"] + out["drums"] + out["pitch"] + 0.5 * out["voicing"] + out["strike"] + out["release"]
-                    + 2.0 * out["velocity"] + 0.5 * out["wave"] + 2.0 * out["voice"] + 0.5 * out.get("family", 0.0)
-                    + out.get("beat", 0.0) + out.get("downbeat", 0.0)
-                    + 2.0 * out.get("cents", 0.0) + SPREAD * out.get("spread", 0.0)
-                    + PLAYS * (0.5 * out.get("pitchfamily", 0.0) + 0.5 * out.get("pitchwave", 0.0) + 2.0 * out.get("pitchvoice", 0.0))
-                    + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(out.get(p, 0.0) for p in ripmodels.PIECES) / len(ripmodels.PIECES))
+    out["total"] = total(out)
     return out
+
+
+def total(out: dict):
+    """the heads' losses summed, each at its weight: what plays a cell as what plays the frame is, by PLAYS of it, and a
+    kit's pieces as one head, as its lines are; a head out lacks adds nothing"""
+    return (out.get("onset", 0.0) + out.get("drums", 0.0) + out.get("pitch", 0.0) + 0.5 * out.get("voicing", 0.0) + out.get("strike", 0.0) + out.get("release", 0.0)
+            + 2.0 * out.get("velocity", 0.0) + 0.5 * out.get("wave", 0.0) + 2.0 * out.get("voice", 0.0) + 0.5 * out.get("family", 0.0)
+            + out.get("beat", 0.0) + out.get("downbeat", 0.0)
+            + 2.0 * out.get("cents", 0.0) + SPREAD * out.get("spread", 0.0)
+            + PLAYS * (0.5 * out.get("pitchfamily", 0.0) + 0.5 * out.get("pitchwave", 0.0) + 2.0 * out.get("pitchvoice", 0.0))
+            + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(out.get(p, 0.0) for p in ripmodels.PIECES) / len(ripmodels.PIECES))
+
+
+# A teacher's say of how or what a cell or a frame sounds counts where the teacher hears it sound: by the level of the head named
+HEARS = {"velocity": "strike", "cents": "pitch", "pitchfamily": "pitch", "pitchwave": "pitch", "pitchvoice": "pitch",
+         "wave": "voicing", "voice": "voicing", "family": "voicing", "struckvel": "struck"}
+SHARES = ("wave", "family", "pitchwave", "pitchfamily")  # the heads read as shares of one, a cross-entropy's
+LEVELS = ("velocity", "voice", "struckvel", "pitchvoice")  # and those read as levels, a squared error's
+
+
+def taught(cfg, y: torch.Tensor, tutor, z: torch.Tensor, valid: torch.Tensor) -> dict:
+    """the pull of a model's scores y toward a teacher's z for the same windows, the teacher of the shape tutor: of each
+    head both have, in the form its own loss scores it by, its divergence from the teacher's answer where that is a
+    cross-entropy, a yes or no's weighed as its marks are, and its squared or absolute miss elsewhere; a mean over the
+    frames, and over the cells weighed by what the teacher hears there where HEARS names a head for it"""
+    mine, theirs, per, out = dict(cfg.outputs), dict(tutor.outputs), dict(ripmodels.CELL_HEADS), {}
+    for k, n in tutor.outputs:
+        if mine.get(k) != n:
+            continue
+        # a head's values by cell, [windows, frames, cells, values]: a pitch a cell, a frame's head one cell
+        a, b = (v[..., c.slice(k)].unflatten(-1, (per.get(k, n), -1)).transpose(-1, -2) for v, c in ((y, cfg), (z, tutor)))
+        if k in SHARES:
+            l = (b.softmax(-1) * (b.log_softmax(-1) - a.log_softmax(-1))).sum(-1)
+        elif k in LEVELS:
+            l = (torch.sigmoid(a) - torch.sigmoid(b)).square().mean(-1)
+        elif k == "cents":  # the offset in semitones, then the log of the error stated
+            l, spread = (a - b).abs().unbind(-1)
+        else:  # a yes or no: the cross-entropy to the teacher's level less the teacher's own to it, a mark weighing as in the labels' loss
+            level = torch.sigmoid(b)
+            l = F.binary_cross_entropy_with_logits(a, level, reduction="none") - F.binary_cross_entropy_with_logits(b, level, reduction="none")
+            l = (l * (1 + (positive(k) - 1) * level)).mean(-1)
+        w = (valid[..., None] * (torch.sigmoid(z[..., tutor.slice(HEARS[k])]) if HEARS.get(k) in theirs else 1.0)).expand_as(l)
+        out[k] = (l * w).sum() / w.sum().clamp(min=1)
+        if k == "cents":
+            out["spread"] = (spread * w).sum() / w.sum().clamp(min=1)
+    return out
+
+
+def pulled(mine: dict, theirs: dict, at: dict) -> torch.Tensor:
+    """how far what each layer of a narrowed model is fed (ripmodels.fed) lies from what its teacher's is on the channels
+    kept: the mean over the layers of each one's squared miss as a share of the teacher's own size"""
+    out = []
+    for name, x in mine.items():
+        if x.requires_grad and name in theirs:  # the first layer is fed the planes, the same for both
+            reads = ripmodels.LAID.get(name.split(".")[0], ("", ""))[1]
+            z = theirs[name][:, at[reads]] if reads in at else theirs[name]
+            out.append((x - z).square().sum() / z.square().sum().clamp(min=1e-12))
+    return sum(out) / max(len(out), 1)
 
 
 def shape(cfg) -> str:
@@ -1282,13 +1341,19 @@ class Rate:
 
 GROWN_WINDOWS = 8  # the windows of the first loops a grown start is read on and its long convolutions fitted to, a batch's at the default
 WIDENED = 1e-4  # the most a start made wider may move a value of a head, as audio reads it: the order its sums are taken in, no more
+NARROW_BATCHES = 8  # the run's first batches a narrower start is ranked and solved over: 64 windows at the default
+TEACH = 0.75  # a teacher's share of the loss against the labels' own
+INNER = 0.0  # the weight of what each layer of a narrowed model is fed, pulled toward its teacher's: none unless asked
 
 
-def moved(was, model, x: torch.Tensor) -> dict:
-    """how far each head of a start, was, is off in the model grown from it over the planes x: the largest difference of
-    any value of it, as audio reads it"""
+def moved(was, model, x: torch.Tensor, most: bool = True) -> dict:
+    """how far each head of a start, was, is off in the model made from it over the planes x, as audio reads it: the
+    largest difference of any value of it, or the root mean square of them all, of a pitch's cents its offsets', as the
+    error stated beside them is an exponent"""
     with torch.no_grad():
         a, b = (ripmodels.read(m(x), m.cfg) for m in (was, model))
+    if not most:
+        return {k: (b[k] - v)[..., :1, :].square().mean().sqrt().item() if k == "cents" else (b[k] - v).square().mean().sqrt().item() for k, v in a.items()}
     return {k: (b[k] - v).abs().max().item() for k, v in a.items()}
 
 
@@ -1341,6 +1406,11 @@ def main() -> None:
     ap.add_argument("--init", default="", help="start from this .pt's model weights, without its optimizer state (--carry carries it) or step: a training round's common start; a --checkpoint present wins. "
                     "A model whose heads, and a notes model's long convolutions, are the first of this run's grows, the optimizer fresh")
     ap.add_argument("--judge", default="", help="with --steps 0, the judge fitted through --init's model, its root's ripjudge.bin: written again beside --out for the wider model, whose heads say what the start's did, so a root of both rips as the start's")
+    ap.add_argument("--teacher", default="", help="a .pt of a trained model of this run's kind, of any shape, read once and never moved: it hears each batch, and the run's model is pulled toward its answer "
+                    "on every head both have, each in the form its loss scores it by, where a label asks nothing too")
+    ap.add_argument("--teach", type=float, help=f"with --teacher, its share of the loss against the labels' own: 0 the labels alone, 1 the teacher's answers alone ({TEACH:g} by default)")
+    ap.add_argument("--teach-inner", type=float, help=f"with --teacher, where --init made this run's model narrower from a model of its widths: the weight of a pull of what each layer is fed toward what "
+                    f"the teacher's is on the channels kept, beside its answers and the labels ({INNER:g} by default, no pull)")
     ap.add_argument("--carry", action="store_true", help="a pass that carries on from --init's checkpoint, or starts a chain without one: its optimizer's state and its rate's carried as well as its weights "
                     "(a checkpoint of weights alone starts the optimizer fresh), the held-out loops read before a step, and the rate following their readings by doc/rip-training.md §8 rather than "
                     "running a cosine from --lr: fine while the decoders gain, raised to --lr after 3 readings without a gain, fallen back when a raise does not pay")
@@ -1379,6 +1449,10 @@ def main() -> None:
         raise SystemExit("--carry with --probe: a probe holds the weights the rate moves")
     if args.wide is not None and (not args.carry or args.wide < 0):
         raise SystemExit(f"--wide {args.wide}: the passes before a wide one, 0 or more, of a pass that carries on (--carry)")
+    if not args.teacher and (args.teach is not None or args.teach_inner is not None):
+        raise SystemExit("--teach, --teach-inner: no --teacher whose answers they weigh")
+    if args.teach is not None and not 0 <= args.teach <= 1 or args.teach_inner is not None and args.teach_inner < 0:
+        raise SystemExit(f"--teach {args.teach} --teach-inner {args.teach_inner}: a share of the loss from 0 to 1, and a weight of 0 or more")
     if args.stop_at and not args.checkpoint:
         raise SystemExit(f"--stop-at {args.stop_at}: no --checkpoint for the next run to carry on from")
     if args.stop_at and (args.stop_at % args.every or not 0 < args.stop_at < args.steps):
@@ -1399,6 +1473,18 @@ def main() -> None:
     if resume and args.stop_at and ck["step"] >= args.stop_at:
         print(f"already at step {ck['step']}, at or past --stop-at {args.stop_at}: nothing trained", flush=True)
         return
+    # a teacher is another model of the run's kind: it hears the run's batches, so its frames and its planes are the run's
+    tutor, tk = None, torch.load(args.teacher, map_location="cpu") if args.teacher else None
+    if tk is not None:
+        if tk.get("layout") != ripmodels.LAYOUT:
+            raise SystemExit(ripmodels.refused(f"--teacher {args.teacher}", tk.get("layout")))
+        tutor, tk = ripmodels.shape(tk["cfg"]), tk["model"]
+        tutor.outputs, tutor.dilations = [tuple(h) for h in tutor.outputs], tuple(tutor.dilations)
+        kind = lambda c: "notes" if c.channels == ripmodels.STACK_CHANNELS else "frame"
+        if (kind(tutor), ripmodels.planes(tutor)) != (kind(cfg), planes):
+            raise SystemExit(f"--teacher {args.teacher} is a {kind(tutor)} model of {ripmodels.planes(tutor)} planes, and this run's a {kind(cfg)} model of {planes}: a teacher hears each batch its run's model hears")
+        if not [k for k, n in tutor.outputs if dict(cfg.outputs).get(k) == n]:
+            raise SystemExit(f"--teacher {args.teacher}: its heads {'+'.join(k for k, _ in tutor.outputs)} are none of this run's, so it has no answer to pull toward")
     had = None
     if ck is not None and "cfg" in ck:
         had = ripmodels.shape(ck["cfg"])  # a setting newer than the checkpoint takes the value it was built with
@@ -1414,20 +1500,29 @@ def main() -> None:
     # head's rows by its name, a new head's rows fresh, a head this run lacks left behind, a new long convolution
     # started to hand its cells on; a model in towers grows only by the heads after its last. One of narrower layers
     # is made wider first, saying what it said
-    grown, wider = False, {}
+    grown, wider, narrower = False, {}, {}
     if had is not None and not resume and asdict(had) != asdict(cfg):
         if had.channels == cfg.channels:
             try:
-                wider = ripmodels.wider(had, cfg)
+                wider, narrower = ripmodels.wider(had, cfg), ripmodels.narrower(had, cfg)
             except ValueError as err:
                 raise SystemExit(f"{start}: {err}")
-        rest = lambda c: {k: v for k, v in asdict(c).items() if k not in ("outputs", "dilations", *wider)}
+        rest = lambda c: {k: v for k, v in asdict(c).items() if k not in ("outputs", "dilations", *wider, *narrower)}
         longs = cfg.dilations[:len(had.dilations)] if args.pitchnet else cfg.dilations  # a frame model has none
         sizes = dict(cfg.outputs)
         heads = all(sizes.get(k, n) == n for k, n in had.outputs) if args.pitchnet or not towers else had.outputs == cfg.outputs[:len(had.outputs)]
         grown = rest(had) == rest(cfg) and heads and had.dilations == longs
     if args.judge and (args.steps or not wider):
         raise SystemExit(f"--judge {args.judge}: a start's judge is carried to a wider --init before a step, --steps 0; after one it is fitted anew")
+    if narrower and args.probe is not None:
+        raise SystemExit(f"--probe with {start} made narrower: a probe holds its start's weights, and a narrower start's are solved again")
+    # the channels of a wider model this run's are, where --init makes it narrower or its start was made so: kept by
+    # width, of a model of the widths named, which the checkpoint keeps; a teacher of those widths can pull what each layer is fed
+    kept = None if ck is None or wider else ck.get("narrowed") or (narrower and {"of": {k: getattr(had, k) for k in ripmodels.sized(had)}}) or None
+    inner = tutor is not None and kept is not None and all(getattr(tutor, k) == n for k, n in kept["of"].items())
+    if args.teach_inner and not inner:
+        raise SystemExit(f"--teach-inner {args.teach_inner}: this run's model is not made narrower from a model of --teacher's widths, so no channel of the teacher's is its own")
+    teach, inner = (TEACH if args.teach is None else args.teach) if tutor is not None else 0.0, (INNER if args.teach_inner is None else args.teach_inner) if inner else 0.0
     # refused before the corpus loads: load_state_dict names only a tensor's size,
     # and takes another head count or window without a word
     if ck is not None and ck.get("cfg") != asdict(cfg) and not grown:
@@ -1465,23 +1560,24 @@ def main() -> None:
     step, best_loss, best_step, best_state = 0, float("inf"), 0, None
     validated = (float("inf"), 0, None, None)  # the best validation loss, its step, its weights and the held-out loss there
     rate = Rate(model, opt, args.lr, args.steps, args.every, STALL if args.wide is None else args.wide, heads) if args.carry else None
-    if resume:
-        model.load_state_dict(ck["model"])
-        opt.load_state_dict(ck["opt"])
-        step = ck["step"]
-        best_loss, best_step, best_state = ck.get("best", (best_loss, best_step, best_state))
-        validated = ck.get("validated", validated)
-        if rate:
-            rate.load(ck["rate"], whole=True)
-        print(f"resumed at step {step}")
-    elif grown:
+
+    def begin() -> None:
+        """--init's weights made this run's: its layers wider or narrower, its heads and its long convolutions grown, and
+        the line that says how far that moved each head"""
         try:
-            state = ripmodels.widened(model, had, ck["model"], args.seed) if wider else ck["model"]
-            model.load_state_dict(ripmodels.carried(model, replace(had, **wider), state))
+            if narrower:  # on the processor, over the windows of the run's first batches
+                heard = torch.cat([build(stream(args.seed, args.shard_seed, k))[0] for k in range(NARROW_BATCHES)])
+                state, cut = ripmodels.narrowed(had, {k: v.cpu() for k, v in ck["model"].items()}, narrower, heard)
+                kept["kept"] = {k: kept["kept"][k].cpu()[v] if "kept" in kept else v for k, v in cut.items()}
+            else:
+                state = ripmodels.widened(model, had, ck["model"], args.seed) if wider else ck["model"]
+            model.load_state_dict(ripmodels.carried(model, replace(had, **wider, **narrower), state))
         except ValueError as err:
             raise SystemExit(f"{start}: {err}")
         fresh, gone = [h for h, _ in cfg.outputs if h not in dict(had.outputs)], [h for h, _ in had.outputs if h not in dict(cfg.outputs)]
-        grew = [f"made wider: {', '.join(f'{k} {getattr(had, k)} to {n}' for k, n in wider.items())}"] if wider else []
+        grew = [f"made {how}: {', '.join(f'{k} {getattr(had, k)} to {n}' for k, n in to.items())}" for how, to in (("wider", wider), ("narrower", narrower)) if to]
+        if narrower:
+            grew[0] += f", the channels that stay ranked and each layer solved again over {len(heard)} windows of its first batches"
         if fresh:
             grew.append(f"its heads but {', '.join(fresh)}, which start fresh")
         if gone:
@@ -1495,9 +1591,10 @@ def main() -> None:
         # both on the processor, where audio reads a model: a card's convolutions round to TF32, two widths of one model 0.002 apart
         now, was = copy.deepcopy(model).cpu(), ripmodels.build(replace(had, outputs=[h for h in cfg.outputs if h[0] in dict(had.outputs)]))
         was.load_state_dict(ripmodels.carried(was, had, ck["model"]))
-        off = moved(was, now, x)
+        off = moved(was, now, x, not narrower)
         most, bound = max(off, key=off.get), wider and cfg.dilations == had.dilations  # a long convolution's start is a fit, its miss said above
-        print("before a step each head is off the start's, as audio reads it, by " + " ".join(f"{k} {v:.1e}" for k, v in off.items()) + (f", of {WIDENED:g} a wider start may be" if bound else ""))
+        print("before a step each head is off the start's, as audio reads it, by " + " ".join(f"{k} {v:.1e}" for k, v in off.items())
+              + (f", of {WIDENED:g} a wider start may be" if bound else ", in the root mean square" if narrower else ""))
         if off[most] > WIDENED and (bound or args.judge):
             raise SystemExit(f"{start}: made this run's, its {most} is off by {off[most]:.1e}, over the {WIDENED:g} a wider start may be")
         if args.judge:
@@ -1508,7 +1605,20 @@ def main() -> None:
                 raise SystemExit(f"--judge {args.judge}: {err}")
             print(f"wrote {ruled}: {args.judge}, which rules the wider model as it did the start")
         if rate:
-            print(f"carried on, the optimizer fresh as the model grew: {rate.load(ck.get('rate'))}")
+            print(f"carried on, the optimizer fresh as the model {'was made narrower' if narrower else 'grew'}: {rate.load(ck.get('rate'))}")
+
+    if resume:
+        model.load_state_dict(ck["model"])
+        opt.load_state_dict(ck["opt"])
+        step = ck["step"]
+        best_loss, best_step, best_state = ck.get("best", (best_loss, best_step, best_state))
+        validated = ck.get("validated", validated)
+        if rate:
+            rate.load(ck["rate"], whole=True)
+        print(f"resumed at step {step}")
+    elif grown:
+        if not narrower:  # a narrower start is made once the run's batches can be drawn
+            begin()
     elif ck is not None:
         model.load_state_dict(ck["model"])
         print(f"started from {args.init}")
@@ -1641,11 +1751,24 @@ def main() -> None:
             return rng.choices(drums, cum_weights=by_drums)[0]
         return rng.choice(loops)
 
+    build = lambda rng: batch(draw, args.window, args.batch, rng, planes, channel, channel_share, pick, args.shuffle)
+    if narrower:
+        begin()
     if rate and step == 0:  # the start read on this pass's held-out loops, which every reading after is judged against
         score()
+    teacher = None
+    if tutor is not None and (teach or inner):
+        teacher = ripmodels.build(tutor).to(args.device).eval()
+        teacher.load_state_dict(tk)
+        teacher.requires_grad_(False)
+        both = [k for k, n in tutor.outputs if dict(cfg.outputs).get(k) == n]
+        print(f"taught by {args.teacher}, {sum(p.numel() for p in teacher.parameters())} weights: its answers {teach:g} of the loss against the labels' {1 - teach:g}, on its {', '.join(both)}"
+              + (f"; what each layer is fed pulled toward what the teacher's is on the channels kept, at {inner:g}" if inner else ""))
+        if inner:
+            mine, theirs = ripmodels.fed(model), ripmodels.fed(teacher)
+            at = {k: v.to(args.device) for k, v in ripmodels.kept_at(tutor.wide, kept["kept"]).items()}
     # Processes, since a batch is Python holding the interpreter's lock; forked, they share the corpora's pages until a
     # write copies one, and the collector, frozen while they fork, writes to no header of theirs
-    build = lambda rng: batch(draw, args.window, args.batch, rng, planes, channel, channel_share, pick, args.shuffle)
     loader = torch.utils.data.DataLoader(Batches(build, args.seed, args.shard_seed), batch_size=None, sampler=range(step, args.stop_at or args.steps),
                                          num_workers=args.builders, prefetch_factor=2, multiprocessing_context="fork")
     gc.freeze()
@@ -1656,7 +1779,18 @@ def main() -> None:
         lr = rate.at(step) if rate else args.lr * 0.5 * (1 + math.cos(math.pi * step / args.steps))  # the readings' rate, or a cosine to zero
         for g in opt.param_groups:
             g["lr"] = lr
-        l = losses(model, fr, t)
+        if teacher is None:
+            l = losses(model, fr, t)
+        else:  # the labels' losses, then the teacher's answers and what its layers are fed, each at its weight
+            y = model(fr)
+            l = losses(model, fr, t, y)
+            with torch.no_grad():
+                z = teacher(fr)
+            if teach:
+                l["teacher"] = total(taught(cfg, y, tutor, z, t["valid"]))
+            if inner:
+                l["inner"] = pulled(mine, theirs, at)
+            l["total"] = (1 - teach) * l["total"] + teach * l.get("teacher", 0.0) + inner * l.get("inner", 0.0)
         opt.zero_grad()
         l["total"].backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -1676,7 +1810,8 @@ def main() -> None:
                 # frames heard, the heads and the window showing in no tensor; the best held-out
                 # and validation steps, so a resumed run, or one run again once done, still exports its pick; the rate's
                 torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "step": step, "layout": ripmodels.LAYOUT, "cfg": asdict(cfg),
-                            "best": (best_loss, best_step, best_state), "validated": validated, **({"rate": rate.state()} if rate else {})}, args.checkpoint)
+                            "best": (best_loss, best_step, best_state), "validated": validated, **({"rate": rate.state()} if rate else {}),
+                            **({"narrowed": kept} if kept else {})}, args.checkpoint)
     if args.stop_at:  # the pass is not over: the next run carries it on from the checkpoint
         print(f"stopped at step {step}, its checkpoint written; nothing exported", flush=True)
         return

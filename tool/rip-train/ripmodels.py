@@ -8,7 +8,7 @@ from __future__ import annotations
 import functools
 import math
 import struct
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 import numpy as np
 import torch
@@ -517,18 +517,32 @@ LAID = {"reduce": ("reduce", ""), "wide": ("wide", "reduce"), "cells": ("cell", 
         "o": ("dim", "head"), "up": ("parts", "dim"), "depth": ("dim", ""), "down": ("dim", "dim"), "ff1": ("gated", "dim"), "ff2": ("dim", "ffn"), "out": ("", "dim")}
 
 
+def sized(cfg: Config) -> tuple:
+    """the widths a model of this shape is made wider or narrower by: a notes model's three, a frame model's own and its feed-forward's"""
+    return ("reduce", "wide", "cell") if cfg.channels == STACK_CHANNELS else ("dim", "ffn")
+
+
 def wider(had: Config, cfg: Config) -> dict:
-    """the widths a run of cfg makes a start of the shape had wider by, each as the run's: a notes model's three, a frame
-    model's own and its feed-forward's. ValueError where a wider model could not say what the start says"""
-    grow = {k: getattr(cfg, k) for k in (("reduce", "wide", "cell") if cfg.channels == STACK_CHANNELS else ("dim", "ffn")) if getattr(cfg, k) != getattr(had, k)}
-    for k, n in grow.items():
-        if n < getattr(had, k):
-            raise ValueError(f"its {k} of {getattr(had, k)} is over this run's {n}: a start is made wider, never narrower")
+    """the widths a run of cfg makes a start of the shape had wider by, each as the run's. ValueError where a wider model
+    could not say what the start says"""
+    grow = {k: getattr(cfg, k) for k in sized(cfg) if getattr(cfg, k) > getattr(had, k)}
     if "dim" in grow and had.heads != cfg.heads:
         raise ValueError(f"its dim of {had.dim} to {cfg.dim} with its {had.heads} heads made {cfg.heads}: a head leans on nearer frames by its place among them, so others say something else")
     if "dim" in grow and cfg.dim % had.dim:
         raise ValueError(f"its dim of {had.dim} to {cfg.dim} is no whole multiple: a norm runs over it, whose mean and spread stay only where every channel has as many copies")
     return grow
+
+
+def narrower(had: Config, cfg: Config) -> dict:
+    """the widths a run of cfg makes a start of the shape had narrower by, each as the run's: a notes model's alone.
+    ValueError for a frame model's, and for a start the run would make wider as well"""
+    cut = {k: getattr(cfg, k) for k in sized(cfg) if getattr(cfg, k) < getattr(had, k)}
+    for k, n in cut.items():
+        if cfg.channels != STACK_CHANNELS:
+            raise ValueError(f"its {k} of {getattr(had, k)} is over this run's {n}: a notes model is made narrower, a frame model never, as a norm runs over its width")
+    if cut and (grow := wider(had, cfg)):
+        raise ValueError(f"its {', '.join(cut)} over this run's and its {', '.join(grow)} under: a start is made wider or narrower, one a run")
+    return cut
 
 
 def widened(model: nn.Module, had: Config, state: dict, seed: int) -> dict:
@@ -559,6 +573,165 @@ def widened(model: nn.Module, had: Config, state: dict, seed: int) -> dict:
             v = torch.zeros(len(v), *new.shape[1:]).scatter_(1, to, v)
         out[k] = new.index_copy(0, at[gives], v) if gives and len(v) < len(new) else v
     return out
+
+
+NARROW_PLACES = 2048  # of a window's outputs of a layer, those drawn to solve it again over
+NARROW_HOLD = 1e-3  # how strongly a layer solved again is held to the weights it had, against the size of what it is fed
+RESIDUAL = ("near", "long", "frame2")  # a notes model's layers that add what they are fed back before their GELU
+
+
+def fed(model: nn.Module) -> dict:
+    """what each layer of a model is fed at its last forward, by the layer's name: what the layer before it hands on"""
+    seen = {}
+    for name, layer in model.named_modules():
+        if isinstance(layer, (nn.Conv1d, nn.Conv2d, nn.Linear)):
+            layer.register_forward_pre_hook(lambda _, args, name=name: seen.__setitem__(name, args[0]))
+    return seen
+
+
+def kept_at(wide: int, kept: dict) -> dict:
+    """where the channels kept of a notes model's each width lie in it, and in the regions its frame path pools a wide
+    layer of `wide` channels to, each plane's scalar after them"""
+    at = {k: torch.as_tensor(v) for k, v in kept.items()}
+    at["regions"] = torch.cat([(at["wide"][:, None] * 16 + torch.arange(16)).flatten(), 16 * wide + torch.arange(STACK_PLANES)])
+    return at
+
+
+def cut(state: dict, at: dict) -> dict:
+    """a notes model's weights with the channels at alone: of each layer those it gives and those it reads"""
+    out = {}
+    for k, v in state.items():
+        gives, reads = LAID.get(k.split(".")[0], ("", ""))
+        v = v[at[gives]] if gives in at else v
+        out[k] = v[:, at[reads]] if reads in at and k.endswith(".weight") else v
+    return out
+
+
+def patches(x: torch.Tensor, layer: nn.Module, at: tuple) -> torch.Tensor:
+    """what a convolution reads of what it is fed, x of one window, for its outputs at (frames, places): a row an output,
+    its channels' taps as the layer's weight lays them"""
+    kernel, stride, pad, apart = (tuple(v) + fill * (2 - len(v)) for v, fill in ((layer.kernel_size, (1,)), (layer.stride, (1,)), (layer.padding, (0,)), (layer.dilation, (1,))))
+    x = F.pad(x[0] if x.dim() == 4 else x[0][..., None], (pad[1], pad[1], pad[0], pad[0]))
+    t = at[0][:, None] * stride[0] + torch.arange(kernel[0]) * apart[0]
+    f = at[1][:, None] * stride[1] + torch.arange(kernel[1]) * apart[1]
+    return x[:, t[:, :, None], f[:, None, :]].transpose(0, 1).flatten(1)
+
+
+def drawn(y: torch.Tensor, g: torch.Generator) -> tuple:
+    """NARROW_PLACES of a window's outputs of a layer, y, drawn from g, as (frames, places), and y at them, a row each"""
+    y = y[0] if y.dim() == 4 else y[0][..., None]
+    i = torch.randperm(y.shape[1] * y.shape[2], generator=g)[:NARROW_PLACES]
+    at = (i // y.shape[2], i % y.shape[2])
+    return at, y[:, at[0], at[1]].T
+
+
+def ranked(old: nn.Module, widths: dict, planes: torch.Tensor) -> dict:
+    """the channels of a notes model's each width that stay, as many as widths names and every one of a width it does not:
+    from the heads back and a channel at a time, one that nothing on the way to a head reads goes, then the one that
+    leaves its readers least off once each is solved again without it by least squares over the planes, as a share of
+    what the reader gives, a reader's outputs counting only while their own channel stays"""
+    cfg, was, g, grams = old.cfg, fed(old), torch.Generator().manual_seed(0), {}
+    convs = {k: m for k, m in old.named_modules() if isinstance(m, (nn.Conv1d, nn.Conv2d)) and LAID.get(k.split(".")[0], ("", ""))[1]}
+    with torch.no_grad():
+        for x in planes:
+            old(x[None])
+            for name, layer in convs.items():  # what each is fed times itself over drawn outputs, a one after its taps
+                places, y = drawn(layer(was[name]), g)
+                p = torch.cat([patches(was[name], layer, places), torch.ones(len(y), 1)], 1).double()
+                grams[name] = grams.get(name, 0) + p.T @ p
+    kept = {k: torch.arange(getattr(cfg, k)) for k in sized(cfg)}
+    for width in [k for k in reversed(sized(cfg)) if k in widths]:
+        live, readers = torch.ones(getattr(cfg, width), dtype=torch.bool), []
+        for name, layer in convs.items():
+            gives, reads = LAID[name.split(".")[0]]
+            if width != ("wide" if reads == "regions" else reads):
+                continue
+            a, taps = grams[name], layer.weight[0, 0].numel() * (16 if reads == "regions" else 1)  # a channel's columns: its taps, of each region
+            w = torch.cat([layer.weight.flatten(1).T, layer.bias[None]]).double()  # solved over every channel, a layer is its own weights
+            hold = torch.diag(torch.cat([(1e-6 * a.diagonal()[:-1].mean()).expand(len(a) - 1), a.new_zeros(1)]))
+            counts = live if gives == width else torch.zeros(w.shape[1], dtype=torch.bool).index_fill_(0, kept.get(gives, torch.arange(w.shape[1])), True)
+            readers.append([torch.linalg.inv(a + hold), w, (w * (a @ w)).sum(0) - (a[-1] @ w) ** 2 / a[-1, -1], counts, taps])
+        read, more = ~live, True  # the channels an output that counts reads, a reader of their own width's only once it is read itself
+        while more:
+            was_read = read.clone()
+            for _, w, _, counts, taps in readers:
+                on = counts & read if counts is live else counts
+                read = read | (w[:len(live) * taps].unflatten(0, (-1, taps))[:, :, on].abs().sum((1, 2)) > 0)
+            more = not torch.equal(read, was_read)
+        while int(live.sum()) > widths[width]:
+            at, off = live.nonzero()[:, 0], 0
+            for inverse, w, gave, counts, taps in readers:
+                cols = at[:, None] * taps + torch.arange(taps)
+                left = torch.einsum("lpo,lpq,lqo->lo", w[cols], torch.linalg.inv(inverse[cols[:, :, None], cols[:, None, :]]), w[cols])
+                off = off + left[:, counts].sum(1) / gave[counts].sum()
+            gone = int(at[~read[at]][0] if not read[at].all() else at[off.argmin()])
+            for reader in readers:  # each reader solved again without it, and what it is fed with it
+                inverse, w, cols = reader[0], reader[1], gone * reader[4] + torch.arange(reader[4])
+                step = inverse[:, cols] @ torch.linalg.inv(inverse[cols][:, cols])
+                reader[0], reader[1] = inverse - step @ inverse[cols], w - step @ w[cols]
+            live[gone] = False
+        kept[width] = live.nonzero()[:, 0]
+    return kept
+
+
+def reread(w: torch.Tensor, p: torch.Tensor, y: torch.Tensor, cfg: Config) -> torch.Tensor:
+    """w, a notes convolution's weights solved to give the scores y of what it is fed, p, a row a cell, a one after its
+    channels: solved on from there until what audio reads of its scores (read) is nearest what it reads of y in the mean
+    square, a head as much as another, of a pitch's cents the offset alone"""
+    heads = replace(cfg, outputs=cell_heads(cfg))
+    want, w = read(y[None], heads), w.clone().requires_grad_()
+    fit = torch.optim.LBFGS([w], max_iter=200, line_search_fn="strong_wolfe")
+
+    def miss() -> torch.Tensor:
+        fit.zero_grad()
+        got = read((p @ w)[None], heads)
+        m = sum((got[k] - v)[..., :1 if k == "cents" else None, :].square().mean() for k, v in want.items())
+        m.backward()
+        return m
+    with torch.enable_grad():
+        fit.step(miss)
+    return w.detach()
+
+
+def narrowed(had: Config, state: dict, widths: dict, planes: torch.Tensor) -> tuple:
+    """state, of a notes model of the shape had, for one of the narrower widths, and the channels of the start's each width
+    keeps, the first ranked (ranked) over the planes, a window each. Every convolution then fed something else is solved
+    again in the model's order, by least squares from the weights it had, so that fed what the narrower model carries it
+    gives what the start gave there on the channels kept, the heads' own then by what audio reads of it (reread)"""
+    old = build(had).eval()
+    old.load_state_dict(state)
+    kept = ranked(old, widths, planes)
+    at = kept_at(had.wide, kept)
+    new = build(replace(had, **widths)).eval()
+    new.load_state_dict(cut(state, at))
+    was, now, g = fed(old), fed(new), torch.Generator().manual_seed(0)
+    with torch.no_grad():
+        for name, layer in new.named_modules():
+            if not isinstance(layer, (nn.Conv1d, nn.Conv2d)) or name == "reduce":  # the first reads the stack, which no width changes
+                continue
+            (gives, reads), source, back = LAID.get(name.split(".")[0], ("", "")), old.get_submodule(name), name.split(".")[0] in RESIDUAL
+            A, B, rows = None, None, []
+            for x in planes:
+                old(x[None]), new(x[None])
+                a, b = was[name], now[name]
+                if A is None and torch.equal(b, a[:, at[reads]] if reads in at else a):  # fed what the start's is: left as it was
+                    break
+                y = source(a) + a if back else source(a)
+                y = (y[:, at[gives]] if gives in at else y) - (b if back else 0)
+                places, y = drawn(y, g)
+                p = torch.cat([patches(b, layer, places), torch.ones(len(y), 1)], 1).double()
+                A, B = (0 if A is None else A) + p.T @ p, (0 if B is None else B) + p.T @ y.double()
+                rows += [(p, y.double())] if layer is new.notes else []
+            if A is None:
+                continue
+            w = torch.cat([layer.weight.flatten(1).T, layer.bias[None]]).double()
+            hold = torch.diag(torch.cat([(NARROW_HOLD * A.diagonal()[:-1].mean()).expand(len(A) - 1), A.new_zeros(1)]))
+            w = w + torch.linalg.solve(A + hold, B - A @ w)
+            if rows:
+                w = reread(w, torch.cat([p for p, _ in rows]), torch.cat([y for _, y in rows]), new.cfg)
+            layer.weight.copy_(w[:-1].T.reshape(layer.weight.shape))
+            layer.bias.copy_(w[-1])
+    return new.state_dict(), kept
 
 
 def carried(model: nn.Module, had: Config, state: dict) -> dict:

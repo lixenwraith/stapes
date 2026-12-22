@@ -39,7 +39,8 @@ training](doc/rip-training.md) says how the corpora take them:
   MIDI Dataset" (Callender, Hawthorne and Engel, 2020, arXiv:2004.00188), as
   its page asks to be cited. Its recordings are labeled by their MIDI file's
   hits, each moved onto its sound and one that draws none left out; its train
-  split trains the drums and its test split measures them.
+  split trains the drums, its test split and 58 recordings of its validation
+  split measure them.
 - **StemGMD** v1.0.0, by Alessandro Ilic Mezza, Riccardo Giampiccolo, Alberto
   Bernardini and Augusto Sarti, <https://doi.org/10.5281/zenodo.7860223> and
   <https://doi.org/10.5281/zenodo.7882857>, CC BY 4.0, introduced in "Toward
@@ -139,31 +140,32 @@ training](doc/rip-training.md) says how the corpora take them:
   depths, the MIDI files their notes. Not fetched yet: they are to train; its
   four pieces, played from Saarland Music Data's MIDI, stay out.
 - **KRAISLER** v1.0, by Hyemi Kim, Jiyun Park, Sein Lee, Taegyun Kwon, Sunjae
-  Won and Juhan Nam, <https://doi.org/10.5281/zenodo.21082251>, CC BY 4.0,
-  introduced in "KRAISLER: A Multi-Track Dataset of Piano and Violin Duet
-  Recordings for Music Information Retrieval Research" (Kim et al.,
-  Transactions of the International Society for Music Information Retrieval
-  9(1), 2026, doi:10.5334/tismir.338), as its record asks to be cited. A
-  pianist and a violinist play excerpts of twenty classical pieces live in
-  two isolated rooms: each instrument's stem alone, the piano's notes a
-  Disklavier's MIDI and the violin's annotated. The violin's stem is to train
-  with its notes, some excerpts held out to measure; five stay out, their music
-  or its arrangement still under copyright in Europe.
+  Won and Juhan Nam, <https://doi.org/10.5281/zenodo.21082251>, CC BY 4.0, its
+  record adding that it may not be used for commercial purposes, introduced in
+  "KRAISLER: A Multi-Track Dataset of Piano and Violin Duet Recordings for Music
+  Information Retrieval Research" (Kim et al., Transactions of the International
+  Society for Music Information Retrieval 9(1), 2026, doi:10.5334/tismir.338),
+  as its record asks to be cited. It is used here as a non-commercial set. A
+  pianist and a violinist play excerpts of twenty classical pieces live in two
+  isolated rooms: each instrument's stem alone, the piano's notes a Disklavier's
+  MIDI and the violin's annotated. The violin's stem trains with its notes, some
+  excerpts held out to measure; five stay out, their music or its arrangement
+  still under copyright in Europe.
 - **ChoraleBricks** v1.1.0, by Stefan Balke, Axel Berndt and Meinard Müller,
   <https://doi.org/10.5281/zenodo.20849469>, CC BY 4.0, introduced in
   "ChoraleBricks: A Modular Multitrack Dataset for Wind Music Research" (Balke,
   Berndt and Müller, Transactions of the International Society for Music
   Information Retrieval 8(1), 2025, doi:10.5334/tismir.252), as its record asks
   to be cited. Eleven players record ten chorales on thirteen wind instruments,
-  each part alone, its notes and pitch annotated. Its parts are to train with
-  them, some chorales and instruments held out to measure; its sheet music stays
-  out.
+  each part alone, its notes and pitch annotated. Its parts train with them,
+  some chorales and instruments held out to measure; its sheet music stays out.
 - **The MDS Dataset** v1.0.0, by Lukáš Samuel Marták, Patricia Hu and Gerhard
   Widmer, <https://doi.org/10.5281/zenodo.17467279>, CC BY 4.0, introduced in
   "Sound and Music Biases in Deep Music Transcription Models: A Systematic
   Analysis" (EURASIP Journal on Audio, Speech, and Music Processing, 2025,
-  doi:10.1186/s13636-025-00428-z). Its Random subset, generated sequences of
-  up to 24 notes at once played by a Yamaha Disklavier, only measures.
+  doi:10.1186/s13636-025-00428-z). Not fetched yet: its Random subset,
+  generated sequences of up to 24 notes at once played by a Yamaha Disklavier,
+  is only to measure.
 
 The sets below are non-commercial:
 
@@ -184,10 +186,13 @@ The sets below are non-commercial:
   2003), with "The Story Behind the RWC Music Database" (TISMIR 2025,
   doi:10.5334/tismir.261) and "RWC Revisited: Towards a Community-Driven MIR
   Corpus" (TISMIR 2026, doi:10.5334/tismir.326), as its record asks to be
-  cited. Pop, jazz, classical and genre pieces recorded for the database, whole
-  mixes, its notes MIDI files that karaoke transcribers wrote after production,
-  aligned to the audio in 2026. Not fetched yet: its mixes are to train with
-  those notes placed, some pieces held out to measure.
+  cited. Pop, jazz, classical, royalty-free and genre pieces recorded for the
+  database, whole mixes, some of their players live and others sequenced, its
+  notes MIDI files that karaoke transcribers wrote after production, from the
+  AIST annotations ("AIST Annotation for the RWC Music Database", Goto, ISMIR
+  2006), aligned to the audio again in 2026 by Johannes Zeitler and Stefan Balke
+  (<https://github.com/rwc-music/rwc-annotations>, CC BY-NC 4.0). Its mixes are
+  to train with those notes placed, some pieces held out to measure.
 - **PianoVAM** v1.2, by Yonghyun Kim, Junhyung Park, Joonhyung Bae, Kirak Kim,
   Taegyun Kwon, Alexander Lerch and Juhan Nam,
   <https://huggingface.co/datasets/PianoVAM/PianoVAM_v1>, CC BY-NC 4.0,

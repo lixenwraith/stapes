@@ -1539,3 +1539,40 @@ proves wrong or that a document now states, and link the document instead.
   (`audio`'s `Samples`); `rows ... from <corpus dir>` passes such loops by
   itself. `pipeline.sh` leaves them out where it lists a corpus directory
   (`listed`), by the WAV's own byte rate.
+- **A ranking of channels is judged after the layers are solved again, never by the
+  cut alone.** On the notes model in use made narrower to half its widths, with no
+  training, over stretches kept aside: the channels whose first-order loss moves the
+  run's loss least (each one's gate's gradient) left the bare cut nearest the start
+  and, once every layer was solved again, 17 of 288 strikes found; ranked by their
+  weights' size times their sound's, 100; by what their readers cannot make up for
+  without them (`ripmodels.ranked`), 161. The start itself found 239. All three left
+  the notes' own layer 0.16 of its size off: that figure does not tell them apart.
+- **A narrower start is made after the corpora load, a wider one before.** It hears
+  the run's first batches, which take the run's whole recipe (`--extra`, `--over`,
+  the channel), so its two lines print after the corpora's and before the first
+  step, and `--probe`, which holds weights the narrowing replaces, is refused with
+  it. A check that looks for `started from` before the corpora's lines misses it.
+- **`--steps 0` writes a narrower start's weight file and no checkpoint**, as with
+  any start: the channels kept are written at the first checkpoint, so a model made
+  narrower with no step can be ripped, and not started from or taught inside.
+- **`ripmodels.fed`'s hooks go with a copy of the model**: `copy.deepcopy` keeps the
+  same closures, so the copy's forward writes into the original's signals. The run
+  hooks its model and its teacher last, after the start's copy is read.
+- **A teacher's pull weighs a mark as the labels' loss does, or it teaches silence.**
+  A strike is one cell in hundreds, and the labels' loss weighs it twenty times a
+  silent one. Pulled by a divergence that weighed every cell alike, a notes model
+  taught by its teacher's answers alone had found four strikes in a thousand at a
+  bar of a half after 900 steps, where the labels alone had found two in three.
+  `taught` weighs a cell by 1 + (w - 1) of the teacher's level there, whose least
+  is still at the teacher's answer; the labels' own weighted form, given a soft
+  target, is least elsewhere.
+- **A teacher's pull reads zero where the model says what the teacher says**: each
+  head's cross-entropy is less the teacher's own, so `teacher` in a training line
+  is a distance, comparable from head to head, and no floor of its own hides a
+  model that has arrived. At `--teach 1` the labels' losses are still worked out
+  and printed, at no weight.
+- **A random model is a weak fixture for a narrowing.** Its scores move 0.02 to
+  0.05 with the sound, so solved again one head can tie with the bare cut: the
+  test reads the heads audio reads in the mean square over them. A start made
+  wider and narrowed back is the exact one: its new channels are read at zero,
+  so they go first and every head lands within a ten-millionth.

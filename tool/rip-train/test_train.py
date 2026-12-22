@@ -1287,12 +1287,13 @@ class TheWidths(unittest.TestCase):
                 self.assertFalse(any(torch.equal(still[k], v) for k, v in whole.items() if k.endswith("weight")))
 
     def test_a_start_that_would_say_something_else_is_refused_by_why(self):
-        """--init of a model wider than the run's, or of another dim where the run's is no whole multiple of it or its
-        heads are other, is refused by the width and why, before the corpus is read"""
+        """--init of a frame model wider than the run's, of a notes model the run would make wider in one width and narrower
+        in another, or of another dim where the run's is no whole multiple of it or its heads are other, is refused by the
+        width and why, before the corpus is read"""
         frame, notes = self.FRAME[0], self.NOTES[0]
         for shape, widths, told, why in (
-                (notes, dict(cell=3), ("--pitchnet", "--reduce", "2", "--span", "4"), "its cell of 4 is over this run's 3"),
-                (frame, dict(dim=4), self.FRAME[2], "its dim of 8 is over this run's 4"),
+                (notes, dict(cell=3, reduce=3), ("--pitchnet", "--span", "4"), "its cell over this run's and its reduce under: a start is made wider or narrower, one a run"),
+                (frame, dict(dim=4), self.FRAME[2], "its dim of 8 is over this run's 4: a notes model is made narrower, a frame model never"),
                 (frame, dict(dim=12), self.FRAME[2], "its dim of 8 to 12 is no whole multiple"),
                 (frame, dict(dim=16, heads=4), self.FRAME[2], "its dim of 8 to 16 with its 2 heads made 4")):
             with self.subTest(why):
@@ -1351,6 +1352,190 @@ class TheWidths(unittest.TestCase):
             self.widen("towers", "none", dict(dim=16), ("--towers", ",".join(f"{n}:{h}" for n, h in self.TOWERS)), "--judge", self.at("judge.bin"), steps=0)
         self.assertIn("a model in towers has an output layer in each", str(err.exception))
         self.assertFalse(os.path.exists(self.at("ripjudge.bin")))
+
+
+class TheNarrowerStart(unittest.TestCase):
+    """--init makes a notes model of wider layers than the run's narrower: of each width the channels that carry most to
+    their readers stay, and each layer fed something else by it is solved again over the run's first batches"""
+
+    WIDE, NARROW = dict(NOTES, outputs=ripmodels.PITCHNET_HEADS, reduce=4, wide=6, cell=8), dict(reduce=3, span=4, cell=6)
+    start, grown = TheWidths.start, TheWidths.grown
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.at = lambda name: os.path.join(self.dir.name, name)
+        kind(self.dir.name, 1, loops=4)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def narrow(self, start: str, name: str, *flags, widths=None, steps=1) -> str:
+        """a run from start at the narrower widths, or those given, its checkpoint and file name"""
+        return run("--corpus", self.dir.name, "--pitchnet", *(w for k, v in (widths or self.NARROW).items() for w in (f"--{k}", str(v))), "--init", self.at(start + ".pt"),
+                   "--checkpoint", self.at(name + ".pt"), "--out", self.at(name + ".bin"), *flags, steps=steps)
+
+    def test_a_start_narrowed_twice_is_the_same_to_the_bit_and_names_the_channels_it_kept(self):
+        """Two runs from one checkpoint, corpus and seed make the same narrower start, every tensor to the bit, and another
+        seed, whose first batches are others, another. Its checkpoint names the channels of the start's each width its own
+        are: its first layer, which reads the stack, is the start's rows of them, and its frame layer, fed by a layer no
+        width changes, the start's own."""
+        start = self.start("wide", self.WIDE).state_dict()
+        for name, seed in (("once", "1"), ("again", "1"), ("other", "2")):
+            self.narrow("wide", name, "--lr", "0", "--seed", seed)
+        once, again, other = (torch.load(self.at(name + ".pt")) for name in ("once", "again", "other"))
+        self.assertTrue(all(torch.equal(v, again["model"][k]) for k, v in once["model"].items()))
+        self.assertFalse(all(torch.equal(v, other["model"][k]) for k, v in once["model"].items()))
+        kept = once["narrowed"]["kept"]
+        self.assertEqual((once["narrowed"]["of"], {k: len(v) for k, v in kept.items()}), (dict(reduce=4, wide=6, cell=8), dict(reduce=3, wide=4, cell=6)))
+        self.assertTrue(all(torch.equal(v, again["narrowed"]["kept"][k]) and v.tolist() == sorted(set(v.tolist())) for k, v in kept.items()))
+        for k in ("reduce.weight", "reduce.bias"):
+            self.assertTrue(torch.equal(once["model"][k], start[k][kept["reduce"]]), k)
+        self.assertTrue(torch.equal(once["model"]["frame.weight"], start["frame.weight"]))
+
+    def test_a_narrower_start_says_how_far_each_head_is_off_and_is_nearer_than_its_channels_cut_alone(self):
+        """The run's line says what was made narrower and over how many windows, and how far each head is off the
+        start's as audio reads it, in the root mean square; over other sound the heads audio reads from a notes model
+        are nearer the start's, in the mean square over them, than the same channels cut with no layer solved again."""
+        start = self.start("wide", self.WIDE)
+        said = self.narrow("wide", "narrow", "--lr", "0")
+        self.assertRegex(said, f"started from {re.escape(self.at('wide.pt'))}, made narrower: reduce 4 to 3, wide 6 to 4, cell 8 to 6, the channels that stay ranked and each layer "
+                               "solved again over 8 windows of its first batches\nbefore a step each head is off the start's, as audio reads it, by onset .*e[-+]..( \\w+ .*e[-+]..){12}, in the root mean square\n")
+        solved, kept = self.grown("narrow"), torch.load(self.at("narrow.pt"))["narrowed"]["kept"]
+        bare = ripmodels.build(solved.cfg).eval()
+        bare.load_state_dict(ripmodels.cut(start.state_dict(), ripmodels.kept_at(start.cfg.wide, kept)))
+        x = torch.from_numpy(ripmodels.features(played(300, [note(30 * k, 30 * k + 40, 48 + 4 * k, "piano") for k in range(9)]), 4))[None]
+        off, cut = (train.moved(start, m, x, most=False) for m in (solved, bare))
+        self.assertLess(*(sum(v[k] ** 2 for k in train.READ[True]) for v in (off, cut)), (off, cut))
+
+    def test_a_start_made_wider_and_narrowed_back_says_what_it_said(self):
+        """A start made wider, its new channels read at zero by what it had, and made narrower again to its own widths
+        keeps its own channels, the new ones read by nothing on the way to a head, and says what it said: every head
+        as audio reads it within the bound a start made wider is held to (train.WIDENED), here the rounding of layers
+        solved again, a ten-millionth where it was measured."""
+        own = {("wide" if k == "span" else k): v for k, v in self.NARROW.items()}
+        start = self.start("own", dict(self.WIDE, **own))
+        self.narrow("own", "wider", "--lr", "0", widths={("span" if k == "wide" else k): self.WIDE[k] for k in own})
+        self.narrow("wider", "back", "--lr", "0")
+        kept = torch.load(self.at("back.pt"))["narrowed"]["kept"]
+        self.assertEqual({k: v.tolist() for k, v in kept.items()}, {k: list(range(v)) for k, v in own.items()})
+        x = torch.from_numpy(ripmodels.features(played(300, [note(30 * k, 30 * k + 40, 48 + 4 * k, "piano") for k in range(9)]), 4))[None]
+        off = train.moved(start, self.grown("back"), x)
+        self.assertLess(max(off.values()), train.WIDENED, off)
+
+
+class TheTeacher(unittest.TestCase):
+    """--teacher names a trained model the run's is pulled toward, its answers weighed by --teach against the labels' own
+    loss and, where --init made the run's model narrower from it, what each layer is fed by --teach-inner"""
+
+    WIDE, NARROW = TheNarrowerStart.WIDE, TheNarrowerStart.NARROW
+    start, narrow = TheWidths.start, TheNarrowerStart.narrow
+    setUp, tearDown = TheNarrowerStart.setUp, TheNarrowerStart.tearDown
+
+    def test_a_teacher_is_read_once_and_never_moved_and_hears_each_batch(self):
+        """A run with a teacher reads its file once and leaves it and its weights as they were, takes no gradient of it,
+        and hands it each batch its own model is handed, one a step; its lines give the teacher's pull beside the heads'."""
+        self.start("wide", self.WIDE)
+        with open(self.at("wide.pt"), "rb") as f:
+            was = f.read()
+        built, heard, handed, build, losses, load = [], [], [], ripmodels.build, train.losses, torch.load
+
+        def spy(cfg):
+            built.append(build(cfg))
+            built[-1].register_forward_pre_hook(lambda _, args: heard.append(args[0]))
+            return built[-1]
+
+        def seen(model, x, t, *y):
+            if torch.is_grad_enabled():
+                handed.append(x)
+            return losses(model, x, t, *y)
+        with mock.patch.object(ripmodels, "build", spy), mock.patch.object(train, "losses", seen), mock.patch.object(torch, "load", wraps=load) as loads:
+            said = run("--corpus", self.dir.name, "--pitchnet", "--cell", "4", "--teacher", self.at("wide.pt"), "--out", self.at("taught.bin"), "--lr", "0.01", steps=3)
+        with open(self.at("wide.pt"), "rb") as f:
+            self.assertEqual(f.read(), was)
+        self.assertEqual((len(built), [c.args[0] for c in loads.call_args_list]), (1, [self.at("wide.pt")]))
+        self.assertTrue(all(torch.equal(v, load(self.at("wide.pt"))["model"][k]) for k, v in built[0].state_dict().items()))
+        self.assertFalse(any(p.requires_grad for p in built[0].parameters()))
+        self.assertEqual(len(heard), 3)
+        self.assertTrue(all(torch.equal(a, b) for a, b in zip(heard, handed)))
+        self.assertRegex(said, f"taught by {re.escape(self.at('wide.pt'))}, \\d+ weights: its answers {train.TEACH:g} of the loss")
+        self.assertRegex(said, "step 3 loss .* pitchvoice \\d\\.\\d{3} teacher \\d+\\.\\d{3}\\) ")
+
+    def test_at_a_weight_of_zero_a_teacher_changes_nothing(self):
+        """--teach 0 and --teach-inner 0 are the run without a teacher, its checkpoint's weights, its optimizer's state
+        and its file to the bit, here from a start made narrower; either weight over zero moves the run, and its lines
+        then give that pull and not the other."""
+        self.start("wide", self.WIDE)
+
+        def taught(name, *flags) -> tuple:
+            said = self.narrow("wide", name, "--lr", "0.01", *flags, steps=3)
+            ck = torch.load(self.at(name + ".pt"))
+            with open(self.at(name + ".bin"), "rb") as f:
+                return said, ck["model"], ck["opt"]["state"], f.read()
+        teacher = ("--teacher", self.at("wide.pt"))
+        _, model, opt, file = taught("alone")
+        said, same, state, written = taught("zero", *teacher, "--teach", "0", "--teach-inner", "0")
+        self.assertNotIn("taught by", said)
+        self.assertTrue(all(torch.equal(v, same[k]) for k, v in model.items()) and written == file)
+        self.assertTrue(all(torch.equal(v, state[i][k]) for i, group in opt.items() for k, v in group.items()))
+        for flags, has, lacks in ((("--teach", "0.5", "--teach-inner", "0"), " teacher ", " inner "), (("--teach", "0", "--teach-inner", "1"), " inner ", " teacher ")):
+            with self.subTest(flags=flags):
+                said, moved, _, _ = taught(has.strip(), *teacher, *flags)
+                self.assertFalse(all(torch.equal(v, moved[k]) for k, v in model.items()))
+                self.assertTrue(has in line(said, 3, "loss") and lacks not in line(said, 3, "loss"), said)
+
+    def test_a_head_the_teacher_lacks_is_taught_by_the_labels_alone(self):
+        """The teacher's pull is of the heads both models have, the cents head's two parts apart: a head the teacher
+        lacks takes no gradient of it, so the labels alone move its rows, and a model that says what its teacher says
+        is pulled nowhere."""
+        cfg, tutor = ripmodels.Config(**NOTES, outputs=ripmodels.PITCHNET_HEADS), ripmodels.Config(**dict(NOTES, cell=6), outputs=ripmodels.PITCHNET_HEADS[:-1])
+        torch.manual_seed(1)
+        model, teacher = ripmodels.PitchNet(cfg), ripmodels.PitchNet(tutor)
+        x = torch.from_numpy(ripmodels.features(played(64, [note(8, 40, 60, "piano")]), 4))[None]
+        with torch.no_grad():
+            z = teacher(x)
+        pulls = train.taught(cfg, model(x), tutor, z, torch.ones(1, 64))
+        self.assertEqual(set(pulls), {k for k, _ in tutor.outputs} | {"spread"})
+        train.total(pulls).backward()
+        heads = train.rows(model)
+        self.assertFalse(heads["pitchvoice"][0].weight.grad[heads["pitchvoice"][1]].any())
+        self.assertTrue(all(heads[k][0].weight.grad[heads[k][1]].any() for k, _ in tutor.outputs))
+        self.assertTrue(all(float(v) == 0.0 for v in train.taught(tutor, z, tutor, z, torch.ones(1, 64)).values()))
+
+    def test_a_taught_runs_checkpoint_resumes_as_the_unbroken_run(self):
+        """A run from a start made narrower, taught by the model it was made from, its answers and what its layers are
+        fed, stopped after its first step and resumed from its checkpoint, which keeps the channels, ends on the weights of
+        the run that was never stopped, to the bit, pulled both ways in its second step as in its first."""
+        self.start("wide", self.WIDE)
+        flags = ("--teacher", self.at("wide.pt"), "--teach-inner", "1", "--lr", "0.01")
+        self.narrow("wide", "whole", *flags, steps=2)
+        self.narrow("wide", "part", *flags, steps=1)
+        said = self.narrow("wide", "part", *flags, steps=2)
+        self.assertIn("resumed at step 1", said)
+        self.assertRegex(line(said, 2, "loss"), " teacher .* inner ")
+        whole, part = (torch.load(self.at(name + ".pt")) for name in ("whole", "part"))
+        self.assertEqual((whole["step"], part["step"]), (2, 2))
+        self.assertTrue(all(torch.equal(v, part["model"][k]) for k, v in whole["model"].items()))
+
+    def test_a_teacher_that_cannot_teach_is_refused_by_why(self):
+        """A teacher of another layout of frames or of none, of the other kind of model, or with no head of the run's
+        model, and a weight with no teacher or for layers no teacher's channels are kept of, is refused in a line that
+        says why, before the corpus is read."""
+        wide = self.start("wide", self.WIDE)
+        frame = dict(model=ripmodels.FrameModel(ripmodels.Config(**TheBlocks.SHAPE)).state_dict(), layout=ripmodels.LAYOUT, cfg=asdict(ripmodels.Config(**TheBlocks.SHAPE)))
+        other = dict(model=wide.state_dict(), cfg=asdict(replace(wide.cfg, outputs=[("onset", 2)])))
+        cases = ((dict(other, cfg=asdict(wide.cfg), layout=7), (), "states frame layout 7"), (dict(other, cfg=asdict(wide.cfg)), (), "states no frame layout"),
+                 (frame, (), "is a frame model of 2 planes, and this run's a notes model of 4"), (dict(other, layout=ripmodels.LAYOUT), (), "its heads onset are none of this run's"),
+                 (None, ("--teach-inner", "1"), "--teach-inner 1.0: this run's model is not made narrower from a model of --teacher's widths"))
+        for saved, flags, why in cases:
+            with self.subTest(why):
+                if saved is not None:
+                    torch.save(saved, self.at("teacher.pt"))
+                with mock.patch.object(train, "load_corpus", side_effect=AssertionError("the corpus was read")), self.assertRaises(SystemExit) as err:
+                    run("--corpus", self.dir.name, "--pitchnet", "--cell", "4", "--teacher", self.at("teacher.pt" if saved is not None else "wide.pt"), "--out", self.at("none.bin"), *flags)
+                self.assertIn(why, str(err.exception))
+        with self.assertRaises(SystemExit) as err:
+            run("--corpus", self.dir.name, "--pitchnet", "--cell", "4", "--teach", "0.5", "--out", self.at("none.bin"))
+        self.assertIn("no --teacher whose answers they weigh", str(err.exception))
 
 
 class TheBatches(unittest.TestCase):
@@ -1557,9 +1742,9 @@ def passed(*flags, steps) -> tuple:
     return said, seen
 
 
-def line(said: str, step: int) -> str:
-    """the held-out line of a step"""
-    return next(x for x in said.splitlines() if x.startswith(f"step {step} held-out "))
+def line(said: str, step: int, kind: str = "held-out") -> str:
+    """the held-out line of a step, or its line of another kind"""
+    return next(x for x in said.splitlines() if x.startswith(f"step {step} {kind} "))
 
 
 def stalls(gain, first, due, trials=20000, readings=60) -> float:

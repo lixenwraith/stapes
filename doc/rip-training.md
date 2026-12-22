@@ -311,10 +311,10 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **KRAISLER:** a pianist and a violinist recorded live in two rooms, 25 minutes, each
   instrument's stem alone at 44.1 kHz, the piano's notes a Disklavier's MIDI and the
   violin's annotated, placed rather than exact (a recording's starts, below). The
-  violin's stem is to train, some excerpts held out to measure.
+  violin's stem trains, some excerpts held out to measure.
 - **ChoraleBricks:** ten chorales in four parts, each part recorded alone on two to seven
   of thirteen wind instruments, 2.2 hours at 44.1 kHz, its notes and pitch annotated. Its
-  parts are to train, some chorales and instruments held out to measure.
+  parts train, some chorales and instruments held out to measure.
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
 
@@ -332,8 +332,9 @@ MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
 - **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
   through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
   split is to train, its test split to measure.
-- **RWC:** pop, jazz, classical and genre pieces recorded for the database, 23.4 hours
-  of whole mixes, most with guitar, bass, piano, drums and voices, its notes karaoke
+- **RWC:** pop, jazz, classical, royalty-free and genre pieces recorded for the
+  database, 328 of them, 23.4 hours of whole mixes, most with guitar, bass, piano,
+  drums and voices, some players live and others sequenced, its notes karaoke
   transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
   recording's starts, below). Its mixes are to train, some pieces held out to measure.
 - **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI
@@ -1562,6 +1563,48 @@ A judge names its models by the digests of the heads its row reads
 writes it again with them (`ripmodels.read_through`, `judge.carry`), its networks to the
 byte, so the grown pair rips as it did until a pass trains it.
 
+### A start made narrower
+
+`--init` of a notes model of wider layers than the run's makes it narrower before a step
+(`ripmodels.narrowed`), with no training: its channels are a subset of the start's, in the
+start's order, and its layers are solved again over sound, the windows of the run's first
+eight batches (`NARROW_BATCHES`), 64 at the default, heard on the processor.
+
+- **Which channels stay** (`ranked`). From the heads back, the cell's width, then the span's,
+  then the reduce's, a channel goes at a time: the one that leaves its readers least off once
+  each is solved again without it by least squares, as a share of what the reader gives. A
+  reader's outputs count only while their own channel stays. A channel nothing on the way to a
+  head reads goes first, as the new channels of a start made wider are until a step.
+- **What is made up for.** Every convolution then fed something else is solved again in the
+  model's order, by least squares from the weights it had and held to them (`NARROW_HOLD`), so
+  that fed what the narrower model carries it gives what the start gave there on the channels
+  kept: a layer that adds its input back, the start's sum less what the layer is now fed. The
+  heads' own layer is then solved on (`reread`) until what audio reads of its scores, their
+  sigmoids and shares, is nearest what it reads of the start's in the mean square, since a miss
+  where a score is far under zero is no miss to a decoder.
+- **What the checkpoint keeps** (`narrowed`): the start's channels by width (`kept`) and the
+  start's widths (`of`); a model made narrower again keeps those of the first start.
+
+The run prints what was made narrower and how far each head is off the start's as audio reads
+it, in the root mean square over the first loops' windows, a pitch's cents by its offsets. A
+start is made wider or narrower, one a run, and grows by heads and long convolutions in the
+same run.
+
+On small models (a start of 199,925 weights made narrower to three quarters, a half and a
+quarter of its widths; the loss of pitch, strike and release summed over held-out mixes, the
+start's own 0.44) the narrower model read 0.47, 0.64 and 0.91 before a step, the narrowing
+itself 34 to 42 seconds on the processor, and 0.46, 0.50 and 0.59 after 1,200 steps of the
+labels alone, where a model from nothing read 0.61, 0.66 and 0.72 ([§8](#a-teacher) has it
+taught). The notes model in use, of 1,144,973 weights, made narrower with no training and
+ripped over 15 recordings, found 907, 643 and 59 of 1,391 labeled notes where it found 1,077
+itself; its narrowing over the default 64 windows took ten minutes on six threads.
+
+A frame model's narrower start is refused. A layer norm runs over its width, so a channel
+dropped moves the mean and the spread of every channel left: it would take one choice of
+channels through every block, each norm's gain and bias fitted again, and a head's query and
+key channels chosen together, since a score is their product. Its feed-forward, which no norm
+runs over, would narrow as a notes model's widths do, and a rip is no faster for it.
+
 ## 8. A training step
 
 Each step: 8 windows, targets, forward, losses, backward, gradient clipped to norm 1,
@@ -1755,8 +1798,8 @@ it heard), `cfg` (the shape, which a resumed run must match), `best` (the best h
 score, its step and its weights) and `validated` (the best validation score, its step, its
 weights and the held-out score there),
 and in a pass that carries on `rate` (below), with the weights and optimizer's state it
-may go back to, up to twice the file; no stream, since the step is all a batch's draws
-need.
+may go back to, up to twice the file; in a run from a start made narrower `narrowed`, the
+start's channels it keeps (§7); no stream, since the step is all a batch's draws need.
 
 A pass is trained in pieces by runs of its whole `--steps`, so its rate is the pass's,
 each carried on by the next from `--checkpoint`: `--stop-at <step>` ends a run once that
@@ -1764,6 +1807,52 @@ step's scores and checkpoint are written, exiting 0 and exporting nothing, the p
 over. The step is a multiple of `--every` under `--steps`, and a run with no checkpoint
 is refused; one whose checkpoint already stands at or past it trains nothing. Stopped and
 carried on, a pass ends on the unbroken run's weights and file, to the bit.
+
+### A teacher
+
+`--teacher <checkpoint.pt>` names a trained model of the run's kind, a notes model for a notes
+run, of any shape: read once and never moved, it hears each batch the run's model hears, and
+the step's loss is
+
+```
+(1 - teach) total + teach teacher + inner pull          teach and inner: --teach, --teach-inner
+```
+
+- **`teacher`** is the total above with the teacher's answer in the labels' place (`taught`,
+  summed by `total`), over every head both models have. A yes-or-no head's cross-entropy to
+  the teacher's level, less the teacher's own to it, so a model that says what its teacher
+  says reads zero, a cell weighing by its head's weight on a mark (`POSITIVE`) as far as the
+  teacher's level says it is one: 1 + (w - 1) level, a strike twenty times a silent cell as
+  in the labels' loss, or the rare marks drown and a model taught by answers alone finds no
+  strike. A softmax head's divergence from the teacher's shares; a level's squared miss; the
+  cents head's absolute miss, of its offset and of the log of the error it states.
+  No label's mask applies: every frame is asked, so where a label asks a head nothing the
+  teacher's answer still teaches, a recorded note its wave, an unplaced one its cents.
+- A head that says how or what a cell or a frame sounds is weighed by what the teacher hears
+  there (`HEARS`): a cell's velocity by the teacher's strike, its cents and what plays it by
+  the teacher's pitch, a frame's wave, voice and family by its voicing, how hard by `struck`.
+  Its say of a silent cell is no answer.
+- **`--teach`** is the teacher's share, 0.75 by default: 0 is the run without a teacher, to
+  the bit, and 1 leaves the labels out.
+- **`pull`** (`--teach-inner`, its weight, none by default) is for a run whose model `--init`
+  made narrower from a model of the teacher's widths (§7): what each layer after the first is
+  fed, against what the teacher's is on the channels kept (`pulled`, `ripmodels.fed`), each
+  layer's squared miss as a share of the teacher's own size, their mean. No map is learnt: the
+  channels are the teacher's own. Elsewhere the weight is refused.
+- A teacher of another layout of frames, of the other kind or of other planes, or with no head
+  of the run's, is refused before the corpus is read.
+
+The training lines give `teacher` and `inner` after the heads' losses. The held-out and
+validation lines are the labels' alone, so a taught run is read as any other.
+
+On small models (a teacher of 199,925 weights, models of three quarters, a half and a quarter
+of its widths, 1,200 steps of four windows, two seeds; the loss of pitch, strike and release
+summed over held-out mixes, the teacher's own 0.44), from nothing the labels alone read 0.61,
+0.66 and 0.72 and with the teacher's answers 0.54, 0.58 and 0.68, a share of 0.75 as good as
+any and the labels left out no worse; four times as long at a half, 0.53 against 0.48. A model
+made narrower (§7) and then taught read 0.45, 0.49 and 0.60, 0.01 to 0.02 under the labels
+alone at the same rate, and the pull on the layers added nothing at a weight of 1 and cost at
+10: it is off unless asked.
 
 ### A pass that carries on
 

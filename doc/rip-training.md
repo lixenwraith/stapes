@@ -311,10 +311,10 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **KRAISLER:** a pianist and a violinist recorded live in two rooms, 25 minutes, each
   instrument's stem alone at 44.1 kHz, the piano's notes a Disklavier's MIDI and the
   violin's annotated, placed rather than exact (a recording's starts, below). The
-  violin's stem is to train, some excerpts held out to measure.
+  violin's stem trains, some excerpts held out to measure.
 - **ChoraleBricks:** ten chorales in four parts, each part recorded alone on two to seven
   of thirteen wind instruments, 2.2 hours at 44.1 kHz, its notes and pitch annotated. Its
-  parts are to train, some chorales and instruments held out to measure.
+  parts train, some chorales and instruments held out to measure.
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
 
@@ -332,8 +332,9 @@ MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
 - **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
   through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
   split is to train, its test split to measure.
-- **RWC:** pop, jazz, classical and genre pieces recorded for the database, 23.4 hours
-  of whole mixes, most with guitar, bass, piano, drums and voices, its notes karaoke
+- **RWC:** pop, jazz, classical, royalty-free and genre pieces recorded for the
+  database, 328 of them, 23.4 hours of whole mixes, most with guitar, bass, piano,
+  drums and voices, some players live and others sequenced, its notes karaoke
   transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
   recording's starts, below). Its mixes are to train, some pieces held out to measure.
 - **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI

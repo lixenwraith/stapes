@@ -49,6 +49,7 @@ class FrameFile:
 
 
 GLIDE_SPAN = 50.0  # the cents a recorded note's pitch track spans before its readings count as gliding: half a cell
+RESTRUCK = 3  # a note's end is a release where its cell is struck within this many frames of it, either side, though another note goes on there
 
 # the genes of every voice the labels' notes are played by, a loop's voices in turn: a cell's target is a voice's row here
 GENES = array.array("f")
@@ -139,6 +140,32 @@ class Label:
         self.sorted = self.t[self.order]
         # how far past its frame an event's targets reach
         self.after = int((np.maximum(self.end, self.t + 2 + self.reach) - self.t).max()) + 1 if len(ev) else 0
+        self.release = self.let_go()
+
+    def let_go(self) -> np.ndarray:
+        """the cell each event's end is a release in, its last frame's, -1 where it is none: past the loop, off the keys, or
+        where another note sounds in the cell at that end and so goes on, unless the cell is struck within RESTRUCK frames
+        of it. It is read off the loop whole, so a window's releases are the loop's wherever it is cut"""
+        i = np.flatnonzero(~self.struck & (self.t >= 0) & (self.t < self.frames))  # the notes that sound
+        t, end, at = self.t[i].astype(np.int64), self.end[i].astype(np.int64), self.cents_at[i]
+        n = np.clip(end, t + 1, self.frames) - t  # and for how many frames
+        # their cells as window reads them, in runs: a note that holds its pitch is one run, a note that moves one a frame
+        runs = np.where(at < 0, 1, n)
+        head, who = np.cumsum(runs) - runs, np.repeat(np.arange(len(i)), runs)
+        k = np.arange(len(who)) - head[who]
+        cents = np.nan_to_num(np.append(self.cents, np.float32(0))[np.where(at[who] < 0, -1, at[who] + k)])  # the 0 appended where it holds
+        cell = np.rint((self.midi[i] - ripmodels.LOW).astype(np.float32)[who] + cents / 100).astype(np.int64)
+        first, last, start = cell[head], cell[head + runs - 1], t[who] + k
+        # cell * span + frame puts every cell's frames in one order, an end and RESTRUCK past it short of the next cell's
+        span = self.frames + 2 * RESTRUCK + 1
+        begun, over = np.sort(cell * span + start), np.sort(cell * span + start + np.where(at < 0, n, 1)[who])
+        strikes, ends = np.sort(first * span + t), last * span + end
+        goes_on = np.searchsorted(begun, ends, "right") > np.searchsorted(over, ends, "right")  # a run of its cell begun and not over
+        again = np.searchsorted(strikes, ends + RESTRUCK, "right") > np.searchsorted(strikes, ends - RESTRUCK)
+        ok = (end < self.frames) & (last >= 0) & (last < ripmodels.PITCHES) & (again | ~goes_on)
+        out = np.full(len(self.t), -1, np.int8)
+        out[i[ok]] = last[ok]
+        return out
 
     def hits(self, a: int, b: int):
         """the strikes in frames a to b, as (frame, drum, piece), drum -1 a strike of no line and piece -1 one of no piece"""
@@ -213,7 +240,7 @@ class Label:
                 continue
             x, at = max(t, a), int(self.cents_at[i])
             r0, r1 = x - a, max(min(end, b), x) - a  # the note's frames in the window
-            first = last = p
+            first = p
             placed = self.voice[i] >= 0  # an engine voice plays where the label says; a recording only where it lists its cents
             if at < 0:  # it holds its pitch: one cell and one offset over its frames, a column of each target
                 held, off = slice(r0, r1), np.float32(p + self.tuning / 100)
@@ -232,7 +259,7 @@ class Label:
                 placed = ~np.isnan(c)  # a frame that is not placed sounds in the note's own cell
                 off = p + np.nan_to_num(c) / 100
                 cell = np.rint(off).astype(np.int64)
-                first, last = (int(np.rint(p + np.nan_to_num(self.cents[at + k]) / 100)) for k in (0, end - t - 1))
+                first = int(np.rint(p + np.nan_to_num(self.cents[at]) / 100))
                 ok = (cell >= 0) & (cell < pitches)
                 r, c = rows[ok], cell[ok]
                 pitch[r, c], sole[r, c] = 1, np.where(sole[r, c] == -1, i, -2)
@@ -251,8 +278,8 @@ class Label:
                 exact.append(not self.laid[i])
                 if self.laid[i]:  # its strike asked within its reach at its pitch, as its onset is
                     pitchstretch[around, first], pitchstarts[mark, first] = 2, 1
-            if 0 <= last < pitches and self.end[i] < frames:
-                releases.append((int(self.end[i]) - a, last))
+            if self.release[i] >= 0:
+                releases.append((int(self.end[i]) - a, int(self.release[i])))
             if self.wave[i] >= 0:
                 up = midi > top[seg]
                 top[seg][up], who[seg][up] = midi, i

@@ -1229,6 +1229,15 @@ proves wrong or that a document now states, and link the document instead.
   (`Label.window`): rows per frame held up front came to 207 bytes a frame, 5.2
   GB for 40000 loops. A `np.memmap` a loop would keep a file descriptor open
   each, 40000 of them, past a 1024 limit or macOS's 256.
+- **A label's ends are not all releases**: count them by `Label.window`, not by the
+  events' `end`. An end is none where another note sounds in its cell at that frame,
+  the one after the note's last, unless a strike of the cell, the note's own among
+  them, lies within three frames of it (`RESTRUCK`): under a held note, a note three
+  frames long is let go and one four long is not. `Label.let_go` settles it as a label
+  loads, off the loop whole: the frame an end is judged at and the strikes about it can
+  lie past a window's cut, where the window's own planes say nothing. A shuffled
+  window's two clips are each let go by their own loop, so one's release stands though
+  the other holds the key.
 - A training run shares the cores with everything else the session does, and its
   steps a second follow what its builders get. A batch is Python holding the
   interpreter's lock, so two threads build less than one, and `--builders` forks

@@ -747,6 +747,79 @@ class ThePitches(unittest.TestCase):
         self.assertLess(max(pitch[:, others].max().item(), strike[:, others].max().item()), 0.5)
 
 
+def released(events, frames=60) -> list:
+    """the releases a loop of events lists, in its order, each its frame and its MIDI pitch"""
+    return [(f, cell + LOW) for f, cell in label(events, frames).window(0, frames)["releases"].tolist()]
+
+
+class TheRelease(unittest.TestCase):
+    """A note's end is a release where the key stops, doc/rip-training.md §5: not where another note of its cell goes on."""
+
+    def test_the_last_of_the_notes_on_a_key_to_end_releases_it(self):
+        """Of notes sounding on one key at once the last to end releases it and no other does, one begun before it or
+        inside it, in whatever order the label lists them; two that end together both do; and where the last sounds past
+        the loop none does, though the next key is struck as the loop begins."""
+        early, last, inside, above = note(4, 20, 60, "piano"), note(10, 40, 60, "strings"), note(14, 29, 60, "guitar"), note(0, 35, 61, "piano")
+        for events in itertools.permutations((early, last, inside)):
+            with self.subTest(ends=[e["end"] for e in events]):
+                self.assertEqual((released([*events, above]), released([*events, above], 30)), ([(40, 60), (35, 61)], []))
+        self.assertEqual(released([early, note(10, 20, 60, "strings")]), [(20, 60), (20, 60)])
+
+    def test_a_key_struck_within_three_frames_of_an_end_is_released_there(self):
+        """A key struck again at a note's end, or within three frames either side of it, is released and struck, whether
+        the note struck holds it on or a third does, and so is a held key by a note of three frames, whose own strike lies
+        so near its end; struck four frames off, the end is a release only where no note holds the key at it."""
+        ends = lambda gap, *more: released([note(4, 20, 60, "piano"), note(20 + gap, 40, 60, "piano"), *more])
+        held = note(0, 50, 60, "strings")
+        for gap in (-3, -1, 0, 1, 3):
+            with self.subTest(gap=gap):
+                self.assertEqual((ends(gap), ends(gap, held)), ([(20, 60), (40, 60)], [(20, 60), (50, 60)]))
+        self.assertEqual((ends(-4), ends(-4, held)), ([(40, 60)], [(50, 60)]))
+        self.assertEqual((ends(4), ends(4, held)), ([(20, 60), (40, 60)], [(50, 60)]))
+        self.assertEqual(released([held, note(10, 13, 60, "piano"), note(20, 24, 60, "piano")]), [(50, 60), (13, 60)])
+
+    def test_a_note_that_moves_holds_and_releases_the_cells_its_cents_put_it_in(self):
+        """A note that moves releases the cell its last frame lies in, not its pitch's, and nothing where another note
+        holds that cell on. It holds a cell for another note from the frame it glides into it: an end there a few frames
+        before is a release still, one it is there at is none, though it leaves the cell later; and it strikes the cell
+        of its first frame."""
+        up = lambda t, end, at: note(t, end, 59, "guitar", cents=[0.0] * (at - t) + [100.0] * (end - at))  # from 59 into 60 at frame at
+        self.assertEqual(released([up(4, 20, 12), note(10, 40, 60, "strings")]), [(40, 60)])
+        self.assertEqual(released([up(4, 20, 12), note(10, 40, 59, "strings")]), [(20, 60), (40, 59)])
+        ends = lambda moving: released([note(4, 20, 60, "piano"), moving])
+        for at, inner in ((23, [(20, 60)]), (21, [(20, 60)]), (20, []), (15, [])):
+            with self.subTest(at=at):
+                self.assertEqual(ends(up(10, 40, at)), inner + [(40, 60)])
+        self.assertEqual(ends(note(10, 40, 59, "guitar", cents=[100.0] * 12 + [None] * 18)), [(40, 59)])  # in 60 to frame 22, then unplaced, in its own
+        self.assertEqual(ends(up(20, 40, 20)), [(20, 60), (40, 60)])
+
+    def test_a_window_marks_the_releases_of_the_loop_read_whole(self):
+        """Every window of a loop, wherever it is cut, marks the releases the loop read whole marks there, though what
+        makes an end none or keeps it one, a note that goes on or a strike three frames off, lies past the cut."""
+        events = [note(0, 34, 60, "strings"), note(3, 9, 60, "piano"), note(12, 24, 60, "piano"), note(21, 30, 60, "piano"),  # struck three after 9 and three before 24
+                  note(5, 14, 62, "piano"), note(8, 15, 62, "strings"),  # held on a frame past 14
+                  note(2, 16, 65, "piano"), note(6, 38, 64, "guitar", cents=[0.0] * 11 + [100.0] * 21)]  # glided into a frame past 16
+        lab = label(events, 40)
+        whole = train.targets(Frames(40), lab, 0, 40)["release"]
+        want = np.zeros((40, ripmodels.PITCHES), np.uint8)
+        for end, midi in ((9, 60), (24, 60), (34, 60), (15, 62), (16, 65), (38, 65)):  # not 60's at 30, nor 62's at 14
+            want[end - 1:end + 2, midi - LOW] = 1
+        np.testing.assert_array_equal(whole, want)
+        for a, b in itertools.combinations(range(41), 2):
+            np.testing.assert_array_equal(train.targets(Frames(40), lab, a, b - a)["release"], whole[a:b], f"frames {a} to {b}")
+
+    def test_a_label_whose_notes_share_no_cell_lists_a_release_at_every_end(self):
+        """A label whose notes share no cell, one struck again as it is let go at most, lists a release at each note's end,
+        in its last frame's cell and in the label's order, but none past the loop or off the keys, those of the notes a
+        window visits that end outside it among them: pinned."""
+        lab = label([note(20, 32, 60, "piano"), note(2, 20, 60, "piano"), note(40, 40, 60, "piano"), hit(20, 0), note(4, 30, 64, "strings"),
+                     note(6, 25, 66, "guitar", cents=[0.0] * 9 + [None] + [60.0] * 9), note(10, 59, 21, "piano"), note(10, 30, 20, "piano"),
+                     note(12, 60, 70, "piano"), note(50, 90, 72, "piano"), note(33, 45, 64, "voice", cents=[-70.0] * 12), note(0, 1, 108, "piano")], 60)
+        self.assertEqual([lab.window(a, b)["releases"].tolist() for a, b in ((0, 60), (22, 33))],
+                         [[[32, 39], [20, 39], [40, 39], [30, 43], [25, 46], [59, 0], [45, 42], [1, 87]],
+                          [[10, 39], [-2, 39], [8, 43], [3, 46], [37, 0], [23, 42], [-21, 87]]])
+
+
 # a notes model at the shape run() gives, and what lixenwraith/transformer hears of a weight file: the frames, rows of
 # float32, through it, each head named after them written as float32 a frame at a time
 NOTES = dict(inputs=ripmodels.STACK_BINS + 1, channels=ripmodels.STACK_CHANNELS, cell=4, dim=8, heads=2, layers=1, ffn=16, window=4)
@@ -1423,7 +1496,8 @@ class TheBatches(unittest.TestCase):
                             self.assertFalse(t[k].any(), k)
                             continue
                         digest.update(f"{k} {t[k].dtype} {t[k].shape}".encode() + np.ascontiguousarray(t[k]).tobytes())
-        self.assertEqual(digest.hexdigest(), "82e0bd088a3cc46e95c43dc4d99fac8faab52033")
+        # pinned again as its labels hold two notes to a cell, where an end the other sounds through is no release (TheRelease); no other target moved
+        self.assertEqual(digest.hexdigest(), "c37d78c7a22751d6a2792239372264382c6a2b26")
 
         def marks(logits, marks, stretch, weight, starts, valid):  # every valid frame asked its marks, as the other heads are
             l = torch.nn.functional.binary_cross_entropy_with_logits(logits, marks, pos_weight=weight, reduction="none")

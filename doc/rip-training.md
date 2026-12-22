@@ -1142,8 +1142,8 @@ A `from` list's `starts` column says how its notes' starts were found, a row a w
   there would teach the alignment's miss, so the label says `placed` (§3): its
   notes ask the onset head, and the strike head at their pitch, for a rise
   anywhere within the corpus's `reach` of each start (§5). Their frames,
-  velocities and cents are asked as any note's, and the release head at each end,
-  which the same alignment places.
+  velocities, cents and releases are asked as any note's, an end where the same
+  alignment places it.
 
 Any other word is refused. A mix whose takes are some placed and some struck says
 `placed` and marks its notes one by one (an event's `placed`).
@@ -1260,7 +1260,8 @@ glide's pitch target walks the cells it crosses.
   and two pitches' are two.
 - `placed`: the frames of a loop whose label says `placed`, which the strikes' F1
   leaves out whole (§8), a start struck where it stands there too.
-- `release[p]`: within one frame of a note's `end`, unless that's past the loop.
+- `release[p]`: within one frame of a note's `end`, unless that's past the loop or another
+  note goes on in the cell there (two notes on one pitch, below).
 - `velocity[p]`: the note's `vel` on its strike frames, a placed note's about its
   placed start, scored only there, and nowhere for a `vel` of -1 (§3).
 - `wave`, `voice`: those of the highest note sounding with a known voice, scored only
@@ -1316,7 +1317,12 @@ glide's pitch target walks the cells it crosses.
 
 **Two notes on one pitch.** Two parts often play one pitch at once. The yes-or-no planes (`pitch`, `strike`,
 `release`) see one note there and `velocity` the later listed; the notes model is asked no
-name there (`sole`, above). The frame model's `family` takes the highest note's, the first
+name there (`sole`, above). The second note's strike is marked, as it is heard, but an end is a
+release only where the key stops: none where another note sounds in the cell at that end and so
+goes on, unless the cell is struck within 3 frames of it, either side (`RESTRUCK`), a key struck
+again being let go and struck. That is read off the loop whole (`Label.let_go`), so a window
+marks the loop's releases wherever it is cut.
+The frame model's `family` takes the highest note's, the first
 listed where that note is doubled: one name of two, which no decoder reads, and asking none
 there is a todo. A truth a rip is scored against holds one note a frame and pitch, as a rip
 reports one; a name is right there when it is any family sounding in the cell, and doubled

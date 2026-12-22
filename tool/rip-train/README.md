@@ -708,9 +708,9 @@ the first convolution taking the four as its channels. Since the average looks
 back, `train.py` computes a window's from 128 frames before it (`WARM`, three
 of its time constants), so a window starts as settled as it would in a rip.
 The losses: onsets, drums, pitches and each pitch's strikes and releases (within a frame of a
-note's start and end, a placed start's onset and strike, at its pitch, anywhere within its
-reach) as weighted binary cross-entropy, voicing likewise, the
-wave as cross-entropy and the voice genes as squared error over frames a note
+note's start, and of its end where no other note holds the key on, a placed start's onset and
+strike, at its pitch, anywhere within its reach) as weighted binary cross-entropy, voicing
+likewise, the wave as cross-entropy and the voice genes as squared error over frames a note
 sounds in, each strike's velocity as squared error where the corpus gives one,
 and the family of the highest note or hit sounding as cross-entropy where the
 corpus gives one, at half weight and outside the score that picks the step;

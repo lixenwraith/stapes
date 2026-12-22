@@ -2668,6 +2668,12 @@ def bursts(wav: str) -> list:
     return sorted({int(i) // mixes.HOP for i in on[np.diff(on, prepend=-mixes.HOP) > 64]})
 
 
+def half_risen(x: np.ndarray) -> list:
+    """where each burst of a take's samples rises through half its height, in frames"""
+    on = np.flatnonzero(np.abs(x) > np.abs(x).max() / 2)
+    return [int(i) / mixes.HOP for i in on[np.diff(on, prepend=-mixes.HOP) > 64]]
+
+
 # the digest of what mixes.py writes over TheMixes' fixture with no piano's takes, a list and a corpus of seed 3
 TODAYS_MIXES = "8f5d12eb4314ca6767bf761acf5e52ba13e5652b9c4409c1f1bcf481abc0a872"
 
@@ -2709,7 +2715,7 @@ class TheMixes(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             mixes.lists(argparse.Namespace(out=os.path.join(d, out), name=name, guitar=f"{d}/guitar.tsv" if guitar else None, kit=f"{d}/kit.tsv",
                                            voice=f"{d}/voice.tsv", piano=f"{d}/piano.tsv" if piano else None, draws=draws, apart=apart, seed=seed,
-                                           spread=mixes.SPREAD, under=mixes.UNDER, shortest=4.0, longest=8.0, sound=sound))
+                                           spread=mixes.SPREAD, under=mixes.UNDER, bring=mixes.BRING, shortest=4.0, longest=8.0, sound=sound))
         return os.path.join(d, out)
 
     def run_main(self, verb: str, out: str, *words: str) -> str:
@@ -2841,15 +2847,18 @@ class TheMixes(unittest.TestCase):
 
     def test_a_take_still_sounding_wherever_its_cut_could_begin_is_drawn_again(self):
         """A guitar whose notes sound across every frame but its first, under a kit laid in time from its sixth, has no
-        frame both could begin on: the draw is refused and counted, and drawn again with the other kit laid free and the
-        guitar's cut from its first frame, a corpus's mix from its own streams and a list's draw with its next kit."""
+        frame both could begin on: the draw is refused and counted, and drawn with the guitar's next kit, in a corpus
+        one in time whose third frame falls on the guitar's first, in a list the other kit laid free."""
         d = self.dir.name
         legato = [{"frame": f, "end": f + 50, "drum": -1, "midi": 60, "vel": -1, "wave": -1, "family": F["guitar"]} for f in range(0, self.FRAMES, 43)]
+        early = [{"frame": f, "end": f, "drum": 1, "midi": 0, "vel": -1, "wave": -1, "family": F["drums"], "key": 38} for f in range(12, self.FRAMES, 43)]
         with open(f"{d}/legato.tsv", "w") as f:
             f.write(take(d, "legato", self.FRAMES, legato, range(10, self.FRAMES, 43)))
-        corpus = self.run_main("corpus", "sounding", "--guitar", f"{d}/legato.tsv", "--mixes", "8", "--combos", "gk", "--seed", "3")
+        with open(f"{d}/kit.tsv") as f, open(f"{d}/with-early-kit.tsv", "w") as out:
+            out.write(f.read() + take(d, "early-kit", self.FRAMES, early, range(12, self.FRAMES, 43)))
+        corpus = self.run_main("corpus", "sounding", "--guitar", f"{d}/legato.tsv", "--kit", f"{d}/with-early-kit.tsv", "--mixes", "8", "--combos", "gk", "--seed", "3")
         rows = [r.split("\t") for r in self.read(os.path.join(corpus, "mixes.tsv")).splitlines()]
-        self.assertEqual({(r[2], r[4].split(" ")[3].split("@")[1].split(">")[0], r[5].split(" ")[3].split("@")[0]) for r in rows}, {("free", "0", f"{d}/k2.wav")})
+        self.assertEqual({(r[2], r[4].split(" ")[3].split("@")[1].split(">")[0], r[5].split(" ")[3].split(">")[0]) for r in rows}, {("time", "0", f"{d}/early-kit.wav@2")})
         tries, sounding, again, refused = map(int, re.search(r"(\d+) draws refused, (\d+) of them where a take still sounds wherever its cut could "
                                                               r"begin; (\d+) drawn again and (\d+) refused by this run\n$", self.said).groups())
         self.assertEqual((tries == sounding > 0, again > 0, refused), (True, True, 0))
@@ -3089,6 +3098,50 @@ class TheMixes(unittest.TestCase):
         self.assertEqual((mix["beats"], mix["downbeats"]), (g["beats"], g["downbeats"]))
         self.assertTrue(all(min(abs(x - y) for y in mix["downbeats"]) <= mixes.TOL for x in k["downbeats"]))
         self.assertNotIn("beats", self.read(os.path.join(out, "a", f"{free[0]}-gk.json")))
+
+    def test_a_kit_brought_keeps_each_hit_on_its_sound(self):
+        """A kit's take brought by no share sounds its own samples; brought by 2% either way its beats lie 2% further
+        apart or nearer, and each hit's burst rises within half a frame of its label, where it lay."""
+        k = mixes.Take(f"{self.dir.name}/k1.wav", f"{self.dir.name}/k1.json")
+        self.assertTrue(np.array_equal(k.brought(1.0).audio(3, 400), k.audio(3, 400)))
+        for by in (0.98, 1.02):
+            b = k.brought(by)
+            hits = [e["frame"] for e in b.lab["events"]]
+            with self.subTest(by=by):
+                self.assertAlmostEqual(mixes.grid(b.lab)[2] / mixes.grid(k.lab)[2], by, places=3)
+                self.assertEqual((b.frames, len(hits)), (int(self.FRAMES * by), len(k.lab["events"])))
+                self.assertLessEqual(max(abs(x - f) for x, f in zip(half_risen(b.audio(0, b.frames)), hits, strict=True)), 0.5 + 1 / mixes.HOP)
+
+    def test_a_guitars_kit_is_one_that_fits_it_brought_where_none_does_as_recorded(self):
+        """A corpus lays the guitar that has a kit at its tempo on it in time and the other, with none, free; with a kit 2%
+        off that guitar's tempo in the lists it lays it in time on that kit brought, as a list does, its hits on their
+        sound, the label and mixes.tsv stating the share; --bring 0 lays it free; and a seed draws the same twice."""
+        d = self.dir.name
+        near = [{"frame": f, "end": f, "drum": 0, "midi": 0, "vel": -1, "wave": -1, "family": F["drums"], "key": 36} for f in range(4, self.FRAMES, 51)]
+        with open(f"{d}/kit.tsv") as f, open(f"{d}/with-near-kit.tsv", "w") as out:
+            out.write(f.read() + take(d, "near-kit", self.FRAMES, near, range(4, self.FRAMES, 51)))
+
+        def kits(labels: list) -> set:
+            """each mix's guitar, its kit, how the kit is laid and the share it is brought by"""
+            mixed = [self.read(f)["mix"] for f in labels]
+            return {(*(os.path.basename(next(p for p in m["parts"] if p["part"] == part)["takes"][0]["wav"])[:-4] for part in ("guitar", "kit")), m["laid"],
+                     m["parts"][1]["takes"][0].get("brought")) for m in mixed}
+        drawn = lambda corpus: kits([os.path.join(corpus, "mixes", f) for f in sorted(os.listdir(os.path.join(corpus, "mixes"))) if f.endswith(".json")])
+        words = ("--mixes", "12", "--combos", "gk", "--seed", "3")
+        share = round(50 / 51, 6)
+        self.assertEqual(drawn(self.run_main("corpus", "fits", *words)) - {("g2", "k1", "free", None), ("g2", "k2", "free", None)}, {("g1", "k1", "time", None)})
+        once = self.run_main("corpus", "brought", "--kit", f"{d}/with-near-kit.tsv", *words)
+        self.assertEqual(drawn(once), {("g1", "k1", "time", None), ("g2", "near-kit", "time", share)})
+        self.assertIn(f"{d}/near-kit.wav*{share:.6f}@", self.read(os.path.join(once, "mixes.tsv")))
+        self.assertEqual(self.digest(once), self.digest(self.run_main("corpus", "brought-again", "--kit", f"{d}/with-near-kit.tsv", *words)))
+        free = drawn(self.run_main("corpus", "brought-none", "--kit", f"{d}/with-near-kit.tsv", "--bring", "0", *words))
+        self.assertEqual(({k[:3] for k in free if k[0] == "g1"}, {k[2:] for k in free if k[0] == "g2"}), ({("g1", "k1", "time")}, {("free", None)}))
+        out = self.run_main("lists", "brought-list", "--name", "a", "--kit", f"{d}/with-near-kit.tsv", "--seed", "3")
+        self.assertEqual(kits([os.path.join(out, "a", f"a{i:02d}-gk.json") for i in range(2)]), {("g1", "k1", "time", None), ("g2", "near-kit", "time", share)})
+        brought, = (f"{out}/a/a{i:02d}-k" for i in range(2) if "brought" in self.read(f"{out}/a/a{i:02d}-k.json")["mix"]["parts"][0]["takes"][0])
+        with wave.open(f"{brought}.wav") as w:
+            heard = half_risen(np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(float))
+        self.assertLessEqual(max(abs(x - e["frame"]) for x, e in zip(heard, self.read(f"{brought}.json")["events"], strict=True)), 0.5 + 1 / mixes.HOP)
 
 if __name__ == "__main__":
     unittest.main()

@@ -202,6 +202,11 @@ proves wrong or that a document now states, and link the document instead.
   compress, save, load, edit, save) through a binary of each tree, headless with
   an empty `XDG_CONFIG_HOME` and a `-config-dir` holding `ripframe.bin`: the rip
   repeats, so the files `cmp` equal, ten seconds a run.
+- The test bank is cut again as audio's stand-in is
+  ([audio notes](https://github.com/lixenwraith/audio/blob/main/doc/agent-notes.md#the-snapshot)):
+  vif's `music.toml` loaded, the patterns no test names dropped, saved over
+  vif's bytes, and the test bank's own head comment put back. It then saves to
+  its own bytes and each pattern decodes as it did.
 
 ## Songs and the TUI
 

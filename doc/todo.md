@@ -730,6 +730,55 @@ grew from; what no reading says is whether it learns on without loss.
   `widened`, `--judge` and their tests go.
 - Used by no round by 2027-03-31, it goes back to the owner, to keep or to delete.
 
+### Teach a smaller model by a larger one's answers, or delete the teacher
+
+- Priority: P2
+- Affected files: `tool/rip-train/train.py` (`--teacher`, `--teach`, `taught`, `total`, `HEARS`,
+  `TheTeacher`), its README, `doc/rip-training.md` (§8)
+
+A run's model may be pulled toward a trained model's answers ([Rip training
+§8](rip-training.md#a-teacher)), whatever the shapes of the two, and no round has used it. The
+owner, on 2026-12-22: the line of weights goes on growing, "and at the same time, we want users
+to use the smaller model based on their device"; and of this way and [the
+next](#train-a-start-made-narrower-or-delete-it), "the black-box approach allows us to do any
+size to smaller size, but the adapter/tranmution/divide approach with fit is alternative. the
+importance is to figure out which one's better quality for the time and process spent." On
+small models a run from nothing read 0.54 with a teacher's answers where the labels alone
+read 0.61 (three quarters of the teacher's widths, 1,200 steps; pitch, strike and release on
+held-out mixes), and stood behind a start made narrower (0.45) at every size until it had four
+times the steps.
+
+- **What decides it:** the notes model in use made smaller both ways at one size, three quarters
+  of its widths or a half, each given the same minutes of the card; a judge and sets fitted for
+  each pair; both read on the labeled mixes beside the line in use, each figure with its
+  interval, and what a second of sound costs each to hear.
+- The way that reads no better on mixed music than the other for the same minutes goes: its
+  flags, its code, its tests and its paragraphs.
+- Used by no round by 2027-03-31, both items go back to the owner, to keep or to delete.
+
+### Train a start made narrower, or delete it
+
+- Priority: P2
+- Affected files: `tool/rip-train` (`ripmodels.py`'s `narrower`, `narrowed`, `ranked`, `cut`,
+  `patches`, `drawn` and `fed`, `train.py`'s `--teach-inner`, `pulled`, `NARROW_BATCHES` and a
+  checkpoint's `narrowed`, `TheNarrowerStart`), its README, `doc/rip-training.md` (§7, §8)
+
+`--init` makes a notes model of wider layers narrower with no training, and the model it was
+made from can then teach it inside as well ([Rip training
+§7](rip-training.md#a-start-made-narrower)); no round has used it. It is the second of the two
+ways [above](#teach-a-smaller-model-by-a-larger-ones-answers-or-delete-the-teacher), in the
+owner's words there. On small models it read 0.47 with no training and 0.45 after 1,200
+taught steps where a run from nothing, taught as long, read 0.54 (three quarters; the teacher
+0.44); the pull on the layers added nothing to the teacher's answers, and is off unless asked.
+
+- **What decides it:** the reading above, the two ways side by side.
+- `--teach-inner` and `pulled` go unless the pull on the layers adds to the teacher's answers in
+  that reading: on small models it added nothing.
+- A frame model is not made narrower: a layer norm runs over its width ([Rip training
+  §7](rip-training.md#a-start-made-narrower) says what it would take), and a rip's time is the
+  notes model's.
+- Used by no round by 2027-03-31, it goes back to the owner, to keep or to delete.
+
 ### Delete the word `gen`
 
 - Priority: P3

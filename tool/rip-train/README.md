@@ -1063,7 +1063,7 @@ name outvotes.
 
 The trainer's rules for the band frames and their layout, for what plays each
 pitch, for the beat and the bar line, for what is struck, for a list's velocities, for the batches,
-for growing the long convolutions, for a start made wider and for `datacheck.py` are tests of their own, with no corpus, on
+for growing the long convolutions, for a start made wider or narrower, for a teacher and for `datacheck.py` are tests of their own, with no corpus, on
 the CPU whatever the machine has: `python3 -m unittest discover tool/rip-train`,
 a minute and a half on four cores, half of it the passes that carry on;
 `make test-py` runs them with the lab's, as CI does under Python 3.14. Three hear
@@ -1115,3 +1115,50 @@ python3 tool/rip-train/train.py --corpus corpus --holdout 0 --steps 0 --init fra
 
 The bars a fit is held to (`ripbars.toml`) name the notes model by its file's sha256, their
 `notes`: give it the wider file's. Write the root's bundle again where it holds one.
+
+### A smaller model from a larger
+
+A model of fewer weights is made from a trained larger one two ways, which one run may take
+together ([Rip training §7](../../doc/rip-training.md#a-start-made-narrower) and
+[§8](../../doc/rip-training.md#a-teacher) say how). Neither has trained a model in use yet
+([todo](../../doc/todo.md#teach-a-smaller-model-by-a-larger-ones-answers-or-delete-the-teacher)).
+
+**From its answers alone.** `--teacher big.pt` names a trained model of the run's kind, of any
+shape: read once and never moved, it hears each batch, and the run's model, of whatever shape
+its flags give, is pulled toward its answer on every head both have, where a label asks nothing
+too. `--teach` is the teacher's share of the loss against the labels' own, 0.75 by default, 0
+the run without a teacher and 1 the labels left out. The training lines give
+`teacher` after the heads; the held-out lines are the labels' alone.
+
+**From its weights.** `--init big.pt` at narrower `--reduce`, `--span` or `--cell` makes a
+notes model narrower before a step, with no training: of each width the channels that carry
+most to their readers stay, and each layer after them is solved again over the windows of the
+run's first eight batches. The run says how far each head is off the start's, and its
+checkpoint keeps which of the start's channels its own are:
+
+```
+started from big.pt, made narrower: reduce 16 to 12, wide 32 to 24, cell 128 to 96, the channels that stay ranked and each layer solved again over 64 windows of its first batches
+before a step each head is off the start's, as audio reads it, by onset 5.5e-02 drums 4.9e-02 pitch 6.6e-02 ... strike 2.3e-02 release 3.9e-02 ..., in the root mean square
+```
+
+With `--teacher big.pt` as well, the model it was made from teaches it by its answers, and
+`--teach-inner` adds a pull of what each layer is fed toward what the teacher's is on the
+channels kept: none by default. A frame model is not made narrower, and a start is made wider
+or narrower, one a run.
+
+```bash
+python3 tool/rip-train/train.py --corpus corpus --pitchnet --cell 64 --reduce 8 --span 16 --teacher big.pt --out small/ripnotes.bin                 # any shape, from nothing
+python3 tool/rip-train/train.py --corpus corpus --pitchnet --cell 96 --reduce 12 --span 24 --init big.pt --teacher big.pt --out small/ripnotes.bin   # narrower, then taught
+```
+
+What small models said of the two (a teacher of 199,925 weights; models of three quarters, a
+half and a quarter of its widths, 1,200 steps of four windows, two seeds; the loss of pitch,
+strike and release summed over held-out mixes, the teacher's own 0.44):
+
+- **From its answers alone:** 0.54, 0.58 and 0.68 where the labels alone read 0.61, 0.66 and
+  0.72, the share 0.75 as good as any and the labels left out no worse.
+- **From its weights:** 0.47, 0.64 and 0.91 with no training and 0.45, 0.49 and 0.60 after the
+  same steps taught. From nothing a half-size model needed four times the steps to come within
+  0.01, and the pull on the layers added nothing to the answers.
+
+A smaller pair wants a judge and sets of its own, fitted after its round as any candidate's.

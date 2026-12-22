@@ -494,6 +494,73 @@ def head_rows(cfg: Config, notes: bool) -> dict:
     return {} if cfg.towers else {"out": [tuple(h) for h in cfg.outputs]}
 
 
+def read(y: torch.Tensor, cfg: Config) -> dict:
+    """a model's scores by head as audio reads them (its ripmodels' readInto): the names' and the waves' as shares of one, a
+    pitch's cents in semitones and the error stated for them from its log, any other's by a sigmoid"""
+    out, per = {}, dict(CELL_HEADS)
+    for k, n in cfg.outputs:
+        v = y[..., cfg.slice(k)].unflatten(-1, (per.get(k, n), -1))  # a head's values, each one's pitches in turn
+        if k == "cents":
+            out[k] = torch.stack([v[..., 0, :], v[..., 1, :].exp()], -2)
+        elif k in ("wave", "family", "pitchwave", "pitchfamily"):
+            out[k] = v.softmax(-2)
+        else:
+            out[k] = torch.sigmoid(v)
+    return out
+
+
+# the widths a layer's channels are laid by, those it gives and those it reads, "" for channels of none: a head's own lie
+# together inside it, a gated feed-forward's and a block convolution's first layer give two parts each as wide
+LAID = {"reduce": ("reduce", ""), "wide": ("wide", "reduce"), "cells": ("cell", "wide"), "near": ("cell", "cell"), "long": ("cell", "cell"),
+        "notes": ("", "cell"), "frame1": ("", "regions"),
+        "input": ("dim", ""), "ln1": ("dim", ""), "ln2": ("dim", ""), "ln": ("dim", ""), "q": ("head", "dim"), "k": ("head", "dim"), "v": ("head", "dim"),
+        "o": ("dim", "head"), "up": ("parts", "dim"), "depth": ("dim", ""), "down": ("dim", "dim"), "ff1": ("gated", "dim"), "ff2": ("dim", "ffn"), "out": ("", "dim")}
+
+
+def wider(had: Config, cfg: Config) -> dict:
+    """the widths a run of cfg makes a start of the shape had wider by, each as the run's: a notes model's three, a frame
+    model's own and its feed-forward's. ValueError where a wider model could not say what the start says"""
+    grow = {k: getattr(cfg, k) for k in (("reduce", "wide", "cell") if cfg.channels == STACK_CHANNELS else ("dim", "ffn")) if getattr(cfg, k) != getattr(had, k)}
+    for k, n in grow.items():
+        if n < getattr(had, k):
+            raise ValueError(f"its {k} of {getattr(had, k)} is over this run's {n}: a start is made wider, never narrower")
+    if "dim" in grow and had.heads != cfg.heads:
+        raise ValueError(f"its dim of {had.dim} to {cfg.dim} with its {had.heads} heads made {cfg.heads}: a head leans on nearer frames by its place among them, so others say something else")
+    if "dim" in grow and cfg.dim % had.dim:
+        raise ValueError(f"its dim of {had.dim} to {cfg.dim} is no whole multiple: a norm runs over it, whose mean and spread stay only where every channel has as many copies")
+    return grow
+
+
+def widened(model: nn.Module, had: Config, state: dict, seed: int) -> dict:
+    """state, of a model of the shape had, for model, of wider layers (wider), which then says what it said. A new channel
+    starts as model drew it, and what the start had reads it at zero. Where a layer norm runs over the width, a frame
+    model's own, it copies one the start had, and each weight that read that one is laid on one of its copies, drawn from
+    seed: read alike, a copy and its twin take the same gradient, and stay one channel at every step"""
+    cfg, drawn, rng = model.cfg, model.state_dict(), torch.Generator().manual_seed(seed)
+    copies, d, n = cfg.dim // had.dim, had.dim // had.heads, cfg.dim // cfg.heads
+    # where a wider layer lays the channels the start had: a head's own together inside it, a gated feed-forward's by its halves
+    at = {k: torch.arange(getattr(had, k)) for k in ("reduce", "wide", "cell", "dim", "ffn")}
+    at["regions"] = torch.cat([torch.arange(16 * had.wide), 16 * cfg.wide + torch.arange(STACK_PLANES)])
+    at["head"] = at["dim"] // d * n + at["dim"] % d
+    at["gated"] = at["ffn"] if GATES[cfg.gate] is None else torch.cat([at["ffn"], cfg.ffn + at["ffn"]])
+    out = {}
+    for k, v in state.items():
+        layer = next((p for p in reversed(k.split(".")[:-1]) if not p.isdigit()), "")
+        gives, reads = LAID.get(layer, ("", ""))
+        v, new = v.cpu(), drawn[k].cpu()
+        if gives in ("dim", "parts"):
+            v = v.unflatten(0, (-1, had.dim)).repeat(1, copies, *[1] * (v.dim() - 1)).flatten(0, 1)
+        if layer == "q":  # a score is a sum over the head's channels over the root of how many, and new ones add none
+            v, new = v * math.sqrt(copies), torch.zeros_like(new)
+        if reads and k.endswith(".weight"):
+            to = at[reads].view(1, -1, *[1] * (v.dim() - 2)).expand_as(v)
+            if reads == "dim":
+                to = to + had.dim * torch.randint(copies, v.shape, generator=rng)
+            v = torch.zeros(len(v), *new.shape[1:]).scatter_(1, to, v)
+        out[k] = new.index_copy(0, at[gives], v) if gives and len(v) < len(new) else v
+    return out
+
+
 def carried(model: nn.Module, had: Config, state: dict) -> dict:
     """model's weights with those of a model of the shape had: every weight they share whole, and of an output layer,
     or of a notes model's notes convolution, the rows of each head both have, by its name, wherever each lays it; a head
@@ -617,23 +684,68 @@ def _cells_header(model: PitchNet) -> bytes:
     return struct.pack(f"<{len(v)}I", *v)
 
 
+def laid(model: nn.Module) -> tuple:
+    """the heads a model's weight file names, each with its size, and every tensor of it by name, both in the file's order"""
+    cfg = model.cfg
+    if not isinstance(model, PitchNet):
+        return cfg.outputs, tensors(model)
+    sizes = dict(cfg.outputs)
+    heads = [(k, sizes[k]) for k, _ in cell_heads(cfg)] + frame_heads(cfg)
+    layers = [("reduce", model.reduce), ("wide", model.wide), ("cells", model.cells)]
+    layers += [(f"near.{i}", n) for i, n in enumerate(_nears(model))]
+    layers += [(f"long.{i}", n) for i, n in enumerate(model.long)]
+    layers += [("cellout", model.notes), ("frame1", model.frame1), ("frame2", model.frame2), ("frameout", model.frame)]
+    ts = [(f"{name}.{p}", getattr(m, p)) for name, m in layers for p in ("weight", "bias")]
+    if hasattr(model, "sure"):  # the measure is a frame head of no weights, its bias the measure: every frame states it
+        heads.append(("sure", 1))
+        w = model.frame.weight
+        ts[-2:] = [("frameout.weight", torch.cat([w, w.new_zeros(1, w.shape[1])])), ("frameout.bias", torch.cat([model.frame.bias, model.sure[None]]))]
+    return heads, ts
+
+
+def _stated(t: torch.Tensor) -> bytes:
+    """a tensor as a weight file and a digest hold it after its rank: its dims, then its floats"""
+    return struct.pack(f"<{t.dim()}I", *t.shape) + t.detach().cpu().contiguous().to(torch.float32).numpy().tobytes()
+
+
+# the heads a judge's row reads, of the model that gives the notes and of the frame model (lixenwraith/audio's rowHeads)
+ROW_HEADS = (("pitch", "strike", "release", "velocity", "cents"), ("onset",))
+
+
+def read_through(model: nn.Module) -> list:
+    """what a judge's row reads through a model, the digests a judge's file names it by, of the notes' heads and of the
+    frame's: None for heads it gives a pair none of, as a notes model its onset"""
+    has = dict(cell_heads(model.cfg) if isinstance(model, PitchNet) else model.cfg.outputs)
+    return [digest(model, names) if (names := [k for k in heads if k in has]) else None for heads in ROW_HEADS]
+
+
+def digest(model: nn.Module, names: list) -> int:
+    """the sum lixenwraith/transformer takes of what the named heads read (its doc/format.md, The digest): of a frame model
+    of one output layer, or a notes model's heads at each pitch"""
+    cfg, notes = model.cfg, isinstance(model, PitchNet)
+    if cfg.towers:
+        raise ValueError("a model in towers has an output layer in each, and a digest is taken here over one")
+    if notes:
+        sizes = [cfg.inputs, cfg.channels, model.bins, model.cells.stride[1], 1, cfg.pitches, len(model.long), *(m.dilation[0] for m in model.long)]
+    else:
+        sizes = [cfg.inputs, cfg.channels, cfg.heads, cfg.window, *(c[3] for c in cfg.convs), *([list(GATES).index(cfg.gate)] if cfg.gate else [])]
+    rows = torch.tensor([k in names for k, n in (cell_heads(cfg) if notes else cfg.outputs) for _ in range(n)])
+    body = struct.pack(f"<{len(sizes)}I", *sizes)
+    for name, t in laid(model)[1]:
+        if name.startswith("frame"):  # a notes model's frame path, which no head at a pitch reads
+            break
+        if name.startswith(("cellout.", "out.")):
+            t = t[rows.to(t.device)].flatten(1) if name.endswith("weight") else t[rows.to(t.device)]
+        body += struct.pack("<I", t.dim()) + _stated(t)
+    return _fnv64a(body)
+
+
 def export(model: nn.Module, path: str) -> None:
     """the weight file, which states the layout of the frames the model hears"""
     cfg = model.cfg
     body = bytearray(MAGIC)
     if isinstance(model, PitchNet):
         body += struct.pack("<4I", VERSION, KIND_CELLS, cfg.inputs, cfg.channels) + _cells_header(model)
-        sizes = dict(cfg.outputs)
-        heads = [(k, sizes[k]) for k, _ in cell_heads(cfg)] + frame_heads(cfg)
-        layers = [("reduce", model.reduce), ("wide", model.wide), ("cells", model.cells)]
-        layers += [(f"near.{i}", n) for i, n in enumerate(_nears(model))]
-        layers += [(f"long.{i}", n) for i, n in enumerate(model.long)]
-        layers += [("cellout", model.notes), ("frame1", model.frame1), ("frame2", model.frame2), ("frameout", model.frame)]
-        ts = [(f"{name}.{p}", getattr(m, p)) for name, m in layers for p in ("weight", "bias")]
-        if hasattr(model, "sure"):  # the measure is a frame head of no weights, its bias the measure: every frame states it
-            heads.append(("sure", 1))
-            ts[-2:] = [("frameout.weight", torch.cat([model.frame.weight, torch.zeros(1, model.frame.in_features)])),
-                       ("frameout.bias", torch.cat([model.frame.bias, model.sure[None]]))]
     else:
         body += struct.pack("<9I", BLOCKS_VERSION if cfg.kernel or cfg.gate else VERSION, 0, cfg.inputs, cfg.channels, cfg.dim, cfg.heads, cfg.layers, cfg.ffn, cfg.window)
         body += struct.pack("<I", len(cfg.convs))
@@ -644,7 +756,7 @@ def export(model: nn.Module, path: str) -> None:
             body += struct.pack("<2I", *t)
         if cfg.kernel or cfg.gate:
             body += struct.pack("<2I", cfg.kernel, list(GATES).index(cfg.gate))
-        heads, ts = cfg.outputs, tensors(model)
+    heads, ts = laid(model)
     body += struct.pack("<I", len(heads))
     for name, size in heads:
         b = name.encode()
@@ -653,10 +765,7 @@ def export(model: nn.Module, path: str) -> None:
     body += struct.pack("<I", len(ts))
     for name, t in ts:
         b = name.encode()
-        body += struct.pack("<H", len(b)) + b
-        dims = list(t.shape)
-        body += struct.pack("<B", len(dims)) + struct.pack(f"<{len(dims)}I", *dims)
-        body += t.detach().cpu().contiguous().to(torch.float32).numpy().tobytes()
+        body += struct.pack("<H", len(b)) + b + struct.pack("<B", t.dim()) + _stated(t)
     body += struct.pack("<Q", _fnv64a(bytes(body)))
     with open(path, "wb") as f:
         f.write(body)

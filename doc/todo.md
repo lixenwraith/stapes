@@ -710,6 +710,26 @@ code and its paragraph go.
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
 
+### Train a start made wider, or delete it
+
+- Priority: P2
+- Affected files: `tool/rip-train` (`ripmodels.py`'s `wider`, `widened`, `moved` and
+  `WIDENED` in `train.py`, its `--judge`, `judge.py`'s `carry`, `TheWidths`), its README,
+  `doc/rip-training.md` (§7)
+
+`--init` makes a start of either model wider ([Rip training
+§7](rip-training.md#a-start-made-wider)), and no round has used it: the owner, on
+2026-12-22, wanted it in place months before its use. A grown pair rips as the pair it
+grew from; what no reading says is whether it learns on without loss.
+
+- **What decides it:** each model in use grown and trained beside the model it grew from,
+  the same steps on the same windows, each under a judge fitted for it, read on the
+  labeled mixes. Where the grown one reads better by over twice the difference's interval,
+  a round may start so.
+- Where it reads worse, the way its new channels start changes, or `wider`,
+  `widened`, `--judge` and their tests go.
+- Used by no round by 2027-03-31, it goes back to the owner, to keep or to delete.
+
 ### Delete the word `gen`
 
 - Priority: P3

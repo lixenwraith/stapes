@@ -18,7 +18,8 @@ import sys
 import tempfile
 import unittest
 import wave
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
@@ -26,6 +27,7 @@ import torch
 
 import average
 import datacheck
+import judge
 import mixes
 import ripmodels
 import table
@@ -1042,6 +1044,240 @@ class TheBlocks(unittest.TestCase):
                     with self.subTest(flags=flags, flag=flag), self.assertRaises(SystemExit) as err:
                         run("--corpus", d, "--out", os.path.join(d, "new.bin"), flag, self.start(d), *flags)
                     self.assertIn(f"its blocks have no {lacks}, which this run's have", str(err.exception))
+
+
+# what lixenwraith/audio, at the version stapes' go.mod names, says of a judge beside a frame and a notes model, "<nil>"
+# where it takes it; of no files, the version and the size of the row its judges read
+JUDGED_GO = """package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/lixenwraith/audio"
+	"github.com/lixenwraith/audio/ripmodels"
+)
+
+func main() {
+	if len(os.Args) == 1 {
+		fmt.Print(audio.RipRowVersion, audio.RipRowSize)
+		return
+	}
+	var files [3]*os.File
+	for i := range files {
+		var err error
+		if files[i], err = os.Open(os.Args[1+i]); err != nil {
+			panic(err)
+		}
+	}
+	fe, err := ripmodels.Load(files[0], files[1])
+	if err != nil {
+		panic(err)
+	}
+	_, err = audio.LoadRipJudge(files[2], fe.Weights)
+	fmt.Print(err)
+}
+"""
+
+
+class TheWidths(unittest.TestCase):
+    """--init makes a start of narrower layers than the run's wider: a notes model's three widths to any over its own, a
+    frame model's own by a whole number, its heads kept, and its feed-forward's to any"""
+
+    EVENTS = [note(4, 40, 45, "piano"), note(30, 90, 64, "guitar"), note(70, 120, 72, "piano"), hit(20, 0), hit(100, 2)]
+    TOWERS = [(1, 2), (2, len(ripmodels.HEADS) - 2)]
+    WIDE = {"span": "wide"}  # the flag of a width that is not its name
+    # a start's shape, the widths a run makes it by their flags, and what else the run is told
+    NOTES = (dict(NOTES, outputs=ripmodels.PITCHNET_HEADS, reduce=2, wide=4), dict(reduce=3, span=6, cell=7), ("--pitchnet",))
+    FRAME = (dict(TheBlocks.SHAPE, ffn=6, kernel=3, gate="gelu"), dict(dim=24, ffn=13), ("--block-conv", "3", "--gate", "gelu"))
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.at = lambda name: os.path.join(self.dir.name, name)
+        corpus(self.dir.name, [{"bpm": 120, "bars": 1, "events": self.EVENTS}], 128, lambda lab: played(128, lab["events"]))
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def start(self, name: str, shape: dict) -> ripmodels.nn.Module:
+        """a model of that shape, every weight moved off its draw, saved as a run's checkpoint is"""
+        torch.manual_seed(1)
+        model = ripmodels.build(ripmodels.Config(**shape)).eval()
+        with torch.no_grad():
+            for p in model.parameters():
+                p.add_(0.1 * torch.randn_like(p))
+        torch.save({"model": model.state_dict(), "layout": ripmodels.LAYOUT, "cfg": asdict(model.cfg)}, self.at(name + ".pt"))
+        return model
+
+    def widen(self, start: str, name: str, widths: dict, told: tuple, *flags, steps=1) -> str:
+        """a run from start of those widths, its checkpoint and file name"""
+        return run("--corpus", self.dir.name, *told, *(w for k, v in widths.items() for w in (f"--{k}", str(v))), "--init", self.at(start + ".pt"),
+                   "--checkpoint", self.at(name + ".pt"), "--out", self.at(name + ".bin"), *flags, steps=steps)
+
+    def grown(self, name: str) -> ripmodels.nn.Module:
+        ck = torch.load(self.at(name + ".pt"))
+        model = ripmodels.build(ripmodels.shape(ck["cfg"])).eval()
+        model.load_state_dict(ck["model"])
+        return model
+
+    def test_a_start_made_wider_says_what_it_said(self):
+        """A notes model a head short made wider by uneven widths, and a frame model made two and three times as wide, of
+        plain blocks, of a block's convolution and gate, and in towers, say what their starts said: each head as audio
+        reads it within the bound the run states, its line saying what grew. A notes model whose long convolutions grow
+        with its widths says so in the frame's heads, which hear none, and the run states no bound for the others."""
+        (notes, uneven, pitchnet), (frame, thrice, blocks) = self.NOTES, self.FRAME
+        towers, widths = ",".join(f"{n}:{h}" for n, h in self.TOWERS), "reduce 2 to 3, wide 4 to 6, cell 4 to 7"
+        for name, shape, to, told, grew in (
+                ("notes", dict(notes, outputs=ripmodels.PITCHNET_HEADS[:-1]), uneven, pitchnet, f"{widths}, and its heads but pitchvoice, which start fresh"),
+                ("longs", dict(notes, dilations=()), uneven, pitchnet, f"{widths}, and its long convolutions but those 3, 9, 27 frames apart, which start handing its cells on, .* off them"),
+                ("thrice", frame, thrice, blocks, "dim 8 to 24, ffn 6 to 13"),
+                ("twice", TheBlocks.SHAPE, dict(dim=16), (), "dim 8 to 16"),
+                ("towers", dict(TheBlocks.SHAPE, towers=self.TOWERS), dict(dim=16, ffn=32), ("--towers", towers), "dim 8 to 16, ffn 16 to 32")):
+            with self.subTest(name):
+                start = self.start("start", shape)
+                said = self.widen("start", name, to, told, "--lr", "0")
+                bound = "" if name == "longs" else ", of 0.0001 a wider start may be"
+                self.assertRegex(said, f"started from {re.escape(self.at('start.pt'))}, made wider: {grew}\nbefore a step each head is off the start's, as audio reads it, by onset .*e[-+]..{bound}\n")
+                x = torch.from_numpy(ripmodels.features(played(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(9)]), 4 if told == pitchnet else 2))[None]
+                off = train.moved(start, self.grown(name), x)
+                self.assertEqual([k for k, _ in start.cfg.outputs], list(off))
+                self.assertLess(max(off[k] for k in (off if bound else ripmodels.FRAME_HEADS)), train.WIDENED, off)
+
+    def test_new_channels_learn_apart_where_copies_read_alike_stay_twins(self):
+        """Where every layer reads the copies of a frame model's channels in even shares, a copy takes the gradient its twin
+        takes, after steps too, so no pass makes the model more than the narrower one; as ripmodels.widened lays either
+        model, no channel of any wider layer takes another's. A seed lays the same model each time, another seed another."""
+        for shape, widths, _ in (self.NOTES, self.FRAME):
+            start = self.start("start", shape)
+            cfg = replace(start.cfg, **{k: 2 * getattr(start.cfg, k) for k in (self.WIDE.get(k, k) for k in widths)})
+            (frs, *_), (tgs, *_) = train.validation(train.load_corpus(self.dir.name)[1], 64, ripmodels.planes(cfg))[:2]
+            torch.manual_seed(1)
+            model = ripmodels.build(cfg)
+            once, again, other = (ripmodels.widened(model, start.cfg, start.state_dict(), seed) for seed in (1, 1, 2))
+            self.assertTrue(all(torch.equal(v, again[k]) for k, v in once.items()))
+            laid = lambda k: ripmodels.LAID.get(next(p for p in reversed(k.split(".")[:-1]) if not p.isdigit()), ("", ""))
+            if shape is self.FRAME[0]:
+                self.assertFalse(all(torch.equal(v, other[k]) for k, v in once.items()))
+                other = {k: v.unflatten(1, (2, -1)).mean(1).repeat(1, 2) if laid(k)[1] == "dim" and v.dim() > 1 else v for k, v in once.items()}
+            for state, twins in ((once, False), (other, True)) if shape is self.FRAME[0] else ((once, False),):
+                model.load_state_dict(state)
+                opt = torch.optim.AdamW(model.parameters(), lr=0.01)
+                for step in range(3):
+                    if step:
+                        opt.step()
+                    opt.zero_grad()
+                    train.losses(model, frs, tgs)["total"].backward()
+                for k, p in model.named_parameters():
+                    if p.dim() > 1 and len(p) > len(start.state_dict()[k]) and (not twins or laid(k)[0] in ("dim", "parts")):
+                        g = p.grad.flatten(1)  # how near each channel's comes to another's
+                        near = torch.cdist(g, g, compute_mode="donot_use_mm_for_euclid_dist").fill_diagonal_(math.inf).amin(1) / g.norm(dim=1)
+                        with self.subTest(k, twins=twins):
+                            self.assertTrue(bool((near < 5e-3).all() if twins else (near > 5e-3).all()), near)
+
+    def test_a_start_not_made_wider_is_the_runs_as_it_was_to_the_bit(self):
+        """A start of the run's own widths is started from as it was, every weight its own, and the line says no growth"""
+        for name, (shape, widths, told) in (("notes", self.NOTES), ("frame", self.FRAME)):
+            start = self.start("start", shape)
+            said = self.widen("start", name, {k: getattr(start.cfg, self.WIDE.get(k, k)) for k in widths}, told, "--lr", "0")
+            self.assertIn(f"started from {self.at('start.pt')}\n", said)
+            for k, v in self.grown(name).state_dict().items():
+                self.assertTrue(torch.equal(v, start.state_dict()[k]), k)
+
+    def test_a_widened_models_file_is_heard_in_go_as_python_hears_it(self):
+        """The file of a start made wider, moved off it by a step, is read by lixenwraith/transformer at the version
+        stapes' go.mod names, whose outputs over a corpus's frames are Python's forward in float64 within 1e-5 and as
+        much again of each."""
+        where = transformer_go(self)
+        for name, (shape, widths, told) in (("notes", self.NOTES), ("frame", self.FRAME)):
+            with self.subTest(name):
+                self.start("start", shape)
+                self.widen("start", name, widths, told, "--lr", "0.01")
+                model = self.grown(name)
+                x = torch.from_numpy(ripmodels.features(played(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(9)]), 4 if name == "notes" else 2))[None]
+                with torch.no_grad():
+                    read, y = (model.stack(x) if name == "notes" else x)[0], model.double()(x.double())[0]
+                held_to(self, model.cfg, heard_in_go(where, self.at("heard-" + name), self.at(name + ".bin"), read.numpy(), model.cfg), y)
+
+    def test_a_widened_start_trains_and_its_checkpoint_resumes_as_the_unbroken_run(self):
+        """A run of a start made wider, stopped after its first step and resumed from its checkpoint, ends on the weights
+        of the run that was never stopped, to the bit, and none is as it started."""
+        for name, (shape, widths, told) in (("notes", self.NOTES), ("frame", self.FRAME)):
+            with self.subTest(name):
+                self.start("start", shape)
+                self.widen("start", name + "0", widths, told, "--lr", "0")
+                self.widen("start", name, widths, told, "--lr", "0.01", steps=2)
+                self.widen("start", name + "part", widths, told, "--lr", "0.01")
+                self.assertIn("resumed at step 1", self.widen("start", name + "part", widths, told, "--lr", "0.01", steps=2))
+                still, whole, part = (self.grown(name + n).state_dict() for n in ("0", "", "part"))
+                for k, v in whole.items():
+                    self.assertTrue(torch.equal(part[k], v), k)
+                self.assertFalse(any(torch.equal(still[k], v) for k, v in whole.items() if k.endswith("weight")))
+
+    def test_a_start_that_would_say_something_else_is_refused_by_why(self):
+        """--init of a model wider than the run's, or of another dim where the run's is no whole multiple of it or its
+        heads are other, is refused by the width and why, before the corpus is read"""
+        frame, notes = self.FRAME[0], self.NOTES[0]
+        for shape, widths, told, why in (
+                (notes, dict(cell=3), ("--pitchnet", "--reduce", "2", "--span", "4"), "its cell of 4 is over this run's 3"),
+                (frame, dict(dim=4), self.FRAME[2], "its dim of 8 is over this run's 4"),
+                (frame, dict(dim=12), self.FRAME[2], "its dim of 8 to 12 is no whole multiple"),
+                (frame, dict(dim=16, heads=4), self.FRAME[2], "its dim of 8 to 16 with its 2 heads made 4")):
+            with self.subTest(why):
+                self.start("start", shape)
+                with mock.patch.object(train, "load_corpus", side_effect=AssertionError("the corpus was read")), self.assertRaises(SystemExit) as err:
+                    self.widen("start", "none", widths, told)
+                self.assertIn(why, str(err.exception))
+
+    def test_a_pairs_judge_is_carried_to_a_model_made_wider(self):
+        """--judge writes the pair's judge again beside the wider model's file: lixenwraith/audio takes it there, and its
+        networks are the pair's to the byte; the pair's own it refuses. A judge fitted through another start is refused,
+        and so is one where a head moved by more than the bound, no judge written."""
+        go, *_ = transformer_go(self)
+        with open(self.at("main.go"), "w") as f:
+            f.write(JUDGED_GO)
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+
+        def said(*files) -> str:
+            got = subprocess.run([go, "run", self.at("main.go"), *map(self.at, files)], cwd=root, capture_output=True, text=True, env={**os.environ, "GOWORK": "off", "GOFLAGS": "-mod=readonly"})
+            if got.returncode != 0:
+                raise AssertionError(got.stderr)
+            return got.stdout
+
+        version, size = map(int, said().split())
+        pair = {name: self.start(name, shape) for name, (shape, _, _) in (("notes", self.NOTES), ("frame", self.FRAME))}
+        for name, model in pair.items():
+            ripmodels.export(model, self.at(name + ".bin"))
+        through = (ripmodels.read_through(pair["notes"])[0], ripmodels.read_through(pair["frame"])[1])
+        stage = (judge.network(size), np.zeros(size, np.float32), np.ones(size, np.float32))
+        judge.export(self.at("judge.bin"), SimpleNamespace(version=version, size=size, through=through), [stage, stage])
+        self.assertEqual(said("frame.bin", "notes.bin", "judge.bin"), "<nil>")
+        was = "judge.bin"
+        for name, files in (("notes", ("frame.bin", "wide-notes.bin")), ("frame", ("wide-frame.bin", "wide-notes.bin"))):
+            _, widths, told = getattr(self, name.upper())
+            self.widen(name, "wide-" + name, widths, told, "--judge", self.at(was), steps=0)
+            self.assertIn(f"fitted through the {name} model's heads", said(*files, was))
+            self.assertEqual(said(*files, "ripjudge.bin"), "<nil>")
+            os.replace(self.at("ripjudge.bin"), self.at(now := f"{name}-judge.bin"))
+            for path in (was, now):
+                with open(self.at(path), "rb") as f:
+                    pair[path] = f.read()
+            self.assertEqual(pair[was][40:-8], pair[now][40:-8])
+            was = now
+        off = lambda *args, laid=ripmodels.widened: {k: 1.1 * v for k, v in laid(*args).items()}
+        with mock.patch.object(ripmodels, "widened", off), self.assertRaises(SystemExit) as err:
+            self.widen("notes", "over", self.NOTES[1], self.NOTES[2], "--judge", self.at("judge.bin"), steps=0)
+        self.assertIn("over the 0.0001 a wider start may be", str(err.exception))
+        with self.assertRaises(SystemExit) as err:
+            self.widen("notes", "other", self.NOTES[1], self.NOTES[2], "--judge", self.at(was), steps=0)
+        self.assertIn("it was fitted through heads of the notes model", str(err.exception))
+        with self.assertRaises(SystemExit) as err:
+            self.widen("notes", "none", self.NOTES[1], self.NOTES[2], "--judge", self.at("none.bin"), steps=0)
+        self.assertIn("No such file", str(err.exception))
+        self.start("towers", dict(TheBlocks.SHAPE, towers=self.TOWERS))
+        with self.assertRaises(SystemExit) as err:
+            self.widen("towers", "none", dict(dim=16), ("--towers", ",".join(f"{n}:{h}" for n, h in self.TOWERS)), "--judge", self.at("judge.bin"), steps=0)
+        self.assertIn("a model in towers has an output layer in each", str(err.exception))
+        self.assertFalse(os.path.exists(self.at("ripjudge.bin")))
 
 
 class TheBatches(unittest.TestCase):

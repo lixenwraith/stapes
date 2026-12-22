@@ -1137,7 +1137,7 @@ class TheWidths(unittest.TestCase):
                 start = self.start("start", shape)
                 said = self.widen("start", name, to, told, "--lr", "0")
                 bound = "" if name == "longs" else ", of 0.0001 a wider start may be"
-                self.assertRegex(said, f"started from {re.escape(self.at('start.pt'))}, made wider: {grew}\nbefore a step each head is off the start's, as audio reads it, by onset .*e-..{bound}\n")
+                self.assertRegex(said, f"started from {re.escape(self.at('start.pt'))}, made wider: {grew}\nbefore a step each head is off the start's, as audio reads it, by onset .*e[-+]..{bound}\n")
                 x = torch.from_numpy(ripmodels.features(played(300, [note(30 * k, 30 * k + 40, 33 + 7 * k, "piano") for k in range(9)]), 4 if told == pitchnet else 2))[None]
                 off = train.moved(start, self.grown(name), x)
                 self.assertEqual([k for k, _ in start.cfg.outputs], list(off))
@@ -1263,9 +1263,10 @@ class TheWidths(unittest.TestCase):
                     pair[path] = f.read()
             self.assertEqual(pair[was][40:-8], pair[now][40:-8])
             was = now
-        with mock.patch.object(train, "WIDENED", 0.0), self.assertRaises(SystemExit) as err:
+        off = lambda *args, laid=ripmodels.widened: {k: 1.1 * v for k, v in laid(*args).items()}
+        with mock.patch.object(ripmodels, "widened", off), self.assertRaises(SystemExit) as err:
             self.widen("notes", "over", self.NOTES[1], self.NOTES[2], "--judge", self.at("judge.bin"), steps=0)
-        self.assertIn("over the 0 a wider start may be", str(err.exception))
+        self.assertIn("over the 0.0001 a wider start may be", str(err.exception))
         with self.assertRaises(SystemExit) as err:
             self.widen("notes", "other", self.NOTES[1], self.NOTES[2], "--judge", self.at(was), steps=0)
         self.assertIn("it was fitted through heads of the notes model", str(err.exception))

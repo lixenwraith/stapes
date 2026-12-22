@@ -1458,9 +1458,10 @@ proves wrong or that a document now states, and link the document instead.
   channel whole on one of its copies: of the ways tried on small models, none
   learned more past its noise.
 - **On a card a convolution rounds to 0.001**: cuDNN's run in TF32 unless told not
-  to, so one notes model at two widths read 0.002 apart there and 0.0000006 on a
-  processor. A grown start is read beside its own on the processor, as audio reads
-  it (`moved`), and so is any difference that small.
+  to, so one notes model at two widths read 0.002 apart there, 0.0000006 on one
+  processor and 0 on GitHub's. A grown start is read beside its own on the
+  processor, as audio reads it (`moved`), and so is any difference that small; no
+  test takes it to be over zero.
 - **`--steps 0` writes no checkpoint**: a pass that trains a start made wider makes
   it wider again itself, from the narrower `.pt`, its new channels drawn from
   `--seed`: it steps from the file `--steps 0` wrote only under the same seed.

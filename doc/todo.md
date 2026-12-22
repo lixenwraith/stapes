@@ -748,10 +748,13 @@ read 0.61 (three quarters of the teacher's widths, 1,200 steps; pitch, strike an
 held-out mixes), and stood behind a start made narrower (0.45) at every size until it had four
 times the steps.
 
-- **What decides it:** the notes model in use made smaller both ways at one size, three quarters
-  of its widths or a half, each given the same minutes of the card; a judge and sets fitted for
-  each pair; both read on the labeled mixes beside the line in use, each figure with its
-  interval, and what a second of sound costs each to hear.
+- **What decides it:** the notes model in use made smaller both ways at half its widths, the
+  owner's pick, each given the same minutes of the card; a judge and sets fitted for each pair;
+  both read on the labeled mixes beside the line in use, each figure with its interval, and
+  what a second of sound costs each to hear.
+- That reading is a test, and no smaller model is put in use by it. The owner, the same day:
+  "we are not actually shrinking our model or deploy the shrunk model. it's to help understand
+  our options for future potentially mobile deployment or other uses."
 - The way that reads no better on mixed music than the other for the same minutes goes: its
   flags, its code, its tests and its paragraphs.
 - Used by no round by 2027-03-31, both items go back to the owner, to keep or to delete.

@@ -248,7 +248,9 @@ sounding loudness (its power over the blocks within 30 dB of its loudest;
 `--spread`), every level drawn again while a part but a kit lies 8 dB or more
 under the loudest as its label states them (`--under`, 0 for never), and
 lays under the guitar a kit that fits it, downbeat on downbeat, every beat and
-bar line within three frames (`fits`): one whose label's meter is the guitar's
+bar line within three frames and, of the places a frame or two apart that
+beats rounded to frames give, the one whose beats lie nearest the guitar's
+(`laid`, `fits`): one whose label's meter is the guitar's
 and whose tempo agrees with it within 0.2%, as recorded, else one of that meter
 within 2% of its tempo (`--bring`, 0 for none) run slower or faster to it, its
 sound read between its samples, so a drum's pitch moves as a tape's, and its

@@ -934,7 +934,10 @@ proves wrong or that a document now states, and link the document instead.
 - **How many mixes are laid in time is the lists' to bound.** A kit list holds beats
   in few of its takes (in the lab's band list 90 of the 322 of 20 s or more), and a
   guitar at a tempo none of them is within `BRING` of is laid free: count `fits` over
-  the guitar takes before reading a draw's share in time as the tool's. A kit brought
+  the guitar takes before reading a draw's share in time as the tool's. Beats are
+  whole frames, so one alignment of two grids is several places a frame apart, and
+  the one that lasts most can ride a frame and a half off the beat, a kit brought
+  above all, its beats rounded twice: `laid` moves to the nearest. A kit brought
   is `<wav>*<share>@...` in `mixes.tsv` and holds `brought` in the mix's label: a
   reader that takes a take's own file or label by that field reads the label's frames
   times the share and the sound at its place over the share, as `Take.brought` does.

@@ -207,20 +207,27 @@ def grid(lab: dict):
 
 def laid(g: Take, k: Take, shortest: int, rng: random.Random) -> int | None:
     """the guitar's frame a kit take's first frame falls on, laid downbeat on downbeat, or None: tempos or meters apart,
-    or no such place keeps every beat and bar line within TOL over a shortest cut; of the places, one that lasts most"""
+    or no such place keeps every beat and bar line within TOL over a shortest cut; of the places, one that lasts most,
+    moved up to TOL frames to where its beats lie nearest the guitar's: beats rounded to frames give places a frame apart"""
     gg, kg = grid(g.lab), grid(k.lab)
     if gg is None or kg is None or abs(kg[2] / gg[2] - 1) > AGREE or gg[3] != kg[3]:
         return None
-    near = lambda x, y: (np.abs(x[:, None] - y[None, :]).min(1) <= TOL).all() if len(x) else True
-    best = {}
-    for off in sorted({int(d - e) for d in gg[1] for e in kg[1]}):
+
+    def rides(off: int) -> float | None:
+        """the kit's beats less the guitar's nearest, their mean with the kit laid at off, or None where that is no place"""
         lo, hi = max(0, off), min(g.frames, off + k.frames)
-        inside = lambda x: x[(x >= lo) & (x < hi)]
-        if hi - lo >= shortest and near(inside(kg[0] + off), gg[0]) and near(inside(kg[1] + off), gg[1]):
-            best[off] = hi - lo
+        apart = [x[(x >= lo) & (x < hi), None] - y[None, :] for x, y in ((kg[0] + off, gg[0]), (kg[1] + off, gg[1]))]
+        apart = [a[np.arange(len(a)), np.abs(a).argmin(1)] for a in apart]
+        if hi - lo < shortest or any(len(a) and np.abs(a).max() > TOL for a in apart):
+            return None
+        return float(apart[0].mean()) if len(apart[0]) else 0.0
+
+    best = {off: min(g.frames, off + k.frames) - max(0, off) for off in sorted({int(d - e) for d in gg[1] for e in kg[1]}) if rides(off) is not None}
     if not best:
         return None
-    return rng.choice([off for off, n in best.items() if n == max(best.values())])
+    off = rng.choice([off for off, n in best.items() if n == max(best.values())])
+    near = {o: rides(o) for o in range(off - TOL, off + TOL + 1)}
+    return min((o for o in near if near[o] is not None), key=lambda o: abs(near[o]))
 
 
 def fits(g: Take, kits: list[Take], shortest: int, bring: float) -> tuple[list[Take], list[tuple[Take, float]]]:

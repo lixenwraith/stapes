@@ -3099,6 +3099,16 @@ class TheMixes(unittest.TestCase):
         self.assertTrue(all(min(abs(x - y) for y in mix["downbeats"]) <= mixes.TOL for x in k["downbeats"]))
         self.assertNotIn("beats", self.read(os.path.join(out, "a", f"{free[0]}-gk.json")))
 
+    def test_a_kit_in_time_is_laid_where_its_beats_lie_nearest_the_guitars(self):
+        """Of two places a frame apart, both with every beat within TOL of the guitar's, a kit is laid at the one whose
+        beats lie nearest the guitar's, not at the one that lasts a frame longer."""
+        d = self.dir.name
+        for name, first in (("between-guitar", 10), ("between-kit", 4.3)):  # beats 43.4 frames apart, rounded to a frame
+            take(d, name, self.FRAMES, [], [round(first + 43.4 * i) for i in range(19)])
+        g, k = (mixes.Take(f"{d}/{name}.wav", f"{d}/{name}.json") for name in ("between-guitar", "between-kit"))
+        off = lambda at: abs(np.mean([min((b + at - x for x in g.lab["beats"]), key=abs) for b in k.lab["beats"] if 0 <= b + at < self.FRAMES]))
+        self.assertEqual((mixes.laid(g, k, 345, random.Random(0)), off(6) < off(5) < 1), (6, True))
+
     def test_a_kit_brought_keeps_each_hit_on_its_sound(self):
         """A kit's take brought by no share sounds its own samples; brought by 2% either way its beats lie 2% further
         apart or nearer, and each hit's burst rises within half a frame of its label, where it lay."""

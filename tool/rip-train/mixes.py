@@ -20,6 +20,7 @@ import json
 import math
 import os
 import random
+import shlex
 import subprocess
 import tempfile
 import wave
@@ -156,6 +157,19 @@ class Take:
 
 class Sounding(ValueError):
     """a draw refused: wherever the cut of a guitar and a kit laid in time could begin, one of them still sounds"""
+
+
+def refused(paths) -> None:
+    """stops before anything is read or written where the check RIP_CHECK names turns away a list or a corpus of paths: a
+    command run on each beside the others, its exit 0 a yes; without RIP_CHECK nothing is asked"""
+    check = shlex.split(os.environ.get("RIP_CHECK", ""))
+    if not check:
+        return
+    runs = [(p, subprocess.Popen(check + [os.path.abspath(p)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
+            for p in dict.fromkeys(filter(None, paths))]
+    said = [(p, r.communicate()[0].strip(), r.returncode) for p, r in runs]
+    if any(code for *_, code in said):
+        raise SystemExit("\n".join(f"{p}: refused by RIP_CHECK: {out}" for p, out, code in said if code))
 
 
 def takes(path: str | None) -> list[Take]:
@@ -732,6 +746,7 @@ def main() -> None:
                                        help="the parts a mix holds, by commas, one drawn a mix; those with a part none of whose takes is --shortest or longer left out (a singer's: any take)")
     sub.choices["corpus"].add_argument("--codec", action="store_true", help="a third of the mixes through a lossy codec and back")
     args = ap.parse_args()
+    refused([getattr(args, s, None) for s in PARTS.values()] + [x.partition("=")[2] for x in args.sound or ()])
     lists(args) if args.verb == "lists" else corpus(args)
 
 

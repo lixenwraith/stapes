@@ -276,19 +276,22 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
   drums, beats, keys and chords on a band's mixes.
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2
   of them solo piano and 6.7 string quartets, with their aligned scores' notes,
-  labeled as its test recordings are: 15.0 hours train, 3.8 only measure, and
-  the rest stay out.
+  labeled as its test recordings are, its strings that train by MusicNetEM (below):
+  15.2 hours train, 4.2 only measure, and the rest stay out.
   - Public domain, training:
     - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio; the sonata and the
       trio, 0.68 h, stay out.
     - Musopen, 4.42 h, solo piano and string quartets.
     - Kimiko Ishizaka, 1.33 h, solo piano.
     - Karine Gilanyan, 0.08 h, solo piano.
+  - Creative Commons Attribution, training:
+    - John Garner, 0.14 h, solo violin: CC BY 3.0.
   - Non-commercial, training:
     - Stefano Ligoratti, 1.03 h, solo piano and a cello sonata: CC BY-NC 3.0.
+    - Oliver Colbentson, 0.06 h, solo violin: CC BY-NC 3.0.
     - Shuwen Zhang, 0.12 h, solo piano: CC BY-NC 4.0.
   - Measuring only: the EFF Open Audio License 1.0 of the Pandora Records archive,
-    and one CC BY-SA:
+    and two CC BY-SA:
     - Soni Ventorum Wind Quintet, 0.90 h, wind quintets.
     - Edward Auer, 0.71 h, violin sonatas.
     - Roxana Pavel Goldstein, 0.68 h, a piano quartet.
@@ -297,6 +300,7 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
     - Soni Ventorum, 0.38 h, a wind octet.
     - Scott Goff, 0.13 h, solo flute.
     - John Michel, 0.12 h, a cello sonata: CC BY-SA 3.0.
+    - The Irrera Brothers, 0.40 h, a violin sonata: CC BY-SA 3.0.
 - **Guitar-TECHS:** three guitarists on three electric guitars and amplifiers, 5 hours
   at 48 kHz: techniques on every fretted note, chords up the neck, the major scales and
   solos of their own, each take as the guitar's direct input and its amplifier's
@@ -318,13 +322,20 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
 
-These non-commercial sets train, the weights that heard a share-alike one (MAESTRO,
-MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
+These non-commercial sets train, the weights that heard a share-alike one (MusicNetEM,
+MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
 
 - **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
   standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
   against each take and aligned to it. It is given on request; its takes train, some
   held out to measure, its amplifier renders left out.
+- **MusicNetEM:** notes for 323 of MusicNet's 330 recordings, a MIDI file each, a
+  line an instrument (two violins share one) and what is plucked on a line of its
+  own, every velocity 127, the starts on a grid of 32 ms. They label MusicNet's 15
+  public-domain string quartets (1.7 hours), a cello sonata with piano (0.5) and
+  four movements for violin alone (0.2). Read against the sound their starts hold
+  within about 58 ms, where MusicNet's own do not; the ends among several players
+  are as loose as MusicNet's own and train as written.
 - **MAESTRO:** competition pianists on Yamaha Disklaviers, 198.7 hours at 44.1 to 48
   kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
   a time. Its train split, 159.2 hours, trains, and its validation and test splits

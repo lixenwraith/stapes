@@ -24,6 +24,7 @@ import torch.nn.functional as F
 import torch.utils.data
 
 import judge
+import mixes
 import ripmodels
 
 # frames read before a window for PCEN's average to settle, over three of its time constants
@@ -1423,6 +1424,7 @@ def main() -> None:
     ap.add_argument("--validate", default="", help="a corpus of recordings (corpus <dir> from <list>) cut into fixed windows and scored every --every steps; the step that scores best on it is what --out gets, in place of the held-out loops' best: by the decoders' loss, a notes model by its strikes' F1 at the decoder's bars")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
+    mixes.refused([args.corpus, args.validate] + [x.rpartition(":")[0] for x in (args.mix, args.over, args.sung, *args.extra.split(","))])
     RING, STRIKE_POS, STRIKE_AGAIN, DIP, EVEN_GLIDES, PLAYS, FAMILY_UNASKED = args.ring, args.strike_weight, args.again_weight, args.dip, args.even_glides, args.plays, args.family_unasked
     FAMILY_HOLDOUT = ripmodels.FAMILIES.index(args.family_holdout) if args.family_holdout else None
 

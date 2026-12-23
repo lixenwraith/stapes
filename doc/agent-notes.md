@@ -1391,7 +1391,9 @@ proves wrong or that a document now states, and link the document instead.
 - A notes model of width 8 taught one loop, an A0 and a C8 twice each, for 150
   steps of one 64-frame window: at a rate of 0.01 both keys read 1.00 over
   their notes, struck at 0.97, and no other pitch over 0.001; at 0.03 the A0
-  read 0.43. The trainer's test of the piano's two ends runs at 0.01.
+  read 0.43. By another build of PyTorch and two threads the A0 read 0.81 so, and
+  0.98 or over at 200 steps from three seeds: the trainer's test of the piano's two
+  ends runs 200 at 0.01.
 - A frame model's probe (`--probe` from a model without the beat and downbeat
   heads, or without those it names) is checked on real weights by its file, its
   held-out line and a rip: the file holds the start's every tensor to the bit, its
@@ -1531,7 +1533,8 @@ proves wrong or that a document now states, and link the document instead.
   a mix.** On singers and a guitarist it never trained on it names `voice` for
   0.99 of the notes and `guitar` for 0.98; on held-out generated mixes 0.55 of
   the notes, a sung one 0.08. The lines are dealt by it all the same: a note's
-  player is the family it names highest (audio's `players`).
+  player is the family it names highest, but where that one holds few of the
+  notes about it (audio's `players`, `foldThin`).
 - **A root that holds a bundle is loaded by it alone**: `tune` writes the root's
   `rip.toml`, and at the next start the bundle refuses the root by that file's
   name and a rip refuses. A reading or a search runs in a copy of the

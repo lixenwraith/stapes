@@ -288,6 +288,15 @@ Found wrong:
 
 Worth knowing:
 
+- **A recording holds its key for three seconds and then lets go** (four seconds in all; the set's page says so). A
+  longer note made from one falls silent there: by the sound 10 dB down at a median 3.1 s after its start (218 notes
+  read, 23 December 2026). The lab's own takes had labeled 1.1 % of the synths' notes and one in a thousand of the
+  winds', strings' and basses' to the end they were written to, up to 11 s; they end at three seconds since that day.
+  In the generated loops 33 notes that play a recording are written 0.1 to 0.5 s past it.
+- **A sound may die before its key is let go** (23 December 2026, every recording the lab's made takes play, 32,364): in
+  1 to 2 of a hundred of their notes the recording has fallen 40 dB under its loudest 0.3 to 0.8 s before the note's
+  written end; most in `synth_lead_synthetic_007`, which sounds 0.8 s, and `_011`, 1.4 to 2 s. The label says when the
+  key is let go, as a piano's does.
 - A note's velocity is in its timbre and not in its level: over 400 pairs of an instrument and a pitch with three
   velocity layers or more, the loudest 50 ms of the hardest layer sat a median 0.1 dB from the softest's.
 - **Two synthetic basses start on another pitch than their name's** (16 December 2026), which is the patch's sound and
@@ -304,6 +313,10 @@ Worth knowing:
   are no bass to the listener, who would call them unknown, and `_026` is nearer one, though still odd. Sixteen
   electric basses heard alone all pass (`bass_electronic_000`, `_001`, `_003`, `_009`, `_010`, `_011`, `_014`, `_020`,
   `_024`, `_028`, `_029`, `_030`, `_033`, `_034`, `_035`, `_038`); `_033` sounds driven.
+- **A sound made by software is filed under what it stands for** (23 December 2026): beside its synth leads the set holds
+  54 synthetic instruments that are no bass: 15 it calls a vocal, 13 a guitar, 12 a keyboard, 7 a flute, 5 a mallet and 2 a
+  reed. A model taught by those names is taught that a synthesizer is a singer or a piano: of the notes a singer plays in
+  the generated loops and single notes one in five is such a sound's (1,962 of 10,513).
 - **More recordings sound an octave or two off their names** (22 December 2026): of 92,933 training recordings read
   one by one by two measures that share nothing (the power at the odd multiples of half the named pitch, or at the odd
   multiples alone; and the recording's own period), 5,127 of 184 instruments are off by both: 1,579 an octave or two
@@ -461,6 +474,13 @@ Found wrong, 22 December 2026, in the string quartets of the training split:
   - **They are no truth to measure by either:** the ten test recordings read 67 % within 58 ms and 41 within 29, 74
     cuts of 30 s from the training split's ensembles 71 to 79 and 42 to 55. A strike found right there can count as an
     error.
+  - **A second reading says how far that reaches** (23 December 2026, 71 cuts of the training split's ensembles): a
+    transcription that had trained on none of these recordings, though on others of the set, writes its notes at the
+    label, the middle 0 to 23 ms after it and half of them within 22 to 34 ms of that. Of 100 notes given it finds 1
+    to 6 more where a start may lie 0.2 s off and not 0.1; with exact labels up to 2. Moving each start to where the
+    strike reading above hears it takes the share found from 0.70 to 0.63, so under a bow and among other players that
+    reading is the looser of the two. The labels say which notes are played and about when; they do not say where a
+    strike falls within 58 ms.
 - **`2204` (Bach's Partita in A minor for flute, the Sarabande) leaves its labels** from 90 s on (22 December 2026):
   they lie up to 1.1 s off the sound, and from 104 s an octave over it.
 - **Stretches whose labels come before the sound** (the same day): `2106` at 20 to 30 and 100 to 150 s, by 81 to 116

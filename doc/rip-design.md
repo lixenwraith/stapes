@@ -129,12 +129,15 @@ flowchart TD
      and the bass up to A3.
    - **The lines.** Each note goes to its player's line, the family the notes
      model says plays it most, as many lines as are heard, a bass's the bass
-     (`players`). Where none is told, the melody register's notes are parted
-     into two by what a line keeps, its pitch from note to note, its notes'
-     length and strength and no two at once (`streams`). The lead is the line a
-     rule names, by default the singer's, else the one of the most notes, of a
-     register's two the busier (`Ripper.Lead`); a note both registers hear goes
-     to the line it continues.
+     (`players`); where that family holds few of the notes about it, three or
+     3% within 10 s, the note goes to the player it was said to be next, a
+     singer's alone staying (`foldThin`). Where none is told, the melody
+     register's notes are parted into two by what a line keeps, its pitch
+     from note to note, its notes' length and strength and no two at once
+     (`streams`). The lead is the line a rule names, by default the singer's,
+     else the one of the most notes, of a register's two the busier
+     (`Ripper.Lead`); a note both registers hear goes to the line it
+     continues.
    - **The accounting** (`account`, under strikes). Each note's harmonics are
      read off the frames and fitted together, one template a pitch and one
      activation a note, its first partials remembered through its start, so a
@@ -256,13 +259,14 @@ go in and the front end's ear hears each frame once. The models' ear
 `Stream`) and gives the frames in half-second steps once those a model reads
 after them are in, the frame model's reach, 3.3 s, or `FrontEnd.Ahead` where
 shorter, never under the notes model's reach; the analysis's ear gives them a
-third of a second behind the sound. Once the beats tracked fill six bars of
-4/4, the first bars are decoded as offline and their tempo, meter and key held;
-each later bar is decoded on from the last frozen line and freezes once two
-follow it (`Bars`). `Close` freezes the rest and adds the voices and the drums'
-tone; `Final` rips the whole recording offline. `live` drives a stream over a
-file, takes its `Final` rip as `rip` takes one, its kind of sound unread, and
-measures the stream by it.
+third of a second behind the sound. Once the beats tracked fill six bars of 4/4,
+the first bars are decoded as offline and their tempo, meter and key held; each
+later bar is decoded on from the last frozen line and freezes once two follow it
+(`Bars`). `Close` freezes the rest, deals every note to its player's line again
+over the whole recording and adds the voices and the drums' tone; `Final` rips
+the whole recording offline. `live` drives a stream over a file, takes its
+`Final` rip as `rip` takes one, its kind of sound unread, and measures the
+stream by it.
 
 The output is a sound document of voices, a pattern document of patterns and the
 song, which bar plays which at what tempo and in what key, the form the engine
@@ -548,10 +552,11 @@ and the checkpoint earn their keep.
    - **Lines by voice.** Notes gather into lines by their voices and their
      continuity, a line opening when a voice enters and closing when it
      stops, as many in the rip, the song and the game as were heard. Landed:
-     each note on its player's line, a player the family its say names highest, as many lines
-     as were heard, a bass's the bass line and a singer's the melody (audio's
-     `players`), through the rip, its MIDI file and its song. Not yet: two
-     players of one family, which share a line.
+     each note on its player's line, a player the family its say names
+     highest and a name given now and then none, as many lines as were heard,
+     a bass's the bass line and a singer's the melody (audio's `players`),
+     through the rip, its MIDI file and its song. Not yet: two players of one
+     family, which share a line.
    - **The judge.** A small trained stage whose reach is its fit's breadth:
      fitted through both models in use, from the collections with truths that
      train, renders and the engine's mixes; refitted after each round, its row

@@ -842,10 +842,6 @@ measures it against the offline rip of the same recording, the measurement a
   drums ([Rip design §7](rip-design.md#7-plan)). A pitched note needs the
   notes model's 0.53 s alone: each model's frames at its own reach is audio's
   todo.
-- The lines. The stream deals its notes to their players, or where none is told
-  parts the melody register's two lines, over the window it holds when a bar
-  freezes (`players`, `streams`), the offline rip over the whole recording, so a
-  note can land on another line. A view that colors a line shows it.
 - The clock. The stream and the offline rip share the recording's, and `live`
   still matches them untimed, through a fitted map and the transposition that
   matches most (`MatchNotes`): timed, as `truth ... timed` matches, a stream

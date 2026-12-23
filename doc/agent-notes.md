@@ -1531,7 +1531,8 @@ proves wrong or that a document now states, and link the document instead.
   a mix.** On singers and a guitarist it never trained on it names `voice` for
   0.99 of the notes and `guitar` for 0.98; on held-out generated mixes 0.55 of
   the notes, a sung one 0.08. The lines are dealt by it all the same: a note's
-  player is the family it names highest (audio's `players`).
+  player is the family it names highest, but where that one holds few of the
+  notes about it (audio's `players`, `foldThin`).
 - **A root that holds a bundle is loaded by it alone**: `tune` writes the root's
   `rip.toml`, and at the next start the bundle refuses the root by that file's
   name and a rip refuses. A reading or a search runs in a copy of the

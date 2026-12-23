@@ -480,18 +480,6 @@ octave doubles written, and drums written where none play (the lab's
 `rounds/ear-twin/RECORD.md`, 2026-12-04; the first is mended in audio's rip, the others
 open), until the read-back holds real mixes, which only measure, and counts each.
 
-### Keep a piano in the corpus's mixes only if a piano under a kit gains
-
-- Priority: P1
-- Affected files: `tool/rip-train/mixes.py` (`corpus`'s `--piano`, the piano's combos)
-
-`mixes.py corpus --piano` lays a recorded piano in a mix, alone with a kit or a singer
-and beside a guitar. Read by the notes pass on a draw with pianos among its players,
-three seeds from the line's head: a piano's notes found under a kit must rise on two
-seeds of three by `paired.py` (over twice the difference's interval) and no row of a
-guitar fall. Where it does not by 2026-12-26, the corpus's piano and its combos go; a
-list's piano and the table's piano rows stay, as they measure.
-
 ### Hold each stand-in to its family's keys
 
 - Priority: P2
@@ -718,9 +706,9 @@ code and its paragraph go.
   `doc/rip-training.md` (§7)
 
 `--init` makes a start of either model wider ([Rip training
-§7](rip-training.md#a-start-made-wider)), and no round has used it: the owner, on
-2026-12-22, wanted it in place months before its use. A grown pair rips as the pair it
-grew from; what no reading says is whether it learns on without loss.
+§7](rip-training.md#a-start-made-wider)). It is in place months before its use, and no
+round has used it. A grown pair rips as the pair it grew from; what no reading says is
+whether it learns on without loss.
 
 - **What decides it:** each model in use grown and trained beside the model it grew from,
   the same steps on the same windows, each under a judge fitted for it, read on the
@@ -728,7 +716,7 @@ grew from; what no reading says is whether it learns on without loss.
   a round may start so.
 - Where it reads worse, the way its new channels start changes, or `wider`,
   `widened`, `--judge` and their tests go.
-- Used by no round by 2027-03-31, it goes back to the owner, to keep or to delete.
+- Used by no round by 2027-03-31, whether it is kept is decided again.
 
 ### Teach a smaller model by a larger one's answers, or delete the teacher
 
@@ -737,27 +725,25 @@ grew from; what no reading says is whether it learns on without loss.
   `TheTeacher`), its README, `doc/rip-training.md` (§8)
 
 A run's model may be pulled toward a trained model's answers ([Rip training
-§8](rip-training.md#a-teacher)), whatever the shapes of the two, and no round has used it. The
-owner, on 2026-12-22: the line of weights goes on growing, "and at the same time, we want users
-to use the smaller model based on their device"; and of this way and [the
-next](#train-a-start-made-narrower-or-delete-it), "the black-box approach allows us to do any
-size to smaller size, but the adapter/tranmution/divide approach with fit is alternative. the
-importance is to figure out which one's better quality for the time and process spent." On
+§8](rip-training.md#a-teacher)), whatever the shapes of the two, and no round has used it.
+The line of weights goes on growing, and a user's device may ask for a smaller model beside
+it. Two ways lead to one: this, which takes any size to any smaller one, and [the
+next](#train-a-start-made-narrower-or-delete-it), which cuts the larger model down and fits
+what is left; what matters is which reads better for the time spent on it. On
 small models a run from nothing read 0.54 with a teacher's answers where the labels alone
 read 0.61 (three quarters of the teacher's widths, 1,200 steps; pitch, strike and release on
 held-out mixes), and stood behind a start made narrower (0.45) at every size until it had four
 times the steps.
 
-- **What decides it:** the notes model in use made smaller both ways at half its widths, the
-  owner's pick, each given the same minutes of the card; a judge and sets fitted for each pair;
-  both read on the labeled mixes beside the line in use, each figure with its interval, and
-  what a second of sound costs each to hear.
-- That reading is a test, and no smaller model is put in use by it. The owner, the same day:
-  "we are not actually shrinking our model or deploy the shrunk model. it's to help understand
-  our options for future potentially mobile deployment or other uses."
+- **What decides it:** the notes model in use made smaller both ways at half its widths,
+  each given the same minutes of the card; a judge and sets fitted for each pair; both read
+  on the labeled mixes beside the line in use, each figure with its interval, and what a
+  second of sound costs each to hear.
+- That reading is a test, and no smaller model is put in use by it: it says what the options
+  are for a phone, or another use that needs one.
 - The way that reads no better on mixed music than the other for the same minutes goes: its
   flags, its code, its tests and its paragraphs.
-- Used by no round by 2027-03-31, both items go back to the owner, to keep or to delete.
+- Used by no round by 2027-03-31, whether both are kept is decided again.
 
 ### Train a start made narrower, or delete it
 
@@ -769,8 +755,8 @@ times the steps.
 `--init` makes a notes model of wider layers narrower with no training, and the model it was
 made from can then teach it inside as well ([Rip training
 §7](rip-training.md#a-start-made-narrower)); no round has used it. It is the second of the two
-ways [above](#teach-a-smaller-model-by-a-larger-ones-answers-or-delete-the-teacher), in the
-owner's words there. On small models it read 0.47 with no training and 0.45 after 1,200
+ways [above](#teach-a-smaller-model-by-a-larger-ones-answers-or-delete-the-teacher).
+On small models it read 0.47 with no training and 0.45 after 1,200
 taught steps where a run from nothing, taught as long, read 0.54 (three quarters; the teacher
 0.44); the pull on the layers added nothing to the teacher's answers, and is off unless asked.
 
@@ -780,7 +766,7 @@ taught steps where a run from nothing, taught as long, read 0.54 (three quarters
 - A frame model is not made narrower: a layer norm runs over its width ([Rip training
   §7](rip-training.md#a-start-made-narrower) says what it would take), and a rip's time is the
   notes model's.
-- Used by no round by 2027-03-31, it goes back to the owner, to keep or to delete.
+- Used by no round by 2027-03-31, whether it is kept is decided again.
 
 ### Delete the word `gen`
 
@@ -810,6 +796,16 @@ The tools that fetch a set, write its labels and its list and check them are in
 - `datasets/fetch.sh egmd` reads `datasets/egmd/batches.tsv`, each file's byte
   range in the set's archive, which the tree does not hold: the batches fetch
   only beside the lab's copy of it.
+
+### Refuse a sample known wrong in the trainer's own tools
+
+- Priority: P2
+- Affected files: `tool/rip-train/mixes.py`, `tool/rip-train/train.py`, their tests
+
+`mixes.py` draws from any list and `train.py` trains on any corpus it is given, so a
+recording known to be wrong is kept out only by the script that calls them. What closes
+it: both run a check the environment names on every list and corpus before they open one,
+and stop with its words where it refuses; with none named a draw keeps its bytes.
 
 ### Train the piano's pitches
 
@@ -1270,6 +1266,16 @@ minutes each ([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left
   a branch before its pull request opens.
 - A job uses one core of four: tests run one at a time while a session
   registers in the audio module's process-wide registries.
+
+### Give the test of the keys' two ends a margin every processor passes
+
+- Priority: P3
+- Affected files: `tool/rip-train/test_train.py`
+
+`test_a_model_taught_a_note_at_either_end_of_the_pianos_keys_reports_it` trains 150 steps
+and asks 0.9 of each pitch. A processor's rounding ends those steps elsewhere: one reads
+0.81 where the workflow's passes. What closes it: steps enough that two processors pass
+with room, the rule unchanged.
 
 ## The repository
 

@@ -35,14 +35,14 @@ by stretches, and failed note by note.
 |---|---|---|---|
 | VocalSet | which notes are sung, from the exercise sheets | `male9`'s long tones, an octave under the sheet | the time of a note without an alignment of your own: the set has none |
 | GuitarSet | starts, ends and keys, close to exact | nothing whole; 2 to 3 notes in a hundred are missing | proof that an unlabeled note is not played |
-| NSynth | single notes, by name | the 5,127 recordings an octave or two off, or with the octave below beside them; 274 half a semitone or more off, and 1,037 that may be; `bass_synthetic_102`, `_012` and `_125` | instruments held out, unless their doubles under other names are held out too |
-| E-GMD | hits, once a take's lag is off | seven silent recordings; the first hit where it falls before the recording | a split by kit: every test kit plays in training |
+| NSynth | single notes, by name | of the training split's 289,205 recordings the 15,965 an octave or two off, or with the octave below beside them; 1,061 half a semitone or more off, and 3,015 that may be; 1,305 silent within 0.15 s; some 7,800 more with nothing at their key, silence first, or another key sounding with theirs; `bass_synthetic_102`, `_012` and `_125` | instruments held out, unless their doubles under other names are held out too |
+| E-GMD | hits, once a take's lag is off | six pads that are not the drum their key names; seven silent recordings; the first hit where it falls before the recording; strokes too soft to hear, 4 in 100, one in five of the closed hat's on the bow | a split by kit: every test kit plays in training |
 | **MusicNet** | which keys sound in the solo piano | `2204`, `2382`, and the stretches named | **the time of any note, in training or in measuring; its string quartets at all** |
 | Guitar-TECHS | starts and keys once mended; ends in 83 % | touches, lifts, brushed and muted strings written as notes; slides fret by fret; three takes moved; 142 late starts, most in player 2's chords | bends; velocities between takes |
-| GOAT | keys; starts to about 50 ms | twins, muted strokes, ends that come early, items 20, 27, 40, 54, 72, 95, 119 and 122; twelve stretches in items 32, 36, 55, 56, 79, 157, 167 and 170; the low strings of long chords | velocities; bends; strike times to a frame |
+| GOAT | keys; starts to about 50 ms | notes the aligned file lays on their neighbor; twins, muted strokes, ends that come early, items 20, 27, 40, 54, 72, 95, 119 and 122; twelve stretches in items 32, 36, 55, 56, 79, 157, 167 and 170; the low strings of long chords | velocities; bends; strike times to a frame |
 | MAESTRO | starts, keys, velocities and pedal, exact | nothing | the end of a note's sound, without its pedal |
 | ChoraleBricks | starts, ends and keys | three notes of one trombone; `VulpiusChris-03_bar` whole | nothing known |
-| KRAISLER | starts and keys of the violin and the piano | cut 12 whole; the run at 53 s of cut 08 | keys where two strings sound: not judged |
+| KRAISLER | starts and keys of the violin and the piano | cut 12 whole; the run at 53 s of cut 08; the chords of three and four named below | the upper note of an octave, which cannot be told; the piano of cut 02 without its shift |
 | **RWC** | **41 of its 328 tracks as they are mended, nearly all piano alone; no part as shipped** | the whole section below | any other track, until its lines are read note by note |
 | vocadito | nothing is on record | | a figure that rests on it alone |
 
@@ -237,6 +237,8 @@ Found wrong:
   32 cents at 65 to 174 at 91), `_003`, `_017` and `_020`, `mallet_acoustic_025` and `_079`, `string_acoustic_072` and
   `_039`, `bass_synthetic_019`, `_131` and `_132`. Of recordings moved by 35 to 80 cents on purpose, 90 in 100 were
   found, to 4 cents.
+- **`bass_synthetic_115` is a blip:** 30 dB down some 0.3 s after its strike, whatever length it is given; under other
+  players its key is seldom heard (22 December 2026, the made bass in 984 mixes, note by note). Left out of the mixes.
 - **`bass_synthetic_102` has no one pitch:** 40 to 200 cents off by one measure or the other over its keys (the same day).
 - **Instruments that sound an octave or two under the pitch their files name** (4 December 2026; the whole training
   split's files of the instruments the lab's corpora play, which are all 953).
@@ -296,9 +298,12 @@ Worth knowing:
     four.
   - By autocorrelation the first 0.06 s lie over 50 cents from the pitch at 0.3 s in every file that could be read
     both times, 154 of the first (a median 510 cents) and 61 of the second (130).
-- **A synthetic bass can sound a synth and not a bass** (heard, 19 December 2026): `bass_synthetic_071`, "a little
-  like synth, or at least a bass with effect", where `bass_electronic_028` passed. The set files both under bass; its
-  source field alone tells them apart.
+- **A synthetic bass can sound a synth and not a bass** (by ear, 19 and 22 December 2026): `bass_synthetic_071` is a
+  little like a synth, or at least like a bass with an effect, where `bass_electronic_028` passes. The set files both
+  under bass; its source field alone tells them apart. Of three more heard in a band, `bass_synthetic_090` and `_141`
+  are no bass to the listener, who would call them unknown, and `_026` is nearer one, though still odd. Sixteen
+  electric basses heard alone all pass (`bass_electronic_000`, `_001`, `_003`, `_009`, `_010`, `_011`, `_014`, `_020`,
+  `_024`, `_028`, `_029`, `_030`, `_033`, `_034`, `_035`, `_038`); `_033` sounds driven.
 - **More recordings sound an octave or two off their names** (22 December 2026): of 92,933 training recordings read
   one by one by two measures that share nothing (the power at the odd multiples of half the named pitch, or at the odd
   multiples alone; and the recording's own period), 5,127 of 184 instruments are off by both: 1,579 an octave or two
@@ -307,6 +312,28 @@ Worth knowing:
   `_073` at key 32, `mallet_acoustic_063`, each in some layers or keys; `synth_lead_synthetic_002` and `_006` at one
   velocity each. `synth_lead_synthetic_008` and `bass_synthetic_076` sound their octave below too, softer than the
   named pitch.
+- **The whole training split, one recording at a time** (23 December 2026, the two measures of the octave and the two
+  of the tuning above, each blind to the others): of 289,205 recordings 15,965 are an octave or two off by both octave
+  measures (4,965 over their names, 4,591 under, 6,409 that hold the octave below more weakly than the named pitch)
+  and 3,603 by one of the two; 1,061 sound half a semitone or more off their key by both tuning measures and 3,015 by
+  one. 264,848 are right by all four.
+- **1,305 recordings hold no sound at all from 0.15 to 0.55 s** (the same day), a strike too short for either measure:
+  236 of `guitar_electronic_005`'s, 200 of `bass_synthetic_019`'s, 144 each of `mallet_acoustic_014`'s and
+  `mallet_electronic_001`'s, most at keys 84 and up. A label that gives such a note a length names a silence.
+- **Faults the four measures above do not see** (23 December 2026, the whole training split again by four more readings;
+  7,800 recordings, a third of them told as doubtful):
+  - **Nothing at the named key,** in some 2,900: a click or a strike, and then a rumble, a boom far under it or a pitch a
+    fifth over it. `mallet_acoustic_042` rings a fifth over its name at its lowest keys, `mallet_acoustic_009` sounds 23
+    semitones under; `bass_synthetic_131`, `_138`, `_103`, `_120` and `_052` hold a click at their highest keys.
+  - **Silent until the key is let go,** or for a tenth of a second and more: 121 recordings; `bass_synthetic_095` from key
+    79 up sounds at 3 s alone.
+  - **The octave below as one partial,** under a sound that is otherwise its name's, in some 3,000, most of synthetic basses:
+    `synth_lead_synthetic_008` at every key from 24 to 80, where it swells in; `bass_synthetic_086`, `_057`, `_040`, `_074`,
+    `_062`, `_110` and `_005`; `keyboard_electronic_036` and `_096`; `mallet_acoustic_027`.
+  - **Another key sounds with every key,** in 1,080: a fifth over it in `synth_lead_synthetic_006`, `organ_electronic_010`
+    and `_030` and `organ_acoustic_002`, a third in `organ_electronic_082`.
+  - Of 3,000 recordings drawn from what is left, one in a hundred still reads odd by a crude measure; most of those are bells
+    and bright low notes whose period is their key's. The test split holds 199 such recordings, the validation split 174.
 - **`bass_synthetic_102` is a quarter tone flat** at every key read, 28 to 50 (22 December 2026).
 - **One sound under two names** (all 293,301 training and test files by hash, 16 December 2026; in place of the counts
   taken on the first 48,635 notes): 1,798 contents are held by more than one file, 4,281 files in all. 249 are one
@@ -362,6 +389,28 @@ Worth knowing:
   heard on both kits read.
 - **Four takes of the validation split stand off their MIDI by a steady shift** (22 December 2026), 70 to 75 ms early
   and 29 to 35 ms late: `27_rock_75` on kit 52, `15_rock_118` on kits 28, 19 and 37.
+- **Strokes nobody can hear stand in its MIDI** (23 December 2026, by ear first). In `drummer7/session1/7_rock_93` on
+  kits 53 and 54 and `drummer8/session1/2_funk_95` on kit 14 a listener hears none of the closed hats struck on the bow
+  (note 42) at 4 to 22 of 127, where the file holds almost three times the hats the listener counts.
+  - **How it was read:** a kit's pad sounds the same at the same strength, so its level by strength was learned from the
+    541,208 hits that stand alone (each kit and note, nine bands), and every hit's own level set against its recording's
+    loud hits, weighed as the ear does at 80 phon. Read back on lone hits it is 0.0 to 0.3 dB off in the middle for every
+    drum, 1 to 3 dB in nine of ten. A second reading by another hand gave the same level, 0.0 dB apart in the middle.
+  - **What it says:** those hats lie 42 to 66 dB under the loud hits; kicks of 16 to 24 and snares of 4 to 21 in two quiet
+    recordings, where the same listener hears a hit at every one, 24 to 32 and 21 to 41. Of 1,723,152 hits of 5,102
+    recordings 76,562 (4.4 %) lie 42 dB or more under: 20 % of note 42's, 15 % of 46's, 9 % of 54's, 6 % of the pedal's,
+    4 % of the snare's (38), 4 % of the ride's, 3 % of the kick's. Strength alone does not tell them: of the hits struck at
+    8 to 15 a third are among them, of those at 32 to 39 one in twenty-five.
+  - **Another 84,032 hits** (5.2 % of 1.61 million) are loud enough alone but stand 6 dB or more under what is struck with
+    them, pedal hats most (37,000). Nobody has said by ear whether they are heard.
+- **Some pads are not the drum their key names** (23 December 2026). The snare's rim (key 40) of the kit `Nu RNB` is a
+  sound like a flick of the fingers, neither snare nor hi-hat, by ear; that of `Ele-Drum` is the same sound as the
+  kit's own snare, by ear, though its spectrum is nearer a hat's. Among the toms' rims five are nearer their kit's own
+  hats than its toms, by the spectrum of the first 0.07 s of strokes that stand alone: the low tom's (key 58) of
+  `Unplugged` and `Warmer Funk` and the middle one's (47) of `Unplugged` by two readings, the high one's (50) of
+  `Custom3` and the low one's of `Compact Lite (w/ Tambourine HH)` by one. Nobody has heard those five.
+- **One playing of the test split sounds 58 to 70 ms after its MIDI** (23 December 2026) on each of the three kits
+  read: `drummer5/eval_session/7_pop-groove7_138_beat_4-4_3`, `_31` and `_32`, 265 hits each.
 
 ## MusicNet v1.0
 
@@ -573,6 +622,12 @@ Worth knowing:
   items, where its own key's harmonics rise most within 100 ms of its start. Nine notes in ten lie within 52 ms of
   their item's median. That median, the item's lag, runs from 53 ms before the MIDI to 51 ms after it in the 124 items
   whose notes were otherwise found right. 9 December 2026.
+- **The aligned file lays some notes on their neighbor** (23 December 2026, by ear first: a B4 at 0.50 s of item 134 that
+  the file strikes at 0.75 s, with the next note). Where the tablature strikes two notes 80 ms or more apart and the finely
+  aligned file strikes them within 15 ms of each other, one of the two was moved: 104 notes stand elsewhere than the
+  tablature puts them between its neighbors. By the rise of the note's own first three partials 39 of them are struck
+  where the tablature has them, 33 where the aligned file does, and of 32 the sound does not say. Most in items 98, 72, 65,
+  145 and 133.
 - **A velocity says nothing.** Every note of the finely aligned files is at 100, and 167 of the 172 unaligned files
   hold one value.
 - **The test split is seven items, and none shares a tablature with the training split.** Within the training split,
@@ -609,6 +664,9 @@ Worth knowing:
   stand within 20 dB of what they were, against 40 % at keys 85 to 88. At 51 to 63 of 127, the half pedal, 36 % of the
   notes have no clear stop.
 - **Some presses make no sound:** at most 0.2 %, all struck under 10 of 127.
+- **Some keys are only brushed** (23 December 2026): of the 1,392,290 notes of 2004's and 2018's 173 training
+  recordings 3,533 (0.25 %) are held under 11.6 ms by the key in the set's MIDI, struck at a median 35 of 127, nine in
+  ten under 59. A label in frames of that length gives the 1,555 of them that no pedal holds no length at all.
 - **Three of the 504 are clipped,** for a moment: 2006's `18_R1 ... Track04` (a run of 6) and `24_R1 ... Track05` (3),
   2014's `16-18_R1 ... 16_R1--1` (5).
 
@@ -684,6 +742,11 @@ Found wrong, 16 December 2026:
 - **Cut 12 is loose throughout** (found 22 December 2026): 32 % of the violin's notes that can be told are struck over
   128 ms from their label, where the ten other cuts read alone have 5 to 11 %. Leave it out.
 
+- **In chords of three and four strings the table holds notes the bow has left** (found 23 December 2026): a bow
+  sounds two strings at once, and the low ones stop 0.2 to 0.8 s before their labels in cut 04 at 45.1 and 48.8 s and
+  in cut 08 at 41.1 and 45.6 s; at 48.8 s the upper two begin 0.2 s after theirs; one note of cut 08's chords at 47.9
+  and at 50.0 s and the lower note of an octave in cut 20 at 58.9 s are hardly heard.
+
 Nothing else: no recording is held twice (by hash), none is clipped (the highest peak is -0.9 dB), the nine recordings
 of a cut are of one length, every path of the metadata is there, and no note of the violin outlasts its recording.
 
@@ -693,7 +756,11 @@ Worth knowing:
   one note follows another with no third near, the first three harmonics of the new key take over from the old one's a
   median 25 ms after the labeled start, within 65 ms of it in nine in ten. By cut the median runs from 0 to 45 ms, but
   for cut 20, where the sound changes 25 ms before (77 places). At 19 of the 1,815 no such moment was found within 0.2
-  s, at most three in a cut. Double stops were not read.
+  s, at most three in a cut. Double stops are on their keys (23 December 2026): in the eleven cuts read for a violin
+  alone about one note in nine sounds together with another for 58 ms or more, and by each note's partials that the
+  other does not share, 94 % of those that can be told stand highest at the key written, 93 % of single notes; a
+  second reading, of 50 notes that share 0.14 s or more, finds none higher at a neighboring key. The upper note of an
+  octave has no partial of its own and cannot be told.
 - **A violin note's end is mostly the next note's start:** 1,906 of the 3,428 end within a millisecond of it, so such
   an end is the score's and was not taken from the sound.
 - **The violin's table is nearly the score's part, not quite.** Counted by key, whatever the order, with tied notes as
@@ -781,10 +848,11 @@ list ends. An entry above is not repeated here.
   which 358 hold (the two others are named above); the pickups' clock against the microphone's in all 360. 15 November
   to 8 December 2026.
 - **NSynth:** the training split's 289,205 notes are all there, each of one size, and the same bytes as the archive's
-  (15 November 2026). Of its 953 instruments, 745 hold no note an octave or more under its name (4 December), and all
-  but the 25 named above hold under three in ten that sound an octave or two over theirs (up to 60 notes of each, 16
-  December). Of the 344 reed, brass, flute, string and bass instruments, 272 sound within 35 cents of their names in
-  0.85 or more of the notes read, by two measures (up to 24 and 60 notes of each, 16 December).
+  (15 November 2026), and each has been read for its octave and its tuning (23 December 2026). Of its 953 instruments,
+  745 hold no note an octave or more under its name (4 December), and all but the 25 named above hold under three in
+  ten that sound an octave or two over theirs (up to 60 notes of each, 16 December). Of the 344 reed, brass, flute,
+  string and bass instruments, 272 sound within 35 cents of their names in 0.85 or more of the notes read, by two
+  measures (up to 24 and 60 notes of each, 16 December).
 - **E-GMD:** the offset between MIDI and sound in 1,812 recordings, 1,503 of which hold one offset throughout. 10
   December 2026.
 - **MusicNet:** the ten test recordings and the 129 of solo piano: no label starts after its recording ends, and the
@@ -816,10 +884,8 @@ Not read yet, so that nobody takes silence for a clean result:
 - **E-GMD:** the recordings past the 6,102 read for level and hash, and past the takes named above for their hits.
 - **Labels against the sound, note by note:** MusicNet's training recordings but for the quartets and the cuts named
   above, of which no start is to be trusted before it is read; MAESTRO's other years, its test split, and 2006, 2009
-  and 2014 but by two cuts a recording; the pitch of NSynth's guitars, keyboards, mallets, organs and leads but for
-  the octave.
-- **A single note's key** in a held pedal (MAESTRO), among four bowed strings (MusicNet), or where two strings sound
-  (KRAISLER).
+  and 2014 but by two cuts a recording; NSynth's test split.
+- **A single note's key** in a held pedal (MAESTRO) or among four bowed strings (MusicNet).
 - **RWC:** 939 lines too covered by other players to be timed, 150 of too few notes, the drums but by the middle of a
   line's hits, and the octave of twenty backing voices.
 - **VocalSet's excerpts** against what is sung in them.

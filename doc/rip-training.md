@@ -2010,30 +2010,31 @@ pins them beside the file, in the `[rip]` table of its `rip.toml`.
 
 ## 11. Reading a candidate
 
-A round's file is read by what it can do, each on recordings no round trained on: notes
-(the mean over the truth-backed conditions of F1 by pitch and onset), drums (hits' F1 on
-real drum recordings, and false hits on recordings with none), bars (GuitarSet's unseen
-players' clips whose bars are right, a scored recording's downbeats on a line) and voices
-(notes named right on the solo sets). It is read with settings fitted for it, a judge on
-its own rows and thresholds tuned on its own heads, never through the installed model's.
+A round's file is read on recordings no round trained on: first on mixes of held-out
+recorded takes laid over each other (`tool/rip-train/mixes.py`), then by kind of sound, a
+guitar, singing, recorded drums, a piano and generated loops, each said as recordings of
+one kind. It is read with settings fitted for it, a judge on its own rows and thresholds
+tuned on its own heads, never through the installed model's.
 
-- Against what is installed each of the four holds, gains or loses, a difference
-  counting only beyond what chance gives: until each has a measured spread, the notes'
-  mean .01, any one condition .03, drums' F1 .02, and for clips the two-sided count of
-  those only one side has right.
-- Gains somewhere and holds elsewhere: installed. A part that gains is installed without
-  the part that does not, as a body without its new heads.
-- Gains somewhere and loses elsewhere: a trade, which goes to Lixen with the numbers and
-  a pair of excerpts; no rule drops it.
-- Gains nowhere: not installed and not thrown away. The model's next round starts from
-  its weights wherever they hold, and the round's record says what it taught.
+- It is set beside what is installed and nothing else, both read by one build on the same
+  recordings (`tool/rip-lab/readings/paired.py`): the difference with its own interval and
+  the list's size, a gain or a fall only where it is over twice the interval. A figure
+  that is missing is said as missing, never as 0.
+- Nothing falls: installed, whether it gains or stands level. A part that gains is
+  installed without the part that does not, as a body without its new heads.
+- Something falls: a trade, which goes to Lixen with what fell said first, its cause by the
+  stage its notes are lost at (`tool/rip-lab/readings/stages.py`) and its remedy; no rule
+  drops it.
+- What is not installed is not thrown away: the round's record says what it taught, and
+  the next round starts from what is installed.
+- What no round has trained a model for is said once, as that, and decides nothing.
 - A new head is read first as one more piece of evidence beside what the decoder already
   uses, and replaces something only after that. A round validates while it trains on
   real held-out recordings of what it teaches and picks its step there; held-out loops
   of the engine say how well it learned the engine.
 
-A round's record ends with a table by the four and one of: install, install this part, a
-trade for Lixen, the next round's start.
+A round's record ends with those tables and one of: install, install this part, a trade for
+Lixen, the next round's start.
 
 ### A tempo's count
 

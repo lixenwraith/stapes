@@ -797,16 +797,6 @@ The tools that fetch a set, write its labels and its list and check them are in
   range in the set's archive, which the tree does not hold: the batches fetch
   only beside the lab's copy of it.
 
-### Refuse a sample known wrong in the trainer's own tools
-
-- Priority: P2
-- Affected files: `tool/rip-train/mixes.py`, `tool/rip-train/train.py`, their tests
-
-`mixes.py` draws from any list and `train.py` trains on any corpus it is given, so a
-recording known to be wrong is kept out only by the script that calls them. What closes
-it: both run a check the environment names on every list and corpus before they open one,
-and stop with its words where it refuses; with none named a draw keeps its bytes.
-
 ### Train the piano's pitches
 
 - Priority: P1

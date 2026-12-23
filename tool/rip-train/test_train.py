@@ -11,6 +11,7 @@ import multiprocessing
 import os
 import random
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -723,14 +724,14 @@ class ThePitches(unittest.TestCase):
         self.assertEqual((int(t["pitch"].sum()), len(pairs("strikes")), len(pairs("releases"))), (8 + 8 + 20, 3, 3))
 
     def test_a_model_taught_a_note_at_either_end_of_the_pianos_keys_reports_it(self):
-        """A notes model trained 150 steps on one loop whose sound is an A0 and a C8, twice each, says both pitches
+        """A notes model trained 200 steps on one loop whose sound is an A0 and a C8, twice each, says both pitches
         sound over their notes and are struck in their cells, and no other pitch: the piano's lowest and highest
         keys are taught and heard as any."""
         events = [note(8, 40, 21, "piano"), note(24, 56, 108, "piano"), note(72, 104, 21, "piano"), note(88, 120, 108, "piano")]
         with tempfile.TemporaryDirectory() as d:
             corpus(d, [{"events": events}], 128, lambda lab: sounding(128, lab["events"]))
             argv = ["train.py", "--corpus", d, "--pitchnet", "--cell", "8", "--out", os.path.join(d, "notes.bin"), "--checkpoint", os.path.join(d, "notes.pt"),
-                    "--steps", "150", "--every", "150", "--batch", "1", "--window", "64", "--lr", "0.01", "--device", "cpu"]
+                    "--steps", "200", "--every", "200", "--batch", "1", "--window", "64", "--lr", "0.01", "--device", "cpu"]
             with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
                 train.main()
             ck = torch.load(os.path.join(d, "notes.pt"))
@@ -2779,6 +2780,36 @@ class TheMixes(unittest.TestCase):
             with open(os.path.join(out, "a", f), "rb") as fh:
                 got[f] = fh.read().replace(out.encode(), b"OUT")
         return got
+
+    def test_a_list_or_a_corpus_the_check_turns_away_stops_the_tool_before_it_begins(self):
+        """The command RIP_CHECK names is run on every list a draw is given and every corpus a run is: one it turns away
+        stops mixes.py with nothing written and train.py with nothing read, in the check's own words; where it turns none
+        away a list is drawn to the bytes it has unasked."""
+        d = self.dir.name
+        script, log = os.path.join(d, "check.py"), os.path.join(d, "asked.txt")
+        with open(script, "w") as f:
+            f.write("import os, sys\nwith open(sys.argv[2], 'a') as f:\n    f.write(sys.argv[3] + '\\n')\n"
+                    "sys.exit('a known fault' if os.path.basename(sys.argv[3]) == sys.argv[1] else 0)\n")
+
+        def under(fault: str, run) -> tuple:
+            """what run stops with where the check turns away the path named fault, and the paths it was asked"""
+            open(log, "w").close()
+            with mock.patch.dict(os.environ, RIP_CHECK=shlex.join([sys.executable, script, fault, log])):
+                try:
+                    run()
+                    said = None
+                except SystemExit as e:
+                    said = str(e)
+            return said, sorted(os.path.basename(p) for p in self.read(log).split())
+        draw = lambda out: self.run_main("lists", out, "--name", "a")
+        self.assertEqual(under("none", lambda: draw("asked")), (None, ["guitar.tsv", "kit.tsv", "voice.tsv"]))
+        self.assertEqual(self.digest(os.path.join(d, "asked")), self.digest(draw("unasked")))
+        self.assertEqual(under("kit.tsv", lambda: draw("turned"))[0], f"{d}/kit.tsv: refused by RIP_CHECK: a known fault")
+        self.assertFalse(os.path.exists(os.path.join(d, "turned")))
+        argv = ["train.py", "--corpus", f"{d}/c1", "--validate", f"{d}/c2", "--mix", f"{d}/c3:0.1", "--over", f"{d}/c4:0.1", "--sung", f"{d}/c5:0.1",
+                "--extra", f"{d}/c6:0.5,{d}/c7:0.2", "--out", f"{d}/refused.bin"]  # none of them is there to be read
+        with mock.patch.object(sys, "argv", argv):
+            self.assertEqual(under("c7", train.main), (f"{d}/c7: refused by RIP_CHECK: a known fault", [f"c{i}" for i in range(1, 8)]))
 
     def test_a_seed_draws_the_same_mixes(self):
         for piano in (False, True):

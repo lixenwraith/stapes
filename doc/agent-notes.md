@@ -912,8 +912,9 @@ proves wrong or that a document now states, and link the document instead.
   held past their key's release); a guitar's or a kit's cut begun at any frame began
   so in 1,057 of 2,000 frame mixes. A take's first frame is always such a frame, so
   only a kit laid in time, whose cut lies where both takes overlap, can find none:
-  `corpus` draws the mix again, and `lists`, whose guitar take is fixed, lays its
-  next kit. `Take.audio` reads the cut alone: a recording of half an hour read whole
+  the guitar's next kit that fits is laid, and where none can begin `corpus` draws
+  the mix again and `lists`, whose guitar take is fixed, lays another kit free.
+  `Take.audio` reads the cut alone: a recording of half an hour read whole
   is over a gigabyte of samples.
 - A take's floor, the 5th percentile of its windows, is silence only where the take
   rests: a GuitarSet take plays throughout and its floor, 15 to 20 dB under its
@@ -923,11 +924,23 @@ proves wrong or that a document now states, and link the document instead.
   GuitarSet take mostly begins at its first frame.
 - `TheMixes`' `TODAYS_MIXES` is the digest of what v0.109.5's `mixes.py` drew over
   its fixture with no piano, a list and a corpus whose guitars' and kits' cuts begin
-  where nothing of them still sounds, by their labels and a guitar's own sound. A take a corpus test lays sounds from its first
+  where nothing of them still sounds, by their labels and a guitar's own sound; a
+  kit chosen for its guitar left it as it was, the fixture's one mix of the guitar
+  that has a kit having drawn that kit. A take a corpus test lays sounds from its first
   2.5 s to its last with no rest over 8 s, each player of it, or its draws are drawn
   again and move. To take the digest again from another version, load that file
   under the module name `mixes` before importing `test_train`, and run the test's
   two `run_main` calls and `digest`.
+- **How many mixes are laid in time is the lists' to bound.** A kit list holds beats
+  in few of its takes (in the lab's band list 90 of the 322 of 20 s or more), and a
+  guitar at a tempo none of them is within `BRING` of is laid free: count `fits` over
+  the guitar takes before reading a draw's share in time as the tool's. Beats are
+  whole frames, so one alignment of two grids is several places a frame apart, and
+  the one that lasts most can ride a frame and a half off the beat, a kit brought
+  above all, its beats rounded twice: `laid` moves to the nearest. A kit brought
+  is `<wav>*<share>@...` in `mixes.tsv` and holds `brought` in the mix's label: a
+  reader that takes a take's own file or label by that field reads the label's frames
+  times the share and the sound at its place over the share, as `Take.brought` does.
 - An end read over exact silence comes late: a window that holds the last few
   samples of a cut note at its edge is found. GuitarSet's channels have a floor
   37 to 59 dB under their loudest windows, and the strings' truth lays one

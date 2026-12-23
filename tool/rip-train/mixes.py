@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """Recorded takes of different sets laid over each other, each at a level of its own about equal sounding loudness, on a
 cut of 20 to 40 s that every take but a singer's covers whole from a frame where nothing of it still sounds, a kit under a
-guitar downbeat on downbeat where their labels' tempos and meters agree and free where not, a piano laid free. `lists`
+guitar downbeat on downbeat: one whose label's tempo and meter agree with the guitar's, else one of its meter within
+`--bring` of its tempo run slower or faster to it, else one laid free; a piano laid free. `lists`
 writes a truth list of held-out takes, each part alone and each mix a recording beside its label; `corpus` writes mixes of
 training takes, each part playing throughout its cut, through `corpus <dir> from`, a batch at a time, each WAV gone once
 its frames are written. A guitar take's other recordings (`--sound`, a list line by line with the guitar's) are laid where
 its own is: in a list beside it on the same cut, in a corpus drawn in its place.
 
-    python3 mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--seed 1]
-    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--seed 1]
+    python3 mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--bring 0.02] [--seed 1]
+    python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--bring 0.02] [--seed 1]
 """
 from __future__ import annotations
 
 import argparse
+import copy
 import itertools
 import json
 import math
@@ -30,6 +32,7 @@ SPREAD = 6.0  # a part's level is drawn this many dB either side of equal soundi
 UNDER = 8.0  # a draw's levels are drawn again while a part but a kit lies this many dB or more under the loudest
 SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
+BRING, TAPS = 0.02, 16  # a kit is run slower or faster by up to this share, read through this many samples either side
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
 STRUCK = 4  # frames a hit is heard as struck: a cut begins no nearer after one
 # a pitched take's cut begins where its sound over HEARD frames stands within QUIET dB of its floor, the FLOOR percentile of
@@ -65,7 +68,7 @@ class Take:
     """a recording and its lab label, as a truth list's line names them, and the sound it is where not its own"""
 
     def __init__(self, wav: str, label: str, cond: str = ""):
-        self.wav, self.label, self.sound, self.sounds, self.quiet = wav, label, None, {}, None
+        self.wav, self.label, self.sound, self.sounds, self.quiet, self.by = wav, label, None, {}, None, 1.0
         with open(label) as f:
             self.lab = json.load(f)
         with wave.open(wav) as w:
@@ -74,12 +77,39 @@ class Take:
             self.frames = w.getnframes() // HOP
         self.singer = cond.split("|")[1] if cond.count("|") == 2 else os.path.basename(wav).split("_")[0]  # set|who|take
 
+    def brought(self, by: float) -> "Take":
+        """a kit's take run slower or faster, `by` times as long: its hits, those its label leaves out, its beats and
+        its bar lines move with its sound, and a drum's pitch as a tape's"""
+        t = copy.copy(self)
+        t.by, t.quiet, t.frames = by, None, int(self.frames * by)
+        move = lambda x: min(round(x * by), t.frames - 1)
+        t.lab = dict(self.lab, frames=t.frames)
+        for key in ("events", "left"):
+            if key in self.lab:
+                t.lab[key] = [dict(e, frame=move(e["frame"]), **({"end": move(e["end"])} if "end" in e else {})) for e in self.lab[key]]
+        for key in ("beats", "downbeats"):
+            if key in self.lab:
+                t.lab[key] = [round(x * by) for x in self.lab[key]]
+        return t
+
     def audio(self, src: int, n: int) -> np.ndarray:
-        """its n frames from frame src, one channel: a long take is read no further"""
+        """its n frames from frame src, one channel: a long take is read no further, and a take brought between its
+        samples, each through a windowed sinc of TAPS samples either side"""
+        at = (src * HOP + np.arange(n * HOP)) / self.by if self.by != 1 else None
+        lo, hi = (src * HOP, (src + n) * HOP) if at is None else (max(int(at[0]) - TAPS, 0), int(at[-1]) + TAPS + 1)
         with wave.open(self.wav) as w:
-            w.setpos(src * HOP)
-            x = np.frombuffer(w.readframes(n * HOP), "<i2").astype(np.float64)
-            return x.reshape(-1, w.getnchannels()).mean(1) / 32768
+            w.setpos(lo)
+            x = np.frombuffer(w.readframes(hi - lo), "<i2").astype(np.float64)
+            x = x.reshape(-1, w.getnchannels()).mean(1) / 32768
+        if at is None:
+            return x
+        i, y, total = np.floor(at).astype(int), np.zeros(len(at)), np.zeros(len(at))
+        for j in range(1 - TAPS, TAPS + 1):
+            u, k = i + j - at, i + j - lo
+            h = np.sinc(u) * (0.5 + 0.5 * np.cos(np.pi * u / TAPS))
+            y += np.where((k >= 0) & (k < len(x)), x[np.clip(k, 0, len(x) - 1)], 0.0) * h
+            total += h
+        return y / total
 
     def died(self) -> np.ndarray:
         """whether the HEARD frames from each frame sound within QUIET dB of the take's floor and BELOW dB under its
@@ -177,20 +207,43 @@ def grid(lab: dict):
 
 def laid(g: Take, k: Take, shortest: int, rng: random.Random) -> int | None:
     """the guitar's frame a kit take's first frame falls on, laid downbeat on downbeat, or None: tempos or meters apart,
-    or no such place keeps every beat and bar line within TOL over a shortest cut; of the places, one that lasts most"""
+    or no such place keeps every beat and bar line within TOL over a shortest cut; of the places, one that lasts most,
+    moved up to TOL frames to where its beats lie nearest the guitar's: beats rounded to frames give places a frame apart"""
     gg, kg = grid(g.lab), grid(k.lab)
     if gg is None or kg is None or abs(kg[2] / gg[2] - 1) > AGREE or gg[3] != kg[3]:
         return None
-    near = lambda x, y: (np.abs(x[:, None] - y[None, :]).min(1) <= TOL).all() if len(x) else True
-    best = {}
-    for off in sorted({int(d - e) for d in gg[1] for e in kg[1]}):
+
+    def rides(off: int) -> float | None:
+        """the kit's beats less the guitar's nearest, their mean with the kit laid at off, or None where that is no place"""
         lo, hi = max(0, off), min(g.frames, off + k.frames)
-        inside = lambda x: x[(x >= lo) & (x < hi)]
-        if hi - lo >= shortest and near(inside(kg[0] + off), gg[0]) and near(inside(kg[1] + off), gg[1]):
-            best[off] = hi - lo
+        apart = [x[(x >= lo) & (x < hi), None] - y[None, :] for x, y in ((kg[0] + off, gg[0]), (kg[1] + off, gg[1]))]
+        apart = [a[np.arange(len(a)), np.abs(a).argmin(1)] for a in apart]
+        if hi - lo < shortest or any(len(a) and np.abs(a).max() > TOL for a in apart):
+            return None
+        return float(apart[0].mean()) if len(apart[0]) else 0.0
+
+    best = {off: min(g.frames, off + k.frames) - max(0, off) for off in sorted({int(d - e) for d in gg[1] for e in kg[1]}) if rides(off) is not None}
     if not best:
         return None
-    return rng.choice([off for off, n in best.items() if n == max(best.values())])
+    off = rng.choice([off for off, n in best.items() if n == max(best.values())])
+    near = {o: rides(o) for o in range(off - TOL, off + TOL + 1)}
+    return min((o for o in near if near[o] is not None), key=lambda o: abs(near[o]))
+
+
+def fits(g: Take, kits: list[Take], shortest: int, bring: float) -> tuple[list[Take], list[tuple[Take, float]]]:
+    """the kits laid() places under a guitar take as recorded, and of the others those of its meter, no further than
+    `bring` from its tempo, that laid() places once brought to it, each with the share its length is multiplied by"""
+    asis, moved, gg = [], [], grid(g.lab)
+    for k in kits if gg else []:
+        kg = grid(k.lab)
+        if kg is None or kg[3] != gg[3]:
+            continue
+        by = round(gg[2] / kg[2], 6)
+        if laid(g, k, shortest, random.Random(0)) is not None:
+            asis.append(k)
+        elif by != 1 and abs(by - 1) <= bring and laid(g, k.brought(by), shortest, random.Random(0)) is not None:
+            moved.append((k, by))
+    return asis, moved
 
 
 class Draw:
@@ -348,7 +401,8 @@ def label(d: Draw, combo: str, scale: float) -> dict:
     named = lambda p: {"sound": d.parts[p][0][0].sound} if d.parts[p][0][0].sound else {}  # a guitar heard as another of its recordings
     lab["mix"] = {"draw": d.name, "laid": "time" if d.timed else "free", "spread": d.spread, "under": d.under, "gain": round(20 * math.log10(scale), 2),
                   "parts": [{"part": PARTS[p], **named(p), "level": round(d.levels[p], 2),
-                             "takes": [{"wav": t.wav, "label": t.label, "from": s, "at": a, "frames": n, **{k: t.lab[k] for k in DRAWN if k in t.lab}}
+                             "takes": [{"wav": t.wav, "label": t.label, "from": s, "at": a, "frames": n, **{k: t.lab[k] for k in DRAWN if k in t.lab},
+                                        **({"brought": t.by} if t.by != 1 else {})}
                                        for t, s, a, n in d.parts[p]]} for p in combo]}
     return lab
 
@@ -361,9 +415,9 @@ def write_wav(path: str, x: np.ndarray) -> None:
 
 def lists(args) -> None:
     """a truth list of held-out takes: a draw a guitar take, else a piano take, each used once, a guitar's beside a piano's
-    where both are given, the least used kit laid in time where one is and their cut can begin where neither still sounds,
-    else the least used kit laid free, and a singer's takes in turn, each used once; a take a list named apart holds left
-    out"""
+    where both are given, under the guitar the least used kit that fits (fits), as recorded before brought, whose cut can
+    begin where neither still sounds, else the least used of the others laid free, and a singer's takes in turn, each
+    used once; a take a list named apart holds left out"""
     if not args.guitar and not args.piano:
         raise SystemExit("a list draws a guitar's takes or a piano's: --guitar, --piano or both")
     rng = random.Random(args.seed)
@@ -391,12 +445,13 @@ def lists(args) -> None:
     leads = list(zip(guitars, pianos)) if guitars and pianos else [(g, None) for g in guitars] or [(None, p) for p in pianos]
     for i, (g, piano) in enumerate(leads[:args.draws or None]):
         pick = sorted(kits, key=lambda k: used[k.wav])  # the least used first, a list's kits laid again only when all are
-        timed = lambda k: g is not None and laid(g, k, shortest, random.Random(0)) is not None
+        asis, moved = fits(g, pick, shortest, args.bring) if g else ([], [])
+        fit = {k.wav for k in asis} | {k.wav for k, _ in moved}
         tag = f"{args.name[0]}{i:02d}"
         voice = next((singers[v] for v in order[i % len(order):] + order if singers[v]), []) if order else []
         if voices and not voice:
             raise SystemExit(f"no singer's take left for draw {tag}")
-        for k in itertools.chain((k for k in pick if timed(k)), itertools.islice((k for k in pick if not timed(k)), 1)):
+        for k in itertools.chain(asis, (k.brought(by) for k, by in moved), itertools.islice((k for k in pick if k.wav not in fit), 1)):
             try:
                 d = draw(tag, rng, g, k, voice, args.spread, args.under, args.shortest, args.longest, piano)
                 break
@@ -535,10 +590,11 @@ CSV_HEAD = "audio_filename,midi_filename,family,velocity,starts,beats,pitch"
 
 def corpus(args) -> None:
     """mixes of training takes through `corpus <dir> from`, a batch at a time: a mix's draw is its own, from the seed
-    and its number, so a run stopped goes on where it stopped, drawn again from the same streams while a part does not play
-    throughout its cut or a guitar and a kit in time still sound wherever it could begin, refused after TRIES, every draw
-    refused counted; each mix's MIDI, JAMS and label stay for a later `labels`, and each loop's label marks which of its
-    notes' starts are placed"""
+    and its number, so a run stopped goes on where it stopped; a guitar's kit is drawn among those that fit it (fits), as
+    recorded before brought, the next of them laid where one in time still sounds wherever the cut could begin; a mix is
+    drawn again from the same streams while none of them can begin or a part does not play throughout its cut, refused
+    after TRIES, every draw refused counted; each mix's MIDI, JAMS and label stay for a later `labels`, and each loop's
+    label marks which of its notes' starts are placed"""
     pools = {p: takes(getattr(args, PARTS[p])) for p in PARTS}
     letters = sounded(pools["g"], args.sound)
     long = {p: [t for t in pools[p] if t.frames * FRAME >= args.shortest] for p in PARTS if p != "v"}  # a take that covers a cut
@@ -549,6 +605,7 @@ def corpus(args) -> None:
     os.makedirs(work, exist_ok=True)
     done = sum(1 for _ in open(state)) if os.path.exists(state) else 0
     reach, again, refused, tries, sounding = None, 0, 0, 0, 0
+    found: dict[Take, tuple] = {}  # a guitar take's kits that fit
     while args.mixes == 0 or done < args.mixes:
         batch = range(done, done + (args.batch if args.mixes == 0 else min(args.batch, args.mixes - done)))
         rows, made = [CSV_HEAD], []
@@ -556,20 +613,33 @@ def corpus(args) -> None:
             rng = random.Random(f"{args.seed}/{i}")
             c = rng.choice(combos)
             side = random.Random(f"{args.seed}/{i}/others")  # by a stream apart, so every other draw is as without them
+            d, before = None, tries
             for tried in range(TRIES):
                 pick = {p: rng.choice(long[p]) for p in "gnk" if p in c}
                 others = {p: side.choice(long[p]) for p in OTHERS if p in c}
                 singer = rng.choice(sorted({t.singer for t in pools["v"]})) if "v" in c else None
                 voice = [t for t in pools["v"] if t.singer == singer]
-                try:
-                    d = draw(f"mix_{i:06d}", rng, pick.get("g"), pick.get("k"), rng.sample(voice, min(8, len(voice))), args.spread, args.under,
-                             args.shortest, args.longest, pick.get("n"), others)
-                except ValueError as e:
-                    d, why, tries, sounding = None, str(e), tries + 1, sounding + isinstance(e, Sounding)
+                voice, g, kits = rng.sample(voice, min(8, len(voice))), pick.get("g"), [pick.get("k")]
+                if g and kits[0]:  # its kit by a stream apart, so the mix's other takes are picked as under a kit laid free
+                    if g not in found:
+                        found[g] = fits(g, long["k"], round(args.shortest / FRAME), args.bring)
+                    asis, moved = found[g]
+                    apart = random.Random(f"{args.seed}/{i}/kit/{tried}")
+                    if asis or moved:
+                        kits = itertools.chain(apart.sample(asis, len(asis)), (k.brought(by) for k, by in apart.sample(moved, len(moved))))
+                for k in kits:
+                    try:
+                        d = draw(f"mix_{i:06d}", rng, g, k, voice, args.spread, args.under, args.shortest, args.longest, pick.get("n"), others)
+                    except ValueError as e:
+                        why, tries, sounding = str(e), tries + 1, sounding + isinstance(e, Sounding)
+                        if isinstance(e, Sounding):
+                            continue
+                    break
+                if d is None:
                     continue
                 why = absent(d, c)
                 if why is None:
-                    again += tried > 0
+                    again += tries > before
                     break
                 d, tries = None, tries + 1
             if d is None:
@@ -627,7 +697,8 @@ def corpus(args) -> None:
         with open(state, "a") as f:
             for i, c, d, why in made:
                 f.write(f"{i}\t{c}\t" + (f"none\t{why}\n" if d is None else f"{'time' if d.timed else 'free'}\t{d.frames}\t" + "\t".join(
-                    f"{PARTS[p]} {d.levels[p]:+.2f} dB " + " ".join(f"{t.wav}@{s}>{a}+{n}" for t, s, a, n in segs) for p, segs in d.parts.items()) + "\n"))
+                    f"{PARTS[p]} {d.levels[p]:+.2f} dB " + " ".join(f"{t.wav}{f'*{t.by:.6f}' if t.by != 1 else ''}@{s}>{a}+{n}" for t, s, a, n in segs)
+                    for p, segs in d.parts.items()) + "\n"))
                 if d is not None:
                     os.remove(f"{work}/{d.name}.wav")
         done = batch.stop
@@ -648,6 +719,7 @@ def main() -> None:
         p.add_argument("--seed", type=int, default=1)
         p.add_argument("--spread", type=float, default=SPREAD, help="dB a part's level is drawn either side of equal loudness")
         p.add_argument("--under", type=float, default=UNDER, help="dB under the loudest part at which a part but a kit has the draw's levels drawn again, 0 for never")
+        p.add_argument("--bring", type=float, default=BRING, help="a kit this share or less off its guitar's tempo is run slower or faster to it, after those that fit as recorded; 0 for none")
         p.add_argument("--shortest", type=float, default=SHORTEST)
         p.add_argument("--longest", type=float, default=LONGEST)
     sub.choices["lists"].add_argument("--name", required=True, help="the list's name, its folder under out and its draws' first letter")

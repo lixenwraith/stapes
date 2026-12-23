@@ -247,10 +247,16 @@ refuses the draw), sets each part at a level drawn 6 dB either side of equal
 sounding loudness (its power over the blocks within 30 dB of its loudest;
 `--spread`), every level drawn again while a part but a kit lies 8 dB or more
 under the loudest as its label states them (`--under`, 0 for never), and
-lays the kit under the guitar downbeat on downbeat, unstretched,
-where their labels' tempos agree within 0.2% and their meters do, every beat
-and bar line within three frames; a pair that cannot be is laid free, and a
-piano, whose label holds no beats, always is. Each part's cut but the singer's
+lays under the guitar a kit that fits it, downbeat on downbeat, every beat and
+bar line within three frames and, of the places a frame or two apart that
+beats rounded to frames give, the one whose beats lie nearest the guitar's
+(`laid`, `fits`): one whose label's meter is the guitar's
+and whose tempo agrees with it within 0.2%, as recorded, else one of that meter
+within 2% of its tempo (`--bring`, 0 for none) run slower or faster to it, its
+sound read between its samples, so a drum's pitch moves as a tape's, and its
+hits, beats and bar lines moved with it (`Take.brought`); a guitar no kit fits
+has one laid free, and a piano, whose label holds no beats, always is. Each
+part's cut but the singer's
 begins on a frame that none of its take's notes sounds across, by its label's
 ends (a pedaled piano's where the damper falls), and that no hit of it was
 struck within four frames before (`STRUCK`, `Take.starts`). A label can end
@@ -267,14 +273,15 @@ none in reach is refused (`Sounding`). Every place is in whole band frames, so
 a label moves with its sound to the frame.
 
 ```bash
-python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] --seed <n>
+python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--bring 0.02] --seed <n>
 ```
 
 - **`lists`** draws one list, a draw a guitar take, else a piano take, each
   used once, a guitar's beside a piano's where both lists are given: the least
-  used kit laid in time where one is and their cut can begin where neither
-  still sounds, else the least used kit laid free, a kit laid again only once
-  every kit is, and a singer's takes in turn, each used once;
+  used kit that fits the guitar, as recorded before brought, whose cut can
+  begin where neither still sounds, else the least used of the others laid
+  free, a kit laid again only once every kit is, and a singer's takes in turn,
+  each used once;
   `--apart` leaves out every take of another list, so no take is in both. A
   draw is a recording for each part alone on the cut (`g`, `n` for a piano,
   `k`, `v`) and for each mix of them (`gk`, `nk`, `gv`, `nv`, `gkv`, `nkv`, and
@@ -282,7 +289,8 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   corpus loop's; a label holds its parts' events, each named by its part
   (`instr`), the beats of the guitar where it plays, else the kit's, none where
   both play laid free or a piano plays, and `mix`, each part's level and its
-  takes, where each lies. `list.tsv` lists each recording as its own condition,
+  takes, where each lies and the share a kit was brought by (`brought`).
+  `list.tsv` lists each recording as its own condition,
   `<recording>|<draw>|time` or `free`, and a mix again against one part's label
   (`gkv:g`, `gkv:v`, `nkv:n`, `gnk:g`, `gnk:n`); `takes.tsv` names each draw's
   takes. With no `--voice` a draw holds no singer.
@@ -331,9 +339,12 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   is kept only where every part plays throughout its cut (`absent`): its first
   note within 2.5 s of the start (`EDGE`), its last ended within 2.5 s of the
   end, no rest over 8 s (`REST`), each player apart where a take's label names
-  who plays each note (an event's `voice`). Else it is drawn again from its own
-  streams, its combo kept, as it is where a take still sounds wherever its cut
-  could begin, and after 20 draws (`TRIES`) refused, its `mixes.tsv` row `none`
+  who plays each note (an event's `voice`). A guitar's kit is drawn among
+  those that fit it, as recorded before brought, from a stream of its own, and
+  where a take still sounds wherever the cut could begin the next of them is
+  laid. A mix none of them can begin, or with a part that does not play
+  throughout, is drawn again from its own streams, its combo kept, and after
+  20 draws (`TRIES`) refused, its `mixes.tsv` row `none`
   and the reason; each batch's line counts the draws refused, those where a
   take still sounds among them, and the mixes drawn again and refused. A mix is a WAV, gone once stapes has written its
   frames, a MIDI file of its notes, each part on its own channel and program
@@ -350,7 +361,8 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   Once stapes has written a batch, each loop's label marks every note `placed`
   where its take's starts are and not where they were struck, a guitar's beside
   a singer's ([Rip training §3](../../doc/rip-training.md#3-the-labels-loop_nnnjson-and-corpusjson)).
-  `mixes.tsv` keeps each mix's parts, levels and takes. `train.py` takes the
+  `mixes.tsv` keeps each mix's parts, levels and takes, a kit brought as
+  `<wav>*<share>`. `train.py` takes the
   corpus by `--extra`.
 - **Another player and a bass.** `corpus` takes two more parts, `--other`
   (`o` in a combo) and `--bass` (`b`), lists of takes whose labels give each
@@ -359,7 +371,7 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   without it, and laid free.
 
 ```bash
-python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] --stapes <binary> [--codec] --mixes 1000
+python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] --stapes <binary> [--codec] [--bring 0.02] --mixes 1000
 ```
 
 ## Reading a run

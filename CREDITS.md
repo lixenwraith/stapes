@@ -27,10 +27,10 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
 Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER,
-ChoraleBricks and the non-commercial GOAT, RWC, PianoVAM, MAESTRO, MAPS and
-Saarland Music Data train the models, their held-out parts measuring them, while
-vocadito, AAM and MDS only measure; a set not fetched yet says so. [Rip
-training](doc/rip-training.md) says how the corpora take them:
+ChoraleBricks and the non-commercial GOAT, RWC, MusicNetEM, PianoVAM, MAESTRO,
+MAPS and Saarland Music Data train the models, their held-out parts measuring
+them, while vocadito, AAM and MDS only measure; a set not fetched yet says so.
+[Rip training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
   Curtis Hawthorne and Jesse Engel, made available by Google LLC,
@@ -89,15 +89,18 @@ training](doc/rip-training.md) says how the corpora take them:
   source in its metadata. Its test recordings are labeled with their aligned
   scores (`tool/rip-lab/labels/measured.py`) and measure, a row an ensemble.
   Its train split trains, but for the sources [Rip
-  training](doc/rip-training.md#other-sets) leaves out. Credit for the
-  recordings that train under a license asking it: Stefano Ligoratti (CC
-  BY-NC 3.0) and Shuwen Zhang (CC BY-NC 4.0), non-commercial. Paul Pitman's,
+  training](doc/rip-training.md#other-sets) leaves out; its strings that train
+  take their notes from MusicNetEM, below. Credit for the recordings that train
+  under a license asking it: John Garner (CC BY 3.0, through Musopen), and,
+  non-commercial, Stefano Ligoratti (CC BY-NC 3.0), Oliver Colbentson (CC
+  BY-NC 3.0, through Musopen) and Shuwen Zhang (CC BY-NC 4.0). Paul Pitman's,
   Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
   domain. Those under a copyleft license only measure: the Pandora Records
   archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF Open
   Audio License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum,
   Edward Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott
-  Goff, and John Michel (CC BY-SA 3.0, through Musopen).
+  Goff, and John Michel and the Irrera Brothers (CC BY-SA 3.0, through
+  Musopen).
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR
@@ -178,6 +181,17 @@ The sets below are non-commercial:
   guitars and players, its notes Guitar Pro tablatures checked against each
   take and aligned to it. Its direct input trains, some takes held out to
   measure; its amplifier renders stay out.
+- **MusicNetEM**, by Ben Maman and Amit H. Bermano,
+  <https://github.com/benadar293/benadar293.github.io>, CC BY-NC-SA 4.0,
+  non-commercial and share-alike, introduced in "Unaligned Supervision for
+  Automatic Music Transcription in The Wild" (ICML 2022, Proceedings of Machine
+  Learning Research 162, pages 14918 to 14934), as its page asks to be cited.
+  Notes for MusicNet's recordings, made anew: its scores aligned to the sound
+  by a transcriber that learns from its own alignments. They label MusicNet's
+  string quartets, a cello sonata and four movements for violin alone, each
+  start moved 16 ms later, half a step of the grid they stand on, their ends as
+  written, loose among several players. What they hold of MusicNet's test
+  recordings never trains.
 - **RWC Music Database**, by Masataka Goto, Stefan Balke and Meinard Müller,
   <https://doi.org/10.5281/zenodo.18656623>, CC BY-NC 4.0, non-commercial,
   introduced in "RWC Music Database: Popular, Classical, and Jazz Music

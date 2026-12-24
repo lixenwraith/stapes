@@ -2640,12 +2640,14 @@ func noteCents(v *audio.VoiceDef, e audio.RipEvent, start, dur, tuning float64, 
 	return out
 }
 
-// corpusCodecs are what recordings are stored in. A model that has only heard
-// lossless renders flips notes on the noise and smeared attacks they leave.
+// corpusCodecs are what recordings are stored in, at rates about those at which a
+// corpus's one channel is as near its sound as a stereo download of Opus at 135
+// kbps. A model that has only heard lossless renders flips notes on the noise and
+// smeared attacks they leave.
 var corpusCodecs = []struct {
 	name, ext string
 	kbps      []int
-}{{"libopus", "opus", []int{64, 96, 128, 160}}, {"libmp3lame", "mp3", []int{96, 128, 192}}, {"aac", "m4a", []int{96, 128, 192}}}
+}{{"libopus", "opus", []int{64, 80, 96}}, {"libmp3lame", "mp3", []int{96, 112, 128}}, {"aac", "m4a", []int{48, 64, 80}}}
 
 // codecRoundTrip sends a third of the loops through a codec at a drawn bit rate and back
 func codecRoundTrip(x []float64, rate int, rng *rand.Rand) ([]float64, error) {

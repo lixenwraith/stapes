@@ -221,8 +221,11 @@ of corpus:
 - **Rendered:** `corpus <dir> 40000 4 aug gen meters overlaps nowav codec`, loops of 4
   bars: three in four arranged over the whole keyboard in seven meters, one in four
   single notes overlapping in none (below). [Rip design §3](rip-design.md#3-learning)
-  lists what `aug` draws. `codec` sends a third through Opus, MP3 or AAC at 64 to 192
-  kbps and back.
+  lists what `aug` draws. `codec` sends a third through Opus (64, 80 or 96 kbps), MP3
+  (96, 112 or 128) or AAC (48, 64 or 80) and back: a corpus codes one channel, and a
+  stereo download of Opus at 135 kbps stood as far from its sound as one channel at 73
+  to 83 kbps in Opus, 112 in MP3 and 55 to 73 in AAC, by the error under the signal in
+  four bands over seven excerpts, pianos in stereo and wide mixes.
 - **Sampled:** the same with `sampled <dir>`, so the same seeds draw the same notes,
   a band's sung line held until its singer speaks aside (arranged loops, rule 6).
   Each tonal part plays on NSynth's recorded notes with a chance of a half, a band's

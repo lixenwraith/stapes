@@ -89,7 +89,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labeled with no beat; `overlaps <share>` for another share, empty for none |
 | `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labeled with its cents at every frame, which is what teaches the notes model's cents head a glide |
 | `WAV` | `nowav` | frames and labels only; empty keeps each loop's WAV too (420 MB per 200 loops) |
-| `CODEC` | empty | `codec`: a third of the loops through Opus, MP3 or AAC at 64 to 192 kbps and back, by ffmpeg, which the export then needs |
+| `CODEC` | empty | `codec`: a third of the loops through Opus, MP3 or AAC at 48 to 128 kbps and back, by ffmpeg, which the export then needs |
 | `SAMPLED` | empty | a directory of NSynth notes (`family_source_NNN-pitch-velocity.wav`, a partial set too): each tonal part plays on one of its instruments in half the loops, a band's wherever the set holds its family, and an overlap draws among them and the engine's voices alike, labeled with no voice and by its instrument's family; empty for the engine's voices alone |
 | `TEMPOS` | the default spread | `80-120` for six tempos over a range, `96,128,160` for a list; the sequencer's range is 40 to 200 |
 | `SEED` | empty | `seed n`: every loop drawn from seed `n`; empty for the verb's own, 1 |

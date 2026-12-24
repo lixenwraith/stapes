@@ -5398,8 +5398,9 @@ corpus %s 2 2
 	}
 }
 
-// TestCodecsKeepALoopInTime: a loop through any corpus codec comes back its own
-// length with its sound where it was, or its labels would be off by the codec's delay.
+// TestCodecsKeepALoopInTime: a loop through any corpus codec at each of its rates comes
+// back its own length with its sound where it was, or its labels would be off by the
+// codec's delay.
 func TestCodecsKeepALoopInTime(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("no ffmpeg")
@@ -5410,12 +5411,14 @@ func TestCodecsKeepALoopInTime(t *testing.T) {
 	}
 	first := func(y []float64) int { return slices.IndexFunc(y, func(v float64) bool { return math.Abs(v) > 0.1 }) }
 	for _, c := range corpusCodecs {
-		y, err := codecPass(x, audio.AudioSampleRate, c.name, c.ext, c.kbps[0])
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d := first(y) - first(x); len(y) != len(x) || d < -220 || d > 220 { // 5 ms, under half a frame
-			t.Errorf("%s: %d samples of %d, its sound %d samples off", c.name, len(y), len(x), d)
+		for _, kbps := range c.kbps {
+			y, err := codecPass(x, audio.AudioSampleRate, c.name, c.ext, kbps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := first(y) - first(x); len(y) != len(x) || d < -220 || d > 220 { // 5 ms, under half a frame
+				t.Errorf("%s at %d kbps: %d samples of %d, its sound %d samples off", c.name, kbps, len(y), len(x), d)
+			}
 		}
 	}
 }

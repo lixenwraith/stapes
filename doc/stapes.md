@@ -503,17 +503,27 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   over the bass, and a quarter of them or more, were heard by a front end that
   named no family of them surely (`unsurePlayer`, `RipVoice.Family` "", each
   given the line of the family it said most of or of the note told nearest
-  it), where the rip has two lines or more (`playerDoubts`), and the beat, in a bar of four onsets or more, the notes'
-  and the strikes' of no pitch, fewer than half of which start within a
-  quarter of a step of its beats' steps, as onsets thrown at random would
-  (`beatDoubts`). The lines row and the grid's end in a `?` and the span the
+  it), where the rip has two lines or more (`playerDoubts`), and the beat,
+  over two bars at a time, by the rip's strong onsets: its strikes of no
+  pitch as the front end timed them, and the starts of its notes at its
+  median velocity or over that do not glide, each a phase on the steps of
+  its beats (`onsetPhase`). A front end reads onsets early or late alike
+  throughout, so a span is held to the rip's own phase, and is in doubt where
+  its onsets hold to one three tenths of a step or more off it, as a beat
+  misplaced there would, or to none, as onsets on no grid would; a rip
+  whose onsets hold to no phase on the whole doubts no beat (`beatDoubts`).
+  Rips of steady loops through the tests' analysis, whose onsets are loose,
+  doubted 2 spans of 18 loops. The lines row and the grid's end in a `?` and the span the
   cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
   such a row the line over the keys says what the rip is unsure of. A row with
   no doubt marks nothing. `y` on the grid's row in doubt starts a beat's pass
   (`tapPass`, tui_pass.go): the recording heard from the bar before the span,
   `b` reading a tap by the clock from the hearing's start (`tuiNow`), `space`
   hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
-  dropping them. A tap is read as it is pressed, the output's latency in it.
+  dropping them. The span is heard from the bar before to the beat after it,
+  however long (`hear ... to`), and a tap is read as it is pressed less a
+  mixer period (`tapLate`, `buffer_ms` or the engine's 50 ms), the wait a
+  buffer has before it sounds; the device's own wait after that is in it.
   `y` on the lines row in doubt asks on the line which line plays those notes
   (`playerPass`), and `Enter` runs `pass ... player` with the answer. A pass
   settles its bars' doubt of its kind. The passes kept are the `you` row over
@@ -556,16 +566,27 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   second heard, twice the heap's peak measured, beside the file and its
   samples); a long verb that panics says so in words while the session goes
   on.
-- After a restart, a rip's patterns and song are in the documents, its
-  transcript and recording gone with the session: the view says so, and `0`
-  asks the line for the recording `compress` named in the song's `desc`
-  (`ripDesc`, `ripFrom`).
+- After a restart, a rip's patterns and song are in the documents. Saving the
+  patterns keeps a record of each rip of the session (`keepRipRecords`,
+  riprecord.go) in the root's `rips` folder, a JSON file a rip: its file and
+  the recording's checksum, its words, the rip, each line's voice as heard and
+  its passes. `reopen <name>` (`cmdReopen`), and Rip when it opens the rip,
+  bring it back whole from that record, the recording read again, with no rip
+  run and the documents as they are; a recording gone or changed since, known
+  by its checksum, or a record of another version (`ripRecordVersion`), is
+  refused and the rip stays an earlier session's. With no record the view says
+  the transcript and recording went with the session, and `0` asks the line
+  for the recording `compress` named in the song's `desc` (`ripDesc`,
+  `ripFrom`).
 - `pass` gives a rip of this session a listener's pass over a span of its
   bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
   patterns written again as `rip ... again` writes them (`takeRip`) and the
   pass kept on the rip (`ripped.passes`), the line that gave it among it, so a
-  script replays it after the rip; a rip again under other words is given
-  none. `beat` rips the recording's samples again (`hearSamples`) on the beats
+  script replays it after the rip. A rip again under other words is given
+  the passes of the rip in its place (`passAgain`), each over the new rip's
+  bars that hold the seconds it acted at, its taps or the notes it moved: a
+  beat's whose taps fall a quarter or more off the new rip's beats there, or
+  a player's with no note of no sure player left, is said and dropped. `beat` rips the recording's samples again (`hearSamples`) on the beats
   given (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`:
   a tap each, a gap of a beat and a half or more filled in evenly, each bar's
   taps put on the line that fits them best, since the library reads a bar's

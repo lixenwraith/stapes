@@ -997,12 +997,14 @@ library keeping them or on a live rip drawing the stream's reads; a rip of a
 file filling its rows as it runs, as `live` does, which waits on the library
 saying how far each stage has come. The listener's passes stand, the beat
 tapped and who plays the notes, with their undo; what is owed of them: a tap
-is read as it is pressed, so the output's latency is in it, which the engine
-could say and the pass take off; a span heard for more than the 30 s `hear`
-plays cannot be tapped whole; the player's doubt is measured on the front
+is read as it is pressed less a mixer period, so the device's own latency is
+still in it, which the engine could say and the pass take off; the player's doubt is measured on the front
 end's word that it is unsure, checked here on made-up rips alone, and wants a
-listen on a real rip with the models; and a pass ends with any rip again
-under other words, which is given none of them.
+listen on a real rip with the models; the beat's doubt, held to the rip's own
+phase, flags 2 of 18 steady test loops and finds a shifted span on 1 of 18, so
+it wants a listen on real rips too. A rip's record is kept as its patterns are
+saved and brings it back whole, but not the undo of the session that made it,
+and a record stays in the root's `rips` folder after its patterns are gone.
 
 ### Stop every long verb
 

@@ -1024,7 +1024,7 @@ func (s *Session) savePatterns(named string) error {
 	}
 	fmt.Fprintln(s.out, ")")
 	s.pats.modified, s.songs.modified = false, false
-	return nil
+	return s.keepRipRecords()
 }
 
 // --- unified validate / apply / revert ---

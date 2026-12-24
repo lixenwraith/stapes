@@ -7,17 +7,26 @@ package stapes
 // pass.
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
 )
 
 // tuiNow is the clock a tap is read by, a test's own where it sets one
 var tuiNow = time.Now
+
+// tapLate is how late a tap is pressed after the sound it answers left the
+// mixer: a buffer handed to the mixer sounds a period on, which the listener
+// hears and taps to then. The device's own wait after that is not known here.
+func (s *Session) tapLate() time.Duration {
+	return cmp.Or(s.files.buffer, audio.AudioBufferDuration)
+}
 
 // tapPass is a beat pass while its taps are given: the span, the second of the
 // recording its hearing started at and when, and each tap's second
@@ -51,16 +60,18 @@ func (a *tuiApp) passOffer(rp *ripped) {
 	}
 }
 
-// hearBefore hears the recording from the bar before span, stopping what
-// sounds first; the second it starts at, and false where it did not
+// hearBefore hears the recording from the bar before span to the beat after
+// it, however long, stopping what sounds first; the second it starts at, and
+// false where it did not
 func (a *tuiApp) hearBefore(rp *ripped, span ripDoubt) (float64, bool) {
 	r := rp.rip
 	bpb := r.Meter.Steps() / r.Meter.Beat()
 	at := max(r.Beats[max(span.from-1, 0)*bpb], 0)
+	end := r.Beats[min(span.to*bpb+1, len(r.Beats)-1)]
 	if a.s.sounding() {
 		a.execQ("hear stop")
 	}
-	err := a.exec(fmt.Sprintf("hear %s recording from %s", a.rv.name, strconv.FormatFloat(at, 'f', 3, 64)))
+	err := a.exec(fmt.Sprintf("hear %s recording from %s to %s", a.rv.name, strconv.FormatFloat(at, 'f', 3, 64), strconv.FormatFloat(end, 'f', 3, 64)))
 	return at, err == nil
 }
 
@@ -113,7 +124,7 @@ func (a *tuiApp) tapKey(ev terminal.Event, r rune, rp *ripped) {
 		}
 		fmt.Fprintf(a.log, "the beat's pass is dropped: %s stands as it was\n", rv.name)
 	case r == 'b':
-		tp.taps = append(tp.taps, tp.lead+tuiNow().Sub(tp.start).Seconds())
+		tp.taps = append(tp.taps, tp.lead+(tuiNow().Sub(tp.start)-a.s.tapLate()).Seconds())
 	case r == ' ':
 		a.tapPlay(rp)
 	case ev.Key == terminal.KeyEnter:

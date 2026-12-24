@@ -269,6 +269,7 @@ func cmdRip(s *Session, a []string) error {
 		}
 	}
 	earlier := o.again && (s.rips[name] != nil || len(s.ripWrote(name)) > 0)
+	was := s.rips[name] // its passes go to the rip in its place
 	var rp *ripped
 	if isMIDI(file) {
 		fmt.Fprintf(s.out, "rip %s: reading the score\n", file)
@@ -290,6 +291,9 @@ func cmdRip(s *Session, a []string) error {
 	}
 	if err != nil && earlier {
 		return fmt.Errorf("%w; %s's earlier rip stands", err, name)
+	}
+	if err == nil && o.again && was != nil && len(was.passes) > 0 {
+		s.passAgain(name, was.passes)
 	}
 	return err
 }
@@ -648,7 +652,11 @@ func (s *Session) hear(file string, o ripOpts) (*ripped, error) {
 	if o.bpm > 0 { // the tempo the listener knows; the bar line is still decoded
 		grid = &audio.RipGrid{BPM: o.bpm, Downbeat: -1}
 	}
-	return s.hearSamples(file, x, rate, channels, grid, o.meter, kept)
+	rp, err := s.hearSamples(file, x, rate, channels, grid, o.meter, kept)
+	if rp != nil {
+		rp.sum = sum
+	}
+	return rp, err
 }
 
 // keptFile is the file dir keeps a recording's frames in through the loaded models,

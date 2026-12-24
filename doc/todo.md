@@ -676,15 +676,15 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
 - Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
   `doc/rip-training.md` (§6)
 
-Eleven of `train.py`'s flags leave a path off by default and no script passes
+Twelve of `train.py`'s flags leave a path off by default and no script passes
 them but `--channel`, by a knob of `pipeline.sh` (`CHANNEL`) empty by default;
 five change what a window holds and no pass of the lines in use has passed
-those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each is read
-once by a twin of a pass with trained models: one start, one corpus, one seed,
-the switch the one thing more, its control the pass itself, by kind on the
-read-back's recordings. Kept where the kind it is aimed at reads better past the
-spread of two runs and no other kind falls without a remedy; else its flag, its
-code and its paragraph go.
+those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each but
+`--sung-weight` is read once by a twin of a pass with trained models: one start,
+one corpus, one seed, the switch the one thing more, its control the pass itself,
+by kind on the read-back's recordings. Kept where the kind it is aimed at reads
+better past the spread of two runs and no other kind falls without a remedy; else
+its flag, its code and its paragraph go.
 
 - **`--ring`**, **`--shuffle`** with **`--sung`**, **`--channel`** with
   **`--dip`**: unread. Unread by 2027-01-31, each goes.
@@ -694,6 +694,10 @@ code and its paragraph go.
   measure carried into the notes model in use, and the notes named their
   recording's family counted by kind. Unread by 2027-01-31, they go with the
   names on a note.
+- **`--sung-weight`**: 1, passed by no script. Read by cycle 21's notes round, the first
+  pass to take it at 3, against the notes model in use, never by two passes from one
+  start: a singer's notes found alone and in a band, the false notes a minute there and
+  a guitar's own line. Unread by 2027-01-31, it goes.
 - **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.

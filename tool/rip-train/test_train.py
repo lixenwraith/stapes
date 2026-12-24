@@ -36,7 +36,7 @@ import train
 
 # a corpus of the frames the models hear: its manifest states their layout, and its labels hold every note
 MANIFEST = {"layout": ripmodels.LAYOUT, "voice_genes": ripmodels.VOICE_GENES}
-PLACED_STARTS = ("stretch", "starts", "pitchstretch", "pitchstarts")  # the targets only a placed start sets
+PLACED_STARTS = ("stretch", "starts", "pitchstretch", "pitchstarts", "pitchsung")  # the targets only a placed start sets
 F = {k: i for i, k in enumerate(ripmodels.FAMILIES)}
 LOW = ripmodels.LOW  # the piano's lowest key, a label's first cell
 CFG = ripmodels.Config(inputs=ripmodels.STACK_BINS + 1, channels=ripmodels.STACK_CHANNELS, outputs=ripmodels.PITCHNET_HEADS, cell=4)
@@ -1685,7 +1685,7 @@ class TheBatches(unittest.TestCase):
         # pinned again as its labels hold two notes to a cell, where an end the other sounds through is no release (TheRelease); no other target moved
         self.assertEqual(digest.hexdigest(), "c37d78c7a22751d6a2792239372264382c6a2b26")
 
-        def marks(logits, marks, stretch, weight, starts, valid):  # every valid frame asked its marks, as the other heads are
+        def marks(logits, marks, stretch, weight, starts, valid, weighs=None):  # every valid frame asked its marks, as the other heads are
             l = torch.nn.functional.binary_cross_entropy_with_logits(logits, marks, pos_weight=weight, reduction="none")
             return (l.mean(-1) * valid).sum() / valid.sum().clamp(min=1)
         torch.manual_seed(4)
@@ -2185,6 +2185,9 @@ class TheVelocity(unittest.TestCase):
         self.assertNotEqual(loss(64, -5.0), loss(64, 5.0))
 
 
+train_rise = train.rise_loss  # as the module has it, for a test that stands another in its place
+
+
 def rises(lab, start, window, at, head="onset", struck=()) -> float:
     """the loss of head a window of lab's loop asks of a model silent but at at's frames of the window, a frame each, or
     for the strike a frame and its MIDI pitch, with struck's strikes, a frame and a pitch each, another clip's in it"""
@@ -2296,6 +2299,25 @@ class ThePlacedStart(unittest.TestCase):
         with mock.patch.object(train, "STRIKE_AGAIN", 3.0):
             unheard, first, second = (rises(again, 0, 100, at, "strike") for at in ([], [(20, 60)], [(40, 60)]))
         self.assertAlmostEqual((unheard - second) / (unheard - first), 3.0, places=4)
+
+    def test_a_singers_placed_start_weighs_as_asked_and_no_other_does(self):
+        """A singer's placed start weighs in the strike's loss --sung-weight cells, three of them as much as a struck note's
+        mark, and another player's one cell whatever is asked; at 1, the default, the loss is to the bit the one without."""
+        lab = label([note(20, 40, 60, "voice", placed=True), note(60, 75, 64, "strings", placed=True)], 100, reach=3, placed=True)
+        silent, missed = math.log1p(math.exp(-9.0)), train.STRIKE_POS * math.log1p(math.exp(9.0))
+        n = 100 * ripmodels.PITCHES - 2 * 9  # the cells asked silent, all but the two stretches' nine each
+        ways = {"neither": ([], 1, 1), "the singer's": ([(20, 60)], 0, 1), "the other's": ([(60, 64)], 1, 0)}
+        for weigh in (1.0, 3.0):
+            with mock.patch.object(train, "SUNG_WEIGHS", weigh):
+                for how, (at, sung, other) in ways.items():  # a rise heard costs what silence does
+                    want = (n * silent + weigh * (missed if sung else silent) + (missed if other else silent)) / (n + weigh + 1)
+                    self.assertAlmostEqual(rises(lab, 0, 100, at, "strike"), want, places=6, msg=f"{how} heard, a sung start weighing {weigh}")
+        x, t = train.stack([train.sample(Frames(100), lab, 0, 100, 2)])
+        y = torch.randn(1, 100, Heard(100).cfg.out_size, generator=torch.Generator().manual_seed(0))
+        plain = train.losses(Heard(100), x, t, y)["strike"]
+        with mock.patch.object(train, "rise_loss", lambda *a: train_rise(*a[:6])):
+            self.assertEqual(train.losses(Heard(100), x, t, y)["strike"].item(), plain.item())
+        self.assertEqual(int(t["pitchsung"].sum()), 9)  # the singer's stretch and no other's
 
     def test_a_corpus_of_placed_starts_states_its_reach(self):
         """A corpus whose labels' starts are placed is refused where its manifest states no reach, by the line that

@@ -1275,6 +1275,7 @@ glide's pitch target walks the cells it crosses.
   row of the pitch it is struck at, where the strike's loss asks a rise somewhere and
   its peaks are read against the mark (§8); a pitch's stretches that touch are one,
   and two pitches' are two.
+- `pitchsung[p]`: a singer's `pitchstretch` alone, which `--sung-weight` weighs (§8).
 - `placed`: the frames of a loop whose label says `placed`, which the strikes' F1
   leaves out whole (§8), a start struck where it stands there too.
 - `release[p]`: within one frame of a note's `end`, unless that's past the loop or another
@@ -1421,7 +1422,8 @@ about twenty at A0 and one at the top, so a low note's rise counts once.
 
 **`--strike-weight w`** is a strike's weight against a frame without one, 20 by default.
 **`--again-weight a`** weighs a strike of a pitch still sounding a times more, a placed start's
-rise too (§8).
+rise too (§8). **`--sung-weight w`** weighs a singer's placed start's rise w times another's in
+the strike's loss: 3 as a struck note's mark, which marks three frames, 1 by default.
 
 Draws from `--over`, `--mix`, `--extra` and `--sung` are by length, since E-GMD's
 recordings run from seconds to minutes: drawn by recording, the short ones would take
@@ -1673,10 +1675,11 @@ rise between them, the strike's a pitch at a time. Outside every stretch a place
 loop's frames are asked what any loop's are. A head's loss is the mean over the
 frames of their cells' (`rise_loss`): a stretch weighs one cell, at the weight its
 start's mark has most, `--again-weight` times more where its pitch still sounds just
-before it; a cell inside one is asked nothing but another event's mark, as a spliced
-clip's strike; a batch without a stretch asks every cell as the other heads are. A
-known start past its stretch, under one in twenty where the reach was measured, is
-asked silence where it is, as any frame outside one.
+before it, and the strike's of a singer `--sung-weight` cells; a cell inside one is
+asked nothing but another event's mark, as a spliced clip's strike; a batch without a
+stretch asks every cell as the other heads are. A known start past its stretch, under
+one in twenty where the reach was measured, is asked silence where it is, as any frame
+outside one.
 
 A loop whose label holds a kit drawn from the genome asks the drums head nothing: its
 pieces name no line, and the head would be taught silence under them.

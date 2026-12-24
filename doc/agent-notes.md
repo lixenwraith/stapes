@@ -27,6 +27,10 @@ proves wrong or that a document now states, and link the document instead.
   heard through the builds' `go.work`, `GOWORK=` on the `unittest` command, and
   a commit whose trainer writes a layout a later commit of the dependency
   changes is heard against that commit's tree (`git archive`), not the branch.
+- `RIP_CHECK`, where the shell sets one, reaches the trainer's tests too, whose
+  lists and corpora are made up: a check that reads a corpus's files turns them
+  away, and every test that draws a mix or trains on one errors. Unset it for
+  `make test-py`.
 - Build the binary from `./cmd/stapes`: `go build -o bin/stapes .` writes the
   library's archive under that name, which then refuses to run.
 - A script fed as `-s /dev/stdin` reads its relative paths from `/dev`: write

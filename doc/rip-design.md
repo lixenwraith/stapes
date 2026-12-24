@@ -494,8 +494,8 @@ and the checkpoint earn their keep.
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
    - A corpus or a fit takes the engine's generated parts and mixes, the
-     public-domain scores it renders and the sets the [credits](../CREDITS.md)
-     list as training; those they list as measuring only measure. A round's
+     public-domain scores it renders and recorded sets whose license lets them;
+     those the [credits](../CREDITS.md) list as measuring only measure. A round's
      notes name every collection it took, for the credits. Code alone, a thread
      each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.

@@ -47,10 +47,12 @@ says what is owed.
   `run`'s from its own.
 - What trains or fits the rip: the engine's generated parts and mixes, its
   patterns generated and never taken from other parties' files, public-domain
-  scores it renders, and the recorded sets [CREDITS.md](CREDITS.md) lists as
-  training; those it lists as measuring only measure. A round's notes name the
-  collections it took, for the credits.
-- A set is credited in [CREDITS.md](CREDITS.md) before it is used.
+  scores it renders, and recorded sets whose license lets them; those
+  [CREDITS.md](CREDITS.md) lists as measuring only measure. A round's notes name
+  the collections it took, for the credits.
+- No training waits for a credit: a set's entry joins [CREDITS.md](CREDITS.md)
+  with some change after its first round, and weights passed on carry the credit
+  of every set they heard.
 
 ## Scope
 

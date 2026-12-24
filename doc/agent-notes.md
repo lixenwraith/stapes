@@ -651,8 +651,9 @@ proves wrong or that a document now states, and link the document instead.
 - **What trains** is the [data rule](../AGENTS.md#data)'s to say, and of the sets
   [CREDITS](../CREDITS.md)'. At a fresh start, list every input with where it came
   from.
-- A set a round adds joins [CREDITS](../CREDITS.md) with its title, creators,
-  link, license and what stapes changed in it.
+- A set a round adds joins [CREDITS](../CREDITS.md) with some later change, no
+  round waiting for it: its title, creators, link, license and what stapes changed
+  in it.
 - **`rows` knows a recording by its audio alone**: its files are named by
   the first eight bytes of the WAV's SHA-256, the name `frames <dir>` starts
   with. Two list lines over one WAV write one recording, under the first

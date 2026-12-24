@@ -1,9 +1,9 @@
 module github.com/lixenwraith/stapes
 
-go 1.27.4
+go 1.27.5
 
 require (
-	github.com/lixenwraith/audio v0.71.3
+	github.com/lixenwraith/audio v0.71.6
 	github.com/lixenwraith/color v0.1.10
 	github.com/lixenwraith/genetic v0.5.0
 	github.com/lixenwraith/terminal v0.15.0
@@ -12,7 +12,7 @@ require (
 )
 
 require (
-	github.com/lixenwraith/vmath v0.5.0 // indirect
+	github.com/lixenwraith/vmath v0.7.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 )

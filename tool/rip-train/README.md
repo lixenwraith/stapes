@@ -1098,17 +1098,17 @@ a file through the transformer module stapes' `go.mod` names, which `go` must ha
 a wider start's, and a frame model's with a block's convolution or a gate. One has
 audio load the judge of a pair made wider.
 
-It writes the file's version 6, which states the band frames' layout as a constant
-after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no
-bins for its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a
-frame model with a block's convolution or a gate version 7, which needs transformer
-v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads nothing
-of it, from v0.49.0 but the struck heads and from v0.58.1 a kit's pieces. Audio
-refuses a file of another layout or of none, naming its own, and a file without a head
-its specs name but a notes model's cents head, which a probe's file lacks; the measure
-is a frame head of one value whose weights are zero and whose bias is the measure. A
-change to either side is a change to both: check a random model's outputs on a corpus
-loop from the two before trusting a trained file, as the module's [agent
+It writes the file's version 6, which states the band frames' layout as a constant after
+the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no bins for
+its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a frame model
+with a block's convolution or a gate version 7, which needs transformer v0.9.0; audio
+from v0.34.0 loads a file with a head after its specs' and reads nothing of it, from
+v0.49.0 but the struck heads, from v0.58.1 a kit's pieces and from v0.71.0 its cymbals.
+Audio refuses a file of another layout or of none, naming its own, and a file without a
+head its specs name but a notes model's cents head, which a probe's file lacks; the
+measure is a frame head of one value whose weights are zero and whose bias is the
+measure. A change to either side is a change to both: check a random model's outputs on
+a corpus loop from the two before trusting a trained file, as the module's [agent
 notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
 describe.
 

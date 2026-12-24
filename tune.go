@@ -3396,7 +3396,10 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 					name, was, now, float64(sums[c].drums.heard)/sums[c].drumless, float64(after[c].drums.heard)/sums[c].drumless,
 					float64(wasDropped)/sums[c].drumless, float64(nowDropped)/sums[c].drumless, rate)
 			}
-			fmt.Fprintf(s.out, "%s: by drum before %s; after %s\n", name, drumFigures(sums[c].byDrum), drumFigures(after[c].byDrum))
+			fmt.Fprintf(s.out, "%s: by drum before %s; after %s\n", name, drumFigures(sums[c].byDrum, countedName), drumFigures(after[c].byDrum, countedName))
+			if was := drumFigures(sums[c].byCymbal, audio.InstrumentName); was != "" { // which cymbal, where any is given or heard
+				fmt.Fprintf(s.out, "%s: by cymbal before %s; after %s\n", name, was, drumFigures(after[c].byCymbal, audio.InstrumentName))
+			}
 		}
 		if k := sums[c].kinds; len(k) > 0 {
 			var read []string
@@ -3518,10 +3521,10 @@ func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFr
 
 // lacksPieces says whether kept frames lack the kit's pieces fe gives: gob reads a
 // field a file lacks as none, so frames kept before the pieces were read hold no
-// tom and no cymbal
+// tom and no cymbal, and those kept before the cymbals were told apart not which
 func lacksPieces(f *audio.RipFrames, fe audio.RipFrontEnd) bool {
 	g, ok := fe.(interface{ Gives(head string) bool })
-	return ok && f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom)
+	return ok && (f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom) || f.Cymbals[0] == nil && g.Gives(ripmodels.HeadCrash))
 }
 
 // framesFile is where dir keeps what models heard of a recording: named by the
@@ -3874,6 +3877,13 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 		for d, l := range hg.Drums {
 			c.drums, c.byDrum[d] = c.drums.plus(noteCount{l.Matched, l.B, l.A}), noteCount{l.Matched, l.B, l.A}
 		}
+		if t.pieces {
+			apart := audio.MatchHits(r.Hits(), eachCymbal(t.hits), tol, t.timed)
+			for d := range cymbalKeys {
+				l := apart.Drums[d]
+				c.byCymbal[d] = noteCount{l.Matched, l.B, l.A}
+			}
+		}
 	}
 	if t.drums || len(t.strikes) > 0 {
 		c.struck = countStruck(r, t.strikes, tol, t.timed, float64(len(snd.x))/audio.RipRate/60)
@@ -3913,12 +3923,13 @@ type truthCount struct {
 	stages                      audio.StageReading       // what each stage of the decoders lost and added
 	paths                       [audio.PathJoint + 1]int // the rips whose grid each path decoded
 	byDrum                      [audio.DrumCount]noteCount
-	unsaid                      [len(unsaidKinds)]int     // the notes heard and not given, by what each sounds beside (unsaid)
-	byLoud                      [len(loudBands)]noteCount // the notes given a velocity, by how far under the loudest given (byLoudness)
-	sounding                    noteCount                 // the notes by the pitch that sounds, where cents move one (corpusLoop.sounding)
-	moved                       int                       // of those, the notes moved
-	droppedBy                   [audio.DrumCount]int      // the hits a kind no drum plays in dropped, by drum
-	kinds                       map[string]int            // the recordings read as each kind of sound (kindOf)
+	byCymbal                    [audio.DrumCount]noteCount // the cymbals', each by which it is
+	unsaid                      [len(unsaidKinds)]int      // the notes heard and not given, by what each sounds beside (unsaid)
+	byLoud                      [len(loudBands)]noteCount  // the notes given a velocity, by how far under the loudest given (byLoudness)
+	sounding                    noteCount                  // the notes by the pitch that sounds, where cents move one (corpusLoop.sounding)
+	moved                       int                        // of those, the notes moved
+	droppedBy                   [audio.DrumCount]int       // the hits a kind no drum plays in dropped, by drum
+	kinds                       map[string]int             // the recordings read as each kind of sound (kindOf)
 }
 
 // keyCount is of the recordings whose truth names a key those whose rip names
@@ -3950,7 +3961,7 @@ func (c truthCount) plus(o truthCount) truthCount {
 		c.keys.plus(o.keys),
 		audio.ChordReading{Given: c.chords.Given + o.chords.Given, Right: c.chords.Right + o.chords.Right},
 		statedCount{c.stated.ends + o.stated.ends, c.stated.loud + o.stated.loud, c.stated.hitLoud + o.stated.hitLoud, c.stated.parts + o.stated.parts, c.stated.keys + o.stated.keys, c.stated.chords + o.stated.chords},
-		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum),
+		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum), addDrums(c.byCymbal, o.byCymbal),
 		addUnsaid(c.unsaid, o.unsaid), addCounts(c.byLoud, o.byLoud), c.sounding.plus(o.sounding), c.moved + o.moved, addDropped(c.droppedBy, o.droppedBy), addKinds(c.kinds, o.kinds)}
 }
 
@@ -4209,9 +4220,10 @@ var pieceKeys = map[audio.InstrumentType][]int{
 }
 
 // cymbalKeys are the engine's cymbals, each by the General MIDI keys it is struck
-// on. A count takes them as one drum, as the piece a model names is a cymbal and
-// not which: every one is counted, on both sides, as countedCymbal, the drum a rip
-// writes a cymbal as, and named a cymbal
+// on, the trainer's CYMBALS. A count takes them as one drum, as the piece a model
+// names is a cymbal and not which: every one is counted, on both sides, as
+// countedCymbal, the drum a rip writes a cymbal as where nothing says which, and
+// named a cymbal; which each is has a count of its own (eachCymbal)
 var cymbalKeys = map[audio.InstrumentType][]int{
 	audio.InstrCrash:    {49, 55, 57, 52},
 	audio.InstrRide:     {51, 59},
@@ -4219,6 +4231,20 @@ var cymbalKeys = map[audio.InstrumentType][]int{
 }
 
 const countedCymbal = audio.InstrRide
+
+// eachCymbal is a truth's hits with every cymbal the drum its key names, as a rip
+// whose model tells them apart names it
+func eachCymbal(hits []audio.RipHit) []audio.RipHit {
+	hits = slices.Clone(hits)
+	for i, h := range hits {
+		for d, keys := range cymbalKeys {
+			if h.Drum == countedCymbal && slices.Contains(keys, h.Key) {
+				hits[i].Drum = d
+			}
+		}
+	}
+	return hits
+}
 
 // oneCymbal is a rip's hits with every cymbal the one drum a count takes it as
 func oneCymbal(hits []audio.RipHit) []audio.RipHit {
@@ -4280,12 +4306,13 @@ func addDrums(a, b [audio.DrumCount]noteCount) [audio.DrumCount]noteCount {
 }
 
 // drumFigures is each drum's F1 of the hits given of it, those found and those
-// heard that none given answers, a drum neither side has left out
-func drumFigures(b [audio.DrumCount]noteCount) string {
+// heard that none given answers, the drum called as name calls it and one neither
+// side has left out
+func drumFigures(b [audio.DrumCount]noteCount, name func(audio.InstrumentType) string) string {
 	var out []string
 	for d, c := range b {
 		if c.given+c.heard > 0 {
-			out = append(out, fmt.Sprintf("%s %.3f of %d (%d found, %d false)", countedName(audio.InstrumentType(d)), c.f1(), c.given, c.hits, c.heard-c.hits))
+			out = append(out, fmt.Sprintf("%s %.3f of %d (%d found, %d false)", name(audio.InstrumentType(d)), c.f1(), c.given, c.hits, c.heard-c.hits))
 		}
 	}
 	return strings.Join(out, ", ")

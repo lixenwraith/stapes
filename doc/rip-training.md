@@ -1999,12 +1999,12 @@ layout of the frames it hears, 1 (audio's `ripmodels.Layout`, §2). Audio refuse
 of another layout, or of none, by name, and so do the trainer's `--init` and
 `average.py`; it loads a frame model that holds `FrameSpec`'s heads by name wherever its
 file lays them, reads a kit's three pieces where a file gives all three (from v0.58.1,
-`HeadTom`, `HeadHat`, `HeadCymbal`), and reads nothing of a head it does not know. A
-frame model with a block's convolution or a gate writes version 7, the kernel and the
-gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`,
-`conv.depth`, `conv.ln2` and `conv.down` after its attention's and, with the gate, an
-`ff1` of twice `--ffn`, which needs transformer v0.9.0; one of neither writes 6, the
-bytes it did before.
+`HeadTom`, `HeadHat`, `HeadCymbal`) and its three cymbals so (from v0.71.0, `HeadCrash`,
+`HeadRide`, `HeadBell`), and reads nothing of a head it does not know. A frame model
+with a block's convolution or a gate writes version 7, the kernel and the gate (0 none,
+1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`, `conv.depth`, `conv.ln2`
+and `conv.down` after its attention's and, with the gate, an `ff1` of twice `--ffn`,
+which needs transformer v0.9.0; one of neither writes 6, the bytes it did before.
 
 `--pitchnet` writes the same version, whose `kind` word, 1, makes the notes model
 transformer's cell net. Its sizes follow, from `bins` to the frame path's dilation and
@@ -2041,7 +2041,8 @@ head beside the cues' rules ([audio
 Its struck heads fill `RipFrames.Struck` and `StruckVel`, whose peaks over `struck` are
 the rip's strikes (`Rip.Struck`), which no bar holds. A kit's pieces fill
 `RipFrames.Pieces`, by which a rip names a tom and a cymbal among those strikes and the
-hihat's hits (`pieceHits`); they strike nothing alone.
+hihat's hits (`pieceHits`), and the cymbals' `RipFrames.Cymbals`, by which it writes a
+cymbal a crash or a ride; they strike nothing alone.
 
 The decoders then read the frames: hits by peak picking, both registers' notes by strike
 peaks, the bass's hidden path kept only where no strike sounds. `strike` and

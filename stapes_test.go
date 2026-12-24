@@ -3371,7 +3371,8 @@ func (e piecesEar) Gives(string) bool { return e.pieces }
 
 // TestKeptFramesThatLackThePiecesAreHeardAgain: frames a file keeps with no
 // kit's pieces are read for a front end that gives none; for one that gives
-// them the recording is heard again and kept whole, and read from then on
+// them the recording is heard again and kept whole, and read from then on; so are
+// frames that hold the pieces and not which cymbal
 func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "take-ear.frames")
 	kept := &audio.RipFrames{Flux: []float64{0.1, 0.2}}
@@ -3381,6 +3382,12 @@ func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
 	heard := &audio.RipFrames{Flux: []float64{0.3, 0.4}}
 	for k := range heard.Pieces {
 		heard.Pieces[k] = []float64{0.5, 0.6}
+	}
+	for k := range heard.Cymbals {
+		heard.Cymbals[k] = []float64{0.7, 0.8}
+	}
+	if some := (&audio.RipFrames{Pieces: heard.Pieces}); !lacksPieces(some, piecesEar{heard, true}) || lacksPieces(some, piecesEar{heard, false}) || lacksPieces(heard, piecesEar{heard, true}) {
+		t.Error("frames that hold the pieces and not which cymbal are read for a front end that gives both, or whole ones heard again")
 	}
 	x := make([]float64, 2*audio.RipHop)
 	for i := range x {
@@ -3395,7 +3402,7 @@ func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if h.read != c.read || !slices.Equal(f.Flux, c.want.Flux) || !reflect.DeepEqual(f.Pieces, c.want.Pieces) {
+		if h.read != c.read || !slices.Equal(f.Flux, c.want.Flux) || !reflect.DeepEqual(f.Pieces, c.want.Pieces) || !reflect.DeepEqual(f.Cymbals, c.want.Cymbals) {
 			t.Errorf("%d, a front end giving the pieces %v: read from the file %v, frames %+v; want %v, %+v", i, c.pieces, h.read, f, c.read, c.want)
 		}
 		if err := h.keep(); err != nil {
@@ -4025,34 +4032,60 @@ func TestATruthNamesAKitsPiecesByTheirKeys(t *testing.T) {
 	}
 }
 
-// TestAKitsPieceKeysAreTheTrainers: the keys a truth names a kit's pieces by are
-// the trainer's PIECES, piece by piece
+// TestACountTellsTheCymbalsApart: against a truth that names its keys a crash heard
+// as one is the crash's, one heard as a ride a ride too many and a crash missed, a
+// ride's bell given and heard as a ride both; every one a cymbal found all the same
+func TestACountTellsTheCymbalsApart(t *testing.T) {
+	given := []audio.RipHit{{Start: 1, Drum: countedCymbal, Key: 49}, {Start: 2, Drum: countedCymbal, Key: 57}, {Start: 3, Drum: countedCymbal, Key: 51}, {Start: 4, Drum: countedCymbal, Key: 53}, {Start: 5, Drum: audio.InstrKick, Key: 36}}
+	heard := []audio.RipHit{{Start: 1, Drum: audio.InstrCrash}, {Start: 2, Drum: audio.InstrRide}, {Start: 3, Drum: audio.InstrRide}, {Start: 4, Drum: audio.InstrRide}, {Start: 5, Drum: audio.InstrKick}}
+	apart := audio.MatchHits(heard, eachCymbal(given), 0.05, true)
+	var by [audio.DrumCount]noteCount
+	for d := range cymbalKeys {
+		l := apart.Drums[d]
+		by[d] = noteCount{l.Matched, l.B, l.A}
+	}
+	if got, want := drumFigures(by, audio.InstrumentName), "crash 0.667 of 2 (1 found, 0 false), ride 0.500 of 1 (1 found, 2 false), ridebell 0.000 of 1 (0 found, 0 false)"; got != want {
+		t.Errorf("by cymbal %s, want %s", got, want)
+	}
+	if given[0].Drum != countedCymbal {
+		t.Error("the truth's own hits were changed")
+	}
+	if l := audio.MatchHits(oneCymbal(heard), given, 0.05, true).Drums[countedCymbal]; l.Matched != 4 {
+		t.Errorf("%d cymbals found as cymbals, want 4", l.Matched)
+	}
+}
+
+// TestAKitsPieceKeysAreTheTrainers: the keys a truth names a kit's pieces and each
+// cymbal by are the trainer's PIECES and CYMBALS, name by name
 func TestAKitsPieceKeysAreTheTrainers(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("tool", "rip-train", "ripmodels.py"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := regexp.MustCompile(`(?m)^PIECES = \{(.*)\}$`).FindSubmatch(src)
-	if line == nil {
-		t.Fatal("no PIECES in the trainer's ripmodels.py")
-	}
-	of := map[string]audio.InstrumentType{"tom": audio.InstrTom, "hat": audio.InstrHihat, "cymbal": audio.InstrRide}
-	pieces := regexp.MustCompile(`"(\w+)": \(([\d, ]+)\)`).FindAllSubmatch(line[1], -1)
-	if len(pieces) != len(pieceKeys) {
-		t.Fatalf("the trainer names %d pieces, the truth %d", len(pieces), len(pieceKeys))
-	}
-	for _, m := range pieces {
-		var keys []int
-		for _, k := range strings.Split(string(m[2]), ",") {
-			n, err := strconv.Atoi(strings.TrimSpace(k))
-			if err != nil {
-				t.Fatal(err)
+	trainers := func(table string) map[string][]int {
+		line := regexp.MustCompile(`(?m)^` + table + ` = \{(.*)\}$`).FindSubmatch(src)
+		if line == nil {
+			t.Fatalf("no %s in the trainer's ripmodels.py", table)
+		}
+		keys := map[string][]int{}
+		for _, m := range regexp.MustCompile(`"(\w+)": \(([\d, ]+)\)`).FindAllSubmatch(line[1], -1) {
+			for _, k := range strings.FieldsFunc(string(m[2]), func(r rune) bool { return r == ',' || r == ' ' }) {
+				n, err := strconv.Atoi(k)
+				if err != nil {
+					t.Fatal(err)
+				}
+				keys[string(m[1])] = append(keys[string(m[1])], n)
 			}
-			keys = append(keys, n)
 		}
-		if d, ok := of[string(m[1])]; !ok || !slices.Equal(pieceKeys[d], keys) {
-			t.Errorf("the trainer's %s is keys %v, the truth's %v", m[1], keys, pieceKeys[d])
-		}
+		return keys
+	}
+	pieces := map[string][]int{ripmodels.HeadTom: pieceKeys[audio.InstrTom], ripmodels.HeadHat: pieceKeys[audio.InstrHihat], ripmodels.HeadCymbal: pieceKeys[countedCymbal]}
+	if got := trainers("PIECES"); len(pieces) != len(pieceKeys) || !reflect.DeepEqual(got, pieces) {
+		t.Errorf("the trainer's pieces are keys %v, the truth's %v", got, pieces)
+	}
+	cymbals := map[string][]int{ripmodels.HeadCrash: cymbalKeys[audio.InstrCrash], ripmodels.HeadRide: cymbalKeys[audio.InstrRide], ripmodels.HeadBell: cymbalKeys[audio.InstrRideBell]}
+	if got := trainers("CYMBALS"); len(cymbals) != len(cymbalKeys) || !reflect.DeepEqual(got, cymbals) {
+		t.Errorf("the trainer's cymbals are keys %v, the truth's %v", got, cymbals)
 	}
 }
 
@@ -9682,13 +9715,13 @@ func TestThePatternsPartsAreNamedOnScreen(t *testing.T) {
 
 // trainedShapes is a front end of random weights in the trained models'
 // shapes: the frame model's blocks with a convolution over 15 frames and a
-// GeGLU 682 wide and every head, 4,236,266 weights, and the notes model at its
+// GeGLU 682 wide and every head, 4,237,037 weights, and the notes model at its
 // line's widths (--dilations 3,9,27 --reduce 16 --span 32 --cell 128), 1,145,038
 func trainedShapes(tb testing.TB) *ripmodels.FrontEnd {
 	tb.Helper()
 	frame := ripmodels.FrameSpec()
 	frame.Kernel, frame.Gate, frame.FFN = 15, transformer.GateGELU, 682
-	for _, h := range []string{ripmodels.HeadStruck, ripmodels.HeadStruckVel, ripmodels.HeadTom, ripmodels.HeadHat, ripmodels.HeadCymbal} {
+	for _, h := range []string{ripmodels.HeadStruck, ripmodels.HeadStruckVel, ripmodels.HeadTom, ripmodels.HeadHat, ripmodels.HeadCymbal, ripmodels.HeadCrash, ripmodels.HeadRide, ripmodels.HeadBell} {
 		frame.Outputs = append(frame.Outputs, transformer.Head{Name: h, Size: 1})
 	}
 	notes := ripmodels.NotesSpec()

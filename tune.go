@@ -3833,7 +3833,7 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	}
 	heard := func() []audio.RipHit { // the hits a drum count reads: by a kit's five drums, or its three lines
 		if t.pieces {
-			return r.Hits()
+			return oneCymbal(r.Hits())
 		}
 		return onLines(r.Hits())
 	}
@@ -3988,7 +3988,7 @@ func (c truthCount) dropped() (int, string) {
 	var by []string
 	for d, k := range c.droppedBy {
 		if n += k; k > 0 {
-			by = append(by, fmt.Sprintf("%s %d", audio.InstrumentType(d), k))
+			by = append(by, fmt.Sprintf("%s %d", countedName(audio.InstrumentType(d)), k))
 		}
 	}
 	return n, strings.Join(by, ", ")
@@ -4203,9 +4203,39 @@ func (c noteCount) f1() float64 { return 2 * float64(c.hits) / float64(max(c.giv
 // kit's pieces (audio.RipPieces): the trainer's PIECES (tool/rip-train), whose
 // keys these must be
 var pieceKeys = map[audio.InstrumentType][]int{
-	audio.InstrTom:    {48, 50, 45, 47, 43, 58},
-	audio.InstrHihat:  {42, 22, 44, 46, 26},
-	audio.InstrCymbal: {51, 59, 53, 49, 55, 57, 52},
+	audio.InstrTom:   {48, 50, 45, 47, 43, 58},
+	audio.InstrHihat: {42, 22, 44, 46, 26},
+	countedCymbal:    slices.Concat(cymbalKeys[audio.InstrRide], cymbalKeys[audio.InstrRideBell], cymbalKeys[audio.InstrCrash]),
+}
+
+// cymbalKeys are the engine's cymbals, each by the General MIDI keys it is struck
+// on. A count takes them as one drum, as the piece a model names is a cymbal and
+// not which: every one is counted, on both sides, as countedCymbal, the drum a rip
+// writes a cymbal as, and named a cymbal
+var cymbalKeys = map[audio.InstrumentType][]int{
+	audio.InstrCrash:    {49, 55, 57, 52},
+	audio.InstrRide:     {51, 59},
+	audio.InstrRideBell: {53},
+}
+
+const countedCymbal = audio.InstrRide
+
+// oneCymbal is a rip's hits with every cymbal the one drum a count takes it as
+func oneCymbal(hits []audio.RipHit) []audio.RipHit {
+	for i, h := range hits {
+		if cymbalKeys[h.Drum] != nil {
+			hits[i].Drum = countedCymbal
+		}
+	}
+	return hits
+}
+
+// countedName is a drum as a count names it
+func countedName(d audio.InstrumentType) string {
+	if d == countedCymbal {
+		return "cymbal"
+	}
+	return audio.InstrumentName(d)
 }
 
 // byPiece is a truth's strikes as hits of a kit's five drums: one whose key names
@@ -4230,11 +4260,11 @@ func byPiece(strikes []audio.RipHit) []audio.RipHit {
 // names no piece: a cymbal is the hihat's, a tom no line's
 func onLines(hits []audio.RipHit) []audio.RipHit {
 	var out []audio.RipHit
-	for _, h := range hits {
+	for _, h := range oneCymbal(hits) {
 		switch h.Drum {
 		case audio.InstrTom:
 			continue
-		case audio.InstrCymbal:
+		case countedCymbal:
 			h.Drum = audio.InstrHihat
 		}
 		out = append(out, h)
@@ -4255,7 +4285,7 @@ func drumFigures(b [audio.DrumCount]noteCount) string {
 	var out []string
 	for d, c := range b {
 		if c.given+c.heard > 0 {
-			out = append(out, fmt.Sprintf("%s %.3f of %d (%d found, %d false)", audio.InstrumentType(d), c.f1(), c.given, c.hits, c.heard-c.hits))
+			out = append(out, fmt.Sprintf("%s %.3f of %d (%d found, %d false)", countedName(audio.InstrumentType(d)), c.f1(), c.given, c.hits, c.heard-c.hits))
 		}
 	}
 	return strings.Join(out, ", ")

@@ -3160,8 +3160,8 @@ func TestASampledHitSoundsItsOwnLength(t *testing.T) {
 	for b := range 3*r.Meter.Beats() + 1 {
 		r.Beats = append(r.Beats, float64(b)/2)
 	}
-	r.Bars[0].Drums[audio.InstrCymbal] = []audio.Step{{Pos: 0, Vel: 1}}
-	r.Bars[2].Drums[audio.InstrCymbal] = []audio.Step{{Pos: 0, Vel: 1, Length: 0.2}}
+	r.Bars[0].Drums[audio.InstrRide] = []audio.Step{{Pos: 0, Vel: 1}}
+	r.Bars[2].Drums[audio.InstrRide] = []audio.Step{{Pos: 0, Vel: 1, Length: 0.2}}
 	dir := t.TempDir()
 	if err := writeNSynth(dir, sampledPlayers["strings"], 0.5, 36, 72, 6); err != nil { // a set, which no line here asks for
 		t.Fatal(err)
@@ -4013,11 +4013,11 @@ func TestATruthNamesAKitsPiecesByTheirKeys(t *testing.T) {
 	for _, h := range byPiece(strikes) {
 		got = append(got, h.Drum)
 	}
-	if want := []audio.InstrumentType{audio.InstrKick, audio.InstrSnare, audio.InstrCymbal, audio.InstrTom, audio.InstrHihat, audio.InstrCymbal}; !slices.Equal(got, want) {
+	if want := []audio.InstrumentType{audio.InstrKick, audio.InstrSnare, audio.InstrRide, audio.InstrTom, audio.InstrHihat, audio.InstrRide}; !slices.Equal(got, want) {
 		t.Errorf("read by five drums as %v, want %v", got, want)
 	}
 	got = got[:0]
-	for _, h := range onLines([]audio.RipHit{{Drum: audio.InstrTom}, {Drum: audio.InstrCymbal}, {Drum: audio.InstrKick}}) {
+	for _, h := range onLines([]audio.RipHit{{Drum: audio.InstrTom}, {Drum: audio.InstrRide}, {Drum: audio.InstrKick}}) {
 		got = append(got, h.Drum)
 	}
 	if want := []audio.InstrumentType{audio.InstrHihat, audio.InstrKick}; !slices.Equal(got, want) {
@@ -4036,7 +4036,7 @@ func TestAKitsPieceKeysAreTheTrainers(t *testing.T) {
 	if line == nil {
 		t.Fatal("no PIECES in the trainer's ripmodels.py")
 	}
-	of := map[string]audio.InstrumentType{"tom": audio.InstrTom, "hat": audio.InstrHihat, "cymbal": audio.InstrCymbal}
+	of := map[string]audio.InstrumentType{"tom": audio.InstrTom, "hat": audio.InstrHihat, "cymbal": audio.InstrRide}
 	pieces := regexp.MustCompile(`"(\w+)": \(([\d, ]+)\)`).FindAllSubmatch(line[1], -1)
 	if len(pieces) != len(pieceKeys) {
 		t.Fatalf("the trainer names %d pieces, the truth %d", len(pieces), len(pieceKeys))

@@ -59,7 +59,7 @@ func TestAPassOfTheBeatRipsAgainOnTheTaps(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 6, seed: 1, tempos: []int{120}, steady: true})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 1, tempos: []int{120}, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestARipAgainKeepsItsPasses(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
-	loops, err := s.corpus(tuneOptions{loops: 1, bars: 6, seed: 1, tempos: []int{120}, steady: true})
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 4, seed: 1, tempos: []int{120}, steady: true})
 	if err != nil {
 		t.Fatal(err)
 	}

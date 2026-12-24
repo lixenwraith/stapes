@@ -4327,11 +4327,12 @@ func TestTuneTruthReadsWhatIsStruckByItsTimeAlone(t *testing.T) {
 	}
 }
 
-// TestTuneTruthReadsKeptFramesBack: with frames, tune truth keeps what it heard
-// of a recording under the checksums of the recording and of the weight files; a
-// second run reads it back and scores as the first, another model hears the
-// recording again, and frames kept without the ear's mark are refused by name.
-func TestTuneTruthReadsKeptFramesBack(t *testing.T) {
+// TestKeptFramesAreReadBackInPlaceOfHearing: with frames, tune truth keeps what it
+// heard of a recording; a second run reads it back and scores as the first, and rip
+// reads it back too, the rip the same as one heard. Another recording and another
+// model's are heard anew and kept beside it, one longer than a rip hears is not
+// kept, and frames without the ear's mark are refused by name.
+func TestKeptFramesAreReadBackInPlaceOfHearing(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	open := func(seed uint64) (*Session, *bytes.Buffer) {
 		cfg := ripmodels.FrameSpec()
@@ -4372,6 +4373,31 @@ func TestTuneTruthReadsKeptFramesBack(t *testing.T) {
 	}
 	first, search := run(s, out)
 	again, same := run(s, out)
+	rip := func(file, name, words, says string) *ripped {
+		t.Helper()
+		out.Reset()
+		runOrFatal(t, s, out, fmt.Sprintf("rip %s %s %s\n", file, name, words))
+		if !strings.Contains(out.String(), says) {
+			t.Errorf("rip %s %s said\n%s\nwant %q", name, words, out.String(), says)
+		}
+		return s.rips[name]
+	}
+	wav, other := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "other.wav")
+	x, _, err := s.readWAV(wav)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Reverse(x)
+	writeWAV(t, other, x)
+	const back, anew = " is not heard again, its frames read back from ", " is heard, its frames kept in "
+	heardRip, keptRip := rip(wav, "heard", "", ""), rip(wav, "kept", "frames "+kept, wav+back+kept)
+	if len(heardRip.rip.Notes) == 0 || !reflect.DeepEqual(heardRip.rip, keptRip.rip) || heardRip.kind != keptRip.kind {
+		t.Errorf("the rip from the frames tune truth kept is not the one heard: %d and %d notes, read as %q and %q", len(keptRip.rip.Notes), len(heardRip.rip.Notes), keptRip.kind, heardRip.kind)
+	}
+	rip(other, "other", "frames "+kept, other+anew+kept)
+	if file, err := s.keptFile(kept, [32]byte{}, ripMostSeconds+1); file != "" || err != nil {
+		t.Errorf("a recording longer than a rip hears is kept in %q (%v), want nowhere", file, err)
+	}
 	teardown(t, s)
 	said := func(heard, read int) string {
 		return fmt.Sprintf("%d recording(s) heard and their frames kept in %s, %d read back from it", heard, kept, read)
@@ -4384,18 +4410,21 @@ func TestTuneTruthReadsKeptFramesBack(t *testing.T) {
 	}
 	s, out = open(2)
 	defer teardown(t, s)
-	other, _ := run(s, out)
+	elsewhere, _ := run(s, out)
+	rip(other, "other", "frames "+kept, other+anew+kept)
 	names, _ := filepath.Glob(filepath.Join(kept, "*-ear.frames"))
-	if other != said(1, 0) || len(names) != 2 {
-		t.Errorf("another model said %q over %d file(s) of frames, want the recording heard again and kept beside the first", other, len(names))
+	if elsewhere != said(1, 0) || len(names) != 4 {
+		t.Errorf("another model said %q over %d file(s) of frames, want each recording heard again and kept beside the first's", elsewhere, len(names))
 	}
 	for _, name := range names {
 		if err := os.Rename(name, strings.TrimSuffix(name, "-ear.frames")+".frames"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := RunScript(s, strings.NewReader(fmt.Sprintf("tune 2 1 truth %s frames %s\n", list, kept))); err == nil || !strings.Contains(err.Error(), ".frames: kept by a build that heard a recording whole") {
-		t.Errorf("frames kept without the ear's mark: %v", err)
+	for _, line := range []string{"tune 2 1 truth " + list, "rip " + wav + " whole"} {
+		if err := Execute(s, line+" frames "+kept); err == nil || !strings.Contains(err.Error(), ".frames: kept by a build that heard a recording whole") {
+			t.Errorf("%s with frames kept without the ear's mark: %v", line, err)
+		}
 	}
 }
 

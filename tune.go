@@ -3524,6 +3524,16 @@ func lacksPieces(f *audio.RipFrames, fe audio.RipFrontEnd) bool {
 	return ok && f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom)
 }
 
+// framesFile is where dir keeps what models heard of a recording: named by the
+// checksums of its file and of the weight files, with the mark of the ear
+func framesFile(dir string, sum [sha256.Size]byte, weights string) (string, error) {
+	name := filepath.Join(dir, fmt.Sprintf("%x-%.16s", sum[:8], weights))
+	if _, err := os.Stat(name + ".frames"); err == nil { // without the ear's mark: frames heard whole, by Forward
+		return "", fmt.Errorf("%s.frames: kept by a build that heard a recording whole, not by the ear; give frames a folder of its own", name)
+	}
+	return name + "-ear.frames", nil
+}
+
 // keep writes what h heard to its file, where it has one and the frames did
 // not come from it: a take's first rip keeps them, one read again never writes
 func (h *heardOnce) keep() error {
@@ -3717,11 +3727,9 @@ func (l truthLine) take(sum [sha256.Size]byte, fe audio.RipFrontEnd, frames, wei
 	}
 	t := &truthTake{wav: l.wav, truthFile: l.truth, path: l.at(l.wav), fe: fe, timed: l.timed, drums: l.drumless, pieces: l.pieces}
 	if frames != "" {
-		name := filepath.Join(frames, fmt.Sprintf("%x-%.16s", sum[:8], weights))
-		if _, err := os.Stat(name + ".frames"); err == nil { // without the ear's mark: frames heard whole, by Forward
-			return nil, fmt.Errorf("%s.frames: kept by a build that heard a recording whole, not by the ear; give frames a folder of its own", name)
+		if t.file, err = framesFile(frames, sum, weights); err != nil {
+			return nil, err
 		}
-		t.file = name + "-ear.frames"
 	}
 	switch {
 	case strings.EqualFold(filepath.Ext(l.truth), ".json"): // a corpus loop's label

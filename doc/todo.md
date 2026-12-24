@@ -685,6 +685,16 @@ its flag, its code and its paragraph go.
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
 
+### Rip a list's transcripts from its kept frames, or delete the word
+
+- Priority: P2
+- Affected files: `cmd_doc.go` (`keptFile`), `README.md`, `doc/stapes.md`
+
+`rip ... frames <dir>` is passed by no script here: it is there for the transcripts
+of a list's recordings under a new pair of models, whose frames `tune ... truth` has
+kept. Read by the next pair's transcripts, made from those frames in place of a
+second hearing. Unread by 2027-01-31, the word goes.
+
 ### Train a start made wider, or delete it
 
 - Priority: P2

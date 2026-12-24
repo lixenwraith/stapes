@@ -134,7 +134,7 @@ func passBeat(s *Session, name string, rp *ripped, from, to int, words []string)
 	}
 	defer func() { s.lead = lead }()
 	meter := r.Meter
-	next, err := s.hearSamples(rp.file, rp.x, rp.rate, rp.channels, &audio.RipGrid{Beats: given}, &meter)
+	next, err := s.hearSamples(rp.file, rp.x, rp.rate, rp.channels, &audio.RipGrid{Beats: given}, &meter, "")
 	if err != nil {
 		return nil, ripPass{}, err
 	}

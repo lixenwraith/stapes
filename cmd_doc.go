@@ -3,6 +3,7 @@ package stapes
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -273,7 +274,7 @@ func cmdRip(s *Session, a []string) error {
 		fmt.Fprintf(s.out, "rip %s: reading the score\n", file)
 		rp, err = s.readScore(file)
 	} else {
-		rp, err = s.hear(file, o.bpm, o.meter)
+		rp, err = s.hear(file, o)
 	}
 	if err == nil {
 		if !isMIDI(file) {
@@ -301,6 +302,7 @@ type ripOpts struct {
 	bpm     int             // 0 for the tempo heard
 	meter   *audio.Meter    // nil for the meter heard
 	lead    *audio.LeadRule // nil for the session's
+	frames  string          // the folder its frames are kept in, "" for none
 	again   bool
 }
 
@@ -317,7 +319,7 @@ func readRipWords(file string, a []string) (ripOpts, error) {
 		case n > 0 && a[n-1] == "nodrums":
 			o.nodrums, a = true, a[:n-1]
 			continue
-		case n > 1 && (a[n-2] == "lead" || a[n-2] == "bpm" || a[n-2] == "meter") && isMIDI(file):
+		case n > 1 && (a[n-2] == "lead" || a[n-2] == "bpm" || a[n-2] == "meter" || a[n-2] == "frames") && isMIDI(file):
 			return o, fmt.Errorf("%s: a MIDI file's lines, tempo and meter are its own; %s is for a recording", file, a[n-2])
 		case n > 1 && a[n-2] == "meter":
 			m, err := audio.ParseMeter(a[n-1])
@@ -340,11 +342,14 @@ func readRipWords(file string, a []string) (ripOpts, error) {
 			}
 			o.bpm, a = v, a[:n-2]
 			continue
+		case n > 1 && a[n-2] == "frames":
+			o.frames, a = a[n-1], a[:n-2]
+			continue
 		}
 		break
 	}
 	if len(a) > 1 {
-		return o, fmt.Errorf("rip: %q is none of its words: bars first, then nodrums, bpm <n>, meter <n/d>, lead <rule>, again", a[len(a)-1])
+		return o, fmt.Errorf("rip: %q is none of its words: bars first, then nodrums, bpm <n>, meter <n/d>, lead <rule>, frames <dir>, again", a[len(a)-1])
 	}
 	if len(a) > 0 {
 		n, err := ripBars(a[0], o.meter)
@@ -417,6 +422,9 @@ func (o ripOpts) words() []string {
 	}
 	if o.lead != nil {
 		w = append(w, "lead", o.lead.String())
+	}
+	if o.frames != "" {
+		w = append(w, "frames", quotePath(o.frames))
 	}
 	if o.again {
 		w = append(w, "again")
@@ -604,13 +612,14 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	return nil
 }
 
-// hear rips a recording, at tempo and in meter when they are given
-func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, error) {
+// hear rips a recording under a rip's words: at the tempo and in the meter they
+// give, its frames read back from the folder they name, or heard and kept there
+func (s *Session) hear(file string, o ripOpts) (*ripped, error) {
 	if err := s.roomFor(file); err != nil {
 		return nil, err
 	}
 	fmt.Fprintf(s.out, "rip %s: reading the recording\n", file)
-	x, rate, channels, err := s.readRecording(file)
+	x, rate, channels, sum, err := s.readRecording(file)
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "wav: ") {
 			err = fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples, or a MIDI file)", file, err)
@@ -621,33 +630,66 @@ func (s *Session) hear(file string, tempo int, meter *audio.Meter) (*ripped, err
 	if len(x) >= longRecording*rate {
 		long = "; a recording this long takes minutes"
 	}
-	fmt.Fprintf(s.out, "rip %s: hearing %s at %d Hz%s\n", file, clock(float64(len(x))/float64(rate)), rate, long)
-	var grid *audio.RipGrid
-	if tempo > 0 { // the tempo the listener knows; the bar line is still decoded
-		grid = &audio.RipGrid{BPM: tempo, Downbeat: -1}
+	kept, back := "", ""
+	if o.frames != "" {
+		if kept, err = s.keptFile(s.path(o.frames), sum, float64(len(x))/float64(rate)); err != nil {
+			return nil, err
+		}
 	}
-	return s.hearSamples(file, x, rate, channels, grid, meter)
+	if kept != "" {
+		back = ", or reading back its frames"
+	}
+	fmt.Fprintf(s.out, "rip %s: hearing %s at %d Hz%s%s\n", file, clock(float64(len(x))/float64(rate)), rate, back, long)
+	var grid *audio.RipGrid
+	if o.bpm > 0 { // the tempo the listener knows; the bar line is still decoded
+		grid = &audio.RipGrid{BPM: o.bpm, Downbeat: -1}
+	}
+	return s.hearSamples(file, x, rate, channels, grid, o.meter, kept)
+}
+
+// keptFile is the file dir keeps a recording's frames in through the loaded models,
+// the folder made; "" for one of more seconds than a rip hears, which rip cuts
+// before its rate is changed and a truth list after: heard, and its frames not kept
+func (s *Session) keptFile(dir string, sum [sha256.Size]byte, sec float64) (string, error) {
+	if sec > ripMostSeconds {
+		return "", nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return framesFile(dir, sum, s.earSum)
 }
 
 // hearSamples rips a recording's samples on the grid and in the meter given,
 // nil for those heard: under the set of the kind it is read as where the root
-// holds one, its hits gone where they are a kind no drum plays in
-func (s *Session) hearSamples(file string, x []float64, rate, channels int, grid *audio.RipGrid, meter *audio.Meter) (*ripped, error) {
+// holds one, its hits gone where they are a kind no drum plays in; its frames
+// read back from the file kept, or heard and kept there, "" for nowhere
+func (s *Session) hearSamples(file string, x []float64, rate, channels int, grid *audio.RipGrid, meter *audio.Meter, kept string) (*ripped, error) {
 	ripper := s.ripper()
 	ripper.Grid, ripper.Meter = grid, meter
 	var ear *heardOnce
-	if len(s.kinds) > 0 && ripper.FrontEnd != nil { // a model hears once what both rips read
-		ear = &heardOnce{fe: ripper.FrontEnd}
+	if (len(s.kinds) > 0 || kept != "") && ripper.FrontEnd != nil { // a model hears once what both rips read
+		ear = &heardOnce{fe: ripper.FrontEnd, file: kept}
 		ripper.FrontEnd = ear
 	}
 	r, err := apart(s, func() (*audio.Rip, error) { return ripper.Samples(x, rate) })
 	if err != nil {
 		return nil, err
 	}
+	if kept != "" {
+		if err := ear.keep(); err != nil {
+			return nil, err
+		}
+		how := "heard, its frames kept in"
+		if ear.read {
+			how = "not heard again, its frames read back from"
+		}
+		fmt.Fprintf(s.out, "%s is %s %s\n", file, how, filepath.Dir(kept))
+	}
 	// a recording of a kind the root holds a set for is ripped again under it,
 	// with no drums where its hits are of a kind no drum plays in
 	k, nodrums := "", false
-	if ear != nil {
+	if len(s.kinds) > 0 && ear != nil {
 		k, nodrums = readKind(r, ear.f)
 		if p, ok := s.kinds[k]; ok && p != ripper.Params {
 			ripper.Params = p
@@ -905,22 +947,21 @@ func cpuTime() time.Duration {
 
 // readWAV reads a recording's samples, mono, and its rate
 func (s *Session) readWAV(file string) ([]float64, int, error) {
-	x, rate, _, err := s.readRecording(file)
+	x, rate, _, _, err := s.readRecording(file)
 	return x, rate, err
 }
 
-// readRecording is readWAV and the channels the file held, which hear says it
-// plays as one, as the rip hears them
-func (s *Session) readRecording(file string) ([]float64, int, int, error) {
+// readRecording is readWAV, the channels the file held, which hear says it
+// plays as one, as the rip hears them, and the file's checksum
+func (s *Session) readRecording(file string) (x []float64, rate, channels int, sum [sha256.Size]byte, err error) {
 	data, err := os.ReadFile(s.path(file))
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, 0, 0, sum, err
 	}
-	x, rate, err := audio.ReadWAV(bytes.NewReader(data))
-	if err != nil {
-		return nil, 0, 0, err
+	if x, rate, err = audio.ReadWAV(bytes.NewReader(data)); err != nil {
+		return nil, 0, 0, sum, err
 	}
-	channels := 1
+	channels = 1
 	for off := 12; off+24 <= len(data); {
 		if string(data[off:off+4]) == "fmt " {
 			channels = int(binary.LittleEndian.Uint16(data[off+10:]))
@@ -929,7 +970,7 @@ func (s *Session) readRecording(file string) ([]float64, int, int, error) {
 		size := int64(binary.LittleEndian.Uint32(data[off+4:]))
 		off += int(min(8+size+size&1, int64(len(data))))
 	}
-	return x, rate, channels, nil
+	return x, rate, channels, sha256.Sum256(data), nil
 }
 
 // readScore reads a MIDI file as a rip with no recording behind it, each line

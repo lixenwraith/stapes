@@ -2182,7 +2182,10 @@ func (s *Session) ripAbout(file string) (length, costs string, err error) {
 // place, as under any name with again typed: over is that name, "" for a new
 // rip, whose name is refused where it is taken, the next free one offered.
 func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err error) {
-	f := strings.Fields(typed)
+	f, end := scanArgs(typed)
+	if end < len(typed) { // a '#' no quote holds starts no comment here: its word is read as typed
+		f = strings.Fields(typed)
+	}
 	if len(f) == 0 {
 		return "", "", errors.New("a rip needs a name: its patterns are <name>_beat_1 and on")
 	}

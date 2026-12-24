@@ -230,7 +230,8 @@ such change are heard again.
 | `FRAMES` | `$FIT/frames` | what the models heard of each recording, kept between runs |
 | `START` | empty | the `rip.toml` every search starts from and the read-back reads beside the sets; empty for the built-in thresholds |
 | `POOL`, `GENERATIONS` | 12, 5 | a search's sets a generation and its generations |
-| `GUARD`, `HOLD` | the verb's | the score a set may take from a condition, and the GB of recordings held between rips |
+| `GUARD` | the verb's | the score a set may take from a condition |
+| `HOLD` | the verb's, 0.2 for `readback` | the GB of recordings held between rips |
 | `WEIGH` | `ends` | the readings a search weighs beside the notes, by commas; empty for the notes alone |
 | `GENES` | empty | the genes a search moves, by commas; empty for all the list can score |
 | `WEIGHTS`, `NAME` | empty, `CORPUS`'s name | `keep`: the folder the round's files go under, and the round's folder in it |

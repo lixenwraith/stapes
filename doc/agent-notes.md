@@ -330,7 +330,10 @@ proves wrong or that a document now states, and link the document instead.
   each figure under the root's set said before and after alike. Over 480 mixes
   from kept frames it took 220 s of one core where `tune 2 1 truth` took 2,352 s,
   whose search found a set, put each gene it moved back alone over every
-  recording and read the list again under it. Each reading still takes a root of
+  recording and read the list again under it. It rips each recording once, so
+  `readback` has it hold 0.2 GB of them (`HOLD`) and not the verb's 2: over 40
+  mixes a run's peak is 0.6 GB for 2.1, as fast, the table the same to the byte.
+  Each reading still takes a root of
   its own (`tool/rip-train/pipeline.sh readback`), which holds the set and the
   judge it is read under. A condition's `grids` line counts its rips by the path
   that decoded their grid (audio's `Rip.Path`), which a set's `grid_margin`

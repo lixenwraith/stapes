@@ -940,6 +940,11 @@ proves wrong or that a document now states, and link the document instead.
   is `<wav>*<share>@...` in `mixes.tsv` and holds `brought` in the mix's label: a
   reader that takes a take's own file or label by that field reads the label's frames
   times the share and the sound at its place over the share, as `Take.brought` does.
+- **Two of a kind share their part's name in a mix's own label** (`--combos gkvv`): its
+  `parts` list them in order and the second's notes say `nth` 2, so a check that pools a
+  mix's notes by `instr` alone sees one player where two play and misses the one who
+  stops. Two takes are told apart by their recording (`Take.wav`), never by their line: a
+  list can weigh a take by a line more.
 - An end read over exact silence comes late: a window that holds the last few
   samples of a cut note at its edge is found. GuitarSet's channels have a floor
   37 to 59 dB under their loudest windows, and the strings' truth lays one
@@ -1194,6 +1199,9 @@ proves wrong or that a document now states, and link the document instead.
   out by name: a reading that is no head's loss takes a key no head has
   (`strikes`, `hits`, `beats`) and joins that list, as a head named alike would
   overwrite it.
+- **A line's `strike` and `decoders` are read under the run's own weights**
+  (`--strike-weight`, `--again-weight`, `--sung-weight`): of two passes under other
+  weights set the strikes' F1 side by side, never those losses.
 - A family's name is learned long after its sound, the wave and the genes moving
   from the start. Read a family's own share, never the total.
 - The heads of what plays a pitch teach the cells the decoders read. With the

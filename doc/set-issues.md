@@ -38,7 +38,7 @@ by stretches, and failed note by note.
 | NSynth | single notes, by name | of the training split's 289,205 recordings the 15,965 an octave or two off, or with the octave below beside them; 1,061 half a semitone or more off, and 3,015 that may be; 1,305 silent within 0.15 s; some 7,800 more with nothing at their key, silence first, or another key sounding with theirs; `bass_synthetic_102`, `_012` and `_125` | instruments held out, unless their doubles under other names are held out too |
 | E-GMD | hits, once a take's lag is off | eleven pads that are not the drum their key names, all the toms of `Custom3` among them; seven silent recordings; the first hit where it falls before the recording; strokes too soft to hear, 4 in 100, one in five of the closed hat's on the bow | a split by kit: every test kit plays in training |
 | **MusicNet** | which keys sound in the solo piano | `2204`, `2382`, and the stretches named | **the time of any note by the set's own labels, in training or in measuring; its string quartets by them at all.** MusicNetEM's labels, below, hold for them |
-| MusicNetEM | starts and keys, to about 58 ms, of MusicNet's 15 Musopen string quartets, bowed and plucked, and of a cello with piano; starts, keys and ends of a violin alone | `1933` from 90 to 100 and from 250 to 260 s; a key written for two players at one start, and one still written as it is struck again; in training, what it holds of MusicNet's ten test recordings | the end of a note among several players; which of two violins plays; loudness; a strike to a frame |
+| MusicNetEM | starts and keys, to about 58 ms, of MusicNet's 15 Musopen string quartets, bowed and plucked, of a cello with piano and of a violin with piano (`2330`, `2501`, `2502`, `2570` to `2573`); starts, keys and ends of a violin alone | `1933` from 90 to 100 and from 250 to 260 s; a key written for two players at one start, and one still written as it is struck again; in training, what it holds of MusicNet's ten test recordings | the end of a note among several players; which of two violins plays; loudness; a strike to a frame |
 | Guitar-TECHS | starts and keys once mended; ends in 83 % | touches, lifts, brushed and muted strings written as notes; slides fret by fret; three takes moved; 142 late starts, most in player 2's chords | bends; velocities between takes |
 | GOAT | keys; starts to about 50 ms | notes the aligned file lays on their neighbor; twins, muted strokes, ends that come early, items 20, 27, 40, 54, 72, 95, 119 and 122; twelve stretches in items 32, 36, 55, 56, 79, 157, 167 and 170; the low strings of long chords | velocities; bends; strike times to a frame |
 | MAESTRO | starts, keys, velocities and pedal, exact | nothing | the end of a note's sound, without its pedal |
@@ -517,7 +517,8 @@ Labels for 323 of MusicNet's 330 recordings by Ben Maman and Amit Bermano, a MID
 `musicnet_em.zip` of github.com/benadar293/benadar293.github.io at commit b505c69 (2022, SHA-256
 13340a54ae8d4ec9239ea3f0652eb36346ce2e4b44354a090f727668dc3be5a6). As files all 323 were read; against the sound the
 22 recordings of strings whose licenses let them train: 15 string quartets, a cello sonata with piano, four movements
-for violin alone, 2.3 hours, 72,946 notes.
+for violin alone, 2.3 hours, 72,946 notes. On 23 December seven of a violin with piano were read too, 46 minutes, 28,813
+notes: three sonatas by Beethoven.
 
 Found wrong, 23 December 2026:
 
@@ -554,6 +555,14 @@ Worth knowing:
   in `1824`; and the stretches where the players leave the score (`1919` at 83, 95, 255, 349 and 421 s, `1824` from
   186 to 199 s, `1918`'s first 30 s) read as well as the rest.
 - **The two violins share one line,** and every velocity is 127: the labels say neither who of the two plays nor how loudly.
+- **A violin with piano reads as the quartets do:** 74 to 88 % of the starts within 58 ms by recording (60 to 73 within
+  29; MusicNet's own 48 to 73, and 25 to 47), the violin's 74 and the piano's 81, no stretch of ten seconds off its sound.
+  MusicNet's own lengths fit better than the set's here too, by five in a hundred; with them 384 of the violin's 7,201
+  notes come out under 0.06 s, where the sound goes on for 0.2 s in the middle.
+- **How far a piano's own partials ring says nothing of where its note ends:** in MAESTRO, whose ends are exact, the sound
+  goes on for 0.4 s in the middle past the end of a short note, by the same reading that finds 0.2 s here.
+- **One recording wants its starts as shipped:** `2186`, a violin alone, stood within 5 ms of its sound before 16 ms were
+  added to every start, and stands some 20 ms late with them; the other 28 are right with them (24 December 2026).
 - **Seven recordings have no labels:** `2194`, `2211`, `2227`, `2230`, `2292`, `2305`, `2310`.
 - **It labels MusicNet's ten test recordings as well.** Who keeps them for measuring must take them out.
 
@@ -877,6 +886,13 @@ Found wrong, 23 December 2026:
 - **Forty-nine labels hold a further stroke or a gap** 0.1 s or more from their ends: the bow's noise rises by 12 dB
   while the partials dip by 4, or they dip by 8, on all three microphones at once.
 - **A note between two keys:** 77.5 in `04_exaggerated` at 28.4 s, for 0.7 s; 88.5 at 44.8.
+- **Twenty-six starts 60 to 178 ms from their sound,** each seen in a picture of it (24 December 2026), by take, the
+  second as written and the ms from there to where it sounds: `01_exaggerated` 22.9 (+135), 22.9 (+143); `01_normal`
+  15.5 (+92), 33.0 (-67), 36.6 (-129); `02_exaggerated` 23.8 (-78), 36.3 (-139); `02_normal` 8.9 (-82), 23.9 (-84);
+  `03_exaggerated` 33.8 (-71); `04_exaggerated` 1.6 (+108), 21.7 (-109), 35.1 (+99), 39.5 (-101), 44.0 (+178), 44.8
+  (+106); `05_exaggerated` 17.5 (-60); `05_normal` 22.8 (+166); `06_exaggerated` 37.4 (-83), 48.3 (-82), 53.6 (-76);
+  `07_exaggerated` 43.7 (-83); `07_normal` 40.3 (-116); `09_exaggerated` 32.2 (-64); `09_normal` 16.5 (-60), 27.0
+  (+86).
 - The record does not say that the nine flat takes and excerpt 08 have no notes, nor name the pieces: by the scores
   they are Dvorak's Sonatina op. 100, Elgar's Chanson de Matin and Chanson de Nuit, and Granados's violin sonata.
 
@@ -913,6 +929,16 @@ Found wrong, 23 December 2026:
   of the 69 takes, mostly at the open strings 59 and 60 while 71 or 72 is written; as loud as at least one in ten of
   the take's written notes of that key, and risen by 10 dB or more as they begin.
 - **The rows of `vossarull.csv` are out of order:** 126 of 504 start before the row above them.
+- **Thirty-four starts 59 to 245 ms from their sound,** of 50,174 read (24 December 2026), each looked at in a picture; `?`
+  where the picture does not settle it. By table, the second as written and the ms from there to where it sounds:
+  `Godvaersdagen_happy` 65.9 (-59); `Godvaersdagen_sad` 133.2 (+61); `Godvaersdagen_tender` 81.4 (+158), 156.5 (-69);
+  `GroHolto_angry` 28.3 (-109); `GroHolto_sad` 45.7 (-117), 47.4 (-115), 49.7 (-86?); `GroHolto_tender` 72.6 (-79);
+  `Klunkelatten_happy` 1.8 (+245); `Klunkelatten_tender` 19.6 (+117); `Kongelatten_tender` 51.7 (-72);
+  `Langaakern_angry` 37.8 (-107?); `Langaakern_sad` 47.2 (-79); `Perigarden_happy` 14.8 (+162), 28.0 (+167);
+  `Perigarden_sad` 54.1 (+221), 68.1 (-65); `SigneUladalen` 41.9 (-100?); `Silkjegulen` 55.4 (+116); `Solmoy_angry`
+  25.1 (-69), 56.2 (-72); `Solmoy_happy` 58.5 (-79); `Solmoy_sad` 2.1 (+101), 3.2 (-89), 12.0 (-102), 20.2 (-221?),
+  83.2 (+70?); `Solmoy_tender` 9.8 (-115?); `Spretten_angry` 19.2 (-61); `Spretten_sad` 8.3 (+192); `Tjednbalen_sad`
+  32.5 (-75); `Toingen_tender` 15.2 (-62); `Valdresspringar` 22.6 (+81?).
 - **Two kinds of table:** the professional's have a line of names first and 13 or 14 columns, the students' no such
   line and five.
 - **Names that do not match:** the usual take is `<tune>_original.wav` for eleven tunes of `P` and `<tune>.wav` for
@@ -985,7 +1011,7 @@ Found wrong, when it is written:
   under A440, `G099` a semitone over besides.
 - **Stretches off in tracks else in place:** `C003` 14 to 25 s, `C010` from 170, `C030` 200 to 230, `G029` from 60,
   `G036` from 255, `G039` 88 to 98 and 168 to 174, `G061` 110 to 160, `G072` 5 to 20 and 95 to 120, `G074` from 230,
-  `G085` 45 to 55, `J006` to 11.5, `J007` 110 to 170, `P010` to 15, `P038` to 26 (written at 96 beats a minute, played
+  `G085` 45 to 55, `J006` to 12.8, `J007` 110 to 170, `P010` to 15, `P038` to 26 (written at 96 beats a minute, played
   at 100), `P093` 188 to 208; `G096` has no label for its singer from 114 s, `G095` none for much of its voice and
   strings.
 - **Beats:** 20 to 40 ms late in `R006`, `R011`, `R012`, `R014`, `J016`, `J021`, `J023`, `P036`, `P039`, `P098` and
@@ -1024,7 +1050,7 @@ list ends. An entry above is not repeated here.
 - **MusicNet:** the ten test recordings and the 129 of solo piano: no label starts after its recording ends, and the
   keys labeled are the keys heard in all but the test recording named, which says nothing of when. 10 December 2026.
   All 330 files, 44.1 kHz mono in 32-bit floats, none held twice. 16 December 2026.
-- **MusicNetEM:** all 323 files as files; note by note against the sound the 22 recordings named, but for the ends in
+- **MusicNetEM:** all 323 files as files; note by note against the sound the 29 recordings named, but for the ends in
   the quartets and the cello sonata. 23 December 2026.
 - **Guitar-TECHS:** all 104 takes: the 312 files of direct input, microphone and MIDI, none held twice; formats,
   levels and clipping of the 208 recordings, of which 207 are clean; the two recordings of a take, of one length to 3
@@ -1057,7 +1083,7 @@ Not read yet, so that nobody takes silence for a clean result:
 - **Labels against the sound, note by note:** MusicNet's training recordings but for the quartets and the cuts named
   above, of which no start is to be trusted before it is read; MAESTRO's other years, its test split, and 2006, 2009
   and 2014 but by two cuts a recording; NSynth's test split.
-- **MusicNetEM:** its other 301 recordings against their sound, the winds and most of the solo piano among them.
+- **MusicNetEM:** its other 294 recordings against their sound, the winds and most of the solo piano among them.
 - **A single note's key** in a held pedal (MAESTRO) or among four bowed strings (MusicNet).
 - **RWC:** 939 lines too covered by other players to be timed, 150 of too few notes, the drums but by the middle of a
   line's hits, and the octave of twenty backing voices.

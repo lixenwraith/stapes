@@ -112,9 +112,10 @@ func TestAPassOfTheBeatRipsAgainOnTheTaps(t *testing.T) {
 }
 
 // TestYTapsTheBeatOfABarInDoubt: on the grid's row in doubt, y plays the
-// recording from the bar before the span and b taps the beat, the line over
-// the keys counting the taps; Enter gives them to pass as one line, Esc drops
-// them, and a row that doubts nothing says so.
+// recording from the bar before the span to the beat after it and b taps the
+// beat, each tap read a mixer period early, the line over the keys counting
+// the taps; Enter gives them to pass as one line, Esc drops them, and a row
+// that doubts nothing says so.
 func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	at := time.Unix(1000, 0)
 	tuiNow = func() time.Time { return at }
@@ -143,7 +144,11 @@ func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	lacks(t, a, "eight taps", "8 of 8 tapped")
 	press(a, terminal.KeyEnter, 0)
 	settle(t, a)
-	if log := strings.Join(a.log.lines, "\n"); !strings.Contains(log, "> pass off beat 3 4 4.500 5.000 5.500 6.000 6.500 7.000 7.500 8.000") {
+	log := strings.Join(a.log.lines, "\n")
+	if !strings.Contains(log, "> hear off recording from 2.500 to 9.000") {
+		t.Errorf("y heard no span from the bar before to the beat after:\n%s", log)
+	}
+	if !strings.Contains(log, "> pass off beat 3 4 4.450 4.950 5.450 5.950 6.450 6.950 7.450 7.950") { // a mixer period, 50 ms, off each
 		t.Errorf("enter ran:\n%s", log)
 	}
 	if a.rv.tap != nil {
@@ -284,5 +289,24 @@ func TestAKeptPassIsARowThatUndoTakesBack(t *testing.T) {
 	}
 	if err := Execute(a.s, "undo"); err != nil || a.s.rips["take"] != was {
 		t.Errorf("undo: %v, the rip back %v", err, a.s.rips["take"] == was)
+	}
+}
+
+// TestHearPlaysARecordingToASecondPastThirtySeconds: hear ... to bounds a
+// recording heard, past the 30 s it plays alone; a to before from, and a to on
+// a song or notes, are refused.
+func TestHearPlaysARecordingToASecondPastThirtySeconds(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	s.rips["long"] = &ripped{rip: synthRip(30, []string{"melody"}), x: make([]float64, 100*61), rate: 100, channels: 1, file: "long.wav"}
+	runOrFatal(t, s, &out, "hear long recording from 2 to 47.5\n")
+	if !strings.Contains(out.String(), "hearing long's recording from 2.0s, 45.5s of it") {
+		t.Errorf("hear to said:\n%s", out.String())
+	}
+	for _, bad := range []string{"hear long recording from 10 to 5", "hear long song to 40", "hear long notes from 1 to 2"} {
+		if err := Execute(s, bad); err == nil {
+			t.Errorf("%q taken", bad)
+		}
 	}
 }

@@ -520,7 +520,10 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   (`tapPass`, tui_pass.go): the recording heard from the bar before the span,
   `b` reading a tap by the clock from the hearing's start (`tuiNow`), `space`
   hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
-  dropping them. A tap is read as it is pressed, the output's latency in it.
+  dropping them. The span is heard from the bar before to the beat after it,
+  however long (`hear ... to`), and a tap is read as it is pressed less a
+  mixer period (`tapLate`, `buffer_ms` or the engine's 50 ms), the wait a
+  buffer has before it sounds; the device's own wait after that is in it.
   `y` on the lines row in doubt asks on the line which line plays those notes
   (`playerPass`), and `Enter` runs `pass ... player` with the answer. A pass
   settles its bars' doubt of its kind. The passes kept are the `you` row over

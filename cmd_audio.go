@@ -696,13 +696,20 @@ func cmdHear(s *Session, a []string) error {
 	if !ok {
 		return fmt.Errorf("%q: nothing ripped under that name this session (rip first)", name)
 	}
-	from, dir := 0.0, ""
+	from, to, dir := 0.0, 0.0, ""
 	for w := a[2:]; len(w) > 0; w = w[2:] {
 		switch w[0] {
-		case "from":
+		case "from", "to":
 			f, err := strconv.ParseFloat(w[1], 64)
 			if err != nil || !(f >= 0) || math.IsInf(f, 1) {
-				return fmt.Errorf("from %q: want seconds, 0 or more", w[1])
+				return fmt.Errorf("%s %q: want seconds, 0 or more", w[0], w[1])
+			}
+			if w[0] == "to" {
+				if what != "recording" {
+					return fmt.Errorf("to bounds a recording heard; hear %s %s plays %s", name, what, map[string]string{"song": "the song's bars", "notes": "30 s of notes"}[what])
+				}
+				to = f
+				continue
 			}
 			from = f
 		case "sampled":
@@ -717,9 +724,12 @@ func cmdHear(s *Session, a []string) error {
 	if end := rp.seconds(); from >= end {
 		return fmt.Errorf("from %s: past %s's end at %s", clock(from), name, clock(end))
 	}
+	if to != 0 && to <= from {
+		return fmt.Errorf("to %s: not after from %s", clock(to), clock(from))
+	}
 	switch what {
 	case "recording":
-		return s.hearRecording(name, rp, from)
+		return s.hearRecording(name, rp, from, to)
 	case "song":
 		return s.hearSong(name, rp, from)
 	}
@@ -746,7 +756,9 @@ func (s *Session) sounding() bool {
 	return s.song != nil || s.alone != nil || time.Now().Before(s.heardTo)
 }
 
-func (s *Session) hearRecording(name string, rp *ripped, from float64) error {
+// hearRecording plays the rip's recording from a second, to another where to
+// is not 0, else for hearSpan
+func (s *Session) hearRecording(name string, rp *ripped, from, to float64) error {
 	if rp.x == nil {
 		return fmt.Errorf("%w; song or notes play it", errScore(rp))
 	}
@@ -755,6 +767,9 @@ func (s *Session) hearRecording(name string, rp *ripped, from float64) error {
 	}
 	i := min(int(from*float64(rp.rate)), len(rp.x))
 	j := min(i+int(hearSpan*float64(rp.rate)), len(rp.x))
+	if to > 0 {
+		j = min(int(to*float64(rp.rate)), len(rp.x))
+	}
 	buf := rp.x[i:j:j] // the rip's own samples, which nothing writes
 	if rp.rate != audio.AudioSampleRate {
 		buf = audio.Resample(buf, rp.rate, audio.AudioSampleRate)

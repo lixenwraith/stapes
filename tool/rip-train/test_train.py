@@ -458,7 +458,7 @@ class TheBeatAndTheBarLine(unittest.TestCase):
                 self.assertTrue(torch.allclose(now[..., :old.out_size], was, rtol=0, atol=1e-6))
                 listed = b"".join(head(k, n) for k, n in ripmodels.HEADS[names.index("family"):])
                 self.assertIn(listed + layout + struct.pack("<I", len(after["model"])), body)
-        self.assertFalse({"struck", "struckvel", *ripmodels.PIECES} & set(dict(ripmodels.PITCHNET_HEADS)))
+        self.assertFalse({"struck", "struckvel", *ripmodels.KIT} & set(dict(ripmodels.PITCHNET_HEADS)))
 
     def test_init_carries_each_head_by_its_name_wherever_the_start_laid_it(self):
         """A frame model whose heads are this run's in another order, one short and with one this run has no more starts
@@ -500,7 +500,7 @@ class TheBeatAndTheBarLine(unittest.TestCase):
         shape = dict(dim=8, heads=2, layers=1, ffn=16, window=4)
         x = torch.randn(1, 40, 2 * ripmodels.INPUTS, generator=torch.Generator().manual_seed(1))
         for first, words, trained in (("beat", ["--probe"], {"beat", "downbeat"}), ("struck", ["--probe", "struck,struckvel"], {"struck", "struckvel"}),
-                                      ("tom", ["--probe", "pieces"], set(ripmodels.PIECES))):
+                                      ("tom", ["--probe", "pieces"], set(ripmodels.KIT)), ("crash", ["--probe", "crash,ride,bell"], set(ripmodels.CYMBALS))):
             old = ripmodels.Config(**shape, outputs=heads_before(first))
             start = ripmodels.FrameModel(old).eval()
             with tempfile.TemporaryDirectory() as d:
@@ -657,15 +657,16 @@ class AKitsPieces(unittest.TestCase):
 
     def test_a_hits_key_names_its_piece_and_a_label_that_names_none_asks_the_pieces_nothing(self):
         """A recorded kit's hit marks its piece by its key, a frame either side as its strike: a closed, pedaled or open
-        hat the hat's, a ride, its bell or a crash the cymbal's, and a kick, a snare's head, rim or cross-stick and a clap
-        none. Three, as six heads named E-GMD's test takes' open hat 0.183, crash 0.250 and cross-stick 0.204 right,
-        and three its tom 0.699, hat 0.822 and cymbal 0.729. A label that names a key asks the pieces at every frame,
-        one that names none at none."""
-        keys = [36, 38, 40, 37, 39, 45, 58, 42, 44, 26, 53, 55]
+        hat the hat's, a ride, its bell or a crash the cymbal's and its own beside it, and a kick, a snare's head, rim or
+        cross-stick and a clap none. Three pieces, as six heads named E-GMD's test takes' open hat 0.183, crash 0.250 and
+        cross-stick 0.204 right on a model never taught them, and three its tom 0.699, hat 0.822 and cymbal 0.729. A label
+        that names a key asks them at every frame, one that names none at none."""
+        keys = [36, 38, 40, 37, 39, 45, 58, 42, 44, 26, 53, 55, 51]
         t = train.targets(Frames(120), label([hit(10 + 8 * k, key=key) for k, key in enumerate(keys)], 120), 0, 128)
-        named = {45: "tom", 58: "tom", 42: "hat", 44: "hat", 26: "hat", 53: "cymbal", 55: "cymbal"}
-        want = {p: marks(120, [10 + 8 * keys.index(k) for k in named if named[k] == p]) + [0] * 8 for p in ripmodels.PIECES}
-        self.assertEqual({p: t["pieces"][:, i].tolist() for i, p in enumerate(ripmodels.PIECES)}, want)
+        named = {45: "tom", 58: "tom", 42: "hat", 44: "hat", 26: "hat", 53: "cymbal", 55: "cymbal", 51: "cymbal"}
+        which = {53: "bell", 55: "crash", 51: "ride"}
+        want = {p: marks(120, [10 + 8 * keys.index(k) for of in (named, which) for k in of if of[k] == p]) + [0] * 8 for p in ripmodels.KIT}
+        self.assertEqual({p: t["pieces"][:, i].tolist() for i, p in enumerate(ripmodels.KIT)}, want)
         self.assertEqual(t["keyed"].tolist(), [1] * 120 + [0] * 8)
         bare = train.targets(Frames(120), label([hit(10, 0), hit(30)], 120), 0, 128)
         self.assertFalse(bare["pieces"].any() or bare["keyed"].any())
@@ -682,16 +683,16 @@ class AKitsPieces(unittest.TestCase):
         y[[20, 100, 200, 300], cfg.slice("struck").start] = 9.0  # the tom at 150 not found
         y[20, cfg.slice("drums").start], y[300, cfg.slice("drums").start + 2] = 9.0, 9.0
         y[[100, 300], cfg.slice("tom").start] = 9.0  # one tom named right, the hat named a tom
-        y[200, cfg.slice("cymbal").start] = 9.0
+        y[200, [cfg.slice("cymbal").start, cfg.slice("ride").start]] = 9.0  # the crash a cymbal, and which one named wrong
         v, none = (train.evaluate(model, *train.validation([(Frames(frames), lab)], 512, 2)[:2], "cpu") for lab in (keyed, bare))
         lines = [("kick", 1, 1.0, 1.0, 1.0), ("hihat", 1, 1.0, 1.0, 1.0)]
-        self.assertEqual(v["named"], lines + [("tom", 2, 0.5, 0.5, 0.5), ("hat", 1, 1.0, 0.0, 0.0), ("cymbal", 1, 1.0, 1.0, 1.0)])
-        self.assertEqual((none["named"], [p for p in ripmodels.PIECES if p in none], all(p in v for p in ripmodels.PIECES)), (lines, [], True))
+        self.assertEqual(v["named"], lines + [("tom", 2, 0.5, 0.5, 0.5), ("hat", 1, 1.0, 0.0, 0.0), ("cymbal", 1, 1.0, 1.0, 1.0), ("crash", 1, 1.0, 0.0, 0.0)])
+        self.assertEqual((none["named"], [p for p in ripmodels.KIT if p in none], all(p in v for p in ripmodels.KIT)), (lines, [], True))
         with tempfile.TemporaryDirectory() as d:
             corpus(d, [{"events": [hit(8, 0, key=36), hit(20, key=45)]}] * 2)
             said = run("--corpus", d, "--out", os.path.join(d, "out.bin"), "--holdout", "1").splitlines()
         held = next(line for line in said if line.startswith("step 1 held-out "))
-        self.assertRegex(held, r"; hits, found, named right, names' F1: kick 1 \d\.\d{3} \d\.\d{3} \d\.\d{3}, tom 1 \d\.\d{3} \d\.\d{3} \d\.\d{3} \(.* tom \d\.\d{3} hat \d\.\d{3} cymbal \d\.\d{3}\)")
+        self.assertRegex(held, r"; hits, found, named right, names' F1: kick 1 \d\.\d{3} \d\.\d{3} \d\.\d{3}, tom 1 \d\.\d{3} \d\.\d{3} \d\.\d{3} \(.* tom \d\.\d{3} hat \d\.\d{3} cymbal \d\.\d{3} crash \d\.\d{3} ride \d\.\d{3} bell \d\.\d{3}\)")
 
 
 def sounding(frames, events) -> np.ndarray:
@@ -1633,13 +1634,13 @@ class TheBatches(unittest.TestCase):
     def test_a_run_asks_every_other_head_as_a_model_without_the_struck_heads_and_the_pieces_is_asked(self):
         """Over a run's batches drawn through every share, recorded drums naming their keys among them, a model grown
         the struck heads and a kit's pieces has every other head's loss a model without them has, within what the wider
-        output layer's sums give, and its total is that and theirs, the pieces' mean; the pieces are asked in some
+        output layer's sums give, and its total is that and theirs, the pieces' mean and the cymbals'; they are asked in some
         batches and not in others."""
         old = ripmodels.Config(channels=4, dim=8, heads=2, layers=1, ffn=16, window=4, outputs=heads_before("struck"))
         start = ripmodels.FrameModel(old)
         grown = ripmodels.FrameModel(ripmodels.Config(**{**asdict(old), "outputs": list(ripmodels.HEADS)}))
         grown.load_state_dict(ripmodels.carried(grown, old, start.state_dict()))
-        added, asked = {"struck", "struckvel", "total", *ripmodels.PIECES}, set()
+        added, asked = {"struck", "struckvel", "total", *ripmodels.KIT}, set()
         for x, t in handed(*self.flags, steps=12):
             with torch.no_grad():
                 was, now = train.losses(start, x, t), train.losses(grown, x, t)
@@ -1647,7 +1648,7 @@ class TheBatches(unittest.TestCase):
             for k, v in was.items():
                 if k != "total":
                     self.assertAlmostEqual(now[k].item(), v.item(), delta=1e-6 * max(1.0, abs(v.item())), msg=k)
-            pieces = sum(now[p] for p in ripmodels.PIECES) / len(ripmodels.PIECES)
+            pieces = sum(sum(now[p] for p in of) / len(of) for of in (ripmodels.PIECES, ripmodels.CYMBALS))
             want = (was["total"] + now["struck"] + 2.0 * now["struckvel"] + pieces).item()
             self.assertAlmostEqual(now["total"].item(), want, delta=1e-6 * max(1.0, abs(want)))
             asked.add(bool(t["keyed"].any()))

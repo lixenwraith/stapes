@@ -34,12 +34,16 @@ NAMES = len(FAMILIES) - 1  # the families a note may be named: unknown is the ab
 # six: openhat 0.183 0.307 (the closed hat's on 66% of its frames), crash 0.250 0.392, crossstick 0.204 0.340 (snare's line)
 # three: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788
 PIECES = {"tom": (48, 50, 45, 47, 43, 58), "hat": (42, 22, 44, 46, 26), "cymbal": (51, 59, 53, 49, 55, 57, 52)}
+# the cymbals told apart beside their piece's head, a head each: a crash, which rings, a ride, and the ride's bell, so a
+# cymbal's key names its piece and which it is
+CYMBALS = {"crash": (49, 55, 57, 52), "ride": (51, 59), "bell": (53,)}
+KIT = (*PIECES, *CYMBALS)  # the heads a recorded hit's key is asked of, a window's pieces' columns in this order
 
 # the frame model's heads, each added after the last; struck says that something of no pitch was struck, of a line or of
-# none, struckvel how hard, and a head of PIECES that its piece was
+# none, struckvel how hard, a head of PIECES that its piece was and one of CYMBALS which cymbal
 HEADS = [("onset", 1), ("drums", DRUMS), ("pitch", PITCHES), ("voicing", 1), ("wave", WAVES), ("voice", VOICE_GENES), ("strike", PITCHES),
          ("release", PITCHES), ("velocity", PITCHES), ("family", len(FAMILIES)), ("beat", 1), ("downbeat", 1), ("struck", 1), ("struckvel", 1)] + \
-    [(k, 1) for k in PIECES]
+    [(k, 1) for k in KIT]
 
 
 def refused(what: str, layout) -> str:

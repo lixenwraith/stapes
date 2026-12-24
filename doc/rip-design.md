@@ -69,9 +69,9 @@ flowchart TD
      and voice genes a frame, the family of the highest note
      (`RipFrames.Family`, which `kinds.go` reads for a recording's kind),
      whether a beat and a bar line fall on the frame (`Beat`, `Downbeat`) and,
-     where its file holds them, what is struck of no pitch (`Struck`) and a kit's
-     tom, hat and cymbal (`Pieces`); alone, each pitch's salience, strike,
-     release and velocity too;
+     where its file holds them, what is struck of no pitch (`Struck`), a kit's
+     tom, hat and cymbal (`Pieces`) and which cymbal (`Cymbals`); alone, each
+     pitch's salience, strike, release and velocity too;
    - the notes model, `ripnotes.bin` (`ripmodels.NotesSpec`, the trainer's
      PitchNet), read only beside a frame model: a cell net over the harmonic
      stack, the same weights at every key, its heads each pitch's salience,

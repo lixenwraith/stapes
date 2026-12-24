@@ -82,13 +82,13 @@ func readKind(r *audio.Rip, f *audio.RipFrames) (kind string, nodrums bool) {
 	return kind, kindNamed(kind).drumless && len(r.Hits()) > 0
 }
 
-// dropDrums leaves a rip no drums: no hit in its bars, no tone to match a kit
-// to and no strike of no pitch
+// dropDrums leaves a rip no drums: no hit in its bars or its transcript, no tone
+// to match a kit to and no strike of no pitch
 func dropDrums(r *audio.Rip) {
 	for b := range r.Bars {
 		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
 	}
-	r.Tone, r.Struck = [audio.InstrClap]audio.RipTone{}, nil
+	r.Drums, r.Tone, r.Struck = nil, [audio.InstrClap]audio.RipTone{}, nil
 }
 
 // hitsAMinute is the hits r holds a minute of the recording f's frames span, 0

@@ -110,7 +110,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `NOTES` | empty | a notes model's weight file: `notes` trains it by `train`'s knobs but the frame model's shape, with `--pitchnet`, its checkpoint beside it as `.pt`, and `bench`, `install` and the fit put it beside `OUT` as `ripnotes.bin` |
 | `DILATIONS` | empty | `notes`: the notes model's long convolutions, their frames apart, `train.py`'s `--dilations` (3,9,27) |
 | `CELL`, `REDUCE`, `SPAN` | empty | `notes`: the notes model's widths, its channels at each cell, after its 1x1 over the stack's and of its convolution over thirteen semitones, `train.py`'s `--cell`, `--reduce` and `--span` (128, 16 and 32); the weight file carries them, a `CHECKPOINT` of other widths is refused, and an `INIT` of narrower ones is made wider ([a start made wider](#a-start-made-wider)), as a frame model's is under a larger `DIM` or `FFN` |
-| `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's three ([a kit's pieces](#a-kits-pieces)) |
+| `LR`, `EXTRA`, `CARRY`, `PROBE` | empty | `train.py`'s `--lr`; `--extra`, more corpora and the share of windows each draws, `dir:share` by commas, such as the recorded sets; `carry` for `--carry`, a pass that carries on from `INIT`; and the heads `--probe` trains alone, by commas, `pieces` for a kit's pieces and its cymbals, six ([a kit's pieces](#a-kits-pieces)) |
 | `RIP_CHECK` | empty | a command `train.py`, and [`mixes.py`](#mixes) by hand, runs on every corpus or list it is given, side by side, before it opens one: where it exits other than 0 the tool stops with its words and writes nothing, so a sample known to be wrong is refused whatever script calls; empty asks nothing |
 | `JUDGE`, `SET`, `HOLD_BARS` | empty | `install`: a judge's file, a `rip.toml`, one of the fit's sets, and the hold's bars, `$FIT/ripbars.toml`, put in the root as `ripjudge.bin`, `rip.toml` and `ripbars.toml`; `keep` keeps `SET` |
 | `KINDS` | empty | `install`, `keep`, `readback`: the sets a kind of sound is ripped under, `kind=file` blank-separated (`voice=$FIT/sets/voice.toml`), put in the root as `rip.<kind>.toml` |
@@ -406,10 +406,10 @@ python3 tool/rip-train/mixes.py corpus <dir> --guitar <list> --kit <list> --voic
   within the corpus's reach, and `their strikes'`, the strike head's at the
   strikes' bars against them at their pitch.
   A frame model with a kit's pieces then gives `hits, found, named right, names'
-  F1:` and for each of the drums' three lines and the three pieces asked a hit its
-  name, its hits, the share of them the struck head finds, the share its own head
-  names, a peak at 8/9 or over within four frames as above, and its own head's F1
-  ([a kit's pieces](#a-kits-pieces)).
+  F1:` and for each of the drums' three lines, the three pieces and the three cymbals
+  asked a hit its name, its hits, the share of them the struck head finds, the share
+  its own head names, a peak at 8/9 or over within four frames as above, and its own
+  head's F1 ([a kit's pieces](#a-kits-pieces)).
   A pass that carries on (`--carry`) reads its start before a step; each held-out
   line then says, before its parts, the rate since the last reading and what the
   rule did (`; rate 1.0e-04 fine: gained, -0.012 on the reading kept at step 3000,
@@ -715,8 +715,9 @@ the run of heads it computes in `ripmodels.HEADS` order: the onset and the drums
 on two layers, the rest on four. `--block-conv 15` puts a Conformer's convolution
 over 15 frames in each block after its attention, 809,984 weights more, and
 `--gate gelu` makes the feed-forward GeGLU, at `--ffn 682` 688 weights fewer,
-each a model trained from no weights; the frame models train with both, 4,236,266
-weights with a kit's pieces and 4,235,495 without ([Rip training §11](../../doc/rip-training.md#a-blocks-convolution-and-gate)).
+each a model trained from no weights; the frame models train with both, 4,237,037
+weights, 4,236,266 without a kit's cymbals and 4,235,495 without its pieces either
+([Rip training §11](../../doc/rip-training.md#a-blocks-convolution-and-gate)).
 `--pcen` gives the frame model two more planes of
 316 inputs: each band's PCEN, its energy over its own average of the last 0.4
 s, and their mean, the fine plane's and then the sharp one's ([audio §9](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#9-ripping-a-recording)),
@@ -853,26 +854,35 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
   test takes at step 6,000:
   - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
   - three heads: tom 0.699 0.798, hat 0.822 0.809, cymbal 0.729 0.788, the three lines and the struck head the start's to the last place
+- **A cymbal's key names which cymbal too**, by a second table, `CYMBALS`: `crash` (49 55
+  57 52, the pads that ring), `ride` (51 59) and `bell` (53, the ride's), a head each
+  beside its piece's, asked and scored as the pieces are. That pass's model had never been
+  taught a cymbal; one that has tells them apart (`PIECES` and `CYMBALS` together, in that
+  order, are `KIT`).
 - **A label must name its hits' keys**: each of a recorded kit's hits carries `key`,
   its key in its MIDI file, as `corpus <dir> from` writes it from v0.81.0 and the same
   line with `labels` after it writes into a corpus already exported, frames kept. A
-  loop whose label names none, a rendered loop's or one written before, asks the three
+  loop whose label names none, a rendered loop's or one written before, asks them
   nothing, so a corpus on disk trains as it did. A shuffled chunk asks them where both
   its clips name their keys, a window `--over` lays drums under asks them nothing, and a
   hit its label leaves out asks nothing where it falls, as for `struck`.
-- **They join the loss as one head**, their mean beside the drums' three lines in one,
-  a hit weighing 8 against a frame without one, as for `struck`. They stay out of
-  `decoders`, so they neither pick the step nor steer a pass that carries on.
+- **They join the loss as two heads**, the pieces' mean and the cymbals', beside the
+  drums' three lines in one, a hit weighing 8 against a frame without one, as for
+  `struck`. They stay out of `decoders`, so they neither pick the step nor steer a pass
+  that carries on.
 - **They grow onto a model without them**: `--init` from its checkpoint starts their
-  three rows of the output layer fresh and carries every other weight, the run's first
-  line saying `its heads but tom, hat, cymbal, which start fresh`. Three heads of one
-  value are 771 weights: 4,235,495 become 4,236,266. `--probe pieces` (`PROBE=pieces`)
-  trains the three alone, every other weight held to the bit, so its file's other heads say what the start's did, and exports its last
-  step. A notes model has none of them.
+  rows of the output layer fresh and carries every other weight, the run's first line
+  saying `its heads but tom, hat, cymbal, crash, ride, bell, which start fresh`, or the
+  cymbals alone on a model with the pieces. Three heads of one value are 771 weights:
+  4,235,495 become 4,236,266 with the pieces and 4,237,037 with the cymbals. `--probe
+  pieces` (`PROBE=pieces`) trains all six alone and `--probe crash,ride,bell` the
+  cymbals, every other weight held to the bit, so its file's other heads say what the
+  start's did, and exports its last step. A notes model has none of them.
 - **The lines** give `hits, found, named right, names' F1:` and, for each of the three
-  lines and the three pieces asked a hit, its hits, the share of them the struck head
-  finds, the share its own head names and its own head's F1: a line on every loop but
-  a drawn kit's, a piece where a label names its keys ([reading a run](#reading-a-run)).
+  lines, the three pieces and the three cymbals asked a hit, its hits, the share of them
+  the struck head finds, the share its own head names and its own head's F1: a line on
+  every loop but a drawn kit's, the others where a label names its keys ([reading a
+  run](#reading-a-run)).
 
 A pass that trains them alone on E-GMD, from the installed frame model's checkpoint,
 over its train split and read on its test split, each relabeled with the keys:
@@ -1088,17 +1098,17 @@ a file through the transformer module stapes' `go.mod` names, which `go` must ha
 a wider start's, and a frame model's with a block's convolution or a gate. One has
 audio load the judge of a pair made wider.
 
-It writes the file's version 6, which states the band frames' layout as a constant
-after the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no
-bins for its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a
-frame model with a block's convolution or a gate version 7, which needs transformer
-v0.9.0; audio from v0.34.0 loads a file with a head after its specs' and reads nothing
-of it, from v0.49.0 but the struck heads and from v0.58.1 a kit's pieces. Audio
-refuses a file of another layout or of none, naming its own, and a file without a head
-its specs name but a notes model's cents head, which a probe's file lacks; the measure
-is a frame head of one value whose weights are zero and whose bias is the measure. A
-change to either side is a change to both: check a random model's outputs on a corpus
-loop from the two before trusting a trained file, as the module's [agent
+It writes the file's version 6, which states the band frames' layout as a constant after
+the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no bins for
+its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a frame model
+with a block's convolution or a gate version 7, which needs transformer v0.9.0; audio
+from v0.34.0 loads a file with a head after its specs' and reads nothing of it, from
+v0.49.0 but the struck heads, from v0.58.1 a kit's pieces and from v0.71.0 its cymbals.
+Audio refuses a file of another layout or of none, naming its own, and a file without a
+head its specs name but a notes model's cents head, which a probe's file lacks; the
+measure is a frame head of one value whose weights are zero and whose bias is the
+measure. A change to either side is a change to both: check a random model's outputs on
+a corpus loop from the two before trusting a trained file, as the module's [agent
 notes](https://github.com/lixenwraith/transformer/blob/main/doc/agent-notes.md)
 describe.
 

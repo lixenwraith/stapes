@@ -61,8 +61,9 @@ def genes() -> np.ndarray:
     return np.frombuffer(GENES, np.float32).reshape(-1, ripmodels.VOICE_GENES)
 
 
-# a recorded hit's key to its piece's column in a window's pieces, in ripmodels.PIECES' order
-PIECE = {key: i for i, keys in enumerate(ripmodels.PIECES.values()) for key in keys}
+# a recorded hit's key to its piece's column in a window's pieces, in ripmodels.KIT's order, and a cymbal's to its own
+PIECE = {key: ripmodels.KIT.index(p) for p, keys in ripmodels.PIECES.items() for key in keys}
+CYMBAL = {key: ripmodels.KIT.index(c) for c, keys in ripmodels.CYMBALS.items() for key in keys}
 
 
 class Label:
@@ -99,6 +100,7 @@ class Label:
         # a recorded kit's hits name their keys, and a key its piece: a label of none asks the pieces' heads nothing
         self.keyed = any("key" in e for e in ev)
         self.piece = np.array([PIECE.get(e.get("key"), -1) for e in ev], np.int8)
+        self.cymbal = np.array([CYMBAL.get(e.get("key"), -1) for e in ev], np.int8)
         self.wave = np.array([e.get("wave", -1) if e.get("voice") else -1 for e in ev], np.int8)
         self.family = np.array([e.get("family", -1) for e in ev], np.int8)
         index = {}  # a loop's notes share a few voices
@@ -189,7 +191,7 @@ class Label:
         onset, stretch, starts = np.zeros(w, np.uint8), np.zeros(w, np.uint8), np.zeros(w, np.uint8)
         struck, struckvel, struckask, left = np.zeros(w, np.uint8), np.zeros(w, np.float32), np.zeros(w, np.uint8), np.zeros(w, np.uint8)
         left[self.unasked(a, b)] = 1
-        drums, pieces = np.zeros((w, 3), np.uint8), np.zeros((w, len(ripmodels.PIECES)), np.uint8)
+        drums, pieces = np.zeros((w, 3), np.uint8), np.zeros((w, len(ripmodels.KIT)), np.uint8)
         pitch = np.zeros((w, pitches), np.uint8)
         pitchstretch, pitchstarts, pitchsung = (np.zeros((w, pitches), np.uint8) for _ in range(3))
         wave = np.full(w, -1, np.int64)
@@ -234,8 +236,9 @@ class Label:
                 struck[mark] = 1
                 if self.drum[i] >= 0:
                     drums[mark, self.drum[i]] = 1
-                if self.piece[i] >= 0:
-                    pieces[mark, self.piece[i]] = 1
+                for k in (self.piece[i], self.cymbal[i]):
+                    if k >= 0:
+                        pieces[mark, k] = 1
                 if self.vel[i] >= 0:  # the loudest's of the strikes that mark a frame
                     struckvel[mark], struckask[mark] = np.maximum(struckvel[mark], self.vel[i]), 1
                 continue
@@ -741,7 +744,8 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
     beats, metered = torch.zeros(2, 4, dtype=torch.long, device=device), 0.0  # the two heads' peaks counted, and the frames asked
     hits, listened, loud = torch.zeros(4, dtype=torch.long, device=device), 0.0, 0.0  # the struck head's peaks counted, the frames asked, and those asked how hard
     kit = hit and all(p in dict(model.cfg.outputs) for p in ripmodels.PIECES)
-    kits, keyed = torch.zeros(2, 4, len(LINES) + len(ripmodels.PIECES), dtype=torch.long, device=device), 0.0  # the struck head's and each one's own peaks counted, a column each, and the frames asked a piece
+    own_kit = [k for k, p in enumerate(ripmodels.KIT) if p in dict(model.cfg.outputs)]  # the columns this model has a head for: one from before CYMBALS has its pieces' alone
+    kits, keyed = torch.zeros(2, 4, len(LINES) + len(own_kit), dtype=torch.long, device=device), 0.0  # the struck head's and each one's own peaks counted, a column each, and the frames asked a piece
     read = []  # each asked reading's miss and stated error in cents, and its kind
     voiced = notes is not None and notes.shape[1] > 0 and "pitchfamily" in dict(model.cfg.outputs)
     # a note's cells' say summed by their weights, then the weights and those of the cells under a higher one sounding
@@ -777,10 +781,10 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
                     hits += peaks(out[i][:, model.cfg.slice("struck")], t["struck"][i][:, None], on[i], STRUCK_BAR)
             if kit:
                 keyed += (on * t["keyed"]).sum().item()
-                pieces = torch.cat([out[..., model.cfg.slice(p)] for p in ripmodels.PIECES], -1)
+                pieces = torch.cat([out[..., model.cfg.slice(ripmodels.KIT[k])] for k in own_kit], -1)
                 for i in range(len(out)):
                     for at, own, marks, asked in ((slice(None, len(LINES)), out[i][:, model.cfg.slice("drums")], t["drums"][i], on[i] * (1 - t["kit"][i])),
-                                                  (slice(len(LINES), None), pieces[i], t["pieces"][i], on[i] * t["keyed"][i])):
+                                                  (slice(len(LINES), None), pieces[i], t["pieces"][i][:, own_kit], on[i] * t["keyed"][i])):
                         kits[0, :, at] += peaks(out[i][:, model.cfg.slice("struck")], marks, asked, STRUCK_BAR, each=True)
                         kits[1, :, at] += peaks(own, marks, asked, STRUCK_BAR, each=True)
             if low is not None:
@@ -828,9 +832,9 @@ def evaluate(model: ripmodels.FrameModel, frs, tgs, device: str, low: int | None
     if kit:
         given = kits[1, 3].tolist()
         out["named"] = [(k, n, kits[0, 2, j].item() / n, kits[1, 2, j].item() / n, fscore(kits[1, :, j]))
-                        for j, (k, n) in enumerate(zip(LINES + tuple(ripmodels.PIECES), given)) if n]
+                        for j, (k, n) in enumerate(zip(LINES + tuple(ripmodels.KIT[k] for k in own_kit), given)) if n]
         if not keyed:  # as struckvel's, heads no frame asks
-            for p in ripmodels.PIECES:
+            for p in ripmodels.KIT:
                 out.pop(p, None)
     if timed:  # a corpus that lists no beat asks neither head, and a mean over no frame would read as a head never wrong
         out["beats"] = tuple(fscore(c) for c in beats) if metered else None
@@ -922,7 +926,7 @@ def probe(model, names: str = "") -> callable:
     else a notes model's cell heads that say what plays each pitch, a frame model's beat and downbeat. No other weight
     takes a gradient, theirs is masked out of the output layer that holds them among the other heads, and the function
     returned puts the other rows back after a step, since AdamW's decay moves a row with no gradient"""
-    probed = [h for k in names.split(",") for h in (ripmodels.PIECES if k == "pieces" else (k,))] if names else \
+    probed = [h for k in names.split(",") for h in (ripmodels.KIT if k == "pieces" else (k,))] if names else \
         ("pitchfamily", "pitchwave", "pitchvoice") if isinstance(model, ripmodels.PitchNet) else ("beat", "downbeat")
     heads = rows(model)
     if unknown := [k for k in probed if k not in heads]:
@@ -1021,8 +1025,9 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
         out["beat"] = bce("beat", t["beat"], positive("beat"), t["metered"] * valid)
         out["downbeat"] = bce("downbeat", t["downbeat"], positive("downbeat"), t["metered"] * valid)
     if all(p in dict(cfg.outputs) for p in ripmodels.PIECES):  # a kit's pieces, asked where a label names its hits' keys
-        for k, p in enumerate(ripmodels.PIECES):
-            out[p] = bce(p, t["pieces"][..., k], positive(p), hearing * t["keyed"])
+        for k, p in enumerate(ripmodels.KIT):
+            if p in dict(cfg.outputs):
+                out[p] = bce(p, t["pieces"][..., k], positive(p), hearing * t["keyed"])
     if "cents" in dict(cfg.outputs):  # the notes model's alone
         place, spread = y[..., cfg.slice("cents")].chunk(2, -1)
         asked = t["asked"] * valid[..., None]
@@ -1057,7 +1062,7 @@ def total(out: dict):
             + out.get("beat", 0.0) + out.get("downbeat", 0.0)
             + 2.0 * out.get("cents", 0.0) + SPREAD * out.get("spread", 0.0)
             + PLAYS * (0.5 * out.get("pitchfamily", 0.0) + 0.5 * out.get("pitchwave", 0.0) + 2.0 * out.get("pitchvoice", 0.0))
-            + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(out.get(p, 0.0) for p in ripmodels.PIECES) / len(ripmodels.PIECES))
+            + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(sum(out.get(p, 0.0) for p in of) / len(of) for of in (ripmodels.PIECES, ripmodels.CYMBALS)))
 
 
 # A teacher's say of how or what a cell or a frame sounds counts where the teacher hears it sound: by the level of the head named

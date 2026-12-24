@@ -62,6 +62,20 @@ func TestAKindIsReadFromWhatTheModelsSay(t *testing.T) {
 	}
 }
 
+// TestARipWithNoDrumsHasNoHit: a rip whose drums are dropped gives no hit, neither
+// its bars' nor those it heard in time
+func TestARipWithNoDrumsHasNoHit(t *testing.T) {
+	r := &audio.Rip{Meter: audio.Meter{Num: 4, Den: 4}, Beats: []float64{0, 0.5, 1, 1.5, 2}, Bars: make([]audio.RipBar, 1),
+		Drums: []audio.RipHit{{Start: 0.01, Drum: audio.InstrKick, Vel: 1}}}
+	r.Bars[0].Drums[audio.InstrKick] = []audio.Step{{Vel: 1}}
+	if n := len(r.Hits()); n != 1 {
+		t.Fatalf("%d hits before, want one", n)
+	}
+	if dropDrums(r); len(r.Hits()) != 0 {
+		t.Errorf("hits %v left of a rip with no drums", r.Hits())
+	}
+}
+
 // TestARootsKindsAreTheSetsItHolds: a root's rip.<kind>.toml is the set a
 // recording read as that kind is ripped under; one that does not load is named
 // and left out, and a root with none holds none

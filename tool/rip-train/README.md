@@ -332,7 +332,10 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
 - **`corpus`** writes mixes of training takes into a corpus through `corpus
   <dir> from`, a batch at a time without end (`--mixes` to stop), a mix's
   parts drawn from `--combos` (by default every mix of two or more whose lists
-  are given, a combo listed twice drawn twice as often), each
+  are given, a combo listed twice drawn twice as often, a letter that stands
+  twice two of a kind: `gkvv` holds a second singer, another than the first with
+  takes of their own, `ggk` a second guitar, another recording laid free; in the
+  mix's own label the second's notes say `nth` 2 beside their part), each
   mix drawn from the seed and its number, so a run stopped goes on where it
   stopped, and with `--codec` a third of them through a lossy codec and back
   (the verb's `codec`). Each part but the singer's is drawn from the takes of

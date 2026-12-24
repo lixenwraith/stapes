@@ -159,6 +159,11 @@ An event's fields:
   an overlap's instruments share their part's name.
 - `instr`: a rendered loop's, what it sounds on: the engine's instrument (`piano`,
   `kick`), or the recorded instrument's name in NSynth (`guitar_acoustic_002`).
+- `nth`: in the label a mix keeps of its own (`mixes/` beside the loops of `mixes.py
+  corpus`), whose `instr` is a note's part: 2 on the notes of the second of a kind,
+  which a letter that stands twice in `--combos` lays (`gkvv` two singers, `ggk` two
+  guitars), absent on the first's. A loop's label has neither field, so it does not
+  tell the two apart.
 - `piece`: a strike of a loop's kit, its piece's number in the loop's `kit`; it names
   no `instr`, the drum it sounded on being no part of what was struck.
 - `key`: a recorded kit's hit, its key in its MIDI file, of a line or of none: what
@@ -277,19 +282,22 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2
   of them solo piano and 6.7 string quartets, with their aligned scores' notes,
   labeled as its test recordings are, its strings that train by MusicNetEM (below):
-  15.2 hours train, 4.2 only measure, and the rest stay out.
+  16.0 hours train, 4.2 only measure, and the rest stay out.
   - Public domain, training:
     - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio; the sonata and the
       trio, 0.68 h, stay out.
     - Musopen, 4.42 h, solo piano and string quartets.
     - Kimiko Ishizaka, 1.33 h, solo piano.
     - Karine Gilanyan, 0.08 h, solo piano.
+    - Chris Borovas and Georgia Tsolaki, 0.44 h, a violin sonata.
+    - Timothy Jones, 0.15 h, a violin sonata.
   - Creative Commons Attribution, training:
     - John Garner, 0.14 h, solo violin: CC BY 3.0.
   - Non-commercial, training:
     - Stefano Ligoratti, 1.03 h, solo piano and a cello sonata: CC BY-NC 3.0.
     - Oliver Colbentson, 0.06 h, solo violin: CC BY-NC 3.0.
     - Shuwen Zhang, 0.12 h, solo piano: CC BY-NC 4.0.
+    - Sayuri Yano, 0.18 h, a violin sonata: CC BY-NC-SA 3.0.
   - Measuring only: the EFF Open Audio License 1.0 of the Pandora Records archive,
     and two CC BY-SA:
     - Soni Ventorum Wind Quintet, 0.90 h, wind quintets.
@@ -319,11 +327,19 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **ChoraleBricks:** ten chorales in four parts, each part recorded alone on two to seven
   of thirteen wind instruments, 2.2 hours at 44.1 kHz, its notes and pitch annotated. Its
   parts train, some chorales and instruments held out to measure.
+- **Annotated Hardanger Fiddle:** three fiddlers on the Norwegian fiddle with
+  sympathetic strings, 21 tunes, 20 of them in five moods, at 44.1 kHz, two
+  hours of them with notes the players marked themselves, starts, ends and
+  pitch, mostly two strings at once. Not tuned to A440: a take's tuning is
+  taken off first, and a pitch both strings play is one note.
+- **Expressive Solo Violin:** one violinist, 13 minutes with notes at 44.1 kHz,
+  through a near, a high and a stereo microphone.
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
 
 These non-commercial sets train, the weights that heard a share-alike one (MusicNetEM,
-MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
+Sayuri Yano's recordings in MusicNet, MAESTRO, MAPS, Saarland Music Data) under CC
+BY-NC-SA 4.0:
 
 - **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
   standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
@@ -332,10 +348,11 @@ MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
 - **MusicNetEM:** notes for 323 of MusicNet's 330 recordings, a MIDI file each, a
   line an instrument (two violins share one) and what is plucked on a line of its
   own, every velocity 127, the starts on a grid of 32 ms. They label MusicNet's 15
-  public-domain string quartets (1.7 hours), a cello sonata with piano (0.5) and
-  four movements for violin alone (0.2). Read against the sound their starts hold
-  within about 58 ms, where MusicNet's own do not; the ends among several players
-  are as loose as MusicNet's own and train as written.
+  public-domain string quartets (1.7 hours), a cello sonata with piano (0.5),
+  movements of three violin sonatas (0.8) and four for violin alone (0.2). Read
+  against the sound their starts hold within about 58 ms, where MusicNet's own do
+  not; the ends among several players stay loose; the quartets and the violin sonatas
+  take their notes' lengths from MusicNet's own labels.
 - **MAESTRO:** competition pianists on Yamaha Disklaviers, 198.7 hours at 44.1 to 48
   kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
   a time. Its train split, 159.2 hours, trains, and its validation and test splits
@@ -1270,6 +1287,7 @@ glide's pitch target walks the cells it crosses.
   row of the pitch it is struck at, where the strike's loss asks a rise somewhere and
   its peaks are read against the mark (§8); a pitch's stretches that touch are one,
   and two pitches' are two.
+- `pitchsung[p]`: a singer's `pitchstretch` alone, which `--sung-weight` weighs (§8).
 - `placed`: the frames of a loop whose label says `placed`, which the strikes' F1
   leaves out whole (§8), a start struck where it stands there too.
 - `release[p]`: within one frame of a note's `end`, unless that's past the loop or another
@@ -1416,7 +1434,8 @@ about twenty at A0 and one at the top, so a low note's rise counts once.
 
 **`--strike-weight w`** is a strike's weight against a frame without one, 20 by default.
 **`--again-weight a`** weighs a strike of a pitch still sounding a times more, a placed start's
-rise too (§8).
+rise too (§8). **`--sung-weight w`** weighs a singer's placed start's rise w times another's in
+the strike's loss: 3 as a struck note's mark, which marks three frames, 1 by default.
 
 Draws from `--over`, `--mix`, `--extra` and `--sung` are by length, since E-GMD's
 recordings run from seconds to minutes: drawn by recording, the short ones would take
@@ -1668,10 +1687,11 @@ rise between them, the strike's a pitch at a time. Outside every stretch a place
 loop's frames are asked what any loop's are. A head's loss is the mean over the
 frames of their cells' (`rise_loss`): a stretch weighs one cell, at the weight its
 start's mark has most, `--again-weight` times more where its pitch still sounds just
-before it; a cell inside one is asked nothing but another event's mark, as a spliced
-clip's strike; a batch without a stretch asks every cell as the other heads are. A
-known start past its stretch, under one in twenty where the reach was measured, is
-asked silence where it is, as any frame outside one.
+before it, and the strike's of a singer `--sung-weight` cells; a cell inside one is
+asked nothing but another event's mark, as a spliced clip's strike; a batch without a
+stretch asks every cell as the other heads are. A known start past its stretch, under
+one in twenty where the reach was measured, is asked silence where it is, as any frame
+outside one.
 
 A loop whose label holds a kit drawn from the genome asks the drums head nothing: its
 pieces name no line, and the head would be taught silence under them.

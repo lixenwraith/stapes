@@ -191,7 +191,7 @@ class Label:
         left[self.unasked(a, b)] = 1
         drums, pieces = np.zeros((w, 3), np.uint8), np.zeros((w, len(ripmodels.PIECES)), np.uint8)
         pitch = np.zeros((w, pitches), np.uint8)
-        pitchstretch, pitchstarts = np.zeros((w, pitches), np.uint8), np.zeros((w, pitches), np.uint8)
+        pitchstretch, pitchstarts, pitchsung = (np.zeros((w, pitches), np.uint8) for _ in range(3))
         wave = np.full(w, -1, np.int64)
         voice = np.zeros((w, m["voice_genes"]), np.float32)
         top = np.full(w, -1, np.int64)  # the highest midi sounding, whose voice the frame reports
@@ -279,6 +279,8 @@ class Label:
                 exact.append(not self.laid[i])
                 if self.laid[i]:  # its strike asked within its reach at its pitch, as its onset is
                     pitchstretch[around, first], pitchstarts[mark, first] = 2, 1
+                    if self.family[i] == ripmodels.FAMILIES.index("voice"):
+                        pitchsung[around, first] = 1
             if self.release[i] >= 0:
                 releases.append((int(self.end[i]) - a, int(self.release[i])))
             if self.wave[i] >= 0:
@@ -297,7 +299,7 @@ class Label:
         name = of(self.name)
         if FAMILY_HOLDOUT is not None:  # the family held out is named to no head
             family[family == FAMILY_HOLDOUT], name[name == FAMILY_HOLDOUT] = -1, -1
-        return {"onset": onset, "stretch": stretch, "starts": starts, "pitchstretch": pitchstretch, "pitchstarts": pitchstarts,
+        return {"onset": onset, "stretch": stretch, "starts": starts, "pitchstretch": pitchstretch, "pitchstarts": pitchstarts, "pitchsung": pitchsung,
                 "drums": drums, "pieces": pieces, "struck": struck, "struckvel": struckvel, "struckask": struckask, "left": left,
                 "pitch": pitch, "voicing": (pitch.sum(1) > 0).astype(np.uint8),
                 "wave": wave, "voice": voice, "voiced": (top >= 0).astype(np.uint8), "family": family, "beat": beat, "downbeat": downbeat, "metered": metered,
@@ -435,7 +437,7 @@ def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) 
 
     def take(a, fill=0):
         return np.concatenate([a, np.full((pad,) + a.shape[1:], fill, a.dtype)]) if pad else a
-    out = {k: take(t[k]) for k in ("onset", "starts", "pitchstarts", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch", "voicing", "voice", "voiced",
+    out = {k: take(t[k]) for k in ("onset", "starts", "pitchstarts", "pitchsung", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch", "voicing", "voice", "voiced",
                                    "cents", "asked", "moving", "beat", "downbeat", "metered")}
     out["stretch"], out["pitchstretch"] = edged(take(t["stretch"])), edged(take(t["pitchstretch"]))
     out.update({k: take(t[k], -1) for k in ("wave", "family", "note", "pitchfamily", "pitchwave", "pitchvoice")})
@@ -480,7 +482,7 @@ def shuffled(pick, window: int, planes: int, rng, channel=None):
         eb, sb = clip(mb, rng)
         eb = eb * 10 ** ((rng.random() * 12 - 6) / 10) * power(ma) / max(power(mb), 1e-9)
         ta, tb = targets(ma, la, sa, CHUNK, False), targets(mb, lb, sb, CHUNK, False)
-        out = {k: np.maximum(ta[k], tb[k]) for k in ("onset", "stretch", "starts", "pitchstretch", "pitchstarts", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch",
+        out = {k: np.maximum(ta[k], tb[k]) for k in ("onset", "stretch", "starts", "pitchstretch", "pitchstarts", "pitchsung", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch",
                                                      "voicing", "strike", "release", "velocity", "heard", "valid", "placed", "kit")}
         out["keyed"] = np.minimum(ta["keyed"], tb["keyed"])
         out.update(wave=np.full(CHUNK, -1, np.int64), family=np.full(CHUNK, -1, np.int64), voice=np.zeros_like(ta["voice"]), voiced=np.zeros_like(ta["voiced"]))
@@ -846,6 +848,7 @@ STRIKE_POS = 20.0  # a strike's weight against the frames without one
 POSITIVE = {"onset": 8.0, "drums": 8.0, "pitch": 12.0, "voicing": 2.0, "release": 20.0, "beat": 1.0, "downbeat": 1.0}
 DIP = 0.0  # the share of the channel's windows given a dip under the melody, as a phone across a room hears one
 STRIKE_AGAIN = 1.0  # and a strike of a pitch still sounding, the most missed of all, by this much more
+SUNG_WEIGHS = 1.0  # what a singer's placed start weighs in the strike's loss against another's: a struck note's mark weighs three of one
 CENTS_GRAIN = 0.001  # a label's cents are written to a tenth: a miss under it, in semitones, says no more
 EVEN_GLIDES = False  # the gliding readings half the cents loss wherever a batch holds them, a few in a hundred of its readings
 SPREAD = 0.2  # the stated error's weight in the total: its own row of weights learns as fast as any, the layers under it less from it
@@ -952,11 +955,12 @@ def unask_family(model) -> None:
         model.out.weight[at], model.out.bias[at] = 0, 0
 
 
-def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, weight: torch.Tensor, starts: torch.Tensor, valid: torch.Tensor) -> torch.Tensor:
+def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, weight: torch.Tensor, starts: torch.Tensor, valid: torch.Tensor, weighs: torch.Tensor | None = None) -> torch.Tensor:
     """a head's loss where a stretch asks one rise, doc/rip-training.md §8, each [windows, frames, cells] but valid: a cell
     outside every stretch asked its mark; a stretch's cells asked nothing but another event's mark, and a stretch the
     window holds whole, a cell's stretches that touch being one, asked a rise at its highest frame, weighed as its starts'
-    marks most are; a mean over the frames of their cells' mean, a stretch weighing a cell, every cell's where none is"""
+    marks most are; a mean over the frames of their cells' mean, a stretch weighing a cell, or as many as weighs has over its cells, every
+    cell's where none is"""
     l = F.binary_cross_entropy_with_logits(logits, marks, pos_weight=weight, reduction="none")
     cells = torch.where(stretch > 0, marks, 1.0)
     inside = (stretch > 0).transpose(1, 2)  # a cell's frames in a row, so a run is one cell's
@@ -965,6 +969,7 @@ def rise_loss(logits: torch.Tensor, marks: torch.Tensor, stretch: torch.Tensor, 
     run = torch.where(inside, (inside & ~before).flatten().cumsum(0).view_as(inside) - 1, inside.numel()).flatten()  # outside, a slot past them
     most = lambda x: x.new_zeros(inside.numel() + 1).scatter_reduce(0, run, x.transpose(1, 2).flatten(), "amax", include_self=False)[:-1]
     top, whole = most(logits), most((stretch == 2).to(valid.dtype))
+    whole = whole if weighs is None else whole * most(weighs)
     rose = F.binary_cross_entropy_with_logits(top, torch.ones_like(top), pos_weight=most(torch.where(starts > 0, weight, 0.0)), reduction="none")
     k = logits.shape[-1]
     return (((l * cells).mean(-1) * valid).sum() + (rose * whole).sum() / k) / ((cells.mean(-1) * valid).sum() + whole.sum() / k).clamp(min=1)
@@ -988,7 +993,8 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
         "drums": bce("drums", t["drums"], positive("drums"), hearing * (1 - t["kit"])),  # a kit's pieces name no line
         "pitch": bce("pitch", t["pitch"], positive("pitch")),
         "voicing": bce("voicing", t["voicing"], positive("voicing")),
-        "strike": rise_loss(y[..., cfg.slice("strike")], t["strike"], t["pitchstretch"], weight, t["pitchstarts"], valid),
+        "strike": rise_loss(y[..., cfg.slice("strike")], t["strike"], t["pitchstretch"], weight, t["pitchstarts"], valid,
+                            None if SUNG_WEIGHS == 1 else torch.where(t["pitchsung"] > 0, SUNG_WEIGHS, 1.0)),
         "release": bce("release", t["release"], positive("release")),
     }
     heard = t["heard"] * valid[..., None]
@@ -1359,7 +1365,7 @@ def moved(was, model, x: torch.Tensor, most: bool = True) -> dict:
 
 
 def main() -> None:
-    global RING, STRIKE_POS, STRIKE_AGAIN, DIP, FAMILY_HOLDOUT, EVEN_GLIDES, PLAYS, FAMILY_UNASKED
+    global RING, STRIKE_POS, STRIKE_AGAIN, SUNG_WEIGHS, DIP, FAMILY_HOLDOUT, EVEN_GLIDES, PLAYS, FAMILY_UNASKED
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", required=True, help="directory stapes' corpus verb wrote")
     ap.add_argument("--mix", default="", help="another corpus and the share of windows drawn from it, dir:share, such as recordings with their MIDI files (corpus <dir> from <list>)")
@@ -1382,6 +1388,7 @@ def main() -> None:
     ap.add_argument("--pcen", action="store_true", help="two more input planes, each band's PCEN and their mean, the fine plane's and the sharp one's; a notes model hears all four")
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
+    ap.add_argument("--sung-weight", type=float, default=1.0, help="what a singer's placed start weighs in the strike head's loss against another's: 3 weighs it as a struck note's mark, 1 by default")
     ap.add_argument("--ring", type=float, default=0.0, help="the share of windows with a body's ring at every attack, at one pitch whatever the note")
     ap.add_argument("--dilations", default=",".join(map(str, ripmodels.Config.dilations)), help="PitchNet's long convolutions, their frames apart, comma-separated, '' for none: "
                     "3,9,27 hears half a second either way; from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")
@@ -1425,12 +1432,14 @@ def main() -> None:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     mixes.refused([args.corpus, args.validate] + [x.rpartition(":")[0] for x in (args.mix, args.over, args.sung, *args.extra.split(","))])
-    RING, STRIKE_POS, STRIKE_AGAIN, DIP, EVEN_GLIDES, PLAYS, FAMILY_UNASKED = args.ring, args.strike_weight, args.again_weight, args.dip, args.even_glides, args.plays, args.family_unasked
+    RING, STRIKE_POS, STRIKE_AGAIN, SUNG_WEIGHS, DIP, EVEN_GLIDES, PLAYS, FAMILY_UNASKED = args.ring, args.strike_weight, args.again_weight, args.sung_weight, args.dip, args.even_glides, args.plays, args.family_unasked
     FAMILY_HOLDOUT = ripmodels.FAMILIES.index(args.family_holdout) if args.family_holdout else None
 
     torch.manual_seed(args.seed)
     if not (0 <= args.seed < 1 << 32 and 0 <= args.shard_seed < 1 << 32):
         raise SystemExit(f"--seed {args.seed} --shard-seed {args.shard_seed}: each from 0 to 2**32-1, or two runs' batches could share a stream")
+    if args.sung_weight <= 0:
+        raise SystemExit(f"--sung-weight {args.sung_weight}: over 0")
     if args.builders < 1:
         raise SystemExit(f"--builders {args.builders}: at least one")
     convs = [tuple(int(v) for v in c.replace("/", "x").split("x")) for c in args.convs.split(",") if c]

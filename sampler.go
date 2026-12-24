@@ -30,10 +30,10 @@ const (
 )
 
 // sampledPlayers is the recorded instrument of NSynth's training split a line
-// plays on in notes ... sampled and song ... sampled, by the line's name: who
-// plays it (a score's note, its program's family), or melody and under where
-// nothing says. NSynth hears no reverb and no distortion in them, every note of
-// each sounds, and the piano and the guitar fade as recorded ones do.
+// plays on in notes ... sampled, by the line's name: who plays it (a score's
+// note, its program's family), or melody and under where nothing says. NSynth
+// hears no reverb and no distortion in them, every note of each sounds, and the
+// piano and the guitar fade as recorded ones do.
 var sampledPlayers = map[string]string{
 	"melody": "keyboard_acoustic_007", "under": "guitar_acoustic_018",
 	"piano": "keyboard_acoustic_007", "guitar": "guitar_acoustic_018", "bass": "bass_electronic_030", "voice": "vocal_synthetic_015",
@@ -62,12 +62,12 @@ func (ls *sampledLines) add(name string, e audio.RipEvent) {
 }
 
 // said names each line's instrument, then what the hits play on
-func (ls sampledLines) said(hits string) string {
+func (ls sampledLines) said() string {
 	var out []string
 	for _, l := range ls {
 		out = append(out, fmt.Sprintf("the %s on %s", l.name, sampledPlayers[l.name]))
 	}
-	return strings.Join(append(out, hits), ", ")
+	return strings.Join(append(out, "the hits on the kit"), ", ")
 }
 
 // sampledRip is a rip's transcript on recorded notes: each line on its player's
@@ -130,7 +130,7 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 		}
 	}
 	underFullScale(out)
-	return out, lines.said("the hits on the kit"), nil
+	return out, lines.said(), nil
 }
 
 // playLines lays each line's notes into out on its player's instrument, shifted

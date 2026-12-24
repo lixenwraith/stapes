@@ -6,7 +6,9 @@ guitar downbeat on downbeat: one whose label's tempo and meter agree with the gu
 writes a truth list of held-out takes, each part alone and each mix a recording beside its label; `corpus` writes mixes of
 training takes, each part playing throughout its cut, through `corpus <dir> from`, a batch at a time, each WAV gone once
 its frames are written. A guitar take's other recordings (`--sound`, a list line by line with the guitar's) are laid where
-its own is: in a list beside it on the same cut, in a corpus drawn in its place.
+its own is: in a list beside it on the same cut, in a corpus drawn in its place. A corpus's mix may hold two of a kind, its
+letter standing twice in `--combos` (gkvv, ggk): each singer another one with takes of their own, each other player another
+recording laid free, every one at a level of its own.
 
     python3 mixes.py lists <out> --name <list> --guitar <list> | --piano <list> --kit <list> [--voice <list>] [--sound <name>=<list>] [--apart <takes.tsv>] [--bring 0.02] [--seed 1]
     python3 mixes.py corpus <dir> --guitar <list> --kit <list> --voice <list> [--piano <list>] [--other <list>] [--bass <list>] [--sound <name>=<list>] --stapes <binary> [--codec] [--mixes 0] [--bring 0.02] [--seed 1]
@@ -63,6 +65,11 @@ def part(e: dict) -> str:
     """a mix's note's part as PROGRAMS names it: another player's with its family"""
     p = next(p for p in PARTS if PARTS[p] == e["instr"])
     return f"{p}{e['family']}" if p in OTHERS else p
+
+
+def named(combo: str) -> list[str]:
+    """a condition's parts by their letters, one that stands again with its number: gkvv's are g, k, v and v2"""
+    return [p + (str(n) if (n := combo[:i].count(p) + 1) > 1 else "") for i, p in enumerate(combo)]
 
 
 class Take:
@@ -201,11 +208,11 @@ def sounded(guitars: list[Take], specs: list[str] | None) -> list[str]:
     return letters
 
 
-def heard(d: "Draw", s: str) -> "Draw":
-    """the draw with its guitar heard as its sound s, on the same cut at the same level"""
+def heard(d: "Draw", s: str, p: str = "g") -> "Draw":
+    """the draw with its guitar, or the guitar p of two, heard as its sound s, on the same cut at the same level"""
     out = Draw(d.name, d.frames, d.timed, d.spread, d.under)
     out.parts, out.levels = dict(d.parts), d.levels
-    out.parts["g"] = [(t.sounds[s], *rest) for t, *rest in d.parts["g"]]
+    out.parts[p] = [(t.sounds[s], *rest) for t, *rest in d.parts[p]]
     return out
 
 
@@ -262,12 +269,28 @@ def fits(g: Take, kits: list[Take], shortest: int, bring: float) -> tuple[list[T
 
 class Draw:
     """takes laid on a cut of frames: each part's segments (take, its first frame, the cut's frame it starts at,
-    frames) and its level in dB over equal sounding loudness"""
+    frames) and its level in dB over equal sounding loudness, a part by its letter, a second of a kind numbered (named)"""
 
     def __init__(self, name: str, frames: int, timed: bool, spread: float, under: float):
         self.name, self.frames, self.timed, self.spread, self.under = name, frames, timed, spread, under
         self.parts: dict[str, list] = {}
         self.levels: dict[str, float] = {}
+
+
+def strung(takes: list[Take], at: int, n: int, rng: random.Random) -> list:
+    """one singer's takes one after another on a cut of n frames, the first from frame at, a rest between two"""
+    segs = []
+    for t in takes:
+        if (n - at) * FRAME < LEAST:
+            break
+        if t.frames * FRAME < LEAST:
+            continue
+        m = min(t.frames, n - at)
+        segs.append((t, 0, at, m))
+        at += t.frames + round(rng.uniform(*GAP) / FRAME)
+    if not segs:
+        raise ValueError(f"{takes[0].wav}: no singer's take fits")
+    return segs
 
 
 def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: list[Take], spread: float, under: float,
@@ -276,9 +299,9 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
     cut, begun where nothing of its take still sounds (Take.starts): the cut within the guitar's take, else the piano's,
     else the kit's, and no longer than a take laid free, a take under the shortest cut refused; a piano laid free beside a
     guitar; the kit under the guitar in time where laid finds a place, on a frame where neither still sounds or the draw
-    refused, else free; then the singer's takes one after another from near the start; another player (others, by part)
-    laid free; every level drawn again while a part but a kit lies `under` dB or more under the loudest, as stated to two
-    decimals"""
+    refused, else free; then the singer's takes one after another from near the start, each singer's own where the takes
+    are of several; another player (others, by part) laid free; every level drawn again while a part but a kit lies `under`
+    dB or more under the loudest, as stated to two decimals"""
     lo_n, hi_n = round(shortest / FRAME), round(longest / FRAME)
     off = laid(g, k, lo_n, rng) if g and k else None
     base = g or piano or k
@@ -312,19 +335,10 @@ def draw(name: str, rng: random.Random, g: Take | None, k: Take | None, voice: l
         d.parts["k"] = [(k, a, 0, n)]
     for p, t in (others or {}).items():
         d.parts[p] = [(t, t.start(t.frames - n, rng), 0, n)]
-    at, segs = round(rng.uniform(*FIRST) / FRAME), []
-    for t in voice:
-        if (n - at) * FRAME < LEAST:
-            break
-        if t.frames * FRAME < LEAST:
-            continue
-        m = min(t.frames, n - at)
-        segs.append((t, 0, at, m))
-        at += t.frames + round(rng.uniform(*GAP) / FRAME)
-    if voice and not segs:
-        raise ValueError(f"{voice[0].wav}: no singer's take fits")
-    if segs:
-        d.parts["v"] = segs
+    at = round(rng.uniform(*FIRST) / FRAME)  # drawn where nobody sings too: a seed's levels come after it
+    for i, singer in enumerate(dict.fromkeys(t.singer for t in voice)):
+        at = round(rng.uniform(*FIRST) / FRAME) if i else at
+        d.parts[f"v{i + 1}" if i else "v"] = strung([t for t in voice if t.singer == singer], at, n, rng)
     while True:
         d.levels = {p: rng.uniform(-spread, spread) for p in d.parts}
         said = {p: round(v, 2) for p, v in d.levels.items()}
@@ -337,12 +351,12 @@ def absent(d: Draw, combo: str) -> str | None:
     not play throughout the cut, and how: no note in it, its first over EDGE s in, its last ended over EDGE s before the
     end, or a rest over REST s; None where every one does"""
     who = lambda e: str(e.get("voice") or "")
-    for p in combo:
+    for p in named(combo):
         by = {who(e): [] for t, *_ in d.parts[p] for e in t.lab.get("events", [])} or {"": []}
-        for e in events(d, p)[0]:
+        for e in events(d, [p])[0]:
             by[who(e)].append((e["frame"], max(e.get("end", 0), e["frame"] + 1)))
         for player, notes in by.items():
-            name = " ".join(filter(None, (PARTS[p], player)))
+            name = " ".join(filter(None, (PARTS[p[0]], p[1:], player)))
             if not notes:
                 return f"{name}: no note"
             notes.sort()
@@ -373,16 +387,17 @@ def sound(d: Draw) -> dict[str, np.ndarray]:
     return out
 
 
-def events(d: Draw, combo: str) -> tuple[list, list]:
-    """a recording's events, each segment's moved onto the cut and named by its part (instr), those it does not start
-    in left out, and the hits its labels leave out moved alike"""
+def events(d: Draw, parts: list[str]) -> tuple[list, list]:
+    """the events of a recording of the parts given, each segment's moved onto the cut and named by its part (instr), a
+    second of a kind's numbered beside it (nth), those it does not start in left out, and the hits its labels leave out moved
+    alike"""
     ev, left = [], []
-    for p in combo:
+    for p in parts:
         for t, src, at, n in d.parts.get(p, []):
             for key, out in (("events", ev), ("left", left)):
                 for e in t.lab.get(key, []):
                     if src <= e["frame"] < src + n:
-                        e = dict(e, frame=e["frame"] - src + at, **({"instr": PARTS[p]} if key == "events" else {}))
+                        e = dict(e, frame=e["frame"] - src + at, **({"instr": PARTS[p[0]]} if key == "events" else {}), **({"nth": int(p[1:])} if p[1:] else {}))
                         if t.lab.get("placed") and e.get("drum", -1) < 0 and e.get("midi", 0) > 0:
                             e["placed"] = True  # its own start is placed; the other takes' stand where they were struck
                         if "end" in e:
@@ -393,10 +408,10 @@ def events(d: Draw, combo: str) -> tuple[list, list]:
 
 
 def bars(d: Draw, combo: str) -> tuple[list, list]:
-    """a recording's beats and bar lines: the guitar's where it plays, else the kit's, none where both play laid free or
-    a piano plays, its label holding none"""
+    """a recording's beats and bar lines: the guitar's where it plays, else the kit's, none where both play laid free, two
+    guitars do or a piano plays, its label holding none"""
     p = "g" if "g" in combo else "k"
-    if "n" in combo or p not in combo or p not in d.parts or ("g" in combo and "k" in combo and not d.timed):
+    if "n" in combo or combo.count(p) != 1 or p not in d.parts or ("g" in combo and "k" in combo and not d.timed):
         return [], []
     (t, src, at, n), = d.parts[p]
     moved = lambda xs: [x - src + at for x in xs if src <= x < src + n]
@@ -405,19 +420,20 @@ def bars(d: Draw, combo: str) -> tuple[list, list]:
 
 def label(d: Draw, combo: str, scale: float) -> dict:
     """a recording's label as a corpus loop's, and what made it: each part's level and its takes, where each lies"""
-    ev, left = events(d, combo)
+    parts = named(combo)
+    ev, left = events(d, parts)
     lab = {"bpm": 0, "root": 0, "scale": 0, "bars": 0, "frames": d.frames, "tuning": 0, "events": ev}
     if left:
         lab["left"] = left
     b, db = bars(d, combo)
     if b:
         lab["beats"], lab["downbeats"] = b, db
-    named = lambda p: {"sound": d.parts[p][0][0].sound} if d.parts[p][0][0].sound else {}  # a guitar heard as another of its recordings
+    heard_as = lambda p: {"sound": d.parts[p][0][0].sound} if d.parts[p][0][0].sound else {}  # a guitar heard as another of its recordings
     lab["mix"] = {"draw": d.name, "laid": "time" if d.timed else "free", "spread": d.spread, "under": d.under, "gain": round(20 * math.log10(scale), 2),
-                  "parts": [{"part": PARTS[p], **named(p), "level": round(d.levels[p], 2),
+                  "parts": [{"part": PARTS[p[0]], **heard_as(p), "level": round(d.levels[p], 2),
                              "takes": [{"wav": t.wav, "label": t.label, "from": s, "at": a, "frames": n, **{k: t.lab[k] for k in DRAWN if k in t.lab},
                                         **({"brought": t.by} if t.by != 1 else {})}
-                                       for t, s, a, n in d.parts[p]]} for p in combo]}
+                                       for t, s, a, n in d.parts[p]]} for p in parts]}
     return lab
 
 
@@ -615,6 +631,12 @@ def corpus(args) -> None:
     for p in (p for p in long if len(long[p]) < len(pools[p])):
         print(f"{PARTS[p]}: {len(pools[p]) - len(long[p])} of {len(pools[p])} takes under a cut's {args.shortest:g} s left out")
     combos = [c for c in args.combos.split(",") if all(pools[p] if p == "v" else long[p] for p in c)]
+    singers = sorted({t.singer for t in pools["v"]})
+    for c, p in ((c, p) for c in combos for p in PARTS if c.count(p) > 1):
+        if p == "k":
+            raise SystemExit(f"--combos {c}: a mix holds one kit")
+        if (has := len(singers if p == "v" else {t.wav for t in long[p]})) < c.count(p):
+            raise SystemExit(f"--combos {c}: {c.count(p)} of {PARTS[p]}, and its list holds {has} {'singer' if p == 'v' else 'recording'}(s)")
     work, state = os.path.join(args.dir, "mixes"), os.path.join(args.dir, "mixes.tsv")
     os.makedirs(work, exist_ok=True)
     done = sum(1 for _ in open(state)) if os.path.exists(state) else 0
@@ -631,9 +653,15 @@ def corpus(args) -> None:
             for tried in range(TRIES):
                 pick = {p: rng.choice(long[p]) for p in "gnk" if p in c}
                 others = {p: side.choice(long[p]) for p in OTHERS if p in c}
-                singer = rng.choice(sorted({t.singer for t in pools["v"]})) if "v" in c else None
+                singer = rng.choice(singers) if "v" in c else None
                 voice = [t for t in pools["v"] if t.singer == singer]
                 voice, g, kits = rng.sample(voice, min(8, len(voice))), pick.get("g"), [pick.get("k")]
+                for p in (p for p in named(c) if p[1:] and p[0] != "v"):  # a second of a kind by the others' stream, another recording: a list can weigh a take by a line more
+                    had = {t.wav for q, t in (*pick.items(), *others.items()) if q[0] == p[0]}
+                    others[p] = side.choice([t for t in long[p[0]] if t.wav not in had])
+                for s in side.sample([s for s in singers if s != singer], c.count("v") - 1) if c.count("v") > 1 else ():
+                    of = [t for t in pools["v"] if t.singer == s]
+                    voice += side.sample(of, min(8, len(of)))
                 if g and kits[0]:  # its kit by a stream apart, so the mix's other takes are picked as under a kit laid free
                     if g not in found:
                         found[g] = fits(g, long["k"], round(args.shortest / FRAME), args.bring)
@@ -661,12 +689,12 @@ def corpus(args) -> None:
                 refused += 1
                 made.append((i, c, None, why))
                 continue
-            if letters and "g" in d.parts:  # the guitar heard as its own recording or one of its sounds, by a stream apart
-                s = random.Random(f"{args.seed}/{i}/sound").choice(["g"] + letters)
-                d = d if s == "g" else heard(d, s)
+            for p in [p for p in named(c) if p[0] == "g"] if letters else []:  # a guitar heard as its own recording or one of its sounds, by a stream apart
+                s = random.Random(f"{args.seed}/{i}/sound{p[1:]}").choice(["g"] + letters)
+                d = d if s == "g" else heard(d, s, p)
             x = sum(sound(d).values())
             write_wav(f"{work}/{d.name}.wav", x * 0.9 / max(np.abs(x).max(), 1e-9))
-            ev, _ = events(d, c)
+            ev, _ = events(d, named(c))
             notes = [(part(e), e) for e in ev if e["drum"] < 0 and e.get("midi", 0) > 0]
             with open(f"{work}/{d.name}.mid", "wb") as f:
                 f.write(midi(notes, [e for e in ev if e["drum"] >= 0 or e.get("midi", 0) == 0]))
@@ -711,7 +739,7 @@ def corpus(args) -> None:
         with open(state, "a") as f:
             for i, c, d, why in made:
                 f.write(f"{i}\t{c}\t" + (f"none\t{why}\n" if d is None else f"{'time' if d.timed else 'free'}\t{d.frames}\t" + "\t".join(
-                    f"{PARTS[p]} {d.levels[p]:+.2f} dB " + " ".join(f"{t.wav}{f'*{t.by:.6f}' if t.by != 1 else ''}@{s}>{a}+{n}" for t, s, a, n in segs)
+                    f"{PARTS[p[0]]} {d.levels[p]:+.2f} dB " + " ".join(f"{t.wav}{f'*{t.by:.6f}' if t.by != 1 else ''}@{s}>{a}+{n}" for t, s, a, n in segs)
                     for p, segs in d.parts.items()) + "\n"))
                 if d is not None:
                     os.remove(f"{work}/{d.name}.wav")
@@ -743,7 +771,7 @@ def main() -> None:
     sub.choices["corpus"].add_argument("--mixes", type=int, default=0, help="mixes in all, 0 for without end")
     sub.choices["corpus"].add_argument("--batch", type=int, default=50, help="mixes a corpus run writes")
     sub.choices["corpus"].add_argument("--combos", default="gk,gv,kv,gkv,nk,nv,nkv,gn,gnk,gnv,gnkv",
-                                       help="the parts a mix holds, by commas, one drawn a mix; those with a part none of whose takes is --shortest or longer left out (a singer's: any take)")
+                                       help="the parts a mix holds, by commas, one drawn a mix; those with a part none of whose takes is --shortest or longer left out (a singer's: any take); a letter twice is two of a kind, gkvv two singers")
     sub.choices["corpus"].add_argument("--codec", action="store_true", help="a third of the mixes through a lossy codec and back")
     args = ap.parse_args()
     refused([getattr(args, s, None) for s in PARTS.values()] + [x.partition("=")[2] for x in args.sound or ()])

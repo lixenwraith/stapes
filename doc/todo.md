@@ -517,23 +517,6 @@ patterns and voices, is judged in a browser and carried to the bank by hand, unt
 TUI plays a loop and its label so with those controls, and a GUI beside it does the
 same, as vif has both.
 
-### Keep a rip's and a song's notes on recorded ones only if the ear judges by them
-
-- Priority: P1
-- Affected files: `sampler.go` (`sampledRip`, `sampledPlayers`, `playLines`),
-  `fit.go` (`cmdNotes`), `dictionary.go` (`sampledSong`, `cmdSong`)
-
-`notes <name> <file.wav> sampled <dir>` plays a transcript on recorded
-instruments, each line on its player's, so an ear page asks about notes and not
-about the engine's voices, and `song <name> <file.wav> sampled <dir>` plays the
-song on the same, so the page parts the song's notes from its voices. The ear on
-the page that plays them beside the song decides each: where the transcript's
-does not let a listener judge a rip's notes better than the song does, its word and
-`sampledRip` go, by 2026-12-26; where the song's does not help a listener tell
-wrong notes from a wrong sound, its word and `sampledSong` go, by 2026-12-28;
-`playLines` and `sampledPlayers` go with the last, and with `hear ... notes` and Rip's
-`n`, which play the transcript through them (`sampledSpan`).
-
 ### Hear what is struck
 
 - Priority: P1
@@ -676,15 +659,15 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
 - Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
   `doc/rip-training.md` (§6)
 
-Eleven of `train.py`'s flags leave a path off by default and no script passes
+Twelve of `train.py`'s flags leave a path off by default and no script passes
 them but `--channel`, by a knob of `pipeline.sh` (`CHANNEL`) empty by default;
 five change what a window holds and no pass of the lines in use has passed
-those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each is read
-once by a twin of a pass with trained models: one start, one corpus, one seed,
-the switch the one thing more, its control the pass itself, by kind on the
-read-back's recordings. Kept where the kind it is aimed at reads better past the
-spread of two runs and no other kind falls without a remedy; else its flag, its
-code and its paragraph go.
+those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each but
+`--sung-weight` is read once by a twin of a pass with trained models: one start,
+one corpus, one seed, the switch the one thing more, its control the pass itself,
+by kind on the read-back's recordings. Kept where the kind it is aimed at reads
+better past the spread of two runs and no other kind falls without a remedy; else
+its flag, its code and its paragraph go.
 
 - **`--ring`**, **`--shuffle`** with **`--sung`**, **`--channel`** with
   **`--dip`**: unread. Unread by 2027-01-31, each goes.
@@ -694,6 +677,10 @@ code and its paragraph go.
   measure carried into the notes model in use, and the notes named their
   recording's family counted by kind. Unread by 2027-01-31, they go with the
   names on a note.
+- **`--sung-weight`**: 1, passed by no script. Read by cycle 21's notes round, the first
+  pass to take it at 3, against the notes model in use, never by two passes from one
+  start: a singer's notes found alone and in a band, the false notes a minute there and
+  a guitar's own line. Unread by 2027-01-31, it goes.
 - **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.

@@ -54,7 +54,6 @@
 22 TestEnterOnARipsPatternsAndSongGoesToSynth
 21 TestTheRipViewWalksWhatRipHeard
 20 TestAStringIsGivenNoKeyUnderItsLowest
-15 TestASongOnRecordedNotesPlaysItsOwnBars
 15 TestTuneTruthHearsARecordingTwoRowsNameOnce
 14 TestACorpusFromHearsATakeAsRecordedWithoutTheWords
 13 TestACorpusGoesOnWhereItStopped

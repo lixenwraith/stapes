@@ -27,9 +27,10 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
 Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER,
-ChoraleBricks and the non-commercial GOAT, RWC, MusicNetEM, PianoVAM, MAESTRO,
-MAPS and Saarland Music Data train the models, their held-out parts measuring
-them, while vocadito, AAM and MDS only measure; a set not fetched yet says so.
+ChoraleBricks, the Annotated Hardanger Fiddle, Expressive Solo Violin and the
+non-commercial GOAT, RWC, MusicNetEM, PianoVAM, MAESTRO, MAPS and Saarland Music
+Data train the models, their held-out parts measuring them, while vocadito, AAM
+and MDS only measure; a set not fetched yet says so.
 [Rip training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
@@ -93,14 +94,15 @@ them, while vocadito, AAM and MDS only measure; a set not fetched yet says so.
   take their notes from MusicNetEM, below. Credit for the recordings that train
   under a license asking it: John Garner (CC BY 3.0, through Musopen), and,
   non-commercial, Stefano Ligoratti (CC BY-NC 3.0), Oliver Colbentson (CC
-  BY-NC 3.0, through Musopen) and Shuwen Zhang (CC BY-NC 4.0). Paul Pitman's,
-  Musopen's, Kimiko Ishizaka's and Karine Gilanyan's are in the public
-  domain. Those under a copyleft license only measure: the Pandora Records
-  archive of Al Goldstein (<https://www.ibiblio.org/pandora/>, EFF Open
-  Audio License 1.0) for the Soni Ventorum Wind Quintet, Soni Ventorum,
-  Edward Auer, Roxana Pavel Goldstein, Neal O'Doan, William McColl and Scott
-  Goff, and John Michel and the Irrera Brothers (CC BY-SA 3.0, through
-  Musopen).
+  BY-NC 3.0, through Musopen), Shuwen Zhang (CC BY-NC 4.0) and, share-alike
+  too, Sayuri Yano (CC BY-NC-SA 3.0, through Musopen). Paul Pitman's,
+  Musopen's, Kimiko Ishizaka's, Karine Gilanyan's, Timothy Jones's and Chris
+  Borovas and Georgia Tsolaki's are in the public domain. Those under a
+  copyleft license only measure: the Pandora Records archive of Al Goldstein
+  (<https://www.ibiblio.org/pandora/>, EFF Open Audio License 1.0) for the
+  Soni Ventorum Wind Quintet, Soni Ventorum, Edward Auer, Roxana Pavel
+  Goldstein, Neal O'Doan, William McColl and Scott Goff, and John Michel and
+  the Irrera Brothers (CC BY-SA 3.0, through Musopen).
 - **The CocoChorales Dataset**, by Yusong Wu,
   <https://magenta.withgoogle.com/datasets/cocochorales>, CC BY 4.0,
   introduced in "The Chamber Ensemble Generator: Limitless High-Quality MIR
@@ -162,6 +164,21 @@ them, while vocadito, AAM and MDS only measure; a set not fetched yet says so.
   to be cited. Eleven players record ten chorales on thirteen wind instruments,
   each part alone, its notes and pitch annotated. Its parts train with them,
   some chorales and instruments held out to measure; its sheet music stays out.
+- **Annotated Hardanger Fiddle** v1.0, by Olivier Lartillot, Mats Sigvard
+  Johansson, Anders Elowsson, Lars Løberg Monstad and Mattias Cyvin,
+  <https://osf.io/935dq/>, CC BY 4.0, introduced in "A Dataset of Norwegian
+  Hardanger Fiddle Recordings with Precise Annotation of Note and Beat Onsets"
+  (Transactions of the International Society for Music Information Retrieval
+  6(1), 2023, doi:10.5334/tismir.139). Olav Luksengård Mjelva, Astrid Garmo and
+  Henrik Nordtun Gjertsen play Norwegian fiddle tunes, each in five moods, and
+  marked their own notes. Its takes with notes are to train, some held out to
+  measure; its remastered copies stay out.
+- **Expressive Solo Violin** v1, by Fábio José Muneratti Ortega,
+  <https://doi.org/10.5281/zenodo.5765676>, CC BY 4.0. A professional violinist
+  plays nine excerpts of Dvořák, Elgar and Granados, each flat, as usual and
+  exaggerated. Fifteen of the sixteen takes with notes are to train, some held
+  out to measure; the keys of seven of them are taken over from the same
+  excerpt's other take, note by note, each heard in the sound.
 - **The MDS Dataset** v1.0.0, by Lukáš Samuel Marták, Patricia Hu and Gerhard
   Widmer, <https://doi.org/10.5281/zenodo.17467279>, CC BY 4.0, introduced in
   "Sound and Music Biases in Deep Music Transcription Models: A Systematic
@@ -188,10 +205,11 @@ The sets below are non-commercial:
   Learning Research 162, pages 14918 to 14934), as its page asks to be cited.
   Notes for MusicNet's recordings, made anew: its scores aligned to the sound
   by a transcriber that learns from its own alignments. They label MusicNet's
-  string quartets, a cello sonata and four movements for violin alone, each
-  start moved 16 ms later, half a step of the grid they stand on, their ends as
-  written, loose among several players. What they hold of MusicNet's test
-  recordings never trains.
+  string quartets, a cello sonata, movements of three violin sonatas and four
+  for violin alone, each start moved 16 ms later, half a step of the grid they
+  stand on, in the quartets and the violin sonatas each as long as MusicNet's own
+  label has it, its end loose. What they hold of MusicNet's test recordings never
+  trains.
 - **RWC Music Database**, by Masataka Goto, Stefan Balke and Meinard Müller,
   <https://doi.org/10.5281/zenodo.18656623>, CC BY-NC 4.0, non-commercial,
   introduced in "RWC Music Database: Popular, Classical, and Jazz Music

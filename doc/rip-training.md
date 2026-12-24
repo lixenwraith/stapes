@@ -14,9 +14,9 @@ the reasoning.
 2. Each training step draws 8 windows of 512 frames, 5.9 s each (§8).
 3. A window's frames may be changed in place, as §6 lists, then become the input
    planes (§4).
-4. A window's events and its loop's beats become per-frame targets for the 17 heads,
+4. A window's events and its loop's beats become per-frame targets for the 20 heads,
    and a notes model's cents head and those of what plays each pitch (§5).
-5. The frame model turns frames into 410 numbers a frame, and the losses train it (§7, §8).
+5. The frame model turns frames into 413 numbers a frame, and the losses train it (§7, §8).
 6. The best step is written as a weight file (§9).
 7. At a rip, Go computes the same planes, runs the file and hands the heads to the
    decoders (§10).
@@ -1453,16 +1453,16 @@ the same numbers in Go. The shapes through a window, with B the batch:
 input          B x 512 x 632                 the two planes in dB, 316 values each
 input layer    B x 512 x 256
 4 blocks       B x 512 x 256                 pre-norm attention and feed-forward 1024
-norm, output   B x 512 x 410                 raw scores
+norm, output   B x 512 x 413                 raw scores
 ```
 
 Attention has 8 heads and looks 64 frames (0.74 s) either side, in every block. There
 are no position embeddings: each head subtracts a slope of `2^(-8(h+1)/8)` per frame of
 distance from its scores (ALiBi), so a window of any length works.
 
-The 3,426,970 weights: 162,048 in the input layer, 789,760 in each block, 512 in the
-final norm, 105,370 in the output layer, 2,313 of them the family head's, 514 the beat's
-and the downbeat's, 514 the struck heads' and 771 a kit's pieces'.
+The 3,427,741 weights: 162,048 in the input layer, 789,760 in each block, 512 in the
+final norm, 106,141 in the output layer, 2,313 of them the family head's, 514 the beat's
+and the downbeat's, 514 the struck heads', 771 a kit's pieces' and 771 its cymbals'.
 
 That is the model `train.py` builds with no flag for its shape. `--pcen` gives it the
 two PCEN planes after the two in dB, 1,264 inputs and 161,792 weights more in the input
@@ -1486,19 +1486,19 @@ input layer, the rest as above; of the two planes in dB alone it has 288 fewer, 
 `--block-conv 15` puts a Conformer's convolution in each block after its attention, as
 transformer's format states it: a norm, a 1x1 to twice the width, its first half times
 the sigmoid of its second, a depthwise convolution over 15 frames, a norm, a swish and a
-1x1, added back. That is 202,496 weights a block, 4,236,954 in all, and a stream's reach
+1x1, added back. That is 202,496 weights a block, 4,237,725 in all, and a stream's reach
 seven frames a block further, 284. Its norms are over the width, the model's own: a batch
 norm's running figures would move with the kinds of sound a pass's batches hold, and a
 probe holds every output but its heads' to the bit. `--gate gelu` makes each block's
 feed-forward GeGLU: `ff1` twice `--ffn` wide, its first half times the GELU of its second;
-`--ffn 682` gives 3,426,282 weights, 688 fewer than the plain's. Such a model trains from no
+`--ffn 682` gives 3,427,053 weights, 688 fewer than the plain's. Such a model trains from no
 weights: `--init` and `--checkpoint` refuse a start whose blocks lack the run's
-convolution or gate. The rip's frame models train with both, 4,236,266 weights at
+convolution or gate. The rip's frame models train with both, 4,237,037 weights at
 `--block-conv 15 --gate gelu --ffn 682` (`BLOCK_CONV=15 GATE=gelu FFN=682` to
 `pipeline.sh`), as their reading by kind kept them ([§11](#a-blocks-convolution-and-gate)),
-4,235,495 without a kit's pieces.
+4,236,266 without a kit's cymbals and 4,235,495 without its pieces either.
 
-The 410 outputs, in the order the file lists the heads:
+The 413 outputs, in the order the file lists the heads:
 
 ```
 offset    size  head       read as
@@ -1519,6 +1519,9 @@ offset    size  head       read as
 407         1   tom        sigmoid: a recorded kit's tom struck within a frame, at a head or a rim
 408         1   hat        sigmoid: its hihat, closed, pedaled or open
 409         1   cymbal     sigmoid: its ride, the bell too, or a crash
+410         1   crash      sigmoid: the cymbal struck a crash
+411         1   ride       sigmoid: a ride, at its bow or its edge
+412         1   bell       sigmoid: the ride's bell
 ```
 
 Every model's pitches are the piano's 88 keys, MIDI 21 to 108. A file the trainer
@@ -1712,11 +1715,13 @@ A kit's pieces are the frame model's too: which of a recorded kit's tom, hihat a
 was struck, a head each, its keys `PIECES` in `ripmodels.py`. Three, as six told apart less:
 read on E-GMD's test takes, six heads named the open hat right 0.183, taken for the closed
 one, and the crash 0.250, and three name the hat 0.822 and the cymbal 0.729 (the README's
-readings); a snare's rim and cross-stick are the snare line's. They are asked as the struck
-head is, at its weight, but only where a label names its hits' keys (§5), and weigh in the
-total as one head, their mean, as the drums' three lines are in theirs. Audio reads them
-(§10), but they stay out of `decoders`; `--probe pieces` trains the three alone on a model
-grown them, every other weight held to the bit.
+readings); a snare's rim and cross-stick are the snare line's. A cymbal's key names which
+cymbal beside its piece, `CYMBALS`: a crash, a ride or the ride's bell, a head each. They
+are asked as the struck head is, at its weight, but only where a label names its hits'
+keys (§5), and weigh in the total as two heads, the pieces' mean and the cymbals', as the
+drums' three lines are in theirs. Audio reads them (§10), but they stay out of `decoders`;
+`--probe pieces` trains the six alone on a model grown them, every other weight held to
+the bit.
 
 The beat and the downbeat are the onset head's kind of loss with one difference: no
 weight. Audio reads the two by their level, as posteriors: the tempo from how the beat
@@ -1767,12 +1772,12 @@ struck's peaks N a minute`, which a head that hears no strike there keeps near 0
 that says nowhere how hard gives no `struckvel` loss.
 
 A model with a kit's pieces then gives, last, `hits, found, named right, names' F1:` and for
-each of the drums' three lines and the three pieces that has a hit asked its name, its hits,
-the share of them the struck head finds, the share its own head names, each a peak at
-`STRUCK_BAR` or over within four frames as above (`peaks` a column apart), and its own head's
-F1: a line on every loop but a drawn kit's, a piece where a label names its hits' keys. A
-corpus whose labels name none gives the pieces no loss and no figure, as `struckvel` none
-where no velocity is known.
+each of the drums' three lines, the three pieces and the three cymbals that has a hit asked
+its name, its hits, the share of them the struck head finds, the share its own head names,
+each a peak at `STRUCK_BAR` or over within four frames as above (`peaks` a column apart),
+and its own head's F1: a line on every loop but a drawn kit's, a piece and a cymbal where a
+label names its hits' keys. A corpus whose labels name none gives them no loss and no
+figure, as `struckvel` none where no velocity is known.
 
 Over loops of placed starts, held out or `--validate`'s, either model's lines then
 give `placed starts' F1 ... within R frames, their strikes' ...`: the onset head's
@@ -1985,20 +1990,21 @@ format](https://github.com/lixenwraith/transformer/blob/main/doc/format.md) is t
 contract. All numbers are little-endian. An FNV-1a 64 of every byte before it ends the
 file. The checksum catches damage, not tampering. A file only ever holds numbers, and
 `Load` checks its shape against its tensors. The trainer writes version 6: a `kind` word
-after the version, 0 for the frame model, seventeen heads, `beat`, `downbeat`, `struck`
-and `struckvel` of one value each after `family` and a kit's three pieces of one value
-each after them, an `out.weight` of 410 x 256 (fourteen and 407 x 256 in a file of no
-pieces), and after the heads the constants it states, a count and for each a name and a
-float32: one, `layout`, the layout of the frames it hears, 1 (audio's
-`ripmodels.Layout`, §2). Audio refuses a file of another layout, or of none, by name,
-and so do the trainer's `--init` and `average.py`; it loads a frame model that holds
-`FrameSpec`'s heads by name wherever its file lays them, reads a kit's three pieces
-where a file gives all three (from v0.58.1, `HeadTom`, `HeadHat`, `HeadCymbal`), and
-reads nothing of a head it does not know. A frame model with a block's convolution or a
-gate writes version 7, the kernel and the gate (0 none, 1 GeGLU) after the towers, each
-block's `conv.ln1`, `conv.up`, `conv.depth`, `conv.ln2` and `conv.down` after its
-attention's and, with the gate, an `ff1` of twice `--ffn`, which needs transformer
-v0.9.0; one of neither writes 6, the bytes it did before.
+after the version, 0 for the frame model, twenty heads, `beat`, `downbeat`, `struck` and
+`struckvel` of one value each after `family` and a kit's three pieces and three cymbals
+of one value each after them, an `out.weight` of 413 x 256 (seventeen and 410 x 256 in a
+file of no cymbals, fourteen and 407 x 256 in one of no pieces), and after the heads the
+constants it states, a count and for each a name and a float32: one, `layout`, the
+layout of the frames it hears, 1 (audio's `ripmodels.Layout`, §2). Audio refuses a file
+of another layout, or of none, by name, and so do the trainer's `--init` and
+`average.py`; it loads a frame model that holds `FrameSpec`'s heads by name wherever its
+file lays them, reads a kit's three pieces where a file gives all three (from v0.58.1,
+`HeadTom`, `HeadHat`, `HeadCymbal`), and reads nothing of a head it does not know. A
+frame model with a block's convolution or a gate writes version 7, the kernel and the
+gate (0 none, 1 GeGLU) after the towers, each block's `conv.ln1`, `conv.up`,
+`conv.depth`, `conv.ln2` and `conv.down` after its attention's and, with the gate, an
+`ff1` of twice `--ffn`, which needs transformer v0.9.0; one of neither writes 6, the
+bytes it did before.
 
 `--pitchnet` writes the same version, whose `kind` word, 1, makes the notes model
 transformer's cell net. Its sizes follow, from `bins` to the frame path's dilation and

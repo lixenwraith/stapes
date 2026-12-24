@@ -312,7 +312,7 @@ func TestAScoreIsOfferedOnlyWhatAScoreCanDo(t *testing.T) {
 	if scr := screenOf(a); a.promptLabel != "rip score.mid as: " || !strings.Contains(scr, "name [bars] [nodrums] · a score's tempo, meter and lead are its own") {
 		t.Fatalf("a score's line %q:\n%s", a.promptLabel, scr)
 	}
-	for _, w := range []string{"bpm 90", "meter 3/4", "lead high"} {
+	for _, w := range []string{"bpm 90", "meter 3/4", "lead high", "frames kept"} {
 		a.editField.SetValue("score " + w)
 		press(a, terminal.KeyEnter, 0)
 		if a.busy != "" || a.mode != modePrompt || !strings.Contains(logOf(a), "a MIDI file's lines, tempo and meter are its own; "+strings.Fields(w)[0]+" is for a recording") {
@@ -483,21 +483,25 @@ func TestARipsLineSaysWhatItTakesAndRefusesAWordInRipsWords(t *testing.T) {
 			t.Errorf("%q: busy %q, mode %d, the line on %q; want %q over it:\n%s", c.typed, a.busy, a.mode, a.editField.Value(), c.why, scr)
 		}
 	}
-	line, over, err := a.s.ripLineOf(wav, " take  2 lead high bpm 90 nodrums meter 3/4", "")
-	if want := "rip " + wav + " take 2 nodrums bpm 90 meter 3/4 lead high"; err != nil || line != want || over != "" {
+	line, over, err := a.s.ripLineOf(wav, ` take  2 lead high frames "my frames" bpm 90 nodrums meter 3/4`, "")
+	if want := "rip " + wav + ` take 2 nodrums bpm 90 meter 3/4 lead high frames "my frames"`; err != nil || line != want || over != "" {
 		t.Errorf("the words that stand made %q over %q (%v), want %q", line, over, err, want)
 	}
 }
 
 // TestRipRefusesAWordLeftOver: rip names a word that is none of its own in
-// place of ripping without it, on a rip's line and on the command line alike.
+// place of ripping without it, on a rip's line and on the command line alike; on
+// the line a '#' no quote holds is such a word, where the command line's is a comment.
 func TestRipRefusesAWordLeftOver(t *testing.T) {
 	a := newApp(t, 100, 30)
 	wav := filepath.Join(t.TempDir(), "loop.wav")
 	sparseWAV(t, wav, 44100, 1, 5)
-	const why = `rip: "nodrum" is none of its words: bars first, then nodrums, bpm <n>, meter <n/d>, lead <rule>, again`
+	const why = `rip: "nodrum" is none of its words: bars first, then nodrums, bpm <n>, meter <n/d>, lead <rule>, frames <dir>, again`
 	if _, _, err := a.s.ripLineOf(wav, "loop 2 nodrum", ""); err == nil || err.Error() != why {
 		t.Errorf("a rip's line with a word left over: %v", err)
+	}
+	if _, _, err := a.s.ripLineOf(wav, "loop 2 #90", ""); err == nil || err.Error() != strings.Replace(why, "nodrum", "#90", 1) {
+		t.Errorf("a rip's line with a '#' left over: %v", err)
 	}
 	if err := Execute(a.s, "rip "+wav+" loop 2 nodrum bpm 90"); err == nil || err.Error() != why || a.s.rips["loop"] != nil {
 		t.Errorf("rip with a word left over: %v", err)

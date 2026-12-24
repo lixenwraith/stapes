@@ -292,7 +292,14 @@ Over the library's rip (library
   hits, but under such a family only at 49.1 hits a minute or more, `kindDrums`),
   and ripped again under its kind's set, with no drums where the family
   overruled the hits (`readKind`, `dropDrums`, as `rip ... nodrums`), the model
-  hearing it once (`Session.hear`). It hears with
+  hearing it once (`Session.hear`), or not at all where `rip ... frames <dir>`
+  finds its frames kept in the folder: `tune ... truth`'s and `rows`' own, by the
+  same name (`framesFile`), so the rip is the one a hearing gives, and a recording
+  or models the folder does not hold are heard and kept there: 300 recordings of
+  20 s took 43 minutes of a core heard and 3.6 read back, their transcripts the
+  same files. One longer than the twenty minutes a rip hears is heard each time
+  (`keptFile`), as `rip` cuts it before its rate is changed and a list's take
+  after. It hears with
   the root's `ripframe.bin`, and the notes from its `ripnotes.bin` when that is
   there, which `tool/rip-train` trains on loops stapes exports (`corpus`); `render` writes what the slots hold to a WAV through
   `RenderMusic`, so an estimate is heard without a device. The root's

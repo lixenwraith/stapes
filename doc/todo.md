@@ -1000,7 +1000,11 @@ tapped and who plays the notes, with their undo; what is owed of them: a tap
 is read as it is pressed less a mixer period, so the device's own latency is
 still in it, which the engine could say and the pass take off; the player's doubt is measured on the front
 end's word that it is unsure, checked here on made-up rips alone, and wants a
-listen on a real rip with the models.
+listen on a real rip with the models; the beat's doubt, held to the rip's own
+phase, flags 2 of 18 steady test loops and finds a shifted span on 1 of 18, so
+it wants a listen on real rips too. A rip's record is kept as its patterns are
+saved and brings it back whole, but not the undo of the session that made it,
+and a record stays in the root's `rips` folder after its patterns are gone.
 
 ### Stop every long verb
 

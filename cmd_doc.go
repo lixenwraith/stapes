@@ -652,7 +652,11 @@ func (s *Session) hear(file string, o ripOpts) (*ripped, error) {
 	if o.bpm > 0 { // the tempo the listener knows; the bar line is still decoded
 		grid = &audio.RipGrid{BPM: o.bpm, Downbeat: -1}
 	}
-	return s.hearSamples(file, x, rate, channels, grid, o.meter, kept)
+	rp, err := s.hearSamples(file, x, rate, channels, grid, o.meter, kept)
+	if rp != nil {
+		rp.sum = sum
+	}
+	return rp, err
 }
 
 // keptFile is the file dir keeps a recording's frames in through the loaded models,

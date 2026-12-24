@@ -138,6 +138,7 @@ func passBeat(s *Session, name string, rp *ripped, from, to int, words []string)
 	if err != nil {
 		return nil, ripPass{}, err
 	}
+	next.sum = rp.sum
 	says := fmt.Sprintf("the beat as tapped, %s", plural(len(taps), "tap"))
 	if filled > 0 {
 		says += fmt.Sprintf(", %d filled in", filled)

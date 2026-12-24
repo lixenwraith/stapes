@@ -103,8 +103,11 @@ type ripped struct {
 	// asks before it rips over a hand edit to
 	wrote map[string]*audio.PatternDef
 	// passes are the listener's passes this rip was given, in the order given;
-	// a rip again under other words is given none
+	// a rip again under other words is given those it can take (passAgain)
 	passes []ripPass
+	// sum is the recording's checksum as it was read, which a record of the rip
+	// keeps to know the file again; zero for a score
+	sum [32]byte
 }
 
 // seconds is how long the rip runs: its recording's length, or a score's last

@@ -709,6 +709,9 @@ func (a *tuiApp) showRip(name string) {
 
 // openRip shows Rip on that rip, the keys in it
 func (a *tuiApp) openRip(name string) {
+	if a.s.rips[name] == nil && a.s.hasRipRecord(name) {
+		a.exec("reopen " + name) // its record brings it back whole; refused, it opens as an earlier session's
+	}
 	a.showRip(name)
 	a.view, a.ripOpen = viewRip, true
 }
@@ -765,7 +768,7 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 			fmt.Fprintf(a.log, "%s was ripped in an earlier session: enter goes into it, and 0 there rips it again\n", names[at])
 		}
 	case ev.Key == terminal.KeyEnter && at < len(names):
-		a.ripOpen = true
+		a.openRip(names[at])
 	case ev.Key == terminal.KeyEnter:
 		a.openFiles()
 	case ev.Key == terminal.KeyLeft || r == 'h':
@@ -1943,6 +1946,8 @@ func (a *tuiApp) ripLine() (string, color.RGB) {
 	switch rp := a.s.rips[name]; {
 	case at == len(names):
 		return "enter picks a recording or a score to rip, in the files", th.Fg
+	case !a.ripOpen && rp == nil && a.s.hasRipRecord(name):
+		return "enter brings back " + name + " from its record, as it was left", th.Fg
 	case !a.ripOpen && rp == nil:
 		return "enter goes into " + name + ", ripped in an earlier session: 0 there rips it again", th.Fg
 	case !a.ripOpen:

@@ -566,10 +566,18 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   second heard, twice the heap's peak measured, beside the file and its
   samples); a long verb that panics says so in words while the session goes
   on.
-- After a restart, a rip's patterns and song are in the documents, its
-  transcript and recording gone with the session: the view says so, and `0`
-  asks the line for the recording `compress` named in the song's `desc`
-  (`ripDesc`, `ripFrom`).
+- After a restart, a rip's patterns and song are in the documents. Saving the
+  patterns keeps a record of each rip of the session (`keepRipRecords`,
+  riprecord.go) in the root's `rips` folder, a JSON file a rip: its file and
+  the recording's checksum, its words, the rip, each line's voice as heard and
+  its passes. `reopen <name>` (`cmdReopen`), and Rip when it opens the rip,
+  bring it back whole from that record, the recording read again, with no rip
+  run and the documents as they are; a recording gone or changed since, known
+  by its checksum, or a record of another version (`ripRecordVersion`), is
+  refused and the rip stays an earlier session's. With no record the view says
+  the transcript and recording went with the session, and `0` asks the line
+  for the recording `compress` named in the song's `desc` (`ripDesc`,
+  `ripFrom`).
 - `pass` gives a rip of this session a listener's pass over a span of its
   bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
   patterns written again as `rip ... again` writes them (`takeRip`) and the

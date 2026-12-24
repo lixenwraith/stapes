@@ -2851,12 +2851,12 @@ class TheMixes(unittest.TestCase):
         self.assertEqual(self.digest(out, corpus), TODAYS_MIXES)
 
     def test_a_letter_twice_lays_two_of_a_kind(self):
-        """A combo that holds a letter twice lays two singers, no part holding takes of both, or two takes of a guitar, the
-        second's notes numbered in the mix's own label; every note of both stands in the label stapes writes, a key both hold
-        at once included, and two guitars laid free of each other leave a mix no beats."""
+        """A combo that holds a letter twice lays two singers, each from a start of their own and no part holding takes of both,
+        or two takes of a guitar, the second's notes numbered in the mix's own label; every note of both stands in the label
+        stapes writes, a key both hold at once included, and two guitars laid free of each other leave a mix no beats."""
         corpus = self.run_main("corpus", "twice", "--mixes", "16", "--combos", "gkvv,ggk,vv,ggvv", "--stapes", self.stapes(), "--seed", "3")
         pitched = lambda events: sorted((e["frame"], e["end"], e["midi"]) for e in events if e["midi"] > 0)
-        seen = set()
+        seen, starts = set(), []
         for lab, own in self.loops(corpus):
             parts = own["mix"]["parts"]
             kinds = [p["part"] for p in parts]
@@ -2867,6 +2867,8 @@ class TheMixes(unittest.TestCase):
             for kind in {k for k in kinds if kinds.count(k) > 1}:
                 two = [p["takes"] for p in parts if p["part"] == kind]
                 who = [{os.path.basename(t["wav"])[:2] for t in takes} for takes in two]  # a singer, or a guitar's take
+                if kind == "voice":
+                    starts.append([takes[0]["at"] for takes in two])
                 with self.subTest(mix=lab["source"], kind=kind):
                     self.assertEqual([len(w) for w in who], [1, 1])
                     self.assertNotEqual(*who)
@@ -2875,6 +2877,7 @@ class TheMixes(unittest.TestCase):
                                 for e in self.read(t["label"])["events"] if t["from"] <= e["frame"] < t["from"] + t["frames"]]
                         self.assertEqual(pitched(mine), pitched(e for e in own["events"] if (e["instr"], e.get("nth", 1)) == (kind, nth)))
         self.assertEqual(seen, {"guitar kit voice voice", "guitar guitar kit", "voice voice", "guitar guitar voice voice"})
+        self.assertTrue(any(first != second for first, second in starts))
 
     def test_a_second_singer_plays_throughout_too(self):
         """A second singer whose takes end long before the cut does is named as the one who stops, and a corpus draws such a

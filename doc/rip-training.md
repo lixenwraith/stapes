@@ -159,6 +159,11 @@ An event's fields:
   an overlap's instruments share their part's name.
 - `instr`: a rendered loop's, what it sounds on: the engine's instrument (`piano`,
   `kick`), or the recorded instrument's name in NSynth (`guitar_acoustic_002`).
+- `nth`: in the label a mix keeps of its own (`mixes/` beside the loops of `mixes.py
+  corpus`), whose `instr` is a note's part: 2 on the notes of the second of two of a
+  kind, which a letter that stands twice in `--combos` lays (`gkvv` two singers, `ggk`
+  two guitars), absent on every other. A loop's label has neither field, so it does
+  not tell the two apart.
 - `piece`: a strike of a loop's kit, its piece's number in the loop's `kit`; it names
   no `instr`, the drum it sounded on being no part of what was struck.
 - `key`: a recorded kit's hit, its key in its MIDI file, of a line or of none: what

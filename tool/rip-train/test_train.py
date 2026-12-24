@@ -2828,6 +2828,87 @@ class TheMixes(unittest.TestCase):
         corpus = self.run_main("corpus", "today-corpus", "--mixes", "12", "--batch", "5", "--seed", "3")
         self.assertEqual(self.digest(out, corpus), TODAYS_MIXES)
 
+    def test_a_letter_twice_lays_two_of_a_kind(self):
+        """A combo that holds a letter twice lays two singers, no part holding takes of both, or two takes of a guitar, the
+        second's notes numbered in the mix's own label; every note of both stands in the label stapes writes, a key both hold
+        at once included, and two guitars laid free of each other leave a mix no beats."""
+        corpus = self.run_main("corpus", "twice", "--mixes", "16", "--combos", "gkvv,ggk,vv,ggvv", "--stapes", self.stapes(), "--seed", "3")
+        pitched = lambda events: sorted((e["frame"], e["end"], e["midi"]) for e in events if e["midi"] > 0)
+        seen = set()
+        for lab, own in self.loops(corpus):
+            parts = own["mix"]["parts"]
+            kinds = [p["part"] for p in parts]
+            seen.add(" ".join(kinds))
+            with self.subTest(mix=lab["source"]):
+                self.assertEqual(pitched(lab["events"]), pitched(own["events"]))
+                self.assertEqual("beats" in own, kinds == ["guitar", "kit", "voice", "voice"] and own["mix"]["laid"] == "time")
+            for kind in {k for k in kinds if kinds.count(k) > 1}:
+                two = [p["takes"] for p in parts if p["part"] == kind]
+                who = [{os.path.basename(t["wav"])[:2] for t in takes} for takes in two]  # a singer, or a guitar's take
+                with self.subTest(mix=lab["source"], kind=kind):
+                    self.assertEqual([len(w) for w in who], [1, 1])
+                    self.assertNotEqual(*who)
+                    for nth, takes in enumerate(two, 1):
+                        mine = [dict(e, frame=e["frame"] - t["from"] + t["at"], end=e["end"] - t["from"] + t["at"]) for t in takes
+                                for e in self.read(t["label"])["events"] if t["from"] <= e["frame"] < t["from"] + t["frames"]]
+                        self.assertEqual(pitched(mine), pitched(e for e in own["events"] if (e["instr"], e.get("nth", 1)) == (kind, nth)))
+        self.assertEqual(seen, {"guitar kit voice voice", "guitar guitar kit", "voice voice", "guitar guitar voice voice"})
+
+    def test_a_second_singer_plays_throughout_too(self):
+        """A second singer whose takes end long before the cut does is named as the one who stops, and a corpus draws such a
+        mix again."""
+        d = self.dir.name
+        with open(f"{d}/voice.tsv") as f, open(f"{d}/brief-singer.tsv", "w") as out:
+            out.write("".join(f.readlines()[:4]))  # one singer's three takes and one of another's
+        pool = mixes.takes(f"{d}/brief-singer.tsv")
+        drawn = mixes.draw("brief", random.Random(3), None, None, pool, mixes.SPREAD, mixes.UNDER, 8.0, 8.0)
+        self.assertEqual({p: {t.singer for t, *_ in segs} for p, segs in drawn.parts.items()}, {"v": {"s0"}, "v2": {"s1"}})
+        self.assertRegex(mixes.absent(drawn, "vv"), r"^voice 2 stops \d+\.\d s$")
+        self.assertIsNone(mixes.absent(drawn, "v"))
+        corpus = self.run_main("corpus", "brief", "--voice", f"{d}/brief-singer.tsv", "--mixes", "8", "--combos", "vv", "--seed", "3")
+        parts = self.parts(corpus)
+        self.assertEqual([part for _, part, _ in parts], ["voice"] * 16)
+        for cut, _, takes in parts:
+            self.assertLess((cut - max(t["at"] + t["frames"] for t in takes)) * mixes.FRAME, mixes.EDGE)
+        self.assertRegex(self.said, r"[1-9]\d* drawn again and 0 refused by this run\n$")
+
+    def test_each_of_two_guitars_is_heard_as_a_sound_of_its_own(self):
+        """Where a guitar take has another recording, each of two guitars is heard as its own or as the other, drawn apart."""
+        corpus = self.run_main("corpus", "two-sounds", "--sound", f"pickup={self.dir.name}/guitar.tsv", "--mixes", "16", "--combos", "gg", "--seed", "3")
+        labels = [self.read(os.path.join(corpus, "mixes", f)) for f in os.listdir(os.path.join(corpus, "mixes")) if f.endswith(".json")]
+        self.assertEqual({tuple(p.get("sound") for p in lab["mix"]["parts"]) for lab in labels}, set(itertools.product((None, "pickup"), repeat=2)))
+
+    def test_two_of_a_kind_a_list_does_not_hold_are_refused(self):
+        """Two singers of a list that holds one, two guitars of a list of one take and two kits stop a run with nothing written."""
+        d = self.dir.name
+        for part, lines in (("voice", 3), ("guitar", 1)):
+            with open(f"{d}/{part}.tsv") as f, open(f"{d}/one-{part}.tsv", "w") as out:
+                out.write("".join(f.readlines()[:lines]))
+        for combo, words, why in (("vv", ("--voice", f"{d}/one-voice.tsv"), "2 of voice, and its list holds 1 singer(s)"),
+                                  ("ggk", ("--guitar", f"{d}/one-guitar.tsv"), "2 of guitar, and its list holds 1 recording(s)"), ("gkk", (), "a mix holds one kit")):
+            with self.subTest(combo=combo):
+                with self.assertRaises(SystemExit) as stopped:
+                    self.run_main("corpus", f"none-{combo}", "--mixes", "2", "--combos", f"gk,{combo}", *words)
+                self.assertEqual(str(stopped.exception), f"--combos {combo}: {why}")
+                self.assertFalse(os.path.exists(f"{d}/none-{combo}"))
+
+    def test_a_take_a_list_names_twice_is_never_two_of_a_kind(self):
+        """A list that weighs a take by a second line gives a mix of two guitars two recordings, never that take as both, and one
+        whose every line names one recording holds one: two of it are refused."""
+        d = self.dir.name
+        with open(f"{d}/guitar.tsv") as f:
+            one, other = f.readlines()
+        for name, lines in (("weighed", (one, one, other)), ("one-recording", (one, one))):
+            with open(f"{d}/{name}.tsv", "w") as f:
+                f.write("".join(lines))
+        parts = self.parts(self.run_main("corpus", "weighed", "--guitar", f"{d}/weighed.tsv", "--mixes", "24", "--combos", "gg", "--seed", "3"))
+        self.assertEqual(len(parts), 48)
+        for (*_, first), (*_, second) in zip(parts[::2], parts[1::2]):
+            self.assertEqual({os.path.basename(t["wav"]) for t in first + second}, {"g1.wav", "g2.wav"})
+        with self.assertRaises(SystemExit) as stopped:
+            self.run_main("corpus", "one-recording", "--guitar", f"{d}/one-recording.tsv", "--mixes", "2", "--combos", "gg")
+        self.assertEqual(str(stopped.exception), "--combos gg: 2 of guitar, and its list holds 1 recording(s)")
+
     def test_every_cut_begins_where_nothing_of_its_take_still_sounds(self):
         """Every part's cut but a singer's lies within its take and begins on a frame that no note of the take sounds
         across, by their ends, and no hit was struck within STRUCK frames before: a guitar, a kit in time and free, a

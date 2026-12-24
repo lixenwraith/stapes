@@ -118,12 +118,15 @@ flowchart TD
      under E3), as hard as it was struck, and last while the pitch sounds or
      until it is let go, any number at once, a pitch as many as it is let go;
      a strike starts none where its pitch never sounds, where it is a stronger
-     strike's partial, within `strike_gap` of the pitch's last, or under
-     `strike_again` on a pitch still ringing, and the bass line's own path adds
-     notes where no strike sounds.
+     strike's partial, within `strike_gap` of the start of the pitch's last
+     note, or under `strike_again` on a pitch still ringing, a pitch struck
+     twice within `min_note` is one note, from the surer strike, and the bass
+     line's own path adds notes where no strike sounds.
      With the cents head a note's sound is followed frame by frame across
      cells (`glides`): two cells naming one frequency within the errors the
-     head states are one sound, a step that lands cuts it, and a glide stays
+     head states are one sound; it rests where its pitch moves less than a
+     slide would move it, so a note that wavers keeps its pitch; a rest most of
+     a semitone from the last, a step that lands, cuts it, and a glide stays
      one note with its bend. Without strikes, as from the analysis, the notes
      are paths through the salience, the melody register as two lines at once
      and the bass up to A3.
@@ -494,8 +497,8 @@ and the checkpoint earn their keep.
      voices, holds within that part and is never carried across a boundary
      into a part it has nothing to do with.
    - A corpus or a fit takes the engine's generated parts and mixes, the
-     public-domain scores it renders and the sets the [credits](../CREDITS.md)
-     list as training; those they list as measuring only measure. A round's
+     public-domain scores it renders and recorded sets whose license lets them;
+     those the [credits](../CREDITS.md) list as measuring only measure. A round's
      notes name every collection it took, for the credits. Code alone, a thread
      each, in parallel:
    - **Notes by pitch and onset, and the search under a guard**, landed.

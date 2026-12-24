@@ -2,7 +2,8 @@
 """stages.py <reading>...: where a mixes reading loses and adds its notes, summed over the list.
 
 A reading is its folder beside its list (fit/logs/mixes-*.log). For each row of the table's notes whatever parts the list
-holds (a guitar's and its sounds', a piano's, sung; each read on its part's own label, in table.py's order): the notes lost
+holds (a guitar's and its sounds', a piano's, sung; each read on its part's own label, in table.py's order), then for every
+other company the list holds, a band's or two of a kind, in the list's own order: the notes lost
 by the stage that lost them, those lost at the strikes by their cause (no strike near: the notes model proposed none; under
 its bar, while its pitch rings, inside its pitch's note: a strike was proposed and refused), and the notes added by stage.
 A mix read against one part's label counts the other parts' notes as added, not false. Reads tool/rip-train/table.py as
@@ -19,11 +20,14 @@ for folder in sys.argv[1:] or sys.exit(__doc__):
     if not logs:
         sys.exit(f"{folder}: no fit/logs/mixes-*.log")
     lost, cause, added = (collections.defaultdict(collections.Counter) for _ in range(3))
+    others = []
     for line in open(logs[0], errors="replace"):
-        m = re.match(r"^([^|]+)\|[^|]+\|\w+: (lost|added) (\d+)(.*)$", line)
-        if not m or m.group(1) not in ROWS:
+        m = re.match(r"^([^|]+)\|[^:]*: (lost|added) (\d+)(.*)$", line)
+        if not m:
             continue
         c, what, n, rest = m.groups()
+        if c not in ROWS and c not in others:
+            others.append(c)
         rest = rest.replace(", before and after", "")
         tgt = lost if what == "lost" else added
         tgt[c]["all"] += int(n)
@@ -35,5 +39,5 @@ for folder in sys.argv[1:] or sys.exit(__doc__):
             cause[c][name.strip()] += int(k)
     say = lambda d: ", ".join(f"{k} {v}" for k, v in d.most_common())
     print(os.path.basename(folder.rstrip("/")))
-    for c in (c for c in ROWS if c in lost or c in added):
+    for c in (c for c in (*ROWS, *others) if c in lost or c in added):
         print(f"  {c:6} lost   {say(lost[c])}\n  {'':6}   at the strikes: {say(cause[c])}\n  {'':6} added  {say(added[c])}")

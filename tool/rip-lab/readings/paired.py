@@ -21,7 +21,8 @@ import table as T  # noqa: E402
 NEEDS = {"hits found": "by drum", "found where it sounds": "sounding found", "on its own line": "own", "on their own line": "own",
          "changed": "own", "heard a minute": "kinds", "read as drums": "kinds"}
 NEEDS |= {k: "unsaid" for k in T.UNSAID_KINDS} | {b: "loud" for b in T.LOUD_BANDS} | {d: "by drum" for d in T.DRUMS} | {f"{d} a minute": "by drum" for d in T.DRUMS}
-SAID = {"by drum": "count by drum", "unsaid": "false notes by cause", "sounding found": "notes found where they sound", "loud": "notes found by loudness",
+NEEDS |= {f: "by cymbal" for c in T.CYMBALS for f in (f"{c} found", f"named {c}, right")} | {f"{n}, on its line": "own" for n in T.PLAYERS}
+SAID = {"by drum": "count by drum", "by cymbal": "count by kind of cymbal", "unsaid": "false notes by cause", "sounding found": "notes found where they sound", "loud": "notes found by loudness",
         "own": "notes on their own line", "kinds": "kinds heard"}
 
 
@@ -31,6 +32,14 @@ def reading(folder: str) -> tuple[str, str]:
     if not logs or not os.path.exists(lst):
         raise SystemExit(f"{folder}: no fit/logs/mixes-*.log or fit/lists/mixes.tsv")
     return lst, logs[0]
+
+
+def shown(name: str, whole: str) -> str:
+    """a row's name in its column of 28: a band's too long for it by its condition's letters, or two would read alike"""
+    if len(name) > 28 and whole not in T.FIXED:
+        for letters in (whole, whole.replace("k", "")):  # a kit's row names the rest of its band
+            name = name.replace(T.company(letters), letters)
+    return name[:28]
 
 
 def main() -> None:
@@ -45,7 +54,7 @@ def main() -> None:
     timed = {T.MIX.match(c).group(2) for c in A if c.endswith("|time")}
     print(f"{names[0]} to {names[1]}: {len(draws)} draws, each difference ± half the 95% range of it "
           f"over the same recordings drawn again together; said where over twice that")
-    for title, _, figs, rows in T.BLOCKS:
+    for title, _, figs, rows in T.rows_of([*A, *B]):
         for name, part, whole in rows:
             def pairs(C):
                 at = lambda what, d: next((C[c] for c in C if c.startswith(f"{what}|{d}|")), None)
@@ -72,7 +81,7 @@ def main() -> None:
                 va, vb, half = sa[:, 0].sum() / sa[:, 1].sum(), sb[:, 0].sum() / sb[:, 1].sum(), (hi - lo) / 2
                 d = vb - va
                 said = "" if not abs(d) > 2 * half else ("  rose" if d > 0 else "  fell") + ("" if (d > 0) == good else " (worse)")
-                print(f"  {title[:34]:<34} {name[:28]:<28} {f[:22]:<22} {va:9.{places}f} {vb:9.{places}f}  {d:+9.{places}f} ± {half:.{places}f}{said}")
+                print(f"  {title[:34]:<34} {shown(name, whole):<28} {f[:22]:<22} {va:9.{places}f} {vb:9.{places}f}  {d:+9.{places}f} ± {half:.{places}f}{said}")
     for (who, kind), rows_ in unpaired.items():
         print(f"NOT PAIRED, {len(rows_)} row(s): {who}'s log prints no {SAID[kind]}, so these have no figure under it and none is given: {'; '.join(rows_)}")
 

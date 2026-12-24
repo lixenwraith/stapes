@@ -27,6 +27,10 @@ proves wrong or that a document now states, and link the document instead.
   heard through the builds' `go.work`, `GOWORK=` on the `unittest` command, and
   a commit whose trainer writes a layout a later commit of the dependency
   changes is heard against that commit's tree (`git archive`), not the branch.
+- `RIP_CHECK`, where the shell sets one, reaches the trainer's tests too, whose
+  lists and corpora are made up: a check that reads a corpus's files turns them
+  away, and every test that draws a mix or trains on one errors. Unset it for
+  `make test-py`.
 - Build the binary from `./cmd/stapes`: `go build -o bin/stapes .` writes the
   library's archive under that name, which then refuses to run.
 - A script fed as `-s /dev/stdin` reads its relative paths from `/dev`: write
@@ -330,7 +334,10 @@ proves wrong or that a document now states, and link the document instead.
   each figure under the root's set said before and after alike. Over 480 mixes
   from kept frames it took 220 s of one core where `tune 2 1 truth` took 2,352 s,
   whose search found a set, put each gene it moved back alone over every
-  recording and read the list again under it. Each reading still takes a root of
+  recording and read the list again under it. It rips each recording once, so
+  `readback` has it hold 0.2 GB of them (`HOLD`) and not the verb's 2: over 40
+  mixes a run's peak is 0.6 GB for 2.1, as fast, the table the same to the byte.
+  Each reading still takes a root of
   its own (`tool/rip-train/pipeline.sh readback`), which holds the set and the
   judge it is read under. A condition's `grids` line counts its rips by the path
   that decoded their grid (audio's `Rip.Path`), which a set's `grid_margin`
@@ -651,8 +658,9 @@ proves wrong or that a document now states, and link the document instead.
 - **What trains** is the [data rule](../AGENTS.md#data)'s to say, and of the sets
   [CREDITS](../CREDITS.md)'. At a fresh start, list every input with where it came
   from.
-- A set a round adds joins [CREDITS](../CREDITS.md) with its title, creators,
-  link, license and what stapes changed in it.
+- A set a round adds joins [CREDITS](../CREDITS.md) with some later change, no
+  round waiting for it: its title, creators, link, license and what stapes changed
+  in it.
 - **`rows` knows a recording by its audio alone**: its files are named by
   the first eight bytes of the WAV's SHA-256, the name `frames <dir>` starts
   with. Two list lines over one WAV write one recording, under the first

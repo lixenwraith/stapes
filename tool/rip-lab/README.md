@@ -10,13 +10,13 @@ the engine's line renderer; `make test-py` runs their tests with the trainer's.
 wrong in the sets' own files.
 
 - `datasets/`: a set fetched and looked at.
-- `labels/`: a set's labels and list, and the known lines a label procedure is
-  fitted and checked on.
+- `labels/`: a set's labels and list, a loose label's starts put on their sound,
+  and the known lines a label procedure is fitted and checked on.
 - `audit/`: checks written apart from `labels/`, sharing no code with it, and
   the counts and the listening pages of a corpus
   ([its README](audit/README.md)).
 - `readings/`: a mixes list's readings set beside each other, by the table's
-  rows (`tool/rip-train/table.py`) whatever parts the list holds.
+  rows (`tool/rip-train/table.py`), whatever company the list holds.
 
 ## The order
 
@@ -54,6 +54,9 @@ wrong in the sets' own files.
    (`audit/corpuscount.py`), a rendered one read against its sound
    (`audit/corpusheard.py`), and heard on `audit/loop_sheet.py`'s page, or
    `audit/from_sheet.py`'s where it is made from recordings.
+
+A set whose labels name the right notes loosely in time, as an aligned score's do, has each note's start put on its
+sound by `labels/starts.py`, called by the script that reads the set, before its list is written.
 
 A tool writes only where its arguments say. The sets' folders come from the environment, each with the default of the
 machine the labels were made on: `VOCALSET`, `GUITARSET`, `MUSICNET` and `VOCADITO`. A rendered take's sound follows
@@ -230,6 +233,45 @@ the placing's own test cannot, since it holds every take at once.
      quarter). A boundary lost between two notes a semitone apart shows here before it squeezes a note to a sliver.
 ```
 
+### labels/starts.py
+
+```
+starts.py: each labeled note's start put on the sound of its own key, or left where it is and said so, for a set whose
+labels name the right notes loosely in time. It reads the recording and the labels and no model: place(x, notes, fam)
+takes the recording as one channel at 22,050 Hz, the notes as rows (line, start s, end s, key, velocity) and a name a
+line (piano, guitar, bass, strings, winds, voice, ...), and gives a Placed: each note's start, what was done with it
+(`moved`; `kept`, its sound agrees with the label; `left`, it cannot be told), why it was left, and the figures it went
+by. ends(start, notes, fam) gives the ends that go with them. No note is added or taken away, no key is changed, and a
+note not moved keeps its label.
+  What is read. A note's first 16 partials every 5.8 ms, each in the shortest of three windows (23, 46 and 93 ms) that
+  keeps it from every other labeled note's: its level over the 24 dB under its own top, over the 8 dB under it, and how
+  far it stands over the spectrum right beside it (a drum lifts both, a note its partial alone). A partial shared with
+  another note is not read where that note starts, and counts less while it sounds. The same is read at up to five keys
+  nearby that nobody plays then: the control.
+  What it makes of it. A short filter over time a reading turns them into a log chance that the note starts there, by
+  whether it is bowed, blown or sung or else struck, and whether its key is struck afresh or while it still sounds:
+  starts.json, set on 12,900 notes of recordings whose labels are exact.
+  How it decides.
+  1. The lag all notes share is followed through the recording (`lagpath`): a label late as a whole, or at another speed.
+  2. How far about that lag this recording's notes stray, and each line's, is learned from the notes (`stray`).
+  3. Notes of one key keep their order (`chains`), and notes that start together speak for each other (`together`).
+  4. A line may mark its starts some 20 ms before or after its sound rises, all alike: its own way is read from its
+     surely placed notes and kept (`ownway`).
+  5. A note moves where nearly all the chance lies about one place (`SURE`, `NEAR`) over 20 ms from its label (`DEAD`),
+     its own sound says so (`OWN`), and its partials stand clear there where the control's do not (`STAND`, `CONTROL`).
+  6. Far strays are rare, so the chance of one is low even where its sound is plain: a note left so moves too where its
+     own sound denies its label and points, with the others' help and without, to one other place (`second`). It may
+     pass its neighbor in the line, and no note comes onto a strike of its own key (`orderly`).
+What it brings, on labels known exact put out of place, 11,677 notes of eleven kinds of music, none a recording the
+filters were set on: loose by 40 ms each, 0.53 lie within 29 ms as written and 0.71 as placed, and of those it moves
+0.88 do; of labels left right it moves 9 in 100, 1 by over 58 ms. Of MusicNet's own labels of 15 string quartets it
+moved 7,859 starts, and 0.88 of them came within 29 ms of where MusicNetEM's makers, by another way, have them: 0.18
+before. What it does not: it leaves half to two thirds of the notes among several players and four in five under a
+band; it calls 6 in 100 right that are written on a neighbor's start; it finds no end and no missing note. So what it
+mended is heard before it trains.
+Its matrices are small: OMP_NUM_THREADS=1, and recordings side by side.
+```
+
 ### labels/shapes.py
 
 ```
@@ -356,11 +398,15 @@ tool/rip-lab/readings` runs them on readings their test makes.
   one reading's log prints nowhere (a count by drum, the notes found by
   loudness) has no figure under it and is said `NOT PAIRED` at the end. Its
   columns are read by position (title 34, row 28, figure 22), so they stay as
-  they are.
+  they are, and a band whose name is longer stands there by its condition's
+  letters (`nobk`, `under nob`): `g` a guitar, `p` its pickup, `d` it driven, `n` a
+  piano, `o` another player, `b` a bass, `k` a kit, `v` a singer, a letter that
+  stands twice two of a kind.
 - **`stages.py <reading>...`**: for each row of notes, read on its part's own
-  label, the notes lost by the stage that lost them, those lost at the strikes
-  by their cause, and the notes added by stage. A mix read against one part's
-  label counts the other parts' notes as added.
+  label, then for every other company the list holds, a band's or two of a kind,
+  the notes lost by the stage that lost them, those lost at the strikes by their
+  cause, and the notes added by stage. A mix read against one part's label counts
+  the other parts' notes as added.
 - **`item4.py <start's reading> <pick's reading>...`**, a pair a list: a pass
   against its start, over a guitar's and a piano's rows under a kit. Its first
   word is `START` where a row's notes found or ends right fell, or its false

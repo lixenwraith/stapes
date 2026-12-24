@@ -1,5 +1,5 @@
-github.com/lixenwraith/audio v0.71.0 h1:yYEwmHFCU5ElKqgB4DeE/qgiMNWMrXSv5WPipMQpIQY=
-github.com/lixenwraith/audio v0.71.0/go.mod h1:27J3QEkEgmDKaLO0HPzSoytC3t8f/EeqSD2T3VKAYpI=
+github.com/lixenwraith/audio v0.71.6 h1:H/2uyITSSVOXDOiqxjKGj3boFtd5rlSr2pIPQySAzlQ=
+github.com/lixenwraith/audio v0.71.6/go.mod h1:eZPYAyEpWxR0hzjdpG5bSMIZ7kVRg5CU9a0LzZYY8dQ=
 github.com/lixenwraith/color v0.1.10 h1:+MVnbJsCjHKkWmFrIUTlvobOXcWo2zLXc91Cug1fNeo=
 github.com/lixenwraith/color v0.1.10/go.mod h1:L/I3Vxp6pqslAIzWyZGgKCm2lyStHCA4vKaUoMUm7bU=
 github.com/lixenwraith/genetic v0.5.0 h1:ZqdxzNIsoRurY8mX6HMePQcTFr+Z9lYhRyJA0H2UJnU=
@@ -10,8 +10,8 @@ github.com/lixenwraith/toml v0.13.0 h1:ucaM+FvejFtUOq+1cvyfvDX/Khl+hvZtTXZeyr1s3
 github.com/lixenwraith/toml v0.13.0/go.mod h1:itcT/Vt5mwmX9KVGCMsWZr6vbU/JgZ24wV/I0J5cMt0=
 github.com/lixenwraith/transformer v0.9.3 h1:e1174tZIOKMox5C1fgj3CFBxD69xcutFUp8SADTA5Kk=
 github.com/lixenwraith/transformer v0.9.3/go.mod h1:gcbU3y2ofjrR1uPFqOoFWXeySzMtZJ8HisH3rPb68wk=
-github.com/lixenwraith/vmath v0.5.0 h1:OMaE0a8nZuY206z3oxMwbnE69OSsEBdBgXby6WmJ2yE=
-github.com/lixenwraith/vmath v0.5.0/go.mod h1:3hAna+ztPMk+2keoIXWf4fi0YMrrV7F5LwjqXi1ywf0=
+github.com/lixenwraith/vmath v0.7.0 h1:ca6qJOwJ+yljVDTb8djAX4JQcjzR6+Wr+wP8/51BKlI=
+github.com/lixenwraith/vmath v0.7.0/go.mod h1:CUPyr3PZdy+YYhTm5hoAvjmMivyuf7TAOkklJwvtVrU=
 golang.org/x/sys v0.51.0 h1:GiQbI5SIsPK6ijvHbEJTccHfVpu1NeUOzk2I0ojkU/s=
 golang.org/x/sys v0.51.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.49.0 h1:oW3KVlANijdXEC55bgoaNdUeP5RwPj3Wlfc+I41q3+U=

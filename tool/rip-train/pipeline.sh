@@ -63,7 +63,7 @@ START=${START:-}                     # fit: the rip.toml every search starts fro
 POOL=${POOL:-12}                     # fit: the sets a generation
 GENERATIONS=${GENERATIONS:-5}        # fit: the generations a search runs
 GUARD=${GUARD:-}                     # fit: the score a set may take from a condition; empty for the verb's own
-HOLD=${HOLD:-}                       # fit, readback: the GB of recordings held between rips; empty for the verb's own
+HOLD=${HOLD:-}                       # fit, readback: the GB of recordings held between rips; empty for the verb's own, 0.2 for readback
 WEIGH=${WEIGH-ends}                  # fit: the readings a search weighs beside the notes, by commas; empty for the notes alone
 GENES=${GENES:-}                     # fit: the genes a search moves, by commas; empty for all the list can score
 JUDGE=${JUDGE:-}                     # install: a judge's file, put beside the notes model as ripjudge.bin; empty for none
@@ -337,8 +337,9 @@ fit() {
 }
 
 # reading reads set $2 on list $3 (readback or mixes) as $1, under the judge unless
-# $4 is alone: tune over no generations, which searches nothing and writes no set.
-# A reading stands while the root it read from and the list do
+# $4 is alone: tune over no generations, which searches nothing and writes no set,
+# so it holds little of the recordings, each ripped once. A reading stands while
+# the root it read from and the list do
 reading() {
 	local from
 	rm -rf "$FIT/read"
@@ -351,7 +352,7 @@ reading() {
 	from=$(cat "$FIT/read"/* "$FIT/lists/$3.tsv" | sha256sum)
 	if [ ! -s "$FIT/logs/$3-$1.log" ] || [ "$from" != "$(cat "$FIT/logs/$3-$1.from" 2> /dev/null)" ]; then
 		echo "== $3: $1"
-		slab "$3-$1" "$FIT/read" "tune 2 0 truth $FIT/lists/$3.tsv frames $FRAMES${HOLD:+ hold $HOLD}"
+		slab "$3-$1" "$FIT/read" "tune 2 0 truth $FIT/lists/$3.tsv frames $FRAMES hold ${HOLD:-0.2}"
 		echo "$from" > "$FIT/logs/$3-$1.from"
 	fi
 	rm -rf "$FIT/read"

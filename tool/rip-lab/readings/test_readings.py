@@ -3,6 +3,8 @@
 piano, a kit and a singer. Run with `python3 -m unittest discover tool/rip-lab/readings`."""
 import json, os, subprocess, sys, tempfile, unittest, wave
 
+import paired
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRAWS = "abcdef"
 GIVEN = {"g": (20, 0), "n": (30, 0), "v": (10, 0), "k": (0, 10), "gk": (20, 10), "nk": (30, 10), "gkv": (30, 10), "nkv": (40, 10)}  # notes, hits
@@ -78,6 +80,19 @@ class TheReadings(unittest.TestCase):
         out = self.run_tool("paired.py", said, unsaid)
         self.assertFalse([x for x in out if x[2:36].strip() == "false hits a minute, by drum"], out)
         self.assertTrue([x for x in out if x.startswith("NOT PAIRED") and "undrummed's log prints no count by drum" in x and "a kit alone: kick a minute" in x], out)
+
+    def test_no_two_rows_of_a_block_bear_one_name(self):
+        """On the companies of two of the lab's band lists every row of a block has a name of its own, in the table's words
+        and in paired.py's column, where a band whose name is too long stands by its letters and any other name is as it was."""
+        shown = {}
+        for companies in (("nbk", "nobk", "nobkv"), ("gbk", "gobk", "gobkv", "o", "gkv")):
+            for title, _, _, rows in paired.T.rows_of([f"{c}|a|free" for c in companies]):
+                shown |= {name: paired.shown(name, whole) for name, _, whole in rows}
+                for names in ([r[0] for r in rows], [shown[r[0]] for r in rows]):
+                    self.assertEqual(len(names), len(set(names)), (title, names))
+        self.assertEqual([shown[n] for n in ("a guitar, a bass and a kit", "a piano, another player, a bass and a kit", "under a piano, another player and a bass",
+                                             "a kit under a piano, another player and a bass", "a kit under a guitar and a singer")],
+                         ["a guitar, a bass and a kit", "nobk", "under nob", "a kit under nob", "a kit under a guitar and a s"])
 
     def test_stages_reads_every_part_a_list_holds(self):
         out = self.run_tool("stages.py", self.reading("stages", {"nk": 4}))

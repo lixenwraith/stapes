@@ -2661,6 +2661,43 @@ class TheMixesTable(unittest.TestCase):
         want = {"a harmonic": 1, "rung again": 1, "beside": 0, "at C6 or over": 0, "the rest": 0}
         self.assertEqual([rows["g|a|free"]["unsaid"], rows["g|b|free"]["unsaid"]], [want, want])
 
+    def test_a_company_the_fixed_rows_do_not_hold_has_rows_named_from_its_letters(self):
+        """A band's condition, one of two of a kind too, has its notes, its players' own lines and its kit under the rest of
+        it behind the fixed rows, each named in words; a list without one has the fixed rows alone."""
+        self.assertEqual([table.company(c) for c in ("gbk", "ggbkv", "vv", "nobk")],
+                         ["a guitar, a bass and a kit", "two guitars, a bass, a kit and a singer", "two singers", "a piano, another player, a bass and a kit"])
+        self.assertIs(table.rows_of(["g|a|free", "gkv|a|time", "gkv:v|a|time"]), table.BLOCKS)
+        rows = {title: rows for title, _, _, rows in table.rows_of(["gk|a|free", "gbk|a|free", "gbkv|a|free"])}
+        self.assertEqual([r[0] for r in rows["a band's notes, every player's"]], ["a guitar, a bass and a kit", "a guitar, a bass, a kit and a singer"])
+        self.assertEqual([r[0] for r in rows["a kit's hits"]][-2:], ["under a guitar and a bass", "under a guitar, a bass and a singer"])
+        self.assertEqual(rows["a guitar's notes"], next(rows for title, _, _, rows in table.BLOCKS if title == "a guitar's notes"))
+        with tempfile.TemporaryDirectory() as d:
+            note, hit = {"frame": 1, "end": 5, "drum": -1, "midi": 60}, {"frame": 1, "end": 1, "drum": 0, "midi": 0}
+            with open(os.path.join(d, "a.json"), "w") as f:
+                json.dump({"frames": 86, "events": [note] * 30 + [hit] * 10}, f)
+            mixes.write_wav(os.path.join(d, "a.wav"), np.zeros(mixes.RATE))
+            with open(os.path.join(d, "list.tsv"), "w") as f:
+                f.write(f"{d}/a.wav\t{d}/a.json\tgbk|a|free\ttimed\n")
+            with open(os.path.join(d, "mixes-kinds.log"), "w") as f:
+                f.write("".join(f"gbk|a|free: {line}\n" for line in reading(30, 6, 3, 10, 2, 1) +
+                                ["parts on a line of its own guitar 12 of 16, bass 8 of 8, the next note on a line another part's 2 of 23, before and after"]))
+            lines = table.mixes(os.path.join(d, "list.tsv"), {"kinds": os.path.join(d, "mixes-kinds.log")}).splitlines()
+        row = lambda block: next(x for x in lines[lines.index(next(x for x in lines if x.strip().startswith(block))):] if "a guitar" in x and " 1 " in x).split()
+        self.assertEqual(row("a band's notes, every player's")[7:10], ["1", "30", "0.800"])
+        self.assertEqual(row("a band's notes on a line")[8:10] + row("a band's notes on a line")[13:14], ["24", "0.750", "1.000"])
+        self.assertEqual(row("a kit's hits ")[7:9], ["10", "0.800"])
+
+    def test_a_kits_cymbals_are_read_by_their_kind(self):
+        """A crash and a ride are each found as what they are, a ride's bell with the ride, and of what is named each the
+        share that is one; a log that counts no kind has no such rows."""
+        self.assertFalse(any("cymbals by their kind" in x for x in self.tabled({"none": self.read({})})))
+        logs = self.read({})
+        for draw in "abc":
+            logs[f"k|{draw}|free"] += ["by cymbal before crash 0.800 of 4 (3 found, 1 false), ride 0.900 of 10 (9 found, 2 false), ridebell 0.000 of 2 (0 found, 1 false); after crash 0.000 of 4 (0 found, 0 false)"]
+        lines = self.tabled({"kinds": logs})
+        row = lines[lines.index(next(x for x in lines if "cymbals by their kind" in x)) + 1].split()
+        self.assertEqual([row[0], row[1], row[2], row[3], row[6], row[9], row[12]], ["alone", "3", "48", "0.750", "0.750", "0.750", "0.750"])
+
     def test_a_fall_against_the_base_is_said_only_over_twice_its_interval(self):
         """Against a base, a share found that falls far from recordings that read alike is said first, as fallen; one
         that moves as little as its recordings differ is not said."""

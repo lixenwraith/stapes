@@ -120,13 +120,8 @@ func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	tuiNow = func() time.Time { return at }
 	defer func() { tuiNow = time.Now }()
 	a := newApp(t, 100, 30)
-	r := stagedRip(3, []string{"melody"})
-	for i := range r.Notes {
-		if n := &r.Notes[i]; n.Start >= r.Beats[4] && n.Start < r.Beats[8] {
-			n.Start += 0.06
-		}
-	}
-	a.s.rips["off"] = &ripped{rip: r, x: make([]float64, 700), rate: 100, channels: 1, file: "off.wav"}
+	r := offBeatRip(8, 2, 4)
+	a.s.rips["off"] = &ripped{rip: r, x: make([]float64, 1800), rate: 100, channels: 1, file: "off.wav"}
 	a.openRip("off")
 	a.render()
 	press(a, terminal.KeyEscape, 0)
@@ -135,21 +130,20 @@ func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	for a.rv.row != rowGrid {
 		press(a, terminal.KeyUp, 0)
 	}
-	typeIn(a, "]")
-	lacks(t, a, "on the grid in doubt", "grid is unsure where the beat falls in bar 2 · y: hear it and tap the beat", "y help it")
+	lacks(t, a, "on the grid in doubt", "grid is unsure where the beat falls in bars 3 to 4 · y: hear it and tap the beat", "y help it")
 	press(a, terminal.KeyRune, 'y')
-	if a.rv.tap == nil || a.rv.tap.lead != r.Beats[0] {
+	if a.rv.tap == nil || a.rv.tap.lead != r.Beats[4] {
 		t.Fatalf("y: the pass %+v", a.rv.tap)
 	}
-	lacks(t, a, "tapping", "b on each beat of bar 2 as it plays: 0 of 4 tapped", "b tap", "enter keep", "esc drop")
-	for k := range 4 {
+	lacks(t, a, "tapping", "b on each beat of bars 3 to 4 as it plays: 0 of 8 tapped", "b tap", "enter keep", "esc drop")
+	for k := range 8 {
 		at = time.Unix(1000, 0).Add(time.Duration(2000+500*k) * time.Millisecond)
 		press(a, terminal.KeyRune, 'b')
 	}
-	lacks(t, a, "four taps", "4 of 4 tapped")
+	lacks(t, a, "eight taps", "8 of 8 tapped")
 	press(a, terminal.KeyEnter, 0)
 	settle(t, a)
-	if log := strings.Join(a.log.lines, "\n"); !strings.Contains(log, "> pass off beat 2 2 2.500 3.000 3.500 4.000") {
+	if log := strings.Join(a.log.lines, "\n"); !strings.Contains(log, "> pass off beat 3 4 4.500 5.000 5.500 6.000 6.500 7.000 7.500 8.000") {
 		t.Errorf("enter ran:\n%s", log)
 	}
 	if a.rv.tap != nil {

@@ -1663,8 +1663,8 @@ func playedRip(bars int, unsure ...int) *audio.Rip {
 // TestARipMarksWhatItIsUnsureOf: where a bar's notes over the bass are told no
 // player surely the lines row ends in a ? and its bars, and on that row the
 // line over the keys says what the rip is unsure of; a rip of players told
-// surely, one of a line, and a score, mark nothing. Notes that start off the
-// steps of their beats mark the grid's row the same way.
+// surely, one of a line, and a score, mark nothing. Notes of two bars that
+// start off the rest's phase on the steps mark the grid's row the same way.
 func TestARipMarksWhatItIsUnsureOf(t *testing.T) {
 	a := newApp(t, 100, 30)
 	a.s.rips["take"] = &ripped{rip: playedRip(3, 1, 2), x: make([]float64, 700), rate: 100, channels: 1, file: "take.wav"}
@@ -1695,22 +1695,30 @@ func TestARipMarksWhatItIsUnsureOf(t *testing.T) {
 		t.Errorf("a score marked a player in doubt:\n%s", scr)
 	}
 
-	r := stagedRip(3, []string{"melody"})
-	for i := range r.Notes {
-		if n := &r.Notes[i]; n.Start >= r.Beats[4] && n.Start < r.Beats[8] { // bar 2's start half a step late
-			n.Start += 0.06
-		}
-	}
-	a.s.rips["off"] = &ripped{rip: r, x: make([]float64, 700), rate: 100, channels: 1, file: "off.wav"}
+	a.s.rips["off"] = &ripped{rip: offBeatRip(8, 2, 4), x: make([]float64, 1800), rate: 100, channels: 1, file: "off.wav"}
 	a.openRip("off")
 	a.render()
-	lacks(t, a, "bar 2 off its steps", "? beat, bar 2")
+	lacks(t, a, "bars 3 and 4 off the rip's phase", "? beat, bars 3 to 4")
+}
+
+// offBeatRip is a stagedRip of bars bars of one line, a note a beat, whose notes
+// of bars from to to, counted from 0, start 0.05 s late, two fifths of a step at
+// its 120 bpm, as onsets do where a rip misplaced the beat
+func offBeatRip(bars, from, to int) *audio.Rip {
+	r := stagedRip(bars, []string{"melody"})
+	bpb := r.Meter.Steps() / r.Meter.Beat()
+	for i := range r.Notes {
+		if n := &r.Notes[i]; n.Start >= r.Beats[from*bpb]-1e-9 && n.Start < r.Beats[to*bpb]-1e-9 {
+			n.Start += 0.05
+		}
+	}
+	return r
 }
 
 // TestDoubtIsMeasuredOverRunsOfBars: a bar's player is in doubt where two of
 // its notes over the bass or more, and a quarter of them, are told no player
-// surely; a beat in each bar of four onsets or more, fewer than half of them
-// near a step.
+// surely; a beat over two bars at a time whose strong onsets hold to a phase
+// on the steps of their own, off the rip's, or to none.
 func TestDoubtIsMeasuredOverRunsOfBars(t *testing.T) {
 	r := playedRip(4, 1, 2)
 	if got, want := playerDoubts(r), []ripDoubt{{doubtPlayer, 1, 3}}; !reflect.DeepEqual(got, want) {
@@ -1727,17 +1735,23 @@ func TestDoubtIsMeasuredOverRunsOfBars(t *testing.T) {
 	if got := playerDoubts(r); got != nil {
 		t.Errorf("one note of no sure player doubted: %v", got)
 	}
-	b := synthRip(2, []string{"melody"})
-	for i := range b.Notes {
-		if i%4 < 2 { // two of four off: half near is no doubt
-			b.Notes[i].Start += 0.06
+	if got := beatDoubts(synthRip(8, []string{"melody"})); got != nil {
+		t.Errorf("onsets on their steps doubted: %v", got)
+	}
+	if got, want := beatDoubts(offBeatRip(8, 2, 4)), []ripDoubt{{doubtBeat, 2, 4}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("bars 3 and 4 a misplaced beat: %v, want %v", got, want)
+	}
+	b := offBeatRip(8, 0, 8) // all of them late alike: the front end's own phase
+	if got := beatDoubts(b); got != nil {
+		t.Errorf("every onset late alike doubted: %v", got)
+	}
+	for i := range b.Notes { // soft or gliding onsets off their steps are not weighed
+		if i/4 == 5 {
+			b.Notes[i].Start += 0.05
+			b.Notes[i].Vel = 0.2
 		}
 	}
 	if got := beatDoubts(b); got != nil {
-		t.Errorf("half the onsets on their steps doubted: %v", got)
-	}
-	b.Notes[2].Start, b.Notes[6].Start = b.Notes[2].Start+0.06, b.Notes[6].Start+0.06 // three of four off
-	if got, want := beatDoubts(b), []ripDoubt{{doubtBeat, 0, 2}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("beat doubts %v, want %v", got, want)
+		t.Errorf("soft onsets off the phase doubted: %v", got)
 	}
 }

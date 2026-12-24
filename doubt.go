@@ -45,17 +45,23 @@ func (d ripDoubt) says() string {
 // playerDoubtNotes notes over the bass or more that the front end heard and
 // named no family of surely (RipVoice.Family ""), and they are playerDoubtShare
 // of its notes over the bass or more: such a note went to the line of the
-// family it said most of, or of the note told nearest it. A bar's beat is in
-// doubt where it holds beatDoubtOnsets onsets or more and fewer than
-// beatNearShare of them start within beatNearStep of a step of its beats:
-// onsets thrown at random land so a half of the time, so a bar under it is
-// read no better than a guess.
+// family it said most of, or of the note told nearest it. A span of
+// beatDoubtBars bars is in doubt of its beat where it holds beatDoubtOnsets
+// strong onsets a bar or more and they hold to a phase on the steps
+// beatPhaseOff of a step or more from the rip's own, held at beatPhaseHeld or
+// more, or hold to none, under beatPhaseNone (beatDoubts): onsets thrown at
+// random hold to about one over the root of their count, a third of eight. A
+// rip whose onsets hold to its phase under beatPhaseRip, on the whole, gives no
+// phase to hold a span to, and doubts no beat.
 const (
 	playerDoubtNotes = 2
 	playerDoubtShare = 0.25
 	beatDoubtOnsets  = 4
-	beatNearStep     = 0.25
-	beatNearShare    = 0.5
+	beatDoubtBars    = 2
+	beatPhaseHeld    = 0.5
+	beatPhaseNone    = 0.15
+	beatPhaseOff     = 0.3
+	beatPhaseRip     = 0.3
 )
 
 // ripDoubts are a rip's doubts, the player's and then the beat's, each in the
@@ -113,35 +119,90 @@ func playerDoubts(r *audio.Rip) []ripDoubt {
 	})
 }
 
-// beatDoubts are the bars whose onsets, the notes' and the strikes' of no
-// pitch, fall off the steps of the beats as often as on them
+// beatDoubts are the spans of bars, beatDoubtBars at a time, where the rip's
+// beats and its strong onsets disagree. A strong onset is a strike of no pitch
+// as the front end timed it, a drum's or none's, or the start of a note at the
+// rip's median velocity or over that does not glide: a soft note, a grace note
+// or a slide's start may lie off the steps in a steady take, a struck drum or
+// an accent seldom does. Each onset is a phase on the steps of the beats, and a
+// front end that reads onsets early or late throughout reads them all at one
+// phase, the rip's own, which a span is held to: a span is in doubt where its
+// onsets hold to a phase of their own, beatPhaseOff of a step or more from the
+// rip's, as a beat misplaced there would, or to no phase at all, as onsets on
+// no grid would.
 func beatDoubts(r *audio.Rip) []ripDoubt {
-	if len(r.Beats) < 2 || len(r.Bars) == 0 {
+	if len(r.Beats) < 2 || len(r.Bars) < beatDoubtBars {
 		return nil
 	}
 	x := axisOf(r)
-	on, all := make([]int, len(r.Bars)), make([]int, len(r.Bars))
+	vels := make([]float64, 0, len(r.Notes))
+	for _, n := range r.Notes {
+		vels = append(vels, n.Vel)
+	}
+	loud := median(vels)
+	var all onsetPhase
+	bars := make([]onsetPhase, len(r.Bars))
 	onset := func(t float64) {
-		b := ripBarOf(r, x, t)
-		if b < 0 {
-			return
-		}
-		all[b]++
-		s := x.step(t)
-		if math.Abs(s-math.Round(s)) <= beatNearStep {
-			on[b]++
+		if b := ripBarOf(r, x, t); b >= 0 {
+			bars[b].add(x.step(t))
+			all.add(x.step(t))
 		}
 	}
-	for _, note := range r.Notes {
-		onset(note.Start)
+	for _, n := range r.Notes {
+		if n.Vel >= loud && n.Bend == 0 {
+			onset(n.Start)
+		}
 	}
 	for _, h := range r.Struck {
 		onset(h.Start)
 	}
-	return runsOf(doubtBeat, len(r.Bars), 1, func(b int) bool {
-		return all[b] >= beatDoubtOnsets && float64(on[b]) < beatNearShare*float64(all[b])
-	})
+	if all.n < beatDoubtOnsets*len(r.Bars) || all.held() < beatPhaseRip {
+		return nil // too few onsets, or none on one phase, to hold a span to
+	}
+	at := all.at()
+	var out []ripDoubt
+	for b := 0; b+beatDoubtBars <= len(r.Bars); b += beatDoubtBars {
+		var span onsetPhase
+		for _, p := range bars[b : b+beatDoubtBars] {
+			span.sin, span.cos, span.n = span.sin+p.sin, span.cos+p.cos, span.n+p.n
+		}
+		if span.n < beatDoubtOnsets*beatDoubtBars {
+			continue
+		}
+		off := math.Abs(math.Remainder(span.at()-at, 1))
+		if span.held() < beatPhaseNone || span.held() >= beatPhaseHeld && off >= beatPhaseOff {
+			if n := len(out); n > 0 && out[n-1].to == b {
+				out[n-1].to = b + beatDoubtBars
+			} else {
+				out = append(out, ripDoubt{what: doubtBeat, from: b, to: b + beatDoubtBars})
+			}
+		}
+	}
+	return out
 }
+
+// onsetPhase sums onsets as phases on the steps of the beats, a step a turn
+type onsetPhase struct {
+	sin, cos float64
+	n        int
+}
+
+func (p *onsetPhase) add(step float64) {
+	a := 2 * math.Pi * (step - math.Floor(step))
+	p.sin, p.cos, p.n = p.sin+math.Sin(a), p.cos+math.Cos(a), p.n+1
+}
+
+// held is how far the onsets hold to one phase, from 0 for none to 1 for all
+// at one
+func (p onsetPhase) held() float64 {
+	if p.n == 0 {
+		return 0
+	}
+	return math.Hypot(p.sin, p.cos) / float64(p.n)
+}
+
+// at is the phase they hold to, in steps, from -0.5 to 0.5
+func (p onsetPhase) at() float64 { return math.Atan2(p.sin, p.cos) / (2 * math.Pi) }
 
 // runsOf is each run of bars of n that doubt holds over, least bars long
 func runsOf(what string, n, least int, doubt func(b int) bool) []ripDoubt {

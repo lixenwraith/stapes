@@ -503,10 +503,17 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   over the bass, and a quarter of them or more, were heard by a front end that
   named no family of them surely (`unsurePlayer`, `RipVoice.Family` "", each
   given the line of the family it said most of or of the note told nearest
-  it), where the rip has two lines or more (`playerDoubts`), and the beat, in a bar of four onsets or more, the notes'
-  and the strikes' of no pitch, fewer than half of which start within a
-  quarter of a step of its beats' steps, as onsets thrown at random would
-  (`beatDoubts`). The lines row and the grid's end in a `?` and the span the
+  it), where the rip has two lines or more (`playerDoubts`), and the beat,
+  over two bars at a time, by the rip's strong onsets: its strikes of no
+  pitch as the front end timed them, and the starts of its notes at its
+  median velocity or over that do not glide, each a phase on the steps of
+  its beats (`onsetPhase`). A front end reads onsets early or late alike
+  throughout, so a span is held to the rip's own phase, and is in doubt where
+  its onsets hold to one three tenths of a step or more off it, as a beat
+  misplaced there would, or to none, as onsets on no grid would; a rip
+  whose onsets hold to no phase on the whole doubts no beat (`beatDoubts`).
+  Rips of steady loops through the tests' analysis, whose onsets are loose,
+  doubted 2 spans of 18 loops. The lines row and the grid's end in a `?` and the span the
   cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
   such a row the line over the keys says what the rip is unsure of. A row with
   no doubt marks nothing. `y` on the grid's row in doubt starts a beat's pass

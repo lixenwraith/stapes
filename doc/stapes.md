@@ -442,12 +442,7 @@ Over the library's rip (library
   (`Ripper.Grid`) and scores it against the rip; `song` shows, renders or
   conducts a song through the live sequencer on its kit (`SetKit`), the
   transport keeping a played song's, or renders one line of it alone, the
-  instruments named after the file; with `sampled <dir>` it renders the song's
-  notes on the transcript's recorded instruments (`sampledSong`), so an ear
-  parts the song's notes from its voices: the steps its render plays
-  (`ExpectedEvents`), each on the line whose voice its track names
-  (`ripVoices`), else the bass's slot's or the melody's, and the beat by the
-  render itself on the song's kit, no room or effect after.
+  instruments named after the file.
 - `refine` closes the loop: the voices fitted again at four times the fit's
   size from those the models heard, kept where the song's total rises, then in
   rounds searched by the song, with `Fidelity` as the fitness and no note

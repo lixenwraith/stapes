@@ -269,6 +269,7 @@ func cmdRip(s *Session, a []string) error {
 		}
 	}
 	earlier := o.again && (s.rips[name] != nil || len(s.ripWrote(name)) > 0)
+	was := s.rips[name] // its passes go to the rip in its place
 	var rp *ripped
 	if isMIDI(file) {
 		fmt.Fprintf(s.out, "rip %s: reading the score\n", file)
@@ -290,6 +291,9 @@ func cmdRip(s *Session, a []string) error {
 	}
 	if err != nil && earlier {
 		return fmt.Errorf("%w; %s's earlier rip stands", err, name)
+	}
+	if err == nil && o.again && was != nil && len(was.passes) > 0 {
+		s.passAgain(name, was.passes)
 	}
 	return err
 }

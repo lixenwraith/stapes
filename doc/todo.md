@@ -1000,8 +1000,7 @@ tapped and who plays the notes, with their undo; what is owed of them: a tap
 is read as it is pressed less a mixer period, so the device's own latency is
 still in it, which the engine could say and the pass take off; the player's doubt is measured on the front
 end's word that it is unsure, checked here on made-up rips alone, and wants a
-listen on a real rip with the models; and a pass ends with any rip again
-under other words, which is given none of them.
+listen on a real rip with the models.
 
 ### Stop every long verb
 

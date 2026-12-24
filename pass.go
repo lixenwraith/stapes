@@ -268,3 +268,56 @@ func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) 
 	next.rip = &nr
 	return &next, ripPass{says: fmt.Sprintf("%s of no sure player given to %s", plural(len(at), "note"), names[line]), at: at}, nil
 }
+
+// passAgain gives a rip ripped again the passes the rip in its place was given,
+// each over the bars of the new rip that hold the seconds it acted at: the
+// taps of a beat's, the notes of a player's. A pass the new rip cannot take,
+// its beats counted otherwise or no note of no sure player left there, is
+// said and dropped, the rest kept in order.
+func (s *Session) passAgain(name string, passes []ripPass) {
+	for _, p := range passes {
+		rp := s.rips[name]
+		if rp == nil || rp.x == nil || len(p.at) == 0 {
+			return
+		}
+		r := rp.rip
+		x := axisOf(r)
+		from, to := ripBarOf(r, x, slices.Min(p.at)), ripBarOf(r, x, slices.Max(p.at))
+		words := []string{name, p.what, strconv.Itoa(from + 1), strconv.Itoa(to + 1)}
+		switch p.what {
+		case doubtBeat:
+			if from >= 0 && to >= 0 && !beatsAlike(r, p.at, from, to+1) {
+				fmt.Fprintf(s.out, "%s's pass over %s is not kept: the new rip counts its beats otherwise there\n", name, ripDoubt{from: p.from, to: p.to}.span())
+				continue
+			}
+			for _, t := range p.at {
+				words = append(words, strconv.FormatFloat(t, 'f', 3, 64))
+			}
+		default:
+			f := strings.Fields(p.line)
+			words = append(words, f[len(f)-1])
+		}
+		was := ripDoubt{from: p.from, to: p.to}.span()
+		if from < 0 || to < 0 {
+			fmt.Fprintf(s.out, "%s's pass over %s is not kept: the new rip's bars do not hold it\n", name, was)
+			continue
+		}
+		if err := cmdPass(s, words); err != nil {
+			fmt.Fprintf(s.out, "%s's pass over %s is not kept: %v\n", name, was, strings.TrimPrefix(err.Error(), "pass: "))
+		}
+	}
+}
+
+// beatsAlike says whether taps fall about as far apart as the rip's beats of
+// bars from to to, to exclusive: within a quarter of them either way
+func beatsAlike(r *audio.Rip, taps []float64, from, to int) bool {
+	bpb := r.Meter.Steps() / r.Meter.Beat()
+	i0, i1 := from*bpb, min(to*bpb, len(r.Beats)-1)
+	if len(taps) < 2 || i1 <= i0 {
+		return false
+	}
+	t := slices.Sorted(slices.Values(taps))
+	tap := (t[len(t)-1] - t[0]) / float64(len(t)-1)
+	beat := (r.Beats[i1] - r.Beats[i0]) / float64(i1-i0)
+	return tap >= 0.75*beat && tap <= 1.25*beat
+}

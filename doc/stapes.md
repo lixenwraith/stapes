@@ -574,8 +574,11 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
   patterns written again as `rip ... again` writes them (`takeRip`) and the
   pass kept on the rip (`ripped.passes`), the line that gave it among it, so a
-  script replays it after the rip; a rip again under other words is given
-  none. `beat` rips the recording's samples again (`hearSamples`) on the beats
+  script replays it after the rip. A rip again under other words is given
+  the passes of the rip in its place (`passAgain`), each over the new rip's
+  bars that hold the seconds it acted at, its taps or the notes it moved: a
+  beat's whose taps fall a quarter or more off the new rip's beats there, or
+  a player's with no note of no sure player left, is said and dropped. `beat` rips the recording's samples again (`hearSamples`) on the beats
   given (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`:
   a tap each, a gap of a beat and a half or more filled in evenly, each bar's
   taps put on the line that fits them best, since the library reads a bar's

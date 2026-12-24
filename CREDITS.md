@@ -27,10 +27,10 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
 Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER,
-ChoraleBricks, the Annotated Hardanger Fiddle and the non-commercial GOAT, RWC,
-MusicNetEM, PianoVAM, MAESTRO, MAPS and Saarland Music Data train the models,
-their held-out parts measuring them, while vocadito, AAM and MDS only measure; a
-set not fetched yet says so.
+ChoraleBricks, the Annotated Hardanger Fiddle, Expressive Solo Violin and the
+non-commercial GOAT, RWC, MusicNetEM, PianoVAM, MAESTRO, MAPS and Saarland Music
+Data train the models, their held-out parts measuring them, while vocadito, AAM
+and MDS only measure; a set not fetched yet says so.
 [Rip training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
@@ -173,6 +173,12 @@ set not fetched yet says so.
   Henrik Nordtun Gjertsen play Norwegian fiddle tunes, each in five moods, and
   marked their own notes. Its takes with notes are to train, some held out to
   measure; its remastered copies stay out.
+- **Expressive Solo Violin** v1, by Fábio José Muneratti Ortega,
+  <https://doi.org/10.5281/zenodo.5765676>, CC BY 4.0. A professional violinist
+  plays nine excerpts of Dvořák, Elgar and Granados, each flat, as usual and
+  exaggerated. Fifteen of the sixteen takes with notes are to train, some held
+  out to measure; the keys of seven of them are taken over from the same
+  excerpt's other take, note by note, each heard in the sound.
 - **The MDS Dataset** v1.0.0, by Lukáš Samuel Marták, Patricia Hu and Gerhard
   Widmer, <https://doi.org/10.5281/zenodo.17467279>, CC BY 4.0, introduced in
   "Sound and Music Biases in Deep Music Transcription Models: A Systematic

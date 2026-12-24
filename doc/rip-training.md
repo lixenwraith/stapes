@@ -332,6 +332,8 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
   hours of them with notes the players marked themselves, starts, ends and
   pitch, mostly two strings at once. Not tuned to A440: a take's tuning is
   taken off first, and a pitch both strings play is one note.
+- **Expressive Solo Violin:** one violinist, 13 minutes with notes at 44.1 kHz,
+  through a near, a high and a stereo microphone.
 - **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
   Disklavier, only measures.
 

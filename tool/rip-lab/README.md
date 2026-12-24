@@ -16,7 +16,7 @@ wrong in the sets' own files.
   the counts and the listening pages of a corpus
   ([its README](audit/README.md)).
 - `readings/`: a mixes list's readings set beside each other, by the table's
-  rows (`tool/rip-train/table.py`) whatever parts the list holds.
+  rows (`tool/rip-train/table.py`), whatever company the list holds.
 
 ## The order
 
@@ -398,11 +398,15 @@ tool/rip-lab/readings` runs them on readings their test makes.
   one reading's log prints nowhere (a count by drum, the notes found by
   loudness) has no figure under it and is said `NOT PAIRED` at the end. Its
   columns are read by position (title 34, row 28, figure 22), so they stay as
-  they are.
+  they are, and a band whose name is longer stands there by its condition's
+  letters (`nobk`, `under nob`): `g` a guitar, `p` its pickup, `d` it driven, `n` a
+  piano, `o` another player, `b` a bass, `k` a kit, `v` a singer, a letter that
+  stands twice two of a kind.
 - **`stages.py <reading>...`**: for each row of notes, read on its part's own
-  label, the notes lost by the stage that lost them, those lost at the strikes
-  by their cause, and the notes added by stage. A mix read against one part's
-  label counts the other parts' notes as added.
+  label, then for every other company the list holds, a band's or two of a kind,
+  the notes lost by the stage that lost them, those lost at the strikes by their
+  cause, and the notes added by stage. A mix read against one part's label counts
+  the other parts' notes as added.
 - **`item4.py <start's reading> <pick's reading>...`**, a pair a list: a pass
   against its start, over a guitar's and a piano's rows under a kit. Its first
   word is `START` where a row's notes found or ends right fell, or its false

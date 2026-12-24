@@ -312,7 +312,9 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   under a kit; a piano's alike, alone, under a kit, under a kit and a singer
   and beside a guitar under a kit, its ends counted against the label's, a
   pedaled note's where its damper falls; sung notes found, alone and over both; a kit's hits found and
-  false a minute, alone, under a guitar and under both, and by drum; a
+  false a minute, alone, under a guitar and under both, and by drum, and its
+  crashes and rides (a ride's bell with it) found as what they are, with the
+  share right of what is named each; a
   guitar's false notes a minute by what each sounds beside (a harmonic over a
   note given, its pitch rung again, a semitone or two beside, at C6 or over,
   the rest); sung notes found where their cents put the sound, and by how far
@@ -321,7 +323,11 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   dealt a line each so most notes sit on their part's), and how often the
   next note on a line is the other player's; hits a minute where no kit plays,
   written and heard (with those a kind no drum plays in dropped), by drum, and
-  the share read as drums; bars where the kit is laid in time. Its first line
+  the share read as drums; bars where the kit is laid in time. Any other company
+  the list holds, a band's or two of a kind, has rows named in words from its
+  letters (`gbk`: a guitar, a bass and a kit): its notes found, false a minute and
+  ended right, and each player's on a line of their own, in two blocks before
+  these, and its kit's rows, under the rest of it, behind the kit's. Its first line
   names the sets and the judge the reading stood under.
   A figure is a sum over a sum across its row's recordings, given with half
   the 95% range of it over the recordings drawn again 1000 times and what it is

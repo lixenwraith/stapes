@@ -1180,6 +1180,11 @@ A `from` list's `starts` column says how its notes' starts were found, a row a w
 Any other word is refused. A mix whose takes are some placed and some struck says
 `placed` and marks its notes one by one (an event's `placed`).
 
+A label that names the right notes loosely in time, as an aligned score's does, has
+its starts put on their sound before it is listed: `tool/rip-lab/labels/starts.py`
+listens for each note's own key and moves its start there, or leaves it and says so
+([rip-lab](../tool/rip-lab/README.md#labelsstartspy)).
+
 The reach is measured where the placing was fitted, on known sound:
 `tool/rip-lab/labels/placefit.py <truth root> reach <corpus dir>...` places the
 takes of its three engine-shapes draws under `place.py`'s bounds as a label is, and

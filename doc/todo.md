@@ -788,8 +788,11 @@ The tools that fetch a set, write its labels and its list and check them are in
 - A round's fit and read-back are `pipeline.sh`'s stages. The lists they read
   (a judge's, a search's and a read-back's sides that share no recording) are
   still drawn by a script of the lab's, not in the tree.
-- `audit/corpuscount.py` and `audit/sheetkit.py`, `labels/pickup.py` and the three of
-  `readings/` have a test: a smoke test each for the others.
+- `audit/corpuscount.py` and `audit/sheetkit.py`, `labels/pickup.py` and
+  `labels/starts.py` and the three of `readings/` have a test: a smoke test each
+  for the others.
+- `labels/starts.py`'s filters (`starts.json`) are set by a script of the lab's, not
+  in the tree: a change to what it reads of a note's partials wants them set again.
 - `datasets/fetch.sh egmd` reads `datasets/egmd/batches.tsv`, each file's byte
   range in the set's archive, which the tree does not hold: the batches fetch
   only beside the lab's copy of it.

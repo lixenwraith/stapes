@@ -327,7 +327,7 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 		as = ""
 	}
 	rec := ripRecord{Version: ripRecordVersion, File: file, As: as, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind,
-		Words: splitArgs(strings.Join(rp.opts.words(), " ")), Voices: rp.voices, Compress: rp.compress, Heard: rp.heard, Rip: rp.rip}
+		Words: splitArgs(strings.Join(rp.opts.words(), " ")), Voices: rp.voices, Compress: s.songMade(name), Heard: rp.heard, Rip: rp.rip}
 	switch {
 	case rp.x == nil:
 		data, err := os.ReadFile(file)
@@ -476,6 +476,12 @@ func (s *Session) markEdited(name string, edited, made []string) error {
 		return nil
 	}
 	return writeRipRecord(path, rec)
+}
+
+// songMade is whether the documents hold the song compress made of a rip
+func (s *Session) songMade(name string) bool {
+	rp := s.rips[name]
+	return rp != nil && rp.compress && s.songs.has(name)
 }
 
 // ofSounds is whether an entry of the rip name is a voice or a drum, which stands in the
@@ -859,7 +865,7 @@ func (s *Session) recordsOwed() []string {
 			continue
 		}
 		rec, _, err := s.ripRecordOf(name)
-		if err != nil || !rec.ripAs(rp) || rec.Voices != rp.voices && (rp.voices == "" || s.voicesSum(name) != "") || rec.Compress != rp.compress || !rec.passed(rp) {
+		if err != nil || !rec.ripAs(rp) || rec.Voices != rp.voices && (rp.voices == "" || s.voicesSum(name) != "") || rec.Compress != s.songMade(name) || !rec.passed(rp) {
 			owed = append(owed, name)
 			continue
 		}

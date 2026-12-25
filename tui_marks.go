@@ -14,13 +14,14 @@ import (
 
 // voiceMarks is why voices are not applied, and which patterns are marked for one
 type voiceMarks struct {
-	loaded     map[string]bool   // the voices that are another's than the one applied, by a load and no hand
-	pats       map[string]bool   // the patterns marked for one of them
-	hand       map[string]bool   // those a hand's edit left unapplied, as the line in hand found them
-	text       map[string]string // each voice's checksum then
-	undo, redo []map[string]bool // hand before each load, and after each that undo took back
-	then       map[string]bool   // hand at the load undo or redo goes back to, nil for none
-	kept       undoer            // the load whose hand was kept last
+	loaded     map[string]bool            // the voices that are another's than the one applied, by a load and no hand
+	left       map[string]map[string]bool // each text of a voice a load so left, by its checksum
+	pats       map[string]bool            // the patterns marked for one of them
+	hand       map[string]bool            // those a hand's edit left unapplied, as the line in hand found them
+	text       map[string]string          // each voice's checksum then
+	undo, redo []map[string]bool          // hand before each load, and after each that undo took back
+	then       map[string]bool            // hand at the load undo or redo goes back to, nil for none
+	kept       undoer                     // the load whose hand was kept last
 }
 
 // onLoaded is whether a pattern plays on a voice a load left unapplied
@@ -96,7 +97,9 @@ func (a *tuiApp) markUnapplied(loaded bool) {
 		mark(s.sounds.dirty, n, d != nil && sameCanonical(audio.MarshalSounds, s.sounds.byName[n], d))
 	}
 	was := m.loaded
-	m.loaded = map[string]bool{}
+	if m.loaded = map[string]bool{}; m.left == nil {
+		m.left = map[string]map[string]bool{}
+	}
 	for _, n := range s.voices.order {
 		d := audio.VoiceDefByName(n)
 		if mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d)); !s.voices.isDirty(n) {
@@ -104,11 +107,13 @@ func (a *tuiApp) markUnapplied(loaded bool) {
 		}
 		switch {
 		case loaded:
-			m.loaded[n] = !m.hand[n] || m.text[n] != s.entrySum(n)
+			if m.loaded[n] = !m.hand[n] || m.text[n] != s.entrySum(n); m.loaded[n] {
+				set(m.left, n, s.entrySum(n), true)
+			}
 		case m.then != nil: // one that stood applied at that load, and does not now
 			m.loaded[n] = !m.then[n]
 		default:
-			m.loaded[n] = was[n]
+			m.loaded[n] = was[n] || m.left[n][s.entrySum(n)] // put back by undo of what took it away
 		}
 	}
 	if loaded {

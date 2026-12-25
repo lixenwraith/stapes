@@ -1698,7 +1698,7 @@ func TestEachDocumentKeepsItsRipsSongAndVoices(t *testing.T) {
 	b.exec("load pattern " + two)
 	b.exec("save pattern")
 	b.openRip("take")
-	if rp := b.s.rips["take"]; rp == nil || !rp.compress || !b.songMade("take") {
+	if rp := b.s.rips["take"]; rp == nil || !rp.compress || !b.s.songMade("take") {
 		t.Errorf("the second's rip has not its song: %+v\n%s", rp != nil && rp.compress, logOf(b))
 	}
 }
@@ -2638,5 +2638,126 @@ func TestARecordingIsHeldOnce(t *testing.T) {
 	}
 	if len(held) != 1 || rips < 5 {
 		t.Errorf("%d rips hold the samples %d times", rips, len(held))
+	}
+}
+
+// ripAhead is a rip under take, saved with music, and a correction of it no save has kept
+func ripAhead(t *testing.T, a *tuiApp, dir string) (ahead *ripped, music string) {
+	t.Helper()
+	music = filepath.Join(dir, "music.toml")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	ahead = ripAgain(t, a, "take", playedRip(4, 1))
+	a.s.closeEdit(true)
+	return ahead, music
+}
+
+// TestAScriptThatLoadsNoPatternsLeavesTheRipInHand: a script whose load fails, one that
+// loads a sounds' file by its name alone, and one beside a recording of the same file's
+// name each leave a corrected rip as it was, asked about over no pattern.
+func TestAScriptThatLoadsNoPatternsLeavesTheRipInHand(t *testing.T) {
+	root, dir, far := t.TempDir(), t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	kit := filepath.Join(dir, "kit.toml")
+	runs(t, a, "new sound zap", "save sound "+kit)
+	ahead, _ := ripAhead(t, a, dir)
+	writeWAV(t, filepath.Join(far, "take.wav"), make([]float64, 44100*5))
+	ahead.file = "take.wav" // as typed from its own folder
+	for i, lines := range []string{"load pattern missing.toml\n", "load kit.toml\nnew pattern x\n", "new pattern hat\n"} {
+		script := filepath.Join([]string{dir, dir, far}[i], "do.slab")
+		writeFile(t, script, lines)
+		line(a, "run "+script)
+		settle(t, a)
+		if a.s.rips["take"] != ahead || ahead.file != "take.wav" || strings.Contains(logOf(a), "brings back what was not saved") {
+			t.Fatalf("%q: in hand %v, of %s:\n%s", lines, a.s.rips["take"] == ahead, ahead.file, logOf(a))
+		}
+		if over := loadsOver(script); over[kindPattern] != (i == 0) {
+			t.Errorf("%q: over the patterns %v", lines, over[kindPattern])
+		}
+	}
+}
+
+// TestAMergeOfOnePatternLeavesACorrectedRipInHand: a pattern of the rip as it was, merged
+// back, is one pattern of its many.
+func TestAMergeOfOnePatternLeavesACorrectedRipInHand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	one := filepath.Join(dir, "one.toml")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	runs(t, a, "save pattern "+filepath.Join(dir, "music.toml"), "write take_beat_1 "+one)
+	ahead := ripAgain(t, a, "take", playedRip(4, 1))
+	if len(ahead.wrote) < 2 {
+		t.Fatalf("the rip has %d patterns", len(ahead.wrote))
+	}
+	if line(a, "merge pattern "+one); a.s.rips["take"] != ahead {
+		t.Errorf("the corrected rip is out of hand:\n%s", logOf(a))
+	}
+}
+
+// TestAFitStandsWhicheverSoundsAreInHand: another sounds' document opened, taken back and
+// opened again leaves a rip fitted, and owed no record; undo of the fit itself does not.
+func TestAFitStandsWhicheverSoundsAreInHand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	own, other := filepath.Join(dir, "own.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new sound zap", "save sound "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.s.closeEdit(true)
+	runs(t, a, "new voice take_melody_voice")
+	rp.voices = "fitted"
+	a.noteMade([]string{"fit", "take"}, false) // as fit leaves it
+	a.s.closeEdit(true)
+	a.exec("save sound " + own)
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	a.exec("load sound " + other)
+	for _, k := range []terminal.Key{terminal.KeyCtrlZ, terminal.KeyCtrlY, terminal.KeyCtrlZ} {
+		if press(a, k, 0); rp.voices != "fitted" || len(a.recordsOwed()) > 0 {
+			t.Fatalf("voices %q, owed %v:\n%s", rp.voices, a.recordsOwed(), logOf(a))
+		}
+	}
+	if press(a, terminal.KeyCtrlZ, 0); rp.voices != "" {
+		t.Errorf("the fit taken back: voices %q:\n%s", rp.voices, logOf(a))
+	}
+}
+
+// TestASongDeletedAndSavedIsOwedNothing: a rip whose song a hand deleted is kept as one
+// with no song, and another document looked at leaves nothing to ask.
+func TestASongDeletedAndSavedIsOwedNothing(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, other := filepath.Join(dir, "music.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("compress take")
+	settle(t, a)
+	for _, l := range []string{"save pattern " + music, "del take", "save pattern " + music, "load pattern " + other, "load pattern " + music} {
+		if a.exec(l); len(a.recordsOwed()) > 0 && !strings.HasPrefix(l, "del") {
+			t.Errorf("%s: owed %v", l, a.recordsOwed())
+		}
+	}
+}
+
+// TestARipAScriptBringsBackIsAsOneTyped: a script that opens a song and reopens its rip
+// leaves a hand's edit known, and undo of it gives back the rip in hand before.
+func TestARipAScriptBringsBackIsAsOneTyped(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, two, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "two.toml"), filepath.Join(dir, "open.slab")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	ripAgain(t, a, "take", playedRip(4, 1))
+	a.exec("set take_melody_1.track.0.event.0.vel 0.3")
+	a.exec("save pattern " + two)
+	writeFile(t, script, "load pattern "+two+"\nreopen take\n")
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	b.s.closeEdit(true)
+	line(b, "run "+script)
+	settle(t, b)
+	if rp := b.s.rips["take"]; rp == nil || len(rp.rip.Bars) != 4 || !slices.Equal(b.lost("take"), []string{"take_melody_1"}) {
+		t.Fatalf("after the script: %v, edited %v:\n%s", rp != nil, b.lost("take"), logOf(b))
+	}
+	if press(b, terminal.KeyCtrlZ, 0); b.s.rips["take"] != nil {
+		t.Errorf("undo leaves the second's rip over the first's patterns:\n%s", logOf(b))
 	}
 }

@@ -891,7 +891,7 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 		a.exec("hear stop")
 	case space && at < len(names):
 		switch rp := a.s.rips[names[at]]; {
-		case rp != nil && rp.x == nil && !a.songMade(names[at]):
+		case rp != nil && rp.x == nil && !a.s.songMade(names[at]):
 			fmt.Fprintf(a.log, "%s is a score, which its song plays: enter goes into it, and c there makes the song\n", names[at])
 		case rp != nil:
 			a.exec("hear " + names[at] + " " + a.ripSource(names[at], ""))
@@ -1158,18 +1158,12 @@ func (a *tuiApp) ripEnter(rp *ripped) {
 // while the documents hold the song, else the recording, or a score's song
 func (a *tuiApp) ripSource(name, last string) string {
 	switch {
-	case last != "" && (last != "song" || a.songMade(name)):
+	case last != "" && (last != "song" || a.s.songMade(name)):
 		return last
 	case a.s.rips[name].x == nil:
 		return "song"
 	}
 	return "recording"
-}
-
-// songMade is whether the documents hold the song compress made of a rip
-func (a *tuiApp) songMade(name string) bool {
-	rp := a.s.rips[name]
-	return rp != nil && rp.compress && a.s.songs.has(name)
 }
 
 // ripSpace is Space on the open rip: what sounds stops, and with nothing
@@ -1287,7 +1281,7 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	case what == "recording" && rp.x == nil:
 		fmt.Fprintf(a.log, "%s is a score: no recording to hear; s plays the song, n the notes\n", a.rv.name)
 		return
-	case what == "song" && !a.songMade(a.rv.name):
+	case what == "song" && !a.s.songMade(a.rv.name):
 		fmt.Fprintf(a.log, "%s has no song of its own yet: c compresses the rip into one, and then s plays it\n", a.rv.name)
 		return
 	}
@@ -1563,7 +1557,7 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 	if rv.here {
 		hint = "here · " + hint
 	}
-	if rp.x != nil || a.songMade(rv.name) { // a score sounds by its song alone
+	if rp.x != nil || a.s.songMade(rv.name) { // a score sounds by its song alone
 		hint = "space " + a.ripSource(rv.name, rv.src) + " · " + hint
 	}
 	a.drawStack(frame, rp, func(room int) string { return a.ripTitle(rp, room) }, hint)
@@ -2474,7 +2468,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 	switch {
 	case at == len(names):
 		return []keyHelp{{"←→", "move"}, {"enter", "pick a file"}}
-	case !a.ripOpen && (rp == nil || rp.x == nil && !a.songMade(a.rv.name)):
+	case !a.ripOpen && (rp == nil || rp.x == nil && !a.s.songMade(a.rv.name)):
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, {"^O", "files"}}
 	case !a.ripOpen:
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, space, {"^O", "files"}}
@@ -2508,7 +2502,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 	keys := []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}}
 	if rp.x == nil {
 		keys = []keyHelp{space, {"s n", "hear"}, {"6", "drums"}}
-		if !a.songMade(a.rv.name) { // nothing of it sounds before its song is made
+		if !a.s.songMade(a.rv.name) { // nothing of it sounds before its song is made
 			keys = []keyHelp{{"c", "make its song"}, {"6", "drums"}}
 		}
 	}
@@ -2525,7 +2519,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 		keys = append(keys, keyHelp{"^Z", "undo"})
 	}
 	keys = append(keys, stack...)
-	if len(a.rv.lanes) > 0 && (rp.x != nil || a.songMade(a.rv.name)) {
+	if len(a.rv.lanes) > 0 && (rp.x != nil || a.s.songMade(a.rv.name)) {
 		keys = append(keys, keyHelp{"c", "compress"})
 	}
 	keys = append(keys, keyHelp{"- =", "zoom"})
@@ -2539,7 +2533,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 	if rp.x != nil {
 		keys = append(keys, keyHelp{"f", "fit"})
 	}
-	if rp.x != nil && a.songMade(a.rv.name) { // the song it refines
+	if rp.x != nil && a.s.songMade(a.rv.name) { // the song it refines
 		keys = append(keys, keyHelp{"F", "refine"})
 	}
 	return append(keys, keyHelp{"x", "export"})

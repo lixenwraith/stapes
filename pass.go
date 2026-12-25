@@ -366,7 +366,12 @@ func (s *Session) passAgain(name string, passes []ripPass) {
 			fmt.Fprintf(s.out, "%s's pass over %s is not kept: the new rip's bars do not hold it\n", name, was)
 			continue
 		}
-		if err := cmdPass(s, words); err != nil {
+		err := cmdPass(s, words)
+		if errors.Is(err, errStopped) {
+			fmt.Fprintf(s.out, "stopped: %s's rip again stands, without the passes it was still to be given\n", name)
+			return
+		}
+		if err != nil {
 			fmt.Fprintf(s.out, "%s's pass over %s is not kept: %v\n", name, was, strings.TrimPrefix(err.Error(), "pass: "))
 		}
 	}

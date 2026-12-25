@@ -534,7 +534,7 @@ func (a *tuiApp) renderTooSmall(r tui.Region) {
 	if a.busy != "" {
 		add(a.busyArgs[0]+" runs on meanwhile", a.theme.Fg)
 	}
-	if q := a.question(); q != "" {
+	if q, _, _ := strings.Cut(a.question(), " · "); q != "" { // what else it offers is of a screen that takes keys
 		add(q, a.theme.Warning)
 	} else {
 		add("enlarge it to go on, or ^Q to quit", a.theme.HintFg)
@@ -860,6 +860,8 @@ func (a *tuiApp) renderMix(r tui.Region, from int) {
 		state = "waits while " + al.name + " plays alone"
 	case al != nil:
 		state = al.name + " plays alone"
+	case a.sig.musicMuted:
+		state = "muted, :mute none lets it sound"
 	case a.sig.running:
 		state = "playing"
 	}
@@ -1387,11 +1389,18 @@ func (a *tuiApp) editLine() string {
 		return ""
 	}
 	if a.focus == focusKeys {
-		if a.keys.rec {
+		switch {
+		case a.keys.rec:
 			return fmt.Sprintf("enter writes the take into %s, %s · esc too, and leaves", d.Name, plural(len(a.keys.take), "note"))
+		case len(d.Track) >= audio.MaxPatternTracks:
+			return fmt.Sprintf("%s holds %d tracks, as many as a pattern can: no take fits · the letters are notes until esc", d.Name, len(d.Track))
+		case a.sig.musicMuted:
+			return "the music is muted, and the notes with it: :mute none lets enter record a take · esc goes back"
 		}
 		rec := "enter records a take into " + d.Name
-		if slot := a.homeSlot(d.Name); !a.inMix(d.Name) { // where it is to play for the take
+		if song := a.s.song; song != nil && a.sig.running {
+			rec += ", played against " + song.name
+		} else if slot := a.homeSlot(d.Name); !a.inMix(d.Name) { // where it is to play for the take
 			rec += fmt.Sprintf(", for which it plays in slot %d", slot)
 			if held := a.s.slots[slot]; held != audio.PatternSilence {
 				rec += " in place of " + patName(held)
@@ -1608,7 +1617,7 @@ func (a *tuiApp) listLine() (string, color.RGB) {
 		if a.songOpen[n] {
 			fold = "folds its patterns away"
 		}
-		hear := "space plays it, taking the slots, the tempo and the key"
+		hear := "space plays it, and takes the slots, tempo and key"
 		if a.s.song != nil && a.s.song.name == n {
 			hear = "space stops it"
 		}

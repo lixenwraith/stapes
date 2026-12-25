@@ -153,10 +153,7 @@ func TestTheLogStaysWhereItIsScrolledTo(t *testing.T) {
 	if got := rowOf(a, 5); got != was {
 		t.Errorf("five lines later the log's row reads %q, not %q", got, was)
 	}
-	press(a, terminal.KeyRune, ':')
-	if a.mode != modeNormal {
-		t.Fatal(": on an empty line left the log open")
-	}
+	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyRune, ':')
 	shows(t, a, "opened again", -5, "a line more")
 }

@@ -257,8 +257,10 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	for _, n := range s.ripEntries(name) {
 		rec.Made[n] = s.entrySum(n)
 	}
-	for n, d := range rp.wrote { // whatever was edited of it since
-		rec.Made[n] = patternSum(d)
+	for n, d := range rp.wrote { // whatever was edited of it since, but for the rip's voices a fit gave its tracks
+		if now, ok := s.pats.get(n); !ok || patternSum(onVoicesOf(now, d, name)) != patternSum(d) {
+			rec.Made[n] = patternSum(d)
+		}
 	}
 	path := s.ripRecordPath(name)
 	was, err := readRipRecord(path)
@@ -266,6 +268,18 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 		path = strings.TrimSuffix(path, "json") + rec.Sum[:8] + ".json"
 	}
 	return writeRipRecord(path, &rec)
+}
+
+// onVoicesOf is a pattern of the rip name with the voices of was on the tracks that
+// play the rip's own, as fit leaves them
+func onVoicesOf(d, was *audio.PatternDef, name string) *audio.PatternDef {
+	d = clonePatternDef(d)
+	for i := range d.Track {
+		if i < len(was.Track) && slices.Contains(ripVoices(name), d.Track[i].Instr) {
+			d.Track[i].Instr = was.Track[i].Instr
+		}
+	}
+	return d
 }
 
 // writeRipRecord writes a record whole or not at all, one in its place standing
@@ -538,7 +552,9 @@ func (s *Session) recordsOwed() []string {
 		if len(s.ripEntries(name)) == 0 {
 			continue
 		}
-		if rec, _, err := s.ripRecordOf(name); err != nil || rec.Voices != rp.voices || rec.Compress != rp.compress || len(rec.Passes) != len(rp.passes) {
+		rec, _, err := s.ripRecordOf(name)
+		at, _ := filepath.Abs(s.path(rp.file)) // a recording moved is ripped again from where it is
+		if err != nil || rec.Voices != rp.voices || rec.Compress != rp.compress || len(rec.Passes) != len(rp.passes) || rec.File != at {
 			owed = append(owed, name)
 		}
 	}

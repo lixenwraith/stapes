@@ -212,6 +212,7 @@ type tuiApp struct {
 	ripBack   ripPlace
 	tapGiven  *tapPass        // the taps a beat's pass was given, until it stands
 	refused   map[string]bool // the earlier session's rips whose record brought nothing back
+	srcWas    string          // what Space played in Rip before the notes were asked for
 
 	quitArmed  bool                   // one warning issued for unsaved-on-quit
 	quitAsk    string                 // the question it asked, on the screen until another key
@@ -397,6 +398,11 @@ func (a *tuiApp) execQ(line string) error {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		return err
 	}
+	if odd := a.oddFile(f); odd != "" {
+		err := fmt.Errorf("%s is no regular file: a pipe or a device", odd)
+		fmt.Fprintf(a.log, "error: %v\n", err)
+		return err
+	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
@@ -444,7 +450,12 @@ func (a *tuiApp) execQ(line string) error {
 		return nil
 	}
 	put := a.s.asItIs(f)
-	err := Execute(a.s, line)
+	var err error
+	if len(f) > 0 && f[0] == "load" {
+		a.andSlots(func() { err = Execute(a.s, line) })
+	} else {
+		err = Execute(a.s, line)
+	}
 	switch {
 	case errors.Is(err, ErrQuit):
 		a.requestQuit()
@@ -456,6 +467,20 @@ func (a *tuiApp) execQ(line string) error {
 		a.settled(f)
 	}
 	return err
+}
+
+// oddFile is the file a line reads that is a pipe or a device, "" for none: opening one
+// may wait for good, and no key ends that
+func (a *tuiApp) oddFile(f []string) string {
+	if len(f) < 2 || !slices.Contains([]string{"load", "merge", "run", "rip", "live", "play", "truth"}, f[0]) {
+		return ""
+	}
+	for _, w := range f[1:] {
+		if info, err := os.Stat(a.s.path(w)); err == nil && !info.Mode().IsRegular() && !info.IsDir() {
+			return w
+		}
+	}
+	return ""
 }
 
 // asItIs puts the entry a set or an add is of back as it is now: one refused on its
@@ -620,7 +645,7 @@ func (a *tuiApp) requestQuit() {
 		a.quitArmed, a.quitAsk = true, verb+" still runs: ^Q again cuts it short and quits"
 		if a.busyUnkept != "" {
 			lost = ", and leaves unwritten " + a.busyUnkept
-			a.quitAsk += " · unwritten: " + a.busyUnkept
+			a.quitAsk = verb + " runs, work is unsaved: ^Q again quits and loses both · unwritten: " + a.busyUnkept
 		}
 		a.quitAsk += " · any other key lets it run"
 		fmt.Fprintf(a.log, "%s is still running: quit again cuts it short where it is%s\n", verb, lost)
@@ -1042,6 +1067,9 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		return
 	}
 
+	if a.mode == modeNormal && ev.Rune != ':' { // a quit typed twice may have the line put away between
+		a.quitTyped = false
+	}
 	switch a.mode {
 	case modeCommand:
 		a.commandKey(ev)
@@ -1187,11 +1215,24 @@ func (a *tuiApp) andSlots(run func()) {
 		had[patName(id)] = a.s.pats.has(patName(id))
 	}
 	run()
+	said, _, _ := a.log.newest()
+	var out []string
 	for slot, id := range a.s.slots {
 		if n := patName(id); had[n] && !a.s.pats.has(n) {
 			a.exec(fmt.Sprintf("slot %d -", slot))
 			a.stopIfClear(slot)
+			out = append(out, n)
 		}
+	}
+	if len(out) > 0 { // the last thing said is what the line did
+		fmt.Fprintf(a.log, "%s · %s out of the mix, in no document now\n", said, listOf(out, 2))
+	}
+}
+
+// startMusic starts the transport, or says why it cannot sound
+func (a *tuiApp) startMusic() {
+	if a.exec("music start"); a.s.startErr != nil {
+		fmt.Fprintf(a.log, "error: no audio device to play the mix on: %v\n", a.s.startErr)
 	}
 }
 
@@ -1275,6 +1316,9 @@ func (a *tuiApp) engineSig() engineSig {
 	return g
 }
 
+// busyWord answers a key a running verb leaves without use
+const busyWord = "only the keys below work until it ends"
+
 // busyKey takes a key while a verb runs, the session its: Esc asks to stop a
 // verb that can stop part way and Enter answers, Esc again letting it run on;
 // : shows the log over the body and hides it, PgUp and PgDn scroll it; of any
@@ -1306,7 +1350,7 @@ func (a *tuiApp) busyKey(ev terminal.Event) {
 		a.logScroll = max(a.logScroll-page, 0)
 	case !a.busyTold && !a.stopAsk && !esc:
 		a.busyTold = true
-		fmt.Fprintf(a.log, "%s is running: only the keys below work until it ends\n", verb)
+		fmt.Fprintf(a.log, "%s is running: %s\n", verb, busyWord)
 	}
 }
 
@@ -1357,6 +1401,9 @@ func (a *tuiApp) finishBusy(err error) {
 		a.files.open = false
 	}
 	a.stopAsk, a.stopSent, a.busyRip, a.busyFrame = false, false, "", nil
+	if said, _, _ := a.log.newest(); a.busyTold && strings.HasSuffix(said, busyWord) {
+		fmt.Fprintf(a.log, "%s has ended\n", f[0])
+	}
 	a.s.dropStop()
 	a.s.liveWanted, a.rv.follow = false, false
 	a.s.live.Store(nil)
@@ -1369,6 +1416,9 @@ func (a *tuiApp) finishBusy(err error) {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		if tp := a.tapGiven; tp != nil && f[0] == "pass" { // the taps are there to give again
 			a.rv.tap = tp
+		}
+		if f[0] == "hear" { // which sounds nothing, so Space goes on with what it had
+			a.rv.src = a.srcWas
 		}
 	case asked:
 		fmt.Fprintf(a.log, "%s ended before the stop reached it: what it made stands\n", f[0])
@@ -1617,7 +1667,7 @@ func (a *tuiApp) hearAlone(n string) {
 	if al := a.s.alone; al != nil && al.name == n {
 		a.exec("hear stop")
 		if al.resume {
-			a.exec("music start")
+			a.startMusic()
 		}
 		return
 	}
@@ -1761,6 +1811,9 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 		return
 	}
 	if was >= 0 {
+		if p := audio.GetPattern(a.s.slots[was]); was == keysSlot && p != nil && p.Steps > a.s.meter.Steps() {
+			at = "" // the melody's slot changes as its pattern comes round, which would play it in both till then
+		}
 		a.exec(fmt.Sprintf("slot %d -%s", was, at))
 	}
 	if slot == 2 && a.fillOn && !a.hintedFill {
@@ -1779,7 +1832,7 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 			fmt.Fprintln(a.log, "music is muted — :mute none to hear it")
 			return
 		}
-		a.exec("music start")
+		a.startMusic()
 	}
 }
 
@@ -1856,7 +1909,7 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 	case r == 'a':
 		a.fieldsAdd(m)
 	case isDelete(ev) && m != nil && !m.elem:
-		fmt.Fprintf(a.log, "del deletes an entry of a list, and %s is none: :unset %s clears it\n", full, full)
+		fmt.Fprintf(a.log, ":unset %s clears it · del deletes an entry of a list\n", full)
 	case isDelete(ev):
 		// a track or a layer holds work and is asked for twice; what one holds goes at once
 		if m != nil && (strings.Count(full, ".") > 2 ||
@@ -1968,8 +2021,7 @@ func (a *tuiApp) toggleTrack(slot, trk int, solo bool) {
 // closes it, and PgUp PgDn scroll the log
 func (a *tuiApp) commandKey(ev terminal.Event) {
 	page := max(a.h-6, 1)
-	if ev.Key == terminal.KeyRune && ev.Rune == ':' && a.cmdField.Value() == "" { // as : hides the log over a verb
-		a.mode, a.quitTyped = modeNormal, false
+	if ev.Key == terminal.KeyRune && ev.Rune == ':' && a.cmdField.Value() == "" { // open already: a line pasted with its : is the line
 		return
 	}
 	switch ev.Key {
@@ -1991,7 +2043,7 @@ func (a *tuiApp) commandKey(ev terminal.Event) {
 		}
 		a.quitTyped = a.quitArmed
 	case terminal.KeyEscape:
-		a.mode, a.quitTyped = modeNormal, false
+		a.mode = modeNormal
 	case terminal.KeyPageUp:
 		a.logScroll += page // clamped to the top at render
 	case terminal.KeyPageDown:

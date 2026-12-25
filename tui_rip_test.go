@@ -2,6 +2,7 @@ package stapes
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -45,13 +46,14 @@ func madeUp(t *testing.T, a *tuiApp, name, file string, r *audio.Rip) *ripped {
 func TestAnEntryIsOfTheRipThatMadeIt(t *testing.T) {
 	a := rooted(t, 100, 30, t.TempDir())
 	s := a.s
-	runs(t, a, "new pattern bass_rolling", "new pattern take_2_melody_1", "new pattern drum_beat_120_bass_1", "new pattern drum_beat_120_beat_1", "new pattern my_beat_loop", "new pattern verse_beat_1")
+	runs(t, a, "new pattern bass_rolling", "new pattern take_2_melody_1", "new pattern my_beat_loop", "new pattern verse_beat_1", "new pattern verse_bass_1")
+	earlierRip(t, a, "drum_beat_120")
 	s.rips["take"], s.rips["bass"] = &ripped{rip: synthRip(1, nil)}, &ripped{rip: synthRip(1, nil)}
 	mid := filepath.Join(t.TempDir(), "tune.mid")
 	scoreFile(t, mid)
 	runs(t, a, "merge "+mid+" tune")
 	for n, want := range map[string]string{"bass_rolling": "", "take_2_melody_1": "", "take_melody_1": "take", "take_kick": "take", "take_piano_voice": "take", "bass": "bass",
-		"drum_beat_120_bass_1": "drum_beat_120", "my_beat_loop": "", "verse_beat_1": "", "tune_melody_a": "", "tune": ""} {
+		"drum_beat_120_beat_1": "drum_beat_120", "my_beat_loop": "", "verse_beat_1": "", "tune_melody_a": "", "tune": ""} {
 		if got := s.ripOf(n); got != want {
 			t.Errorf("%s is of %q, want %q", n, got, want)
 		}
@@ -462,8 +464,8 @@ func TestAnEarlierRipsWordsAreWhatItsKeysDo(t *testing.T) {
 	writeWAV(t, wav, make([]float64, 44100*7))
 	press(b, terminal.KeyEnter, 0)
 	shows(t, b, "a recording changed", saidRow, "error: …/take.wav changed since take was ripped: rip it")
-	if bar := rowOf(b, -2) + rowOf(b, -1); strings.Contains(bar, "play the song") || strings.Contains(bar, "export") || strings.Contains(bar, "0 rip") {
-		t.Errorf("a rip with no song and no recording named offers %s", bar)
+	if bar := rowOf(b, -2) + rowOf(b, -1); strings.Contains(bar, "play the song") || strings.Contains(bar, "export") || !strings.Contains(bar, "0 rip it again") {
+		t.Errorf("a rip with no song offers %s", bar)
 	}
 }
 
@@ -630,7 +632,7 @@ func TestARefusedRecordIsNotOfferedAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	press(b, terminal.KeyEnter, 0)
-	if scr := strings.Join(strings.Fields(screenOf(b)), " "); !strings.Contains(scr, "take.wav, which is gone: ^O picks the recording") || strings.Contains(scr, "nothing here says") {
+	if scr := strings.Join(strings.Fields(screenOf(b)), ""); !strings.Contains(scr, "take.wav,whichisgone:^Opickstherecording") || strings.Contains(scr, "nothingheresays") { // wrapped anywhere
 		t.Errorf("refused:\n%s", scr)
 	}
 	press(b, terminal.KeyRune, 'p')
@@ -638,5 +640,106 @@ func TestARefusedRecordIsNotOfferedAgain(t *testing.T) {
 	press(b, terminal.KeyEscape, 0)
 	if line := rowOf(b, lineRow); strings.Contains(line, "from its record") || !strings.Contains(line, "enter goes into take, ripped in an earlier session") {
 		t.Errorf("back on the row the line says %q", line)
+	}
+}
+
+// TestAScoreWithNoSongOffersNoPlay: on the row of rips and in its title a score whose
+// song is not made is offered no Space, which would sound nothing.
+func TestAScoreWithNoSongOffersNoPlay(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.s.rips["tune"] = &ripped{rip: synthRip(2, []string{"melody"}), file: "tune.mid"}
+	a.showRip("tune")
+	a.view = viewRip
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); strings.Contains(scr, "space") {
+		t.Errorf("with no song made:\n%s", scr)
+	}
+	a.s.rips["tune"].compress = true
+	press(a, terminal.KeyNone, 0)
+	if scr := screenOf(a); !strings.Contains(scr, "space play") || !strings.Contains(scr, "space song") {
+		t.Errorf("with one:\n%s", scr)
+	}
+}
+
+// TestARecordKnowsAFitFromAnEdit: the patterns a fit put on the rip's own voices are kept
+// in its record as made, and one a hand edited is not.
+func TestARecordKnowsAFitFromAnEdit(t *testing.T) {
+	dir := t.TempDir()
+	a := rooted(t, 100, 30, t.TempDir())
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	n := slices.Sorted(maps.Keys(rp.wrote))[0]
+	runs(t, a, "new voice take_melody_voice", "apply take_melody_voice", "set "+n+".track.0.instr take_melody_voice", "save pattern "+filepath.Join(dir, "music.toml"))
+	made := func() bool {
+		rec, _, err := a.s.ripRecordOf("take")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.Made[n] == a.s.entrySum(n)
+	}
+	if !made() {
+		t.Error("a pattern on a fitted voice counts as edited")
+	}
+	runs(t, a, "set "+n+".track.0.event.0.vel 0.11", "save pattern")
+	if made() {
+		t.Error("a note edited counts as made")
+	}
+}
+
+// TestAMovedRecordingsRecordIsKeptAnew: a rip made again of its recording where that was
+// moved to, its patterns the same, is what ^S has to write, and its record names the file.
+func TestAMovedRecordingsRecordIsKeptAnew(t *testing.T) {
+	dir := t.TempDir()
+	a := rooted(t, 100, 30, t.TempDir())
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), stagedRip(2, []string{"melody"}))
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	moved := filepath.Join(t.TempDir(), "take.wav")
+	if err := os.Rename(rp.file, moved); err != nil {
+		t.Fatal(err)
+	}
+	rp.file = moved
+	press(a, terminal.KeyCtrlS, 0)
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.File != moved || len(a.s.recordsOwed()) != 0 {
+		t.Errorf("^S after the move: the record of %v, %v\n%s", rec, err, logOf(a))
+	}
+}
+
+// TestTwoPatternsNamedByHandAreNoRip: patterns a hand named as a rip names its own are
+// no earlier session's rip, which leaves them in the group of its name.
+func TestTwoPatternsNamedByHandAreNoRip(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern verse_melody_1", "new pattern verse_bass_1")
+	if got := a.ripNames(); len(got) != 0 {
+		t.Errorf("a rip for them: %v", got)
+	}
+	earlierRip(t, a, "chorus")
+	if got := a.ripNames(); !slices.Equal(got, []string{"chorus"}) {
+		t.Errorf("an earlier session's: %v", got)
+	}
+}
+
+// TestARipThatHeardNothingOffersNothingOfIt: c, p, s, n, x, f and F on a rip of silence
+// run nothing and say why, and the rows of keys name none of them.
+func TestARipThatHeardNothingOffersNothingOfIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	r := synthRip(2, nil)
+	r.Notes, r.Drums = nil, nil
+	for i := range r.Bars {
+		r.Bars[i] = audio.RipBar{}
+	}
+	a.s.rips["quiet"] = &ripped{rip: r, x: make([]float64, 500), rate: 100, channels: 1, file: "quiet.wav"}
+	a.openRip("quiet")
+	press(a, terminal.KeyNone, 0)
+	n := len(a.log.Lines())
+	for _, r := range "cpsnxfF" {
+		press(a, terminal.KeyRune, r)
+		if a.mode != modeNormal || a.busy != "" || !strings.Contains(rowOf(a, saidRow), "quiet heard nothing") {
+			t.Errorf("%c: mode %d, busy %q, said %q", r, a.mode, a.busy, rowOf(a, saidRow))
+		}
+	}
+	if log := strings.Join(a.log.Lines()[n:], "\n"); strings.Contains(log, "> ") {
+		t.Errorf("they ran:\n%s", log)
+	}
+	if bar := rowOf(a, -2) + rowOf(a, -1); strings.Contains(bar, "compress") || strings.Contains(bar, "fit") || strings.Contains(bar, "export") {
+		t.Errorf("offered: %q", bar)
 	}
 }

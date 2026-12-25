@@ -65,11 +65,12 @@ type keysState struct {
 }
 
 // lentSlot is a slot a pattern out of the mix plays in while a take is recorded
-// into it: what it held, and whether the mix was playing
+// into it: what it held, under which mutes, and whether the mix was playing
 type lentSlot struct {
-	slot int
-	held string
-	ran  bool
+	slot   int
+	held   string
+	tracks trackMutes
+	ran    bool
 }
 
 // takeNote is one note of a take, at its step in the take
@@ -139,7 +140,7 @@ func (a *tuiApp) keysRune(r rune) {
 			return
 		}
 		if !a.s.eng.IsMusicPlaying() && !a.s.eng.IsMusicMuted() {
-			a.exec("music start") // the voices sound through the sequencer
+			a.startMusic() // the voices sound through the sequencer
 		}
 		if a.s.eng.IsSlotMuted(keysSlot) {
 			fmt.Fprintf(a.log, "slot %d is muted, and the keys sound through it: m or s in the list lets it sound\n", keysSlot)
@@ -312,6 +313,7 @@ func (a *tuiApp) giveBack() {
 	if l == nil || a.ed == nil || a.s.slots[l.slot] != audio.PatternSilence && a.slotOf(a.ed.name) != l.slot {
 		return
 	}
+	a.s.closeEdit(true) // the take's, which undo names by what it wrote
 	at := ""
 	if l.ran {
 		at = " 250 q"
@@ -320,6 +322,13 @@ func (a *tuiApp) giveBack() {
 	}
 	if l.held == a.ed.name || a.exec(fmt.Sprintf("slot %d %s%s", l.slot, l.held, at)) != nil {
 		a.exec(fmt.Sprintf("slot %d -%s", l.slot, at)) // what it held is gone since
+	}
+	for n := range audio.MaxPatternTracks { // the mutes its pattern went under, which the slot forgot
+		for verb, bits := range map[string]uint32{"mute": l.tracks.muted, "solo": l.tracks.soloed} {
+			if bits&(1<<n) != 0 {
+				a.exec(fmt.Sprintf("%s track %d %d on", verb, l.slot, n))
+			}
+		}
 	}
 	fmt.Fprintf(a.log, "%s is out of the mix again, slot %d as it was · space hears it alone\n", a.ed.name, l.slot)
 }

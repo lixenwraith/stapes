@@ -87,7 +87,7 @@ func (a *tuiApp) mixPlay() {
 	case a.s.slots == [audio.MusicSlots]audio.PatternID{}:
 		fmt.Fprintln(a.log, "every slot is empty: enter on one makes a pattern in it")
 	default:
-		a.exec("music start") // which says where the music is muted
+		a.startMusic() // which says where the music is muted
 	}
 }
 
@@ -100,7 +100,7 @@ func (a *tuiApp) mixRestart() {
 		return
 	}
 	if a.exec("music reset"); playing {
-		a.exec("music start")
+		a.startMusic()
 	}
 }
 
@@ -139,8 +139,9 @@ func (a *tuiApp) mixTakeOut(row mixRow) {
 	default:
 		n := patName(a.s.slots[row.slot])
 		if a.exec(fmt.Sprintf("slot %d -", row.slot)) == nil {
-			a.stopIfClear(row.slot)
-			fmt.Fprintf(a.log, "%s is out of the mix · %d on its row of the list puts it back\n", n, row.slot)
+			if a.stopIfClear(row.slot); a.s.pats.has(n) {
+				fmt.Fprintf(a.log, "%s is out of the mix · %d on its row of the list puts it back\n", n, row.slot)
+			}
 		}
 	}
 }

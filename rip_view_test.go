@@ -1403,6 +1403,17 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 	}
 }
 
+// earlierRip leaves what an earlier session's rip leaves in the documents, a pattern in
+// the group of its name
+func earlierRip(t *testing.T, a *tuiApp, name string) {
+	t.Helper()
+	if err := Execute(a.s, "new pattern "+name+"_beat_1"); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := a.s.pats.get(name + "_beat_1")
+	d.Groups = []string{name}
+}
+
 // TestTheRipsAreARowOverTheRipItsCursorIsOn: Rip's rips are one row over the
 // rip its cursor is on, a rip of this session marked, an earlier session's not
 // and offered no Space, and a plus last, where enter goes to the files; ← → and
@@ -1412,11 +1423,7 @@ func TestTheRipsAreARowOverTheRipItsCursorIsOn(t *testing.T) {
 	a := newApp(t, 60, 16)
 	a.s.rips["alpha"] = &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: "alpha.wav"}
 	a.s.rips["bravo"] = &ripped{rip: synthRip(1, nil), file: "bravo.mid"}
-	for _, part := range []string{"beat", "melody"} { // one part alone is a name a hand gives too
-		if err := Execute(a.s, "new pattern early_"+part+"_1"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	earlierRip(t, a, "early")
 	row := func() string { return strings.TrimRight(strings.Split(screenOf(a), "\n")[1], " ") }
 	press(a, terminal.KeyTab, 0)
 	press(a, terminal.KeyEscape, 0)

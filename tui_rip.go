@@ -789,7 +789,11 @@ func (a *tuiApp) ripDone(name string, asked bool) string {
 	case rp.x == nil:
 		parts = append(parts, name+": c compresses it into a song", "space then plays that", "6 takes its drums off or on", "^S saves its patterns")
 	default:
-		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", "esc goes to its rows")
+		back := "esc goes back to the rips"
+		if a.rv.open {
+			back = "esc goes to its rows"
+		}
+		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", back)
 	}
 	return strings.Join(parts, " · ")
 }
@@ -915,6 +919,9 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		return
 	case r == 'p' && !a.s.songs.has(rv.name) && rp == nil:
 		fmt.Fprintf(a.log, "no song of %s is in the documents · %s\n", rv.name, a.ripWayBack())
+		return
+	case rp != nil && heardNothing(rp) && r != 0 && strings.ContainsRune("psnxcfF", r):
+		fmt.Fprintf(a.log, "%s heard nothing, and nothing is made of that · 0 rips it again under other words\n", rv.name)
 		return
 	case r == 'p' && !a.s.songs.has(rv.name):
 		fmt.Fprintf(a.log, "%s has no song yet: c compresses the rip into one\n", rv.name)
@@ -1136,8 +1143,9 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	}
 	// to the millisecond at or after the cursor, so that a bar's first step is in it
 	t := math.Ceil(max(axisOf(rp.rip).at(float64(a.rv.at)), 0)*1000) / 1000
+	was := a.rv.src
 	if a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64))) == nil {
-		a.rv.src = what
+		a.rv.src, a.srcWas = what, was
 	}
 }
 
@@ -1169,7 +1177,8 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 	// a word asked for is read as rip reads it; over hand edits, enter is asked again
 	var ask func(takes, text string, read func(string) error)
 	ask = func(takes, text string, read func(string) error) {
-		a.openPrompt("rip "+tui.TruncateMiddle(name, 20)+" again at: ", text, func(v string) {
+		label := "rip " + fitName(name, max(a.w/2-15, 8)) + " again at: " // half the row, the rest what is typed
+		a.openPrompt(label, text, func(v string) {
 			back := func() { ask(takes, v, read) }
 			if err := read(v); err != nil {
 				fmt.Fprintf(a.log, "error: %v; the rip stands\n", err)
@@ -1374,9 +1383,12 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 		return
 	}
 	rv.layout(rp)
-	hint := "space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom]
+	hint := ripZooms[rv.zoom]
 	if rv.here {
-		hint = "space " + ripSource(rp, rv.src) + " · here · " + ripZooms[rv.zoom]
+		hint = "here · " + hint
+	}
+	if rp.x != nil || rp.compress { // a score sounds by its song alone
+		hint = "space " + ripSource(rp, rv.src) + " · " + hint
 	}
 	a.drawStack(frame, rp, func(room int) string { return a.ripTitle(rp, room) }, hint)
 }
@@ -1527,12 +1539,17 @@ func (a *tuiApp) ripPatternsRow(rp *ripped, row *ripRow) (string, color.RGB) {
 	return fmt.Sprintf("%d of them gone from the document · %s", gone, row.whole), a.theme.Warning
 }
 
+// heardNothing is whether a rip holds no note and no hit, as of a silent recording
+func heardNothing(rp *ripped) bool { return len(rp.rip.Notes) == 0 && len(rp.rip.Hits()) == 0 }
+
 // ripSongRow is the song's row: how the song of the rip stands, and at the
 // cursor the patterns the bar there plays
 func (a *tuiApp) ripSongRow(rp *ripped) (string, color.RGB) {
 	th := &a.theme
 	d, ok := a.s.songs.get(a.rv.name)
 	switch {
+	case !ok && heardNothing(rp):
+		return "none, as nothing was heard", th.HintFg
 	case !ok:
 		return "none yet: c compresses the rip into one", th.HintFg
 	case !rp.compress:
@@ -2242,6 +2259,9 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 		if _, ok := a.s.songs.get(rv.name); ok {
 			return "enter goes to the song " + rv.name + " in Synth's list", th.Fg
 		}
+		if heardNothing(rp) {
+			return "no song: nothing was heard · 0 rips it again under other words", th.HintFg
+		}
 		return "no song yet: c compresses the rip into one", th.HintFg
 	case row.name == rowGrid:
 		return says, th.HintFg
@@ -2273,13 +2293,13 @@ func (a *tuiApp) ripBar() []keyHelp {
 	switch {
 	case at == len(names):
 		return []keyHelp{{"←→", "move"}, {"enter", "pick a file"}}
-	case !a.ripOpen && rp == nil:
+	case !a.ripOpen && (rp == nil || rp.x == nil && !rp.compress):
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, {"^O", "files"}}
 	case !a.ripOpen:
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, space, {"^O", "files"}}
 	case rp == nil:
 		var keys []keyHelp
-		if a.s.ripFrom(a.rv.name) != "" {
+		if file := a.ripRecording(a.rv.name); file != "" && fileThere(file) {
 			keys = append(keys, keyHelp{"0", "rip it again"})
 		}
 		if a.s.songs.has(a.rv.name) {
@@ -2331,9 +2351,10 @@ func (a *tuiApp) ripBar() []keyHelp {
 	if _, ok := a.s.songs.get(a.rv.name); ok {
 		keys = append(keys, keyHelp{"p", "song"})
 	}
-	if len(a.rv.lanes) > 0 {
-		keys = append(keys, again)
+	if len(a.rv.lanes) == 0 {
+		return keys
 	}
+	keys = append(keys, again)
 	if rp.x != nil {
 		keys = append(keys, keyHelp{"f", "fit"}, keyHelp{"F", "refine"})
 	}

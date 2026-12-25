@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
@@ -211,7 +210,7 @@ func TestTheMixGoesByWhatSoundsUnderASong(t *testing.T) {
 	a := newApp(t, 100, 30)
 	runs(t, a, "new pattern now", "add now.track", "set now.track.1.instr snare", "apply now", "new pattern next", "apply next", "slot 0 now", "music start")
 	ticks(t, a, "now must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == audio.PatternIDByName("now") })
-	a.s.song = &songPlay{name: "tune", until: time.Now().Add(time.Hour)}
+	a.s.song = playingSong("tune")
 	a.s.slots[0] = audio.PatternIDByName("next") // as conduct asks a bar ahead
 	if a.slotOf("now") != 0 || a.slotOf("next") >= 0 || a.waits(0) {
 		t.Errorf("under a song now stands in slot %d, next in %d, waiting %v", a.slotOf("now"), a.slotOf("next"), a.waits(0))

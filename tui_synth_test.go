@@ -37,6 +37,12 @@ func shows(t *testing.T, a *tuiApp, what string, y int, want ...string) {
 	}
 }
 
+// playingSong is a song that plays on and changes no slot, tempo or meter
+func playingSong(name string) *songPlay {
+	const bars = 1 << 20
+	return &songPlay{name: name, bars: make([][audio.MusicSlots]audio.PatternID, bars), heads: make([]audio.BarHead, bars), next: bars, tempo: bars, begun: true, until: time.Now().Add(time.Hour)}
+}
+
 // answer types a line anew and enters it
 func answer(a *tuiApp, text string) {
 	retype(a, text)
@@ -150,7 +156,7 @@ func TestTheFieldsMoveFoldAndSayWhatTheyHold(t *testing.T) {
 	}
 	press(a, terminal.KeyHome, 0)
 	press(a, terminal.KeyDelete, 0)
-	shows(t, a, "del on a value", saidRow, "p.desc is none: :unset p.desc clears it")
+	shows(t, a, "del on a value", saidRow, ":unset p.desc clears it · del deletes an entry of a list")
 	press(a, terminal.KeyEnter, 0)
 	press(a, terminal.KeyEnter, 0)
 	if a.s.pats.isDirty("p") {
@@ -459,7 +465,7 @@ func TestTheListSaysAndOffersWhatItsRowTakes(t *testing.T) {
 	press(a, terminal.KeyRune, ' ')
 	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 100, Root: 40, Scale: "major", Bars: [][]string{{"one", "", "", ""}}}, true)
 	a.listCursor[kindPattern] = 1
-	shows(t, a, "a song", lineRow, "enter shows its patterns", "taking the slots, the tempo and the key")
+	shows(t, a, "a song", lineRow, "enter shows its patterns", "space plays it, and takes the slots, tempo and key")
 	if b := bars(); !strings.Contains(b, "enter patterns") || strings.Contains(b, "0-3") || strings.Contains(b, "e write") {
 		t.Errorf("a song's row offers %s", b)
 	}
@@ -621,7 +627,7 @@ func TestTheKeyboardStandsUnderTheGrid(t *testing.T) {
 // mix stopped where the take started it: no key of a pattern puts it in the mix.
 func TestATakeGivesTheSlotBack(t *testing.T) {
 	for _, playing := range []bool{true, false} {
-		a := inGrid(t, 100, 30, "new pattern was", "set was.role rhythm", "apply was", "slot 0 was",
+		a := inGrid(t, 100, 30, "new pattern was", "set was.role rhythm", "add was.track", "set was.track.1.instr hihat", "apply was", "slot 0 was", "mute track 0 1 on",
 			"new pattern p", "set p.role rhythm", "apply p")
 		e := a.s.eng
 		if playing {
@@ -643,9 +649,15 @@ func TestATakeGivesTheSlotBack(t *testing.T) {
 		if a.slotOf("was") != 0 || a.slotOf("p") >= 0 || a.focus != focusGrid || !strings.Contains(rowOf(a, saidRow), "p is out of the mix again") {
 			t.Errorf("after the take slot 0 holds %s, the last word %q", patName(a.s.slots[0]), rowOf(a, saidRow))
 		}
+		if a.s.tracks[0].muted != 1<<1 {
+			t.Errorf("slot 0 came back with %b of its tracks muted", a.s.tracks[0].muted)
+		}
 		time.Sleep(60 * time.Millisecond) // the engine takes a stop a buffer later
 		if e.IsMusicPlaying() != playing {
 			t.Errorf("the mix played %v before the take and %v after it", playing, e.IsMusicPlaying())
+		}
+		if press(a, terminal.KeyCtrlZ, 0); !strings.Contains(rowOf(a, saidRow), "undid take, apply: p back to 1 track") {
+			t.Errorf("^Z said %q", rowOf(a, saidRow))
 		}
 	}
 }
@@ -722,4 +734,129 @@ func TestARowACommandCannotNameTakesNoKey(t *testing.T) {
 			t.Errorf("enter on %s: the keys at %d, offered %q", name, a.focus, bar)
 		}
 	}
+}
+
+// TestATakeUnderASongIsPlayedAgainstIt: a take over a pattern while a song plays puts it
+// in no slot, which the song fills bar by bar, and leaves the slots to the song.
+func TestATakeUnderASongIsPlayedAgainstIt(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern one", "apply one", "new pattern p", "slot 1 one", "music start")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(1) == audio.PatternIDByName("one") })
+	a.s.song = playingSong("tune")
+	slots := a.s.slots
+	press(a, terminal.KeyRune, 'i')
+	shows(t, a, "the keyboard under a song", lineRow, "enter records a take into p, played against tune")
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyRune, 'z')
+	if !a.keys.rec || len(a.keys.take) != 1 || a.s.slots != slots {
+		t.Fatalf("recording %v, %d notes, slots %v of %v:\n%s", a.keys.rec, len(a.keys.take), a.s.slots, slots, logOf(a))
+	}
+	press(a, terminal.KeyEnter, 0)
+	if d, _ := a.s.pats.get("p"); len(d.Track) != 2 || a.s.slots != slots || a.s.song == nil {
+		t.Errorf("after the take %d tracks, slots %v of %v, the song %v", len(d.Track), a.s.slots, slots, a.s.song)
+	}
+}
+
+// TestTracksOfARipsVoicesAreToldApart: in a pattern of another name the tracks of a
+// rip's voices show the word that parts them, not the one they all end on.
+func TestTracksOfARipsVoicesAreToldApart(t *testing.T) {
+	a := newApp(t, 80, 24)
+	lines := []string{"new pattern mine"}
+	for i, line := range []string{"melody", "under", "bass"} {
+		n := "evening_song_" + line + "_voice"
+		lines = append(lines, "new voice "+n, "apply "+n, "add mine.track", fmt.Sprintf("set mine.track.%d.instr %s", i+1, n))
+	}
+	runs(t, a, lines...)
+	a.openEditor("mine", focusGrid)
+	a.render()
+	scr := screenOf(a)
+	for _, w := range []string{"lody", "nder", "bass"} {
+		if !strings.Contains(scr, w+" ") {
+			t.Errorf("no track ends on %q:\n%s", w, scr)
+		}
+	}
+}
+
+// TestALinePastedWithItsColonIsTheLine: a : at the head of the open command line is no
+// key of its own, so a line pasted as the screen words it runs, and none of its letters
+// is a key on the document.
+func TestALinePastedWithItsColonIsTheLine(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern p", "apply p")
+	was := a.s.docText(kindPattern)
+	press(a, terminal.KeyRune, ':')
+	for _, l := range []string{":mute none", ":bpm 96"} {
+		typeIn(a, l)
+		press(a, terminal.KeyEnter, 0)
+	}
+	if a.mode != modeCommand || a.s.bpm != 96 || a.s.docText(kindPattern) != was || !strings.Contains(logOf(a), "> mute none") {
+		t.Errorf("mode %d at %d bpm:\n%s", a.mode, a.s.bpm, logOf(a))
+	}
+}
+
+// TestAQuitTypedTwiceQuits: quit entered twice over unsaved work quits, the line put
+// away between the two or not, and a key between them has it ask again.
+func TestAQuitTypedTwiceQuits(t *testing.T) {
+	for _, between := range []string{"", "esc", "esc j"} {
+		a := newApp(t, 100, 30)
+		a.exec("new pattern mine")
+		for range 2 {
+			press(a, terminal.KeyRune, ':')
+			typeIn(a, "quit")
+			press(a, terminal.KeyEnter, 0)
+			if between != "" {
+				press(a, terminal.KeyEscape, 0)
+			}
+			if between == "esc j" {
+				press(a, terminal.KeyRune, 'j')
+			}
+		}
+		if want := between != "esc j"; a.quit != want {
+			t.Errorf("with %q between: quit %v, want %v", between, a.quit, want)
+		}
+	}
+}
+
+// TestAMovedMelodyNeverPlaysInTwoSlots: a pattern of four bars moved out of the melody's
+// slot, which changes only as its pattern comes round, leaves it before it enters another.
+func TestAMovedMelodyNeverPlaysInTwoSlots(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "bpm 240", "new pattern long", "set long.steps 64", "apply long", "new pattern beat", "apply beat", "slot 0 beat", "slot 1 long", "music start")
+	id := audio.PatternIDByName("long")
+	ticks(t, a, "long must sound", func() bool { return a.s.eng.SlotPattern(1) == id && a.s.eng.IsMusicPlaying() })
+	a.cursorTo("long")
+	press(a, terminal.KeyRune, '2')
+	ticks(t, a, "long must come up in slot 2", func() bool {
+		if a.s.eng.SlotPattern(1) == id && a.s.eng.SlotPattern(2) == id {
+			t.Fatal("long plays in slots 1 and 2")
+		}
+		return a.s.eng.SlotPattern(2) == id
+	})
+}
+
+// TestAPatternLoadedAwayLeavesTheMix: a document loaded by a line typed takes the slots
+// of the one it replaces along, as one loaded from the files does, and says what it did.
+func TestAPatternLoadedAwayLeavesTheMix(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(t.TempDir(), "other.toml")
+	runs(t, a, "new pattern guest", "save pattern "+file, "del guest", "new pattern mine", "apply mine", "slot 0 mine")
+	a.exec("load pattern " + file)
+	press(a, terminal.KeyNone, 0)
+	if a.s.slots[0] != audio.PatternSilence || !strings.Contains(rowOf(a, saidRow), "1 pattern(s) loaded · mine out of the mix") {
+		t.Errorf("slot 0 holds %s, said %q", patName(a.s.slots[0]), rowOf(a, saidRow))
+	}
+}
+
+// TestTheKeyboardOffersATakeWhereOneFits: over a pattern of as many tracks as one holds,
+// and with the music muted, the line says why Enter records none.
+func TestTheKeyboardOffersATakeWhereOneFits(t *testing.T) {
+	lines := []string{"new pattern p"}
+	for i := 1; i < audio.MaxPatternTracks; i++ {
+		lines = append(lines, "add p.track", fmt.Sprintf("set p.track.%d.instr kick", i))
+	}
+	a := inGrid(t, 100, 30, lines...)
+	press(a, terminal.KeyRune, 'i')
+	shows(t, a, "a full pattern", lineRow, fmt.Sprintf("p holds %d tracks, as many as a pattern can: no take fits", audio.MaxPatternTracks))
+	b := inGrid(t, 100, 30, "new pattern p", "mute music")
+	press(b, terminal.KeyRune, 'i')
+	ticks(t, b, "the music must be muted", func() bool { return b.sig.musicMuted })
+	shows(t, b, "muted", lineRow, "the music is muted, and the notes with it: :mute none")
 }

@@ -70,13 +70,10 @@ func ripsOwn(name, n string) bool {
 // kept, a song of the name says it was ripped from a file, or the patterns named of it
 // are of two parts or more, as one alone may be named so by hand
 func (s *Session) ripStood(name string) bool {
-	parts := map[string]bool{}
-	for _, n := range s.pats.order {
-		if of, part, own := ripNamed(n); of == name && own {
-			parts[part] = true
-		}
-	}
-	return len(parts) > 1 || s.ripFrom(name) != "" || s.hasRipRecord(name)
+	return s.ripFrom(name) != "" || s.hasRipRecord(name) || slices.ContainsFunc(s.pats.order, func(n string) bool {
+		of, _, own := ripNamed(n)
+		return of == name && own && slices.Contains(s.pats.byName[n].Groups, name)
+	})
 }
 
 // madeState is what the verbs made of the session's rips, by the checksum of what

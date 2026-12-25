@@ -756,3 +756,28 @@ func TestAnEditUndoneInRipLeavesThePatternInHandWhole(t *testing.T) {
 		t.Errorf("back in the grid on track %d:\n%s", a.ed.trk, scr)
 	}
 }
+
+// TestALineOnAPipeOpensNothing: load, merge and rip typed on a pipe are refused in words
+// where opening it would hold the screen for good.
+func TestALineOnAPipeOpensNothing(t *testing.T) {
+	a := newApp(t, 100, 30)
+	pipe := filepath.Join(t.TempDir(), "pipe.toml")
+	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
+		t.Skip(err)
+	}
+	for _, l := range []string{"load pattern " + pipe, "merge " + pipe, "rip " + pipe + " take", "run " + pipe} {
+		if err := a.exec(l); err == nil || !strings.Contains(err.Error(), "is no regular file: a pipe or a device") || a.busy != "" {
+			t.Errorf("%s: %v, busy %q", l, err, a.busy)
+		}
+	}
+}
+
+// TestATooSmallScreenOffersWhatWorksThere: over unsaved work the notice asks for ^Q alone.
+func TestATooSmallScreenOffersWhatWorksThere(t *testing.T) {
+	a := newApp(t, minW-1, minH)
+	a.exec("new pattern mine")
+	press(a, terminal.KeyCtrlQ, 0)
+	if scr := strings.Join(strings.Fields(screenOf(a)), " "); !strings.Contains(scr, "unsaved patterns: ^Q again quits without them") || strings.Contains(scr, "^S") {
+		t.Errorf("^Q on a screen too small:\n%s", screenOf(a))
+	}
+}

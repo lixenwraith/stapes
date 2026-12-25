@@ -190,6 +190,10 @@ func (a *tuiApp) filesEnter(merge bool) {
 		return
 	}
 	path := filepath.Join(a.files.dir, row.name)
+	if row.dir && merge {
+		fmt.Fprintf(a.log, "m merges a document onto the one in hand: enter opens %s/\n", row.name)
+		return
+	}
 	if row.dir {
 		a.files.load(path)
 		return
@@ -238,7 +242,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 		case merge:
 			read("merge")
 		case lost: // the load's document is no longer theirs, and a quit after it asks nothing
-			a.ask("unsaved "+kind+"s give way to "+row.name+" · enter loads it · esc keeps them, ^S saves", func() { read("load") }, nil)
+			a.ask("unsaved "+kind+"s give way to "+row.name+" · enter loads it · esc keeps them", func() { read("load") }, nil)
 		default:
 			read("load")
 		}
@@ -247,10 +251,24 @@ func (a *tuiApp) filesEnter(merge bool) {
 			fmt.Fprintln(a.log, "a script is run, not merged — enter runs it")
 			return
 		}
-		a.exec("run " + quotePath(path)) // behind the screen, the files left where it made something
+		run := func() { a.exec("run " + quotePath(path)) } // behind the screen, the files left where it made something
+		if docs := a.unsaved(); len(docs) > 0 && loadsOver(path) {
+			a.ask("unsaved "+strings.Join(docs, " and ")+" may give way to what "+row.name+" loads · enter runs it · esc keeps them", run, nil)
+			return
+		}
+		run()
 	default:
 		refuse(errors.New("not a .toml document, a .wav recording, a .mid score or a .slab script"))
 	}
+}
+
+// loadsOver is whether a script loads a document, in the place of the one in hand
+func loadsOver(script string) bool {
+	text, err := os.ReadFile(script)
+	return err == nil && slices.ContainsFunc(strings.Split(string(text), "\n"), func(l string) bool {
+		f := lineArgs(l)
+		return len(f) > 1 && f[0] == "load"
+	})
 }
 
 // promptMergeMIDI asks the name a MIDI file's patterns and song join the

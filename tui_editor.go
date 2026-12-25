@@ -163,7 +163,7 @@ func (a *tuiApp) editHear() {
 	case !playing && a.s.eng.IsMusicMuted():
 		fmt.Fprintln(a.log, "music is muted — :mute none to hear it")
 	case !playing:
-		a.exec("music start")
+		a.startMusic()
 	case !edited:
 		a.exec("music stop")
 	}
@@ -833,12 +833,13 @@ func (a *tuiApp) editPlay() bool {
 		return false
 	}
 	switch slot := a.homeSlot(n); {
+	case a.s.song != nil && a.s.eng.IsMusicPlaying(): // it fills the slots bar by bar, and the take is played against it
 	case a.slotOf(n) != slot:
 		al := a.s.alone
-		a.keys.lent = &lentSlot{slot: slot, held: patName(a.s.slots[slot]), ran: a.s.eng.IsMusicPlaying() || al != nil && al.resume}
+		a.keys.lent = &lentSlot{slot: slot, held: patName(a.s.slots[slot]), tracks: a.s.tracks[slot], ran: a.s.eng.IsMusicPlaying() || al != nil && al.resume}
 		a.placeInSlot(slot, n)
 	case !a.s.eng.IsMusicPlaying():
-		a.exec("music start")
+		a.startMusic()
 	}
 	return true
 }
@@ -951,12 +952,13 @@ func (a *tuiApp) trackLabel(d *audio.PatternDef, i int) string {
 }
 
 // voiceWord is a voice's name beside a pattern: a rip's own voice in the rip's
-// pattern without the rip's name, which its tracks all share
+// pattern without the rip's name, which its tracks all share, and anywhere without the
+// word all of a rip's end on
 func (a *tuiApp) voiceWord(instr, pattern string) string {
 	if of, ok := strings.CutPrefix(instr, a.s.ripOf(pattern)+"_"); ok && of != "" {
-		return cmp.Or(strings.TrimSuffix(of, "_voice"), of)
+		instr = of
 	}
-	return instr
+	return cmp.Or(strings.TrimSuffix(instr, "_voice"), instr)
 }
 
 // gridRows is the rows the grid or the roll wants: every track, or the notes'

@@ -278,7 +278,7 @@ var (
 		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back as they were"},
 		{"x", "into the mix, which has the width under 80 columns: its slots and tracks to mute, solo and open, the whole of it to stop and start"},
 		{"e", "write: a pattern as its grid, in the list's place; a sound in its fields"},
-		{"n", "new: a pattern opens as its grid, empty, in the mix in a free slot; a sound in its fields"},
+		{"n", "new: a pattern opens as its grid, empty, in the mix in a free slot, or with none in slot 2; a sound in its fields"},
 		{"f", "into the row's fields, beside the list; esc back"},
 		{"*, a v r", "an edit not applied: in the document, and not in what sounds. Apply it / validate it / revert it to what was applied last"},
 		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},

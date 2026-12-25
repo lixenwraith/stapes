@@ -266,9 +266,17 @@ func (s *Session) editedIn(name string, rp *ripped, n string) bool {
 	return made && ok && patternSum(onVoicesOf(now, d, name)) != patternSum(d)
 }
 
-// scriptVerbs are the verbs a script runs on a rip that write entries of it
+// scriptVerbs are the verbs a script runs on a rip that write entries of it, once it
+// loaded what patterns it loads
 func scriptVerbs(script, name string) (verbs []string) {
-	for _, f := range scriptLines(script, scriptDeep) {
+	lines := scriptLines(script, scriptDeep)
+	loaded := 0
+	for i, f := range lines {
+		if (f[0] == "load" || f[0] == "builtin") && f[1] != kindWords[kindSound] && f[1] != kindWords[kindVoice] {
+			loaded = i
+		}
+	}
+	for _, f := range lines[loaded:] {
 		if makeVerbs[f[0]] && f[0] != "run" && f[1] == name {
 			verbs = append(verbs, f[0])
 		}
@@ -752,7 +760,13 @@ func (a *tuiApp) noteEdited(kept bool) {
 		if a.s.ripHere(name) && a.s.hasRipRecord(name) {
 			entries := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !kept && !ofSounds(name, n) })
 			made := slices.DeleteFunc(slices.Clone(entries), func(n string) bool { return !a.made.wrote[n][a.s.entrySum(n)] })
-			edited := a.byHand(entries)
+			edited := append(a.byHand(entries), a.ownVoices(name)...)
+			if kept && a.s.songs.has(name) && len(a.made.wrote[name]) > 0 { // a pattern a hand made beside its song's
+				edited = append(edited, slices.DeleteFunc(slices.Clone(entries), func(n string) bool {
+					_, _, own := ripNamed(n)
+					return own || !a.s.pats.has(n) || len(a.made.wrote[n]) > 0
+				})...)
+			}
 			if err := a.s.markEdited(name, edited, made); err != nil && len(edited) > 0 {
 				fmt.Fprintf(a.log, "the record of %s does not say what was edited: %v\n", name, err)
 			}

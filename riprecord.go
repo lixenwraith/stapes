@@ -382,11 +382,15 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 }
 
 // madeOf is what a record says a rip made: each entry the documents hold of it as they
-// hold it, but a pattern edited since as the rip wrote it
+// hold it, but a pattern edited since as the rip wrote it, and one a hand made beside
+// them under a name of its as edited
 func (s *Session) madeOf(name string, rp *ripped) map[string]string {
 	made := map[string]string{}
 	for _, n := range s.ripEntries(name) {
 		made[n] = s.entrySum(n)
+		if _, _, own := ripNamed(n); own && len(rp.wrote) > 0 && rp.wrote[n] == nil {
+			made[n] = ""
+		}
 	}
 	for n, d := range rp.wrote { // the rip's voices, which a fit gave its tracks, are no edit
 		if now, ok := s.pats.get(n); !ok || patternSum(onVoicesOf(now, d, name)) != patternSum(d) {

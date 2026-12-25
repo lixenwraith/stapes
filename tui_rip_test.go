@@ -2820,6 +2820,7 @@ func TestARipInNoDocumentInHandIsOwedNothing(t *testing.T) {
 	voice := "take_" + rp.rip.Lines[0].Name + "_voice"
 	runs(t, a, "new voice "+voice)
 	rp.voices = "fitted"
+	a.noteMade([]string{"rip", "take.wav", "take"}, false) // the voice a verb's
 	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
 	a.sums = a.s.ripSums()
 	runs(t, a, "set "+voice+".wave square")
@@ -3016,7 +3017,8 @@ func TestSoundsOpenedAfterAFitSayHowTheyWereKept(t *testing.T) {
 	r := playedRip(3, 1)
 	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
 	voice := "take_" + r.Lines[0].Name + "_voice"
-	runs(t, a, "new voice "+voice, "save sound "+sounds) // as the models heard it
+	runs(t, a, "new voice "+voice, "save sound "+sounds)
+	a.noteMade([]string{"rip", "take.wav", "take"}, false) // as the models heard it
 	a.exec("save pattern " + music)
 	b := rooted(t, 140, 30, root)
 	b.exec("load pattern " + music)
@@ -3028,5 +3030,48 @@ func TestSoundsOpenedAfterAFitSayHowTheyWereKept(t *testing.T) {
 	b.s.closeEdit(true)
 	if b.exec("load sound " + sounds); b.s.rips["take"].voices != "" {
 		t.Errorf("with the voices as heard: %q", b.s.rips["take"].voices)
+	}
+}
+
+// TestAPatternAHandMadeUnderARipsNameIsAHands: a beat copied under the next name of the
+// rip's, saved, is asked about by a correction that day and the next, and one copied under
+// a name of its song's by the song made again.
+func TestAPatternAHandMadeUnderARipsNameIsAHands(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music := filepath.Join(dir, "music.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("compress take")
+	settle(t, a)
+	a.exec("cp take_beat_1 take_beat_2")
+	a.exec("cp take_beat_1 take_beat_z")
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	for day, app := range map[string]*tuiApp{"that day": a, "the next": b} {
+		if got := app.lost("take"); !slices.Equal(got, []string{"take_beat_2"}) {
+			t.Errorf("%s a correction asks over %v", day, got)
+		}
+	}
+	if rec, _, err := b.s.ripRecordOf("take"); err != nil || rec.Made["take_beat_z"] != "" || rec.Made["take_beat_a"] == "" {
+		t.Errorf("the song's in the record: %v, %v", rec.Made, err)
+	}
+}
+
+// TestAScriptsWorkOnTheRipInHandStands: a script that opens a copy of the document in hand
+// and fits its rip there leaves that rip in hand, as it left it.
+func TestAScriptsWorkOnTheRipInHandStands(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "song.slab")
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	a.exec("save pattern " + filepath.Join(dir, "copy.toml"))
+	writeFile(t, script, "load pattern "+music+"\ncompress take\n")
+	line(a, "run "+script)
+	settle(t, a)
+	if a.s.rips["take"] != rp || !a.s.songMade("take") {
+		t.Errorf("in hand %v, with its song %v:\n%s", a.s.rips["take"] == rp, a.s.songMade("take"), logOf(a))
 	}
 }

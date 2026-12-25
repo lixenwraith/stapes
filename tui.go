@@ -1938,7 +1938,10 @@ func (a *tuiApp) finishBusy(err error) {
 		over, now = a.s.replacedSince(a.busyEdit), a.s.docTexts() // by what its lines did, one that failed among them
 		merges = slices.ContainsFunc(scriptLines(a.s.path(f[1]), scriptDeep), func(l []string) bool { return l[0] == "merge" })
 		if a.busyBack, a.busyOver = a.scriptBack(), over; over[kindPattern] {
-			gone = a.letGo(a.busyRips) // and none the script made
+			before := a.busyRips // but for those it worked on over what it loaded, and none it made
+			before.rips = maps.Clone(before.rips)
+			maps.DeleteFunc(before.rips, func(name string, _ *ripped) bool { return len(scriptVerbs(a.s.path(f[1]), name)) > 0 })
+			gone = a.letGo(before)
 		} else if merges {
 			a.letGoMerged(a.busyRips)
 		}

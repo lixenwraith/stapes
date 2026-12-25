@@ -1266,6 +1266,7 @@ func TestALoadLetsGoOfAnotherSongsRipOfTheName(t *testing.T) {
 	a := rooted(t, 100, 30, root)
 	a.exec("load pattern " + doc["one"])
 	a.openRip("take")
+	a.exec("slot 1 take_melody_1") // which the load takes out of the mix
 	a.exec("load pattern " + doc["two"])
 	if a.s.rips["take"] != nil || !a.bringsBack("take") {
 		t.Fatalf("the first song's rip stands over the second's patterns:\n%s", logOf(a))
@@ -1938,7 +1939,12 @@ func TestAFitOutlivesALookAtAnotherSong(t *testing.T) {
 	music, other := filepath.Join(dir, "music.toml"), filepath.Join(dir, "other.toml")
 	runs(t, a, "new pattern mine", "save pattern "+other)
 	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
-	a.exec("save pattern " + music)
+	cwd, _ := os.Getwd()
+	near, err := filepath.Rel(cwd, music) // as a hand types it
+	if err != nil {
+		near = music
+	}
+	a.exec("save pattern " + near)
 	rp.voices = "fitted"
 	a.exec("load pattern " + other)
 	a.exec("load pattern " + music)
@@ -2385,5 +2391,32 @@ func TestARecordJustKeptIsTheOneGoneBy(t *testing.T) {
 	a.exec("save pattern " + two)
 	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.Doc != two || rec.Made["take_beat_1"] != "" || len(a.recordsOwed()) > 0 {
 		t.Errorf("gone by the record of %+v, %v, owed %v:\n%s", rec, err, a.recordsOwed(), logOf(a))
+	}
+}
+
+// TestACorrectionThatMovesNothingIsOwed: a rip corrected so that its patterns come out the
+// same, its tempo by a beat a minute, is not what its record holds till it is saved again.
+func TestACorrectionThatMovesNothingIsOwed(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	a := rooted(t, 140, 30, root)
+	was := madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("save pattern " + music)
+	next := playedRip(3, 1)
+	next.BPM++
+	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: next}
+	rp.opts.again, rp.opts.bpm = true, next.BPM
+	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
+		t.Fatal(err)
+	}
+	a.noteMade([]string{"rip", wav, "take"}, false)
+	if press(a, terminal.KeyCtrlQ, 0); a.quit {
+		t.Fatal("^Q asks nothing")
+	}
+	press(a, terminal.KeyCtrlS, 0)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	if b.openRip("take"); b.s.rips["take"] == nil || b.s.rips["take"].rip.BPM != next.BPM {
+		t.Errorf("the next day at another tempo:\n%s", logOf(b))
 	}
 }

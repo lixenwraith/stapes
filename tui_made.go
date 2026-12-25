@@ -79,11 +79,11 @@ func (s *Session) ripStood(name string) bool {
 // madeState is what the verbs made of the session's rips, by the checksum of what
 // they wrote: undo gives an entry back as an earlier verb left it, and no flag
 type madeState struct {
-	wrote  map[string]map[string]bool       // of each entry, every text a verb gave it
-	songs  map[string]map[string]*audio.Rip // of each song, the rip each text was made of
-	voices map[string]map[string]voicesHeld // of each rip's voices, how each text of them stands
-	passes map[*ripped]int                  // the passes a rip brought back from its record came with
-	docs   map[*ripped]string               // the patterns' file as each rip's were last in hand
+	wrote  map[string]map[string]bool         // of each entry, every text a verb gave it
+	songs  map[string]map[string][]*audio.Rip // of each song, the rips each text was made of
+	voices map[string]map[string]voicesHeld   // of each rip's voices, how each text of them stands
+	passes map[*ripped]int                    // the passes a rip brought back from its record came with
+	docs   map[*ripped]string                 // the patterns' file as each rip's were last in hand
 }
 
 // voicesHeld is how a rip's voices stand, and those its lines are played in, which a song
@@ -147,7 +147,7 @@ func (a *tuiApp) songStands(name string) {
 // whole paths, by which a rip again, a pass and a record read them from any
 func (a *tuiApp) scriptRips(script string) {
 	for name, rp := range a.s.rips {
-		if at := filepath.Join(filepath.Dir(script), rp.file); rp != a.busyRips[name] && rp.file != "" && !filepath.IsAbs(rp.file) && fileThere(at) {
+		if at := filepath.Join(filepath.Dir(script), rp.file); rp != a.busyRips.rips[name] && rp.file != "" && !filepath.IsAbs(rp.file) && fileThere(at) {
 			if rp.file = at; !filepath.IsAbs(at) {
 				rp.file, _ = filepath.Abs(at)
 			}
@@ -183,7 +183,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 		own = f[2]
 	}
 	if m.wrote == nil {
-		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]voicesHeld{}, map[*ripped]int{}, map[*ripped]string{}}
+		*m = madeState{map[string]map[string]bool{}, map[string]map[string][]*audio.Rip{}, map[string]map[string]voicesHeld{}, map[*ripped]int{}, map[*ripped]string{}}
 	}
 	for name, rp := range s.rips {
 		song, voices := "", s.voicesSum(name)
@@ -194,7 +194,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 		case givesBack[verb] && !s.ripHere(name): // of a document not in hand
 		case givesBack[verb]:
 			if by, known := m.songs[name][song]; known || song == "" {
-				rp.compress = song != "" && by == rp.rip
+				rp.compress = song != "" && slices.Contains(by, rp.rip)
 			}
 			if undoes := verb == "undo" || verb == "redo"; voices == "" && (!undoes || a.voicesWas[name] == "") { // another sound document is in hand
 				continue
@@ -217,10 +217,10 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 					set(m.wrote, n, now, true)
 				}
 			}
-			if rp.compress {
-				set(m.songs, name, song, rp.rip)
-			} else if _, known := m.songs[name][song]; !known {
-				set(m.songs, name, song, nil) // an earlier rip's
+			if by := m.songs[name][song]; rp.compress && !slices.Contains(by, rp.rip) {
+				set(m.songs, name, song, append(by, rp.rip))
+			} else if !rp.compress {
+				set(m.songs, name, song, by) // an earlier rip's, where none is known
 			}
 			// one played as heard says nothing of voices another of its name was fitted with, nor
 			// does one whose own are in no document in hand
@@ -404,13 +404,29 @@ func (a *tuiApp) recordsOwed() []string {
 	return slices.Sorted(slices.Values(owed))
 }
 
-// ripsHere are the rips in hand whose patterns or song the documents hold
-func (s *Session) ripsHere() map[string]bool {
-	here := map[string]bool{}
-	for name := range s.rips {
-		here[name] = s.ripHere(name)
+// ripsBefore is the rips in hand as a line found them, those whose patterns or song the
+// documents held then, and the patterns' file each was of
+type ripsBefore struct {
+	rips map[string]*ripped
+	here map[string]bool
+	docs map[*ripped]string
+}
+
+func (a *tuiApp) ripsNow() ripsBefore {
+	b := ripsBefore{maps.Clone(a.s.rips), map[string]bool{}, maps.Clone(a.made.docs)}
+	for name := range a.s.rips {
+		b.here[name] = a.s.ripHere(name)
 	}
-	return here
+	return b
+}
+
+// patsFile is the whole path of the patterns' file, "" for none
+func (s *Session) patsFile() string {
+	if s.pats.src == "" {
+		return ""
+	}
+	at, _ := filepath.Abs(s.path(s.pats.src))
+	return at
 }
 
 // newPatterns is whether an edit put another patterns' document in the place of the one
@@ -426,7 +442,7 @@ func (a *tuiApp) noteDocs() {
 	}
 	for name, rp := range a.s.rips {
 		if a.s.ripHere(name) {
-			a.made.docs[rp] = a.s.pats.src
+			a.made.docs[rp] = a.s.patsFile()
 		}
 	}
 }
@@ -436,18 +452,19 @@ func (a *tuiApp) noteDocs() {
 // where none is theirs the patterns. One ahead of its own document's record alone, by a
 // fit or a pass, stays as that comes back, but for a pass where the document was here, in
 // hand, and is loaded over itself. Undo of the load gives it back. It returns their names.
-func (a *tuiApp) letGo(before map[string]*ripped, here map[string]bool) (gone []string) {
+func (a *tuiApp) letGo(before ripsBefore) (gone []string) {
 	for name, rp := range a.s.rips {
-		if before[name] != rp || len(rp.wrote) == 0 || !a.s.ripHere(name) {
+		if before.rips[name] != rp || len(rp.wrote) == 0 || !a.s.ripHere(name) {
 			continue
 		}
-		own := a.made.docs[rp] == a.s.pats.src
+		was, known := before.docs[rp]
+		own := known && was == a.s.patsFile()
 		rec, _, err := a.s.ripRecordOf(name)
 		switch {
 		case err != nil && (own || 2*a.s.asWrote(name, rp) > len(rp.wrote)):
 			continue
 		case err != nil:
-		case rec.isOf(rp), own && rec.wrote(name, rp) && (rp.compress || !rec.Compress) && (!here[name] || rec.passed(rp)):
+		case rec.isOf(rp), own && rec.wrote(name, rp) && (rp.compress || !rec.Compress) && (!before.here[name] || rec.passed(rp)):
 			continue
 		}
 		if h := &a.s.hist; len(h.edits) > 0 {

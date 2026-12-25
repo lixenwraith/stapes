@@ -545,12 +545,16 @@ func (rec *ripRecord) written(name string, bars int) []*audio.PatternDef {
 	return out
 }
 
-// isOf is whether a record is of the rip rp as it stands: of its recording, under its
-// words, with its passes, its voices and its song
+// isOf is whether a record is of the rip rp as it stands, with its passes, its voices and
+// its song
 func (rec *ripRecord) isOf(rp *ripped) bool {
+	return rec.ripAs(rp) && rec.Voices == rp.voices && rec.Compress == rp.compress && rec.passed(rp)
+}
+
+// ripAs is whether a record is of the recording of the rip rp, ripped as it was
+func (rec *ripRecord) ripAs(rp *ripped) bool {
 	return (rec.Sum == hex.EncodeToString(rp.sum[:]) || rp.x == nil && filepath.Base(rec.File) == filepath.Base(rp.file)) &&
-		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM &&
-		rec.Voices == rp.voices && rec.Compress == rp.compress && rec.passed(rp)
+		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM
 }
 
 // passed is whether a record holds the passes a rip was given, and no other: the same
@@ -835,7 +839,7 @@ func (s *Session) recordsOwed() []string {
 			continue
 		}
 		rec, _, err := s.ripRecordOf(name)
-		if err != nil || rec.Voices != rp.voices && (rp.voices == "" || s.voicesSum(name) != "") || rec.Compress != rp.compress || !rec.passed(rp) {
+		if err != nil || !rec.ripAs(rp) || rec.Voices != rp.voices && (rp.voices == "" || s.voicesSum(name) != "") || rec.Compress != rp.compress || !rec.passed(rp) {
 			owed = append(owed, name)
 			continue
 		}

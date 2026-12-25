@@ -877,6 +877,7 @@ POSITIVE = {"onset": 8.0, "drums": 8.0, "pitch": 12.0, "voicing": 2.0, "release"
 DIP = 0.0  # the share of the channel's windows given a dip under the melody, as a phone across a room hears one
 STRIKE_AGAIN = 1.0  # and a strike of a pitch still sounding, the most missed of all, by this much more
 SUNG_WEIGHS = 1.0  # what a singer's placed start weighs in the strike's loss against another's: a struck note's mark weighs three of one
+NAME_WEIGHS = None  # a family's index and what its cells weigh in the loss of what plays each pitch against another's: --name-weight
 CENTS_GRAIN = 0.001  # a label's cents are written to a tenth: a miss under it, in semitones, says no more
 EVEN_GLIDES = False  # the gliding readings half the cents loss wherever a batch holds them, a few in a hundred of its readings
 SPREAD = 0.2  # the stated error's weight in the total: its own row of weights learns as fast as any, the layers under it less from it
@@ -1070,6 +1071,10 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
     if "pitchfamily" in dict(cfg.outputs):  # what plays each cell, asked where one note alone sounds in it
         for name in ("pitchfamily", "pitchwave"):
             at = (t[name] >= 0) & (valid[..., None] > 0)
+            if name == "pitchfamily" and NAME_WEIGHS:
+                one = F.cross_entropy(cells(y, cfg, name)[at], t[name][at].long(), reduction="none")
+                out[name] = (one * torch.where(t[name][at] == NAME_WEIGHS[0], NAME_WEIGHS[1], 1.0)).sum() / at.sum().clamp(min=1)
+                continue
             out[name] = F.cross_entropy(cells(y, cfg, name)[at], t[name][at].long(), reduction="sum") / at.sum().clamp(min=1)
         at = (t["pitchvoice"] >= 0) & (valid[..., None] > 0)
         want = torch.from_numpy(genes()[t["pitchvoice"][at].cpu().numpy()]).to(y.device)
@@ -1393,8 +1398,22 @@ def moved(was, model, x: torch.Tensor, most: bool = True) -> dict:
     return {k: (b[k] - v).abs().max().item() for k, v in a.items()}
 
 
+def name_weight(asked: str):
+    """--name-weight's family and times, as (its index, times), or None where none is asked"""
+    if not asked:
+        return None
+    family, _, times = asked.partition(":")
+    try:
+        weighs = float(times)
+    except ValueError:
+        weighs = 0.0
+    if family not in ripmodels.FAMILIES[:ripmodels.NAMES] or not 0 < weighs < math.inf:
+        raise SystemExit(f"--name-weight {asked}: a family of {', '.join(ripmodels.FAMILIES[:ripmodels.NAMES])} and a number over 0, as winds:3")
+    return ripmodels.FAMILIES.index(family), weighs
+
+
 def main() -> None:
-    global RING, STRIKE_POS, STRIKE_AGAIN, SUNG_WEIGHS, DIP, FAMILY_HOLDOUT, EVEN_GLIDES, PLAYS, FAMILY_UNASKED
+    global RING, STRIKE_POS, STRIKE_AGAIN, SUNG_WEIGHS, NAME_WEIGHS, DIP, FAMILY_HOLDOUT, EVEN_GLIDES, PLAYS, FAMILY_UNASKED
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", required=True, help="directory stapes' corpus verb wrote")
     ap.add_argument("--mix", default="", help="another corpus and the share of windows drawn from it, dir:share, such as recordings with their MIDI files (corpus <dir> from <list>)")
@@ -1418,6 +1437,7 @@ def main() -> None:
     ap.add_argument("--strike-weight", type=float, default=20.0, help="a strike's weight in its head's loss against a frame without one")
     ap.add_argument("--again-weight", type=float, default=1.0, help="how much more a strike of a pitch still sounding weighs than another")
     ap.add_argument("--sung-weight", type=float, default=1.0, help="what a singer's placed start weighs in the strike head's loss against another's: 3 weighs it as a struck note's mark, 1 by default")
+    ap.add_argument("--name-weight", default="", metavar="FAMILY:TIMES", help="what one family's cells weigh in the loss of what plays each pitch, the notes model's, against another's, as winds:3; every family alike by default")
     ap.add_argument("--ring", type=float, default=0.0, help="the share of windows with a body's ring at every attack, at one pitch whatever the note")
     ap.add_argument("--dilations", default=",".join(map(str, ripmodels.Config.dilations)), help="PitchNet's long convolutions, their frames apart, comma-separated, '' for none: "
                     "3,9,27 hears half a second either way; from an --init of none or of the first of them, the rest grow, started to hand its cells on as near as the GELU after each lets")
@@ -1469,6 +1489,7 @@ def main() -> None:
         raise SystemExit(f"--seed {args.seed} --shard-seed {args.shard_seed}: each from 0 to 2**32-1, or two runs' batches could share a stream")
     if args.sung_weight <= 0:
         raise SystemExit(f"--sung-weight {args.sung_weight}: over 0")
+    NAME_WEIGHS = name_weight(args.name_weight)
     if args.builders < 1:
         raise SystemExit(f"--builders {args.builders}: at least one")
     convs = [tuple(int(v) for v in c.replace("/", "x").split("x")) for c in args.convs.split(",") if c]

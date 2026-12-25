@@ -479,7 +479,7 @@ func (s *Session) asItIs(f []string) (put func()) {
 // the documents' files stand, and whether each holds its document
 func (a *tuiApp) settled(f []string) {
 	switch {
-	case f[0] == "undo" || f[0] == "redo":
+	case f[0] == "undo" || f[0] == "redo" || f[0] == "builtin":
 		a.s.markUnapplied()
 	case f[0] == "mv" && len(f) == 3 && !a.s.pats.has(f[1]) && a.s.pats.has(f[2]):
 		a.renamed(f[1], f[2])

@@ -681,3 +681,14 @@ func TestARefusedValueLeavesTheEntryAsItWas(t *testing.T) {
 		t.Errorf("%d lines refused, or the sound no longer applies:\n%s", n, logOf(a))
 	}
 }
+
+// TestABuiltInTheSessionPlaysOtherwiseIsMarked: built-ins brought in under names the
+// registry holds edited are marked as what does not sound yet.
+func TestABuiltInTheSessionPlaysOtherwiseIsMarked(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "builtin voice", "set pluck.release 0.9", "apply pluck", "del pluck")
+	a.exec("builtin voice")
+	if !a.s.voices.isDirty("pluck") || a.s.voices.isDirty("lead") {
+		t.Errorf("pluck marked %v, lead %v", a.s.voices.isDirty("pluck"), a.s.voices.isDirty("lead"))
+	}
+}

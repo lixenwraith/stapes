@@ -2056,7 +2056,7 @@ func TestAScriptsSaveLeavesTheRecordOfAnotherRip(t *testing.T) {
 	a.openRip("take")
 	script := filepath.Join(dir, "fix.slab")
 	writeFile(t, script, "load pattern two.toml\nsave pattern\n")
-	a.exec("run " + script)
+	line(a, "run "+script)
 	settle(t, a)
 	b := rooted(t, 140, 30, root)
 	b.exec("load pattern " + two)

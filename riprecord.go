@@ -254,9 +254,9 @@ func (s *Session) keepRipRecords() error {
 		return nil
 	}
 	var kept []string
-	typed := s.hist.press != 0 && s.hist.depth <= 1 // at the TUI, which holds no rip over another's patterns
+	script := s.hist.press != 0 && s.hist.depth > 1 // the TUI's, which else holds no rip over another's patterns
 	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
-		if !s.ripHere(name) || !typed && s.ofAnother(name, s.rips[name]) {
+		if !s.ripHere(name) || script && s.ofAnother(name, s.rips[name]) {
 			continue
 		}
 		if err := s.keepRipRecord(name, s.rips[name]); err != nil {

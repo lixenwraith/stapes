@@ -456,17 +456,19 @@ func (e *edit) undoGives(s *Session, name string, rp *ripped) {
 }
 
 // ofItsLoad has undo of the load or the merge that brought the patterns in hand take away
-// the rip of name with them, which was brought back for them
+// the rip of name with them, which was brought back for them, and so redo of the next
 func (s *Session) ofItsLoad(name string) {
-	for i := range slices.Backward(s.hist.edits) {
-		e := &s.hist.edits[i]
-		merge := slices.Contains(e.verbs, "merge")
-		if slices.ContainsFunc(e.docs, func(u undoer) bool {
-			d, pats := u.(*docEdit[*audio.PatternDef])
-			return pats && (d.srcSet || merge && slices.ContainsFunc(d.names, func(n string) bool { return ripsOwn(name, n) }))
-		}) {
-			e.undoGives(s, name, nil)
-			return
+	for _, edits := range [][]edit{s.hist.edits, s.hist.redos} {
+		for i := range slices.Backward(edits) {
+			e := &edits[i]
+			merge := slices.Contains(e.verbs, "merge")
+			if slices.ContainsFunc(e.docs, func(u undoer) bool {
+				d, pats := u.(*docEdit[*audio.PatternDef])
+				return pats && (d.srcSet || merge && slices.ContainsFunc(d.names, func(n string) bool { return ripsOwn(name, n) }))
+			}) {
+				e.undoGives(s, name, nil)
+				break
+			}
 		}
 	}
 }

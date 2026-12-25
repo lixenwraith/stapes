@@ -1978,6 +1978,17 @@ func TestARipBroughtBackGoesWithItsLoad(t *testing.T) {
 	if a.s.rips["take"] != two {
 		t.Error("redo of the load does not give two's rip back")
 	}
+	c := rooted(t, 140, 30, root)
+	line(c, "load pattern "+docs["one.toml"])
+	line(c, "load pattern "+docs["two.toml"])
+	press(c, terminal.KeyCtrlZ, 0)
+	c.openRip("take")
+	if press(c, terminal.KeyCtrlY, 0); c.s.rips["take"] != nil {
+		t.Errorf("redo of two's load leaves one's rip in hand:\n%s", logOf(c))
+	}
+	if press(c, terminal.KeyCtrlZ, 0); c.s.rips["take"] == nil || len(c.s.rips["take"].rip.Bars) != 3 {
+		t.Errorf("and undo of that does not give it back:\n%s", logOf(c))
+	}
 	bells := filepath.Join(root, "bells.toml")
 	writeFile(t, bells, "[[pattern]]\nname = \"bells\"\nsteps = 16\n")
 	b := rooted(t, 140, 30, root)

@@ -1191,16 +1191,18 @@ space, but every value moves, a model's dB planes by up to 0.16 dB, so a corpus
 so kept is another corpus. Close: a round trained on each, read as a change to
 the corpus is ([AGENTS.md](../AGENTS.md#training)).
 
-### Keep a mix's placed marks through a labels pass
+### Keep a mix's marks through a labels pass
 
 - Priority: P3
 - Affected files: `tool/rip-train/mixes.py` (`marked`, `corpus`)
 
 `corpus <dir> from <list> labels` writes each label from its list's row, where
-`placed` is the loop's word, and `mixes.py` marks each note after (`marked`), so
-the pass drops every note's mark over a corpus `mixes.py` drew (12,182 over 50
-mixes). Close: `mixes.py` marks a corpus that stands from the mixes' own labels
-its `mixes/` folder keeps, run after any labels pass over one.
+`placed` is the loop's word and a note's `cents` those of whichever player's
+track holds its key, and `mixes.py` lays each note's own after (`marked`), so the
+pass drops every note's mark over a corpus `mixes.py` drew (12,182 over 50
+mixes) and brings another player's cents back. Close: `mixes.py` marks a corpus
+that stands from the mixes' own labels its `mixes/` folder keeps, run after any
+labels pass over one.
 
 ### Name a loop's voices once in its label
 

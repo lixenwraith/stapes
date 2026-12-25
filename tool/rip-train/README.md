@@ -369,9 +369,11 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   them, and its own label; the list's row
   says `velocity` none, and `starts` placed where a take whose starts are placed
   is in it, the widest `reach` of those takes' corpora copied into the manifest.
-  Once stapes has written a batch, each loop's label marks every note `placed`
-  where its take's starts are and not where they were struck, a guitar's beside
-  a singer's ([Rip training §3](../../doc/rip-training.md#3-the-labels-loop_nnnjson-and-corpusjson)).
+  Once stapes has written a batch, each note of a loop's label is given its own
+  take's `cents`, or none where its take has none, since stapes finds a pitch
+  track by a note's key and start alone, whichever player holds the key; and it
+  is marked `placed` where its take's starts are and not where they were struck,
+  a guitar's beside a singer's ([Rip training §3](../../doc/rip-training.md#3-the-labels-loop_nnnjson-and-corpusjson)).
   `mixes.tsv` keeps each mix's parts, levels and takes, a kit brought as
   `<wav>*<share>`. `train.py` takes the
   corpus by `--extra`.

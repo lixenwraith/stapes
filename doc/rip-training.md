@@ -148,9 +148,10 @@ An event's fields:
   parts of a quintet sound in its labels.
 - `voice`: the 32 genes of the voice that played it, absent when unknown.
 - `placed`: in a loop of `mixes.py corpus`, on every note, `true` where its take's
-  starts are placed and `false` where its take's notes stand where they were struck,
-  as a singer's beside a guitar's; `mixes.py` writes it into the label stapes wrote,
-  each note matched to its mix's own by frame and key. Absent from every other loop.
+  starts are placed and `false` where they stand where they were struck, as a guitar's
+  beside a singer's, or where the take's own label says so of the note; `mixes.py`
+  writes it into the label stapes wrote, with the note's `cents`, each note matched to
+  its mix's own by frame, key, end and family. Absent from every other loop.
 - `part`: a rendered loop's, the line it plays in: an arranged loop's `drums`, `bass`,
   `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, or a
   band's chords `comp` and its sung line `sung` (arranged loops, rule 6), an

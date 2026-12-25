@@ -758,12 +758,13 @@ proves wrong or that a document now states, and link the document instead.
   finite keeps its label with every note at -1, which the run's last line
   counts by reason: a recording's labels are never lost to its measure.
 - **A labels pass over a corpus `mixes.py` drew drops each note's `placed`
-  mark.** `corpus <dir> from <list> labels` writes a label from its list's row,
-  where `placed` is the loop's word, and `mixes.py` marks the notes after
-  (`marked`): over 50 mixes the pass wrote every field as drawn but those,
-  12,182 marks gone, and the trainer then places by the loop's word alone
-  (`Label.laid`). Run none over such a corpus until the marks can be laid again
-  ([todo](todo.md#keep-a-mixs-placed-marks-through-a-labels-pass)).
+  mark and gives a note another player's cents.** `corpus <dir> from <list>
+  labels` writes a label from its list's row, where `placed` is the loop's word
+  and a note's pitch track is found by its key and start alone (`trackOf`), and
+  `mixes.py` lays each note's own after (`marked`): over 50 mixes the pass
+  dropped 12,182 marks, and the trainer then places by the loop's word alone
+  (`Label.laid`). Run none over such a corpus until they can be laid again
+  ([todo](todo.md#keep-a-mixs-marks-through-a-labels-pass)).
 - A pitch track at 44.1 kHz and a hop of 256 has two samples a frame, one on
   the frame's own time, so a missing sample lies a whole step from its
   neighbors. A reach of a step read a neighbor's pitch there by a rounding's
@@ -910,8 +911,9 @@ proves wrong or that a document now states, and link the document instead.
   channel, one struck on its frame a tick after it, and a contour is written over its
   note's own frames: the guitar's labels in use hold cents past their notes' ends.
 - A JAMS track places a MIDI note by its pitch sounding at the note's onset alone
-  (`trackOf`), whatever its channel or program: in a mix, a piano's note struck while a
-  guitar or a singer sounds its key takes that part's cents.
+  (`trackOf`), whatever its channel or program: a piano's note struck while a guitar or
+  a singer sounds its key takes that part's cents, and a note's cents a semitone or more
+  off its key are dropped. In a mix `marked` lays the note's own over them.
 - Every part's cut but a singer's begins on a frame none of its take's notes sounds
   across and no hit of it was struck within `STRUCK` frames before (`Take.starts`): a
   note or a hit rung into a cut's first frame unlabeled teaches a model to hold back

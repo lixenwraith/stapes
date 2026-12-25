@@ -551,10 +551,15 @@ func (rec *ripRecord) isOf(rp *ripped) bool {
 	return rec.ripAs(rp) && rec.Voices == rp.voices && rec.Compress == rp.compress && rec.passed(rp)
 }
 
-// ripAs is whether a record is of the recording of the rip rp, ripped as it was
+// ripAs is whether a record is of the recording of the rip rp, or the score, by its notes,
+// ripped as it was
 func (rec *ripRecord) ripAs(rp *ripped) bool {
-	return (rec.Sum == hex.EncodeToString(rp.sum[:]) || rp.x == nil && filepath.Base(rec.File) == filepath.Base(rp.file)) &&
-		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM
+	score := rp.x == nil && slices.EqualFunc(rec.Rip.Notes, rp.rip.Notes, func(x, y audio.RipNote) bool { return x.Start == y.Start && x.MIDI == y.MIDI })
+	words := func(of []string) []string {
+		return slices.DeleteFunc(slices.Clone(of), func(w string) bool { return w == "again" })
+	}
+	return (rec.Sum == hex.EncodeToString(rp.sum[:]) || score) &&
+		slices.Equal(words(rec.Words), words(splitArgs(strings.Join(rp.opts.words(), " ")))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM
 }
 
 // passed is whether a record holds the passes a rip was given, and no other: the same

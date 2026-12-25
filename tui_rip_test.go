@@ -2419,4 +2419,31 @@ func TestACorrectionThatMovesNothingIsOwed(t *testing.T) {
 	if b.openRip("take"); b.s.rips["take"] == nil || b.s.rips["take"].rip.BPM != next.BPM {
 		t.Errorf("the next day at another tempo:\n%s", logOf(b))
 	}
+	b.s.rips["take"].opts.again = false // as it was first ripped
+	if owed := b.recordsOwed(); len(owed) > 0 {
+		t.Errorf("the same words but again's: owed %v", owed)
+	}
+}
+
+// TestTwoScoresOfOneNameAreToldApart: of two scores of one file's name in two songs'
+// folders, the rip in hand goes as the other song is loaded.
+func TestTwoScoresOfOneNameAreToldApart(t *testing.T) {
+	root := t.TempDir()
+	docs := []string{}
+	for i := range 2 {
+		dir := t.TempDir()
+		mid, music := filepath.Join(dir, "tune.mid"), filepath.Join(dir, "music.toml")
+		scoreUp(t, mid, 5*i) // of the same tempo and length
+		a := rooted(t, 140, 30, root)
+		runs(t, a, "rip "+mid+" tune", "save pattern "+music)
+		docs = append(docs, music)
+	}
+	a := rooted(t, 140, 30, root)
+	a.exec("load pattern " + docs[0])
+	a.openRip("tune")
+	first := a.s.rips["tune"]
+	a.exec("load pattern " + docs[1])
+	if first == nil || a.s.rips["tune"] == first {
+		t.Errorf("the first's rip %v stands over the second's patterns:\n%s", first, logOf(a))
+	}
 }

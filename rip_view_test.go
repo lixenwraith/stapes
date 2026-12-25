@@ -137,7 +137,10 @@ func sparseWAV(t *testing.T, file string, rate, channels int, seconds float64) {
 }
 
 // scoreFile writes a score of two bars at 100 bpm: a line, a bass and a kick
-func scoreFile(t *testing.T, file string) {
+func scoreFile(t *testing.T, file string) { t.Helper(); scoreUp(t, file, 0) }
+
+// scoreUp is scoreFile's score with its melody up semitones higher
+func scoreUp(t *testing.T, file string, up int) {
 	t.Helper()
 	step := 60.0 / 100 / audio.StepsPerBeat
 	var notes []audio.RipNote
@@ -145,7 +148,7 @@ func scoreFile(t *testing.T, file string) {
 	for i := range 2 * audio.StepsPerBar / 4 {
 		at := float64(4*i) * step
 		hits = append(hits, audio.RipHit{Start: at, Drum: audio.InstrKick, Vel: 1})
-		notes = append(notes, audio.RipNote{Start: at, End: at + 2*step, MIDI: 64 + 2*(i%4), Vel: 0.8})
+		notes = append(notes, audio.RipNote{Start: at, End: at + 2*step, MIDI: 64 + up + 2*(i%4), Vel: 0.8})
 		notes = append(notes, audio.RipNote{Start: at, End: at + 3*step, MIDI: 40, Vel: 0.9, Bass: true})
 	}
 	var b bytes.Buffer

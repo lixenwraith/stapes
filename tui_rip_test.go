@@ -2979,3 +2979,30 @@ func TestAMergeOfAWholeRipOverPartOfAnotherIsItsOwn(t *testing.T) {
 		t.Errorf("the other recording's rip stays in hand:\n%s", logOf(b))
 	}
 }
+
+// TestAScriptsSongIsItsRips: a script that opens a song and makes it again of the rip in
+// hand leaves it that rip's, kept and owed nothing; and a document that holds the rip's
+// patterns and no song, opened with no record of its own, owes none.
+func TestAScriptsSongIsItsRips(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, bare, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "bare.toml"), filepath.Join(dir, "song.slab")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	writeFile(t, bare, fileText(t, music)) // a copy of it
+	a.exec("compress take")
+	settle(t, a)
+	a.exec("save pattern")
+	ripAgain(t, a, "take", playedRip(3, 1))
+	a.s.closeEdit(true)
+	writeFile(t, script, "load pattern "+music+"\ncompress take\nsave pattern\n")
+	line(a, "run "+script)
+	settle(t, a)
+	if owed := a.recordsOwed(); len(owed) > 0 || a.s.rips["take"] == nil || !a.s.songMade("take") {
+		t.Errorf("owed %v, the song its rip's %v:\n%s", owed, a.s.songMade("take"), logOf(a))
+	}
+	a.exec("load pattern " + bare)
+	if owed := a.recordsOwed(); len(owed) > 0 {
+		t.Errorf("a copy with no song is owed %v", owed)
+	}
+}

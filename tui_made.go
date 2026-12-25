@@ -194,7 +194,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 		if s.songs.has(name) {
 			song = s.entrySum(name)
 		}
-		if verb == "run" && a.busyOver[kindPattern] && s.ripHere(name) { // what it made of a song it loaded is not known
+		if verb == "run" && a.busyOver[kindPattern] && s.ripHere(name) && !slices.Contains(scriptVerbs(s.path(f[1]), name), "compress") { // one it loaded
 			if by, known := m.songs[name][song]; known || song == "" {
 				rp.compress = song != "" && slices.Contains(by, rp.rip)
 			}

@@ -596,8 +596,9 @@ func mostly(d, was *audio.PatternDef) bool {
 
 // ripRecordOf is the record of the rip name the documents' entries are of, and its
 // file: of several, the one they hold most of, of equals the one saved with the document
-// in hand, then the one they lack least of, else the newest. It refuses where they hold entries of
-// the name and none is as any record's rip made it, unless the song names its file.
+// in hand, then the one they lack least of, else the newest. It refuses where they hold
+// entries of the name and none is as any record's rip made it, unless the song names its
+// file.
 func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	files := s.ripRecordFiles(name)
 	switch {

@@ -543,8 +543,9 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   in hand, or another state of it, as its record says, gives that one up
   (`letGo`), and undo gives it back (`undoGives`), as it takes back the one its
   record brought (`ofItsLoad`). A rip ahead of its own document's record, by a
-  fit or a pass that moved no note, stays. A song is made on the fitted voices
-  the sounds' document still holds (`voicesThere`).
+  fit, a song or a pass that moved no note, stays as that document comes back;
+  loaded over itself, the document gives up the pass. A song is made on the
+  fitted voices the sounds' document still holds (`voicesThere`).
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -586,10 +587,10 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   edited. One of another recording, or saved with another document (`Doc`),
   under a name taken stands beside it (`recordPlace`), and a record that cannot
   be kept is said and stops no save. A rip whose patterns the documents hold and
-  whose record lacks a pass, its song or its voices is owed one (`recordsOwed`):
-  `^Q` asks over it and `^S` writes it. `reopen <name>` (`cmdReopen`), and Rip
-  when it opens the rip, bring it back whole from the record whose entries the
-  documents hold
+  whose record lacks a correction, a pass, its song or its voices is owed one
+  (`recordsOwed`): `^Q` asks over it and `^S` writes it. `reopen <name>`
+  (`cmdReopen`), and Rip when it opens the rip, bring it back whole from the
+  record whose entries the documents hold, of several the one they hold most of
   (`ripRecordOf`), the recording read again, with no rip run and the documents
   as they are; a recording gone or changed since, known by its checksum, or a
   record of a later version (`ripRecordVersion`), is refused and the rip stays

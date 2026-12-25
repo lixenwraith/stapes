@@ -355,7 +355,7 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 	n := 0
 	for e, sum := range made {
 		switch now := s.entrySum(e); {
-		case now == "":
+		case now == "" || !s.pats.has(e) && !s.songs.has(e): // the voices and drums of a rip are in the sounds' document, which may be any
 		case now == sum:
 			n += 2
 		case sum == "":

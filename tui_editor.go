@@ -78,11 +78,7 @@ func (a *tuiApp) editDelete() {
 	if !a.armDelete("pattern:"+ed.name, ed.name, "the pattern, out of its slot too, ^Z brings it back") {
 		return
 	}
-	if slot := a.slotOf(ed.name); slot >= 0 {
-		a.exec(fmt.Sprintf("slot %d -", slot))
-		a.stopIfClear(slot)
-		a.s.closeEdit(true) // undo gives the pattern back, and no slot
-	}
+	a.clearSlots(ed.name)
 	a.keys.rec, a.keys.take = false, a.keys.take[:0] // a take goes with its pattern
 	a.exec("del " + ed.name)
 	a.closeEditor()
@@ -496,7 +492,7 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 		switch slot := a.slotOf(b.name); {
 		case slot < 0:
 			fmt.Fprintf(a.log, "%s is not in the mix — enter on the list puts it in\n", b.name)
-		case !tracksAlike(d, audio.GetPattern(a.s.slots[slot])): // a track moved, came or went since
+		case !tracksAlike(d, audio.GetPattern(audio.PatternIDByName(b.name))): // a track moved, came or went since
 			fmt.Fprintf(a.log, "the mix plays %s with its tracks as they were: space applies the edit, and then m mutes track %d\n", b.name, b.trk)
 		default:
 			a.toggleTrack(slot, b.trk, false)
@@ -1190,7 +1186,7 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		cur = -1
 	}
 	var held trackMutes // of the slot the pattern plays in
-	if slot := a.slotOf(b.name); slot >= 0 && tracksAlike(d, audio.GetPattern(a.s.slots[slot])) {
+	if slot := a.slotOf(b.name); slot >= 0 && tracksAlike(d, audio.GetPattern(audio.PatternIDByName(b.name))) {
 		held = a.sig.tracks[slot]
 	}
 	for row := 0; row < vis && b.top+row < len(d.Track); row++ {
@@ -1462,7 +1458,7 @@ func (a *tuiApp) drawCursorLine(r tui.Region, d *audio.PatternDef) {
 		return
 	}
 	parts := []string{trackName(b.trk, tr), fmt.Sprintf("step %d/%d (%s)", b.step+1, d.Steps, transportPos(int64(b.step/m.Steps()), b.step, m))}
-	if _, ok := audio.InstrumentByName(tr.Instr); !ok { // which a narrow row keeps
+	if _, ok := audio.InstrumentByName(tr.Instr); !ok && !a.s.voices.has(tr.Instr) { // which a narrow row keeps
 		parts = append(parts, "silent: this session lacks its voice")
 	}
 	idx := a.targets(d)

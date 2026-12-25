@@ -381,3 +381,31 @@ func TestAPlayerPassGoesToTheRipInItsPlace(t *testing.T) {
 		t.Errorf("a pass with no note to move kept, or unsaid: %+v\n%s", s.rips["take"].passes, out.String())
 	}
 }
+
+// TestTapsGoWithTheRipTheyWereOn: taps in hand as the rip under them becomes another, of
+// fewer bars, are dropped, and space hears the rip there is.
+func TestTapsGoWithTheRipTheyWereOn(t *testing.T) {
+	a := newApp(t, 100, 30)
+	of := func(bars int) *ripped {
+		return &ripped{rip: offBeatRip(bars, 2, 4), x: make([]float64, 1800), rate: 100, channels: 1, file: "off.wav"}
+	}
+	a.s.rips["off"] = of(8)
+	a.openRip("off")
+	a.render()
+	press(a, terminal.KeyEscape, 0)
+	for a.rv.row != rowGrid {
+		press(a, terminal.KeyUp, 0)
+	}
+	press(a, terminal.KeyRune, 'y')
+	press(a, terminal.KeyRune, 'b')
+	if a.rv.tap == nil {
+		t.Fatal("y offers no pass")
+	}
+	r := *of(2).rip
+	r.Beats = r.Beats[:3] // the span of the taps is past its end
+	a.s.rips["off"].rip = &r
+	press(a, terminal.KeyRune, ' ')
+	if a.rv.tap != nil || strings.Contains(rowOf(a, lineRow), "tapped") {
+		t.Errorf("the taps %+v over another rip, the line %q", a.rv.tap, rowOf(a, lineRow))
+	}
+}

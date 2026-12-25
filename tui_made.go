@@ -111,6 +111,8 @@ func (a *tuiApp) songStands(name string) {
 	switch {
 	case rp == nil || !a.s.songs.has(name) || !strings.HasPrefix(why, "error: "):
 		return
+	case rp.compress && !a.saidSince(name+": "): // refused before it made one again
+		return
 	case !rp.compress && a.s.entrySum(name) == a.busySong: // an earlier rip's
 		return
 	}
@@ -291,8 +293,23 @@ func (a *tuiApp) lost(name string) []string {
 func (a *tuiApp) editedPats(name string) []string {
 	return slices.DeleteFunc(a.s.ripEdited(name), func(n string) bool {
 		now := a.s.entrySum(n)
-		return now != "" && a.made.wrote[n][now]
+		return now == "" && a.away[n] || a.made.wrote[n][now]
 	})
+}
+
+// noteAway notes the entries that went with the document a load put another in the
+// place of: they stand there, and nobody edited them
+func (a *tuiApp) noteAway(names []string) {
+	for _, n := range names {
+		if a.s.has(n) {
+			delete(a.away, n)
+			continue
+		}
+		if a.away == nil {
+			a.away = map[string]bool{}
+		}
+		a.away[n] = true
+	}
 }
 
 // overLost runs what would write over the entries a hand edited, asked for first where

@@ -224,7 +224,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 		}
 		read := func(verb string) {
 			var err error
-			if a.andSlots(func() { err = a.exec(verb + " " + kind + " " + quotePath(path)) }); err != nil {
+			if a.andSlots(false, func() { err = a.exec(verb + " " + kind + " " + quotePath(path)) }); err != nil {
 				return
 			}
 			a.files.open = false

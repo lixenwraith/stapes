@@ -946,7 +946,11 @@ func TestARipsKeyOnTheRowSaysWhereItWorks(t *testing.T) {
 	press(a, terminal.KeyTab, 0)
 	shows(t, a, "a rip of its patterns alone", lineRow, "enter goes into old, ripped in an earlier session: its patterns alone are kept")
 	press(a, terminal.KeyRune, 'c')
-	shows(t, a, "c on the row", saidRow, "c is a key of the rip: enter goes into old, and it works there")
+	shows(t, a, "c on a rip of its patterns alone", saidRow, "c is no key of old, ripped in an earlier session: its patterns alone are kept")
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.showRip("take")
+	press(a, terminal.KeyRune, 'c')
+	shows(t, a, "c on one of this session", saidRow, "c is a key of the rip: enter goes into take, and it works there")
 }
 
 // TestARecordOfAFileGoneIsNotOffered: the row offers to bring back no rip whose recording
@@ -1331,5 +1335,49 @@ func TestAQuitWarnsOverARecordNotKept(t *testing.T) {
 	press(a, terminal.KeyCtrlS, 0)
 	if press(a, terminal.KeyCtrlQ, 0); !a.quit {
 		t.Errorf("after ^S: %q\n%s", rowOf(a, saidRow), logOf(a))
+	}
+}
+
+// TestAnotherDocumentInHandEditedNothing: with another document loaded over a rip's, its
+// patterns are gone and not edited, and records says the patterns in hand are not its,
+// whatever drums and voices the sounds' document holds of it.
+func TestAnotherDocumentInHandEditedNothing(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	other := filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	runs(t, a, "new voice take_melody_voice")
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	a.exec("load pattern " + other)
+	if got := a.lost("take"); len(got) > 0 {
+		t.Errorf("edited by hand: %v", got)
+	}
+	a.exec("records")
+	if l := logOf(a); !a.s.voices.has("take_melody_voice") || !strings.Contains(l, "· its patterns are not in the documents in hand") {
+		t.Errorf("records, its voice there %v:\n%s", a.s.voices.has("take_melody_voice"), l)
+	}
+}
+
+// TestCAsksOverASoundOfOnesOwn: a sound a hand named as the song's drums are is asked
+// about before compress takes its name, and one the song made is not.
+func TestCAsksOverASoundOfOnesOwn(t *testing.T) {
+	a := newApp(t, 100, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	runs(t, a, "new sound take_kick")
+	a.openRip("take")
+	press(a, terminal.KeyRune, 'c')
+	shows(t, a, "c over a sound of one's own", lineRow, "take_kick is a sound of your own, and the song's drum takes its place")
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	press(a, terminal.KeyRune, 'c')
+	if a.mode == modeAsk {
+		t.Errorf("asked over what the song made: %q", rowOf(a, lineRow))
+	}
+	settle(t, a)
+	a.exec("compress take nonsense")
+	settle(t, a)
+	if said, _, _ := a.log.newest(); strings.Contains(said, "stands all the same") {
+		t.Errorf("a compress refused at its words: %q", said)
 	}
 }

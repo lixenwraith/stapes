@@ -311,6 +311,11 @@ func TestATrackOfAVoiceTheSessionLacksIsOfNotes(t *testing.T) {
 	if scr := screenOf(a); !strings.Contains(scr, "silent: this session lacks its voice") || !strings.Contains(scr, "enter removes E4") {
 		t.Errorf("a track of a voice the session lacks:\n%s", scr)
 	}
+	runs(t, a, "new voice reed", "set p.track.0.instr reed")
+	a.render()
+	if scr := screenOf(a); strings.Contains(scr, "silent: this session lacks its voice") {
+		t.Errorf("a voice not applied yet, which space applies:\n%s", scr)
+	}
 	typeIn(a, "t")
 	if d, _ := a.s.pats.get("p"); !tonal(d.Track[0].Instr) {
 		t.Errorf("t gave it %q", d.Track[0].Instr)

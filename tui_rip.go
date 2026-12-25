@@ -8,7 +8,6 @@ package stapes
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -223,6 +222,9 @@ func (rv *ripView) layout(rp *ripped) {
 		return
 	}
 	rv.lanesOf = rp.rip
+	if rv.tap != nil && rv.tap.rip != rp.rip { // its span is of a rip that is no more
+		rv.tap = nil
+	}
 	rv.lanes, rv.lo, rv.hi = ripLanes(rp.rip, rp.seconds())
 	var level ripLane
 	if rp.x != nil {
@@ -902,7 +904,17 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		at = len(names)
 	case at < len(names) && strings.ContainsRune("0123456cpfFxrsnyt", r):
-		fmt.Fprintf(a.log, "%c is a key of the rip: enter goes into %s, and it works there\n", r, names[at])
+		n, how := names[at], "enter goes into %s, and it works there"
+		switch file := a.ripRecording(n); {
+		case a.s.rips[n] != nil:
+		case a.bringsBack(n):
+			how = "enter brings %s back, and it works there"
+		case r == '0' && file != "" && fileThere(a.s.path(file)), (r == 'p' || r == 'x') && a.s.songs.has(n):
+		default:
+			fmt.Fprintf(a.log, "%c is no key of %s\n", r, strings.TrimPrefix(a.earlierRip(n), "enter goes into "))
+			return
+		}
+		fmt.Fprintf(a.log, "%c is a key of the rip: "+how+"\n", r, n)
 	}
 	at = min(max(at, 0), len(names))
 	if a.ripNew = at == len(names); !a.ripNew {
@@ -926,6 +938,9 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	armed := rv.armed
 	rv.armed = ""
 	rp := a.s.rips[rv.name]
+	if rp != nil {
+		rv.layout(rp)
+	}
 	if rv.tap != nil && rp != nil {
 		a.tapKey(ev, r, rp)
 		return
@@ -1002,8 +1017,14 @@ func (a *tuiApp) compressRip() {
 		return
 	}
 	for _, n := range song { // named as the song's are, and of no song, or a copy, which no verb wrote
-		if d, ok := a.s.pats.get(n); ok && (!slices.Contains(d.Groups, name) || len(a.made.wrote[name]) > 0 && len(a.made.wrote[n]) == 0) {
+		made := len(a.made.wrote[n]) > 0
+		d, ok := a.s.pats.get(n)
+		switch known := len(a.made.wrote[name]) > 0; {
+		case ok && (!slices.Contains(d.Groups, name) || known && !made):
 			a.ask(n+" is a pattern of your own, and the song's take its place · enter makes the song · esc keeps it", run, nil)
+			return
+		case a.s.sounds.has(n) && !made && (known || !a.s.songs.has(name)):
+			a.ask(n+" is a sound of your own, and the song's drum takes its place · enter makes the song · esc keeps it", run, nil)
 			return
 		}
 	}
@@ -1181,24 +1202,20 @@ func (s *Session) lastEdit() []string {
 // bringsBack is whether Enter on an earlier session's rip brings it back from its
 // record: one is kept, and has not refused since
 func (a *tuiApp) bringsBack(name string) bool {
-	files := a.s.ripRecordFiles(name)
-	at, refused := a.refused[name]
-	refused = refused && diskOf(at.path) == at
-	if len(files) != 1 || refused {
-		return len(files) > 0 && !refused
+	if at, refused := a.refused[name]; refused && diskOf(at.path) == at || !a.s.hasRipRecord(name) {
+		return false
 	}
-	file, known := a.recordOf[files[0]]
+	file, known := a.recordOf["record "+name]
 	if !known {
-		var rec struct{ File string }
-		if data, err := os.ReadFile(files[0]); err == nil && json.Unmarshal(data, &rec) == nil {
+		if rec, _, err := a.s.ripRecordOf(name); err == nil {
 			file = rec.File
 		}
 		if a.recordOf == nil {
 			a.recordOf = map[string]string{}
 		}
-		a.recordOf[files[0]] = file
+		a.recordOf["record "+name] = file
 	}
-	return file == "" || fileThere(a.s.path(file))
+	return file == "" || fileThere(a.s.path(file)) // one that does not read says so as it is tried
 }
 
 // earlierRip is what Enter does on the row on a rip of an earlier session that no record
@@ -1227,11 +1244,11 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	}
 	// to the millisecond at or after the cursor, so that a bar's first step is in it
 	t := math.Ceil(max(axisOf(rp.rip).at(float64(a.rv.at)), 0)*1000) / 1000
-	was, mix := a.rv.src, a.s.slots
+	mix := a.s.slots
 	if a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64))) != nil {
 		return
 	}
-	a.rv.src, a.srcWas = what, was
+	a.rv.src = what
 	var out []string // a mix of one's own the song took the slots of
 	for _, id := range mix {
 		if n := patName(id); what == "song" && id != audio.PatternSilence && !slices.Contains(a.songPatterns(a.rv.name), n) {
@@ -2574,15 +2591,15 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 	if end < len(typed) { // a '#' no quote holds starts no comment here: its word is read as typed
 		f = strings.Fields(typed)
 	}
-	if len(f) == 0 {
+	open := strings.HasPrefix(typed, `"`) || strings.Contains(typed, ` "`) // one in a word is the word's
+	switch {
+	case open && strings.Count(typed, `"`)%2 == 1:
+		return "", "", fmt.Errorf("%s: a quote opens and none closes it", typed)
+	case len(f) == 0 || f[0] == "":
 		return "", "", errors.New("a rip needs a name: its patterns are <name>_beat_1 and on")
 	}
 	name := f[0]
-	open := strings.HasPrefix(typed, `"`) || strings.Contains(typed, ` "`) // one in a word is the word's
-	switch err := badName(name); {
-	case open && strings.Count(typed, `"`)%2 == 1:
-		return "", "", fmt.Errorf("%s: a quote opens and none closes it", typed)
-	case err != nil:
+	if err := badName(name); err != nil {
 		return "", "", err
 	}
 	if len(name) > maxRipName {

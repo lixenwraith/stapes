@@ -2,6 +2,7 @@ package stapes
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -390,4 +391,107 @@ func TestRStartsAMixThatWaits(t *testing.T) {
 	onMix(t, a, mixRow{0, -1})
 	press(a, terminal.KeyRune, 'r')
 	waitFor(t, a.s.eng.IsMusicPlaying, "r must start the mix that waited")
+}
+
+// TestDelInTheMixNamesWhatGoes: del on a slot whose pattern another waits to follow takes
+// both out and says so, and enter on one renamed opens it under its new name.
+func TestDelInTheMixNamesWhatGoes(t *testing.T) {
+	a := newApp(t, 120, 30)
+	runs(t, a, "bpm 60", "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "music start")
+	one := audio.PatternIDByName("one")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.sig.slots[0] == one })
+	runs(t, a, "slot 0 two 250 q")
+	onMix(t, a, mixRow{0, -1})
+	press(a, terminal.KeyDelete, 0)
+	shows(t, a, "del", saidRow, "one is out of the mix, and two, which waited for its bar line, with it")
+	runs(t, a, "slot 0 one", "music start")
+	ticks(t, a, "one must sound again", func() bool { return a.sig.running && a.sig.slots[0] == one })
+	line(a, "mv one uno")
+	onMix(t, a, mixRow{0, -1})
+	press(a, terminal.KeyEnter, 0)
+	if a.ed == nil || a.ed.name != "uno" {
+		t.Errorf("enter opened %v: %q", a.ed, rowOf(a, saidRow))
+	}
+}
+
+// TestAStoppedMixAgreesWithTheListHoweverItStopped: a change that waited for its bar line
+// is taken as the mix stops, by a line as by a key.
+func TestAStoppedMixAgreesWithTheListHoweverItStopped(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "bpm 60", "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "music start")
+	one, two := audio.PatternIDByName("one"), audio.PatternIDByName("two")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == one })
+	runs(t, a, "slot 0 two 250 q")
+	line(a, "music stop")
+	ticks(t, a, "slot 0 must hold two", func() bool { return a.s.eng.SlotPattern(0) == two })
+	if said, _, _ := a.log.newest(); strings.Contains(said, "slot 0 <-") {
+		t.Errorf("the settling is the last word: %q", said)
+	}
+}
+
+// TestAPatternPutWhereItsSongTakesItIsSaidToWait: enter under a song on the pattern of its
+// next bar says it waits, not that it goes in its own place, and enter again takes it back;
+// without the key the line names what sounds.
+func TestAPatternPutWhereItsSongTakesItIsSaidToWait(t *testing.T) {
+	a := newApp(t, 140, 30)
+	runs(t, a, "new pattern one", "set one.role rhythm", "apply one", "new pattern two", "set two.role rhythm", "add two.track", "set two.track.1.instr snare", "apply two")
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 40, Root: 40, Scale: "minor", Bars: [][]string{{"two", "", "", ""}, {"one", "", "", ""}, {"two", "", "", ""}}}, true)
+	a.exec("song tune play")
+	settle(t, a)
+	one, two := audio.PatternIDByName("one"), audio.PatternIDByName("two")
+	ticks(t, a, "the song must ask its second bar", func() bool { return a.s.slots[0] == one && a.sig.slots[0] == two })
+	a.cursorTo("one")
+	a.render()
+	shows(t, a, "before", lineRow, "enter puts one in slot 0, in place of two")
+	press(a, terminal.KeyEnter, 0)
+	shows(t, a, "after", lineRow, "enter has two play on, where one waits for its bar line")
+	press(a, terminal.KeyEnter, 0)
+	shows(t, a, "taken back", lineRow, "enter puts one in slot 0, in place of two")
+	a.cursorTo("two")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'm')
+	if said := rowOf(a, saidRow); strings.Contains(said, "with its tracks as they were") {
+		t.Errorf("m on the pattern that sounds: %q", said)
+	}
+}
+
+// TestADeletionClearsEachSlot: del del on a pattern a line put in two slots takes it out
+// of both.
+func TestADeletionClearsEachSlot(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "slot 2 one", "slot 3 two", "music start")
+	a.cursorTo("one")
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if a.s.pats.has("one") || a.s.slots[0] != audio.PatternSilence || a.s.slots[2] != audio.PatternSilence {
+		t.Errorf("one there %v, the slots %v", a.s.pats.has("one"), a.s.slots)
+	}
+}
+
+// TestATypedUndoIsTheKeys: undo typed over a pattern in the mix takes it out as ^Z does,
+// and a load after a rename puts nothing in the mix by the name the rename took.
+func TestATypedUndoIsTheKeys(t *testing.T) {
+	a := newApp(t, 100, 30)
+	other := filepath.Join(t.TempDir(), "other.toml")
+	runs(t, a, "new pattern one", "save pattern "+other, "mv one uno")
+	a.s.closeEdit(true)
+	runs(t, a, "new pattern mine", "apply mine")
+	a.s.closeEdit(true)
+	runs(t, a, "slot 0 mine", "music start")
+	a.s.closeEdit(true)
+	for a.s.pats.has("mine") {
+		if err := a.exec("undo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if a.s.slots[0] != audio.PatternSilence {
+		t.Errorf("slot 0 holds %s, in no document", patName(a.s.slots[0]))
+	}
+	b := newApp(t, 100, 30)
+	runs(t, b, "new pattern one", "apply one", "slot 0 one", "music start")
+	b.exec("mv one uno")
+	b.exec("load pattern " + other)
+	if !b.s.pats.has("one") || b.s.slots[0] != audio.PatternSilence {
+		t.Errorf("after a load slot 0 is asked for %s", patName(b.s.slots[0]))
+	}
 }

@@ -1167,3 +1167,62 @@ func TestAFileChangedMeanwhileIsAskedAboutHoweverItCameBack(t *testing.T) {
 		}
 	}
 }
+
+// TestNoTypedLineWritesOverADocumentOrARecording: one entry, or the other document, typed
+// onto a document's own file is refused, and so is an export onto what a rip was read from.
+func TestNoTypedLineWritesOverADocumentOrARecording(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	at := func(n string) string { return filepath.Join(dir, n) }
+	runs(t, a, "builtin pattern", "new sound zap", "save pattern "+at(musicFile), "save sound "+at(soundsFile), "write bass_rolling "+at("tune.mid"), "rip "+at("tune.mid")+" tune")
+	was := map[string]string{}
+	for _, f := range []string{musicFile, soundsFile, "tune.mid"} {
+		was[f] = fileText(t, at(f))
+	}
+	for _, l := range []string{"write beat_basic " + at(musicFile), "write zap " + at(soundsFile), "save pattern " + at(soundsFile), "save sound " + at(musicFile), "notes tune " + at("tune.mid")} {
+		if a.exec(l) == nil {
+			t.Errorf("%s ran", l)
+		}
+		settle(t, a)
+	}
+	for f, text := range was {
+		if fileText(t, at(f)) != text {
+			t.Errorf("%s is written over", f)
+		}
+	}
+	if err := a.exec("save pattern " + at(musicFile)); err != nil {
+		t.Errorf("its own document's save: %v", err)
+	}
+}
+
+// TestADeletionIsNotAskedOnAScreenTooSmall: a question asked before the terminal shrank is
+// withdrawn by any key there, and the notice names no key that does nothing.
+func TestADeletionIsNotAskedOnAScreenTooSmall(t *testing.T) {
+	a := newApp(t, minW, minH)
+	runs(t, a, "new pattern mine")
+	press(a, terminal.KeyDelete, 0)
+	a.handle(terminal.Event{Type: terminal.EventResize, Width: minW - 1, Height: minH})
+	press(a, terminal.KeyDown, 0)
+	if scr := screenOf(a); strings.Contains(scr, "del again") || a.delArmed != "" {
+		t.Errorf("on a screen too small, armed %q:\n%s", a.delArmed, scr)
+	}
+}
+
+// TestASaveWritesWhatHasAFileBeforeItAsks: ^S over unsaved patterns of no file and sounds
+// of one writes the sounds first, so that esc at the patterns' line leaves them written.
+func TestASaveWritesWhatHasAFileBeforeItAsks(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	a.exec("new sound zap")
+	a.exec("save sound " + filepath.Join(dir, soundsFile))
+	a.exec("set zap.duration 0.3")
+	a.exec("new pattern mine")
+	press(a, terminal.KeyCtrlS, 0)
+	if a.mode != modePrompt {
+		t.Fatalf("no line asks for the patterns' file: %q", rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyEscape, 0)
+	if a.s.soundsModified() || !a.s.patsModified() {
+		t.Errorf("sounds unsaved %v, patterns unsaved %v", a.s.soundsModified(), a.s.patsModified())
+	}
+}

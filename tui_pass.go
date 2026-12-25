@@ -28,9 +28,10 @@ func (s *Session) tapLate() time.Duration {
 	return cmp.Or(s.files.buffer, audio.AudioBufferDuration)
 }
 
-// tapPass is a beat pass while its taps are given: the span, the second of the
-// recording its hearing started at and when, and each tap's second
+// tapPass is a beat pass while its taps are given: the rip and its span, the second of
+// the recording its hearing started at and when, and each tap's second
 type tapPass struct {
+	rip   *audio.Rip
 	span  ripDoubt
 	lead  float64
 	start time.Time
@@ -50,7 +51,7 @@ func (a *tuiApp) passOffer(rp *ripped) {
 	case !ok:
 		fmt.Fprintf(a.log, "%s doubts nothing here: y helps a row that ends in a ?\n", row.name)
 	case d.what == doubtBeat:
-		rv.tap = &tapPass{span: d}
+		rv.tap = &tapPass{rip: rp.rip, span: d}
 		a.tapPlay(rp)
 	default:
 		a.playerPass(rp, d)

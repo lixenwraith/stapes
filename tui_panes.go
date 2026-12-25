@@ -536,7 +536,7 @@ func (a *tuiApp) renderTooSmall(r tui.Region) {
 	if a.busy != "" {
 		add(a.busyArgs[0]+" runs on meanwhile", a.theme.Fg)
 	}
-	if q, _, _ := strings.Cut(a.question(), " · "); q != "" { // what else it offers is of a screen that takes keys
+	if q, _, _ := strings.Cut(a.quitAsk, " · "); a.quitArmed { // what else it offers is of a screen that takes keys
 		add(q, a.theme.Warning)
 	} else {
 		add("enlarge it to go on, or ^Q to quit", a.theme.HintFg)
@@ -1226,8 +1226,12 @@ func (a *tuiApp) renderBusyFoot(r tui.Region) {
 	if q := a.question(); q != "" {
 		r.Text(1, 0, fitParts(q, r.W-2), th.Warning, th.Bg, terminal.AttrBold)
 	} else if a.mode != modeCommand {
-		if t := a.log.tail(1); len(t) > 0 {
-			said := t[0]
+		t := a.log.tail(2)
+		if len(t) > 0 && t[len(t)-1] == a.asked { // a question withdrawn
+			t = t[:len(t)-1]
+		}
+		if len(t) > 0 {
+			said := t[len(t)-1]
 			if len(a.busyArgs) > 1 { // a stage is said after its file's path, which the line under it names
 				said = strings.Replace(said, a.busyArgs[1], filepath.Base(a.busyArgs[1]), 1)
 			}
@@ -1633,6 +1637,9 @@ func (a *tuiApp) listLine() (string, color.RGB) {
 		if a.songOpen[n] {
 			fold = "folds its patterns away"
 		}
+		if len(a.songPatterns(n)) == 0 {
+			fold = "has no pattern of it to show here"
+		}
 		hear := "space plays it, and takes the slots, tempo and key"
 		if a.s.song != nil && a.s.song.name == n {
 			hear = "space stops it"
@@ -1653,7 +1660,7 @@ func (a *tuiApp) listLine() (string, color.RGB) {
 	default:
 		return "enter takes " + n + " out of the mix" + hear, th.Fg
 	}
-	if held := a.s.slots[slot]; held != audio.PatternSilence {
+	if held := a.slots()[slot]; held != audio.PatternSilence {
 		// both names said, whatever they take from each other
 		room := max((a.w-2-columns("enter puts  in slot 0, in place of "))/2, 8)
 		return fmt.Sprintf("enter puts %s in slot %d, in place of %s", fitName(n, room), slot, fitName(patName(held), room)) + hear, th.Fg
@@ -1727,7 +1734,7 @@ func (a *tuiApp) renderFields(r tui.Region) {
 	case a.fresh == name:
 		what += " · new"
 	case a.unapplied(name):
-		what += " · edited, not applied"
+		what += " · edited, not applied · esc, and a applies it"
 	}
 	r.Text(7, 0, fitEnd(what, r.W-7), th.HintFg, th.Bg, terminal.AttrNone)
 	if name == "" {

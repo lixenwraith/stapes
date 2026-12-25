@@ -2333,6 +2333,31 @@ class ThePlacedStart(unittest.TestCase):
             self.assertEqual(train.losses(Heard(100), x, t, y)["strike"].item(), plain.item())
         self.assertEqual(int(t["pitchsung"].sum()), 9)  # the singer's stretch and no other's
 
+    def test_a_familys_name_weighs_as_asked_and_no_others_does(self):
+        """A family's cells weigh --name-weight times another's in the loss of what plays each pitch, whose mean stays
+        over the cells asked, and no other part of the loss moves; anything but a family and a number over 0 is
+        refused."""
+        frames = 64
+        lab = label([note(0, 20, 60, "winds"), note(20, 50, 64, "strings")], frames)
+        x, t = train.stack([train.sample(Frames(frames), lab, 0, frames, 2)])
+        model = Said(frames)
+        model.say(0, 20, 60, 9.0, "strings")  # the wind's note, named a string's
+        y = model.y
+        plain, at = train.losses(model, x, t, y), t["pitchfamily"] >= 0
+        one = torch.nn.functional.cross_entropy(train.cells(y, CFG, "pitchfamily")[at], t["pitchfamily"][at].long(), reduction="none")
+        winds = t["pitchfamily"][at] == F["winds"]
+        self.assertEqual((int(winds.sum()), len(one)), (20, 50))
+        self.assertAlmostEqual(plain["pitchfamily"].item(), one.mean().item(), places=5)
+        with mock.patch.object(train, "NAME_WEIGHS", train.name_weight("winds:3")):
+            heavy = train.losses(model, x, t, y)
+        self.assertAlmostEqual(heavy["pitchfamily"].item(), (one.sum() + 2 * one[winds].sum()).item() / 50, places=5)
+        self.assertGreater(heavy["pitchfamily"].item(), 2 * plain["pitchfamily"].item())
+        self.assertEqual({k: v.item() for k, v in heavy.items() if k not in ("pitchfamily", "total")}, {k: v.item() for k, v in plain.items() if k not in ("pitchfamily", "total")})
+        self.assertIsNone(train.name_weight(""))
+        for wrong in ("winds", "winds:0", "winds:-1", "winds:nan", "winds:inf", "flute:3", "unknown:3", ":3"):
+            with self.assertRaises(SystemExit, msg=wrong):
+                train.name_weight(wrong)
+
     def test_a_corpus_of_placed_starts_states_its_reach(self):
         """A corpus whose labels' starts are placed is refused where its manifest states no reach, by the line that
         measures one and writes it there; one that states it gives it to each loop."""

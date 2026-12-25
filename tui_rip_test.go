@@ -2605,3 +2605,38 @@ func TestADeletionOutlivesALookAtAnotherVersion(t *testing.T) {
 		t.Errorf("edited in the document that has it: %v", a.lost("take"))
 	}
 }
+
+// TestARecordingIsHeldOnce: the rips undo can give back of one recording, corrected and
+// brought back from its record, hold its samples once.
+func TestARecordingIsHeldOnce(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music := filepath.Join(dir, "music.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	for i := range 3 {
+		x, _, _, _, err := a.s.readRecording(a.s.rips["take"].file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ripAgain(t, a, "take", playedRip(4+i, 1)).x = x // read anew, as rip ... again does
+		a.s.closeEdit(true)
+	}
+	a.exec("load pattern " + music)
+	a.openRip("take")
+	held, rips := map[*float64]bool{&a.s.rips["take"].x[0]: true}, 1
+	for _, e := range a.s.hist.edits {
+		for _, u := range e.docs {
+			if r, ok := u.(*ripsEdit); ok {
+				for _, rp := range r.was {
+					if rp != nil {
+						held[&rp.x[0]], rips = true, rips+1
+					}
+				}
+			}
+		}
+	}
+	if len(held) != 1 || rips < 5 {
+		t.Errorf("%d rips hold the samples %d times", rips, len(held))
+	}
+}

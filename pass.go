@@ -170,14 +170,11 @@ func tapsWanted(r *audio.Rip, from, to int) int {
 	return n
 }
 
-// tappedBeats is the beats of bars from to to, to exclusive and bpb beats a
-// bar, as tapped: a tap each, or one each felt beats of them, from the first bar's
-// downbeat to the last bar's last beat, between the rip's beats around the span. A
-// gap of one and a half of the taps' beats or more is a tap or more missed, filled
-// in evenly, and beats before the recording lead in at the taps' own pace. A rip
-// reads a bar's beats from its bar lines alone, so each bar's taps are read as
-// the line that fits them best, its downbeat where the line starts: one tap
-// early or late moves the bar line by a share of its error, not the whole.
+// tappedBeats is the beats of bars from to to, to exclusive and bpb beats a bar, as
+// tapped, a tap each or one each felt beats, between the rip's around the span. A gap of
+// one and a half taps or more is filled in evenly, and beats before the recording lead in
+// at the taps' own pace. A bar's taps are read as the line that fits them best, so that
+// one tap early or late moves the bar line by a share of its error, not the whole.
 func tappedBeats(beats []float64, bpb, felt, from, to int, taps []float64) (span []float64, filled int, err error) {
 	i0, i1 := from*bpb, to*bpb
 	if bpb < 1 || i1 >= len(beats) {

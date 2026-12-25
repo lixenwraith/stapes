@@ -535,7 +535,8 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
 - A rip's change is an edit undo steps back over with the patterns it wrote:
   `takeRip` keeps the rip it replaces (`noteRip`), and the edit puts it back
   (`ripsEdit`), so `^Z` takes back a pass or a rip again, and the first rip of
-  a name goes with its patterns; `^Y` makes it again. Undo gives the documents
+  a name goes with its patterns; `^Y` makes it again. The rips kept so of one
+  recording hold its samples once (`dropRips`). Undo gives the documents
   back and no more, so the TUI reads whose a song is and how a rip's voices
   stand from what the documents then hold (`madeState`, tui_made.go), and puts a
   transport that stood at the rip taken back at the one that stands again

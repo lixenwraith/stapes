@@ -5,6 +5,7 @@ package stapes
 // once undo has stepped back over the verbs that made them.
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -456,6 +457,36 @@ func (a *tuiApp) noteDocs() {
 			a.made.docs[rp] = a.s.patsFile()
 		}
 	}
+	a.dropRips()
+}
+
+// dropRips forgets the rips neither in hand nor undo's to give back, and has the others of
+// one recording hold its samples once: a correction and a rip brought back read them anew
+func (a *tuiApp) dropRips() {
+	live, samples := map[*ripped]bool{}, map[[sha256.Size]byte][]float64{}
+	for _, rp := range a.s.rips {
+		live[rp] = true
+	}
+	for _, e := range slices.Concat(a.s.hist.edits, a.s.hist.redos) {
+		for _, u := range e.docs {
+			if r, ok := u.(*ripsEdit); ok {
+				for _, rp := range r.was {
+					live[rp] = rp != nil
+				}
+			}
+		}
+	}
+	for rp, is := range live {
+		switch {
+		case !is || rp.sum == [sha256.Size]byte{}: // none, a score, or one heard as a stream
+		case len(samples[rp.sum]) == len(rp.x):
+			rp.x = samples[rp.sum]
+		default:
+			samples[rp.sum] = rp.x
+		}
+	}
+	maps.DeleteFunc(a.made.docs, func(rp *ripped, _ string) bool { return !live[rp] })
+	maps.DeleteFunc(a.made.passes, func(rp *ripped, _ int) bool { return !live[rp] })
 }
 
 // owedOver are the rips whose record is owed and which the patterns of path, loaded, take

@@ -73,12 +73,11 @@ func cmdCompress(s *Session, a []string) error {
 // ripDesc opens a compressed song's desc, the recording's path after it
 const ripDesc = "ripped from "
 
-// compress matches a rip's bars to as few patterns as each part's threshold
-// allows, the greedy grouping refined by a search with a term for the patterns
-// in use, and writes the dictionary and the song in place of what an earlier
-// compress of the name made. The song's render is ripped back against the rip,
-// so what the compression lost is a score; stands is that the song is written,
-// a stop before it leaving the documents as they were.
+// compress matches a rip's bars to as few patterns as each part's threshold allows, the
+// greedy grouping refined by a search with a term for the patterns in use, and writes
+// the dictionary and the song in place of an earlier compress's. The song's render is
+// ripped back against the rip, so what was lost is a score; stands is that the song is
+// written, a stop before it leaving the documents as they were.
 func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]float64, o compressOptions) (stands bool, err error) {
 	r = r.MendPickup(threshold[audio.RipBeat])
 	var assign [audio.RipParts][]int
@@ -189,12 +188,11 @@ func distinct(assign []int) int {
 	return len(seen)
 }
 
-// refineAssignment searches the assignment of a part's bars to the bars that
-// stand for them, seeded with the greedy grouping: a genome of each bar's
-// representative, scored by the representatives in use, heavily by any bar
-// farther from its own than the threshold and lightly by the mean distance; a
-// better one is taken, each group's medoid standing for it. ctx ends the search
-// at a generation.
+// refineAssignment searches the assignment of a part's bars to the bars that stand for
+// them, seeded with the greedy grouping: a genome of each bar's representative, scored
+// by the representatives in use, heavily by any bar farther from its own than the
+// threshold and lightly by the mean distance; a better one is taken, each group's medoid
+// standing for it. ctx ends the search at a generation.
 func refineAssignment(ctx context.Context, r *audio.Rip, part audio.RipPart, greedy []int, threshold float64, o compressOptions) []int {
 	var bars []int
 	for b, rep := range greedy {

@@ -126,12 +126,11 @@ func playerNotes(r *audio.Rip) (unsure, all []int) {
 	return unsure, all
 }
 
-// beatDoubts are the spans of bars, beatDoubtBars at a time, where the rip's
-// beats and its strong onsets disagree (beatOnsets). A front end that reads
-// onsets early or late throughout reads them all at one phase, the rip's own,
-// which a span is held to: a span is in doubt where its onsets hold to a phase of
-// their own, beatPhaseOff of a step or more from the rip's, as a beat misplaced
-// there would, or to no phase at all, as onsets on no grid would.
+// beatDoubts are the spans of bars, beatDoubtBars at a time, where the rip's beats and
+// its strong onsets disagree (beatOnsets): where the onsets hold to a phase of their own,
+// beatPhaseOff of a step or more from the rip's, as a beat misplaced there would, or to
+// none, as onsets on no grid would. The rip's own is the phase of all its onsets, so a
+// front end that reads them early or late throughout puts no span in doubt.
 func beatDoubts(r *audio.Rip) []ripDoubt {
 	if len(r.Beats) < 2 || len(r.Bars) < beatDoubtBars {
 		return nil

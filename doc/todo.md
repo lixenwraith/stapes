@@ -948,10 +948,9 @@ beat, as the library's pinned grid holds no beat under 0 s; the player's doubt
 is measured on the front end's word that it is unsure, checked here on made-up
 rips alone, and wants a listen on a real rip with the models; the beat's doubt,
 held to the rip's own phase, flags 2 of 18 steady test loops and finds a
-shifted span on 1 of 18, so
-it wants a listen on real rips too (`doubts`, below). A rip's record is kept
-as its patterns are saved and brings it back whole, but not the undo of the
-session that made it.
+shifted span on 1 of 18, so it wants a listen on real rips too (`doubts`,
+below). A rip's record is kept as its patterns are saved and brings it back
+whole, but not the undo of the session that made it.
 
 ### Read the doubts on real rips
 

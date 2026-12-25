@@ -617,9 +617,9 @@ func mostly(d, was *audio.PatternDef) bool {
 
 // ripRecordOf is the record of the rip name the documents' entries are of, and its file:
 // of several, the one whose rip's patterns they hold most of, then the one saved with the
-// document in hand, the one they hold most of in all, and lack least of, else the newest.
-// It refuses where they hold entries of the name and none is as any record's rip made it,
-// unless the song names its file.
+// document in hand, the one they hold most of in all, lack least of and have the song of,
+// else the newest. It refuses where they hold entries of the name and none is as any
+// record's rip made it, unless the song names its file.
 func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	files := s.ripRecordFiles(name)
 	switch {
@@ -648,14 +648,9 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 		if !h.any() && rec.File == s.ripFrom(name) {
 			h.edited = 1
 		}
-		saved, held := 0, 0
-		if s.savedWith(name, rec) {
-			saved = 1
-		}
-		if saved > 0 || h.any() {
-			held = 1
-		}
-		if fit := []int{held, h.own, saved, h.as, -h.gone, h.edited}; best == nil || slices.Compare(fit, most) > 0 {
+		is := func(b bool) int { return map[bool]int{true: 1}[b] }
+		saved := s.savedWith(name, rec)
+		if fit := []int{is(saved || h.any()), h.own, is(saved), h.as, -h.gone, is(rec.Compress && s.songs.has(name)), h.edited}; best == nil || slices.Compare(fit, most) > 0 {
 			best, path, most = rec, f, fit
 		}
 	}

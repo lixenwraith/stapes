@@ -1434,3 +1434,46 @@ func TestALoadUndoneOverAFileWrittenSinceIsUnsaved(t *testing.T) {
 		t.Errorf("%v in hand are said to be saved, and %s holds:\n%s", a.s.pats.order, one, fileText(t, one))
 	}
 }
+
+// TestALoadSaysWhatItLostHoweverItRan: unsaved work a load takes the place of is said to
+// come back with ^Z where an entry of the file did not load too, where a script loads,
+// over the document in hand or before edits of its own, and where a .slab is loaded.
+func TestALoadSaysWhatItLostHoweverItRan(t *testing.T) {
+	for _, c := range []struct{ script, l string }{
+		{"load sound $D/bad.toml", ""},
+		{"load pattern $D/one.toml", "run $D/t.slab"},
+		{"load pattern $D/two.toml\nset two.steps 32", "run $D/t.slab"},
+		{"load pattern $D/two.toml\nset zap.duration 0.7", "load $D/t.slab"},
+	} {
+		a := newApp(t, 140, 30)
+		dir := inFolder(t, a)
+		c.script, c.l = strings.ReplaceAll(c.script, "$D", dir), strings.ReplaceAll(c.l, "$D", dir)
+		at := func(n string) string { return filepath.Join(dir, n) }
+		runs(t, a, "new pattern two", "save pattern "+at("two.toml"), "del two", "new pattern one", "save pattern "+at("one.toml"), "new sound zap", "save sound "+at("one_sound.toml"))
+		writeFile(t, at("bad.toml"), fileText(t, at("one_sound.toml"))+"\n[[sound]]\nname = \"bad\"\n")
+		writeFile(t, at("t.slab"), c.script+"\n")
+		runs(t, a, "set one.steps 32", "set zap.duration 0.4")
+		if c.l == "" {
+			line(a, c.script)
+		} else {
+			line(a, c.l)
+		}
+		settle(t, a)
+		a.render()
+		if row := rowOf(a, saidRow); !strings.Contains(row, "^Z brings back what was not saved") {
+			t.Errorf("%q by %q: %q", c.script, c.l, row)
+		}
+	}
+}
+
+// TestARenderOntoItsRecordingIsRefused: render, whose line has a file alone, writes over no
+// recording a rip was read from.
+func TestARenderOntoItsRecordingIsRefused(t *testing.T) {
+	a := newApp(t, 100, 30)
+	wav := filepath.Join(t.TempDir(), "take.wav")
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	was := fileText(t, wav)
+	if err := a.exec("render " + wav); err == nil || a.busy != "" || fileText(t, wav) != was {
+		t.Errorf("render onto it: %v, busy %q", err, a.busy)
+	}
+}

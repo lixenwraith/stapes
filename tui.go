@@ -197,8 +197,6 @@ type tuiApp struct {
 	putIn      *songPlay                         // the song a key put a pattern in a slot under
 	put        [audio.MusicSlots]int             // and the bar the song was to ask next then, by slot
 	away       map[string]bool                   // the entries that went with a document a load took the place of
-	left       map[string]map[string]*ripped     // the rips let go with a document, by its file
-	busySrc    string                            // the patterns' file as a long verb started
 	disks      map[string]diskState              // each file as the session read or wrote it last
 	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
@@ -221,8 +219,9 @@ type tuiApp struct {
 	// the keys were as it started, where a rip that keeps nothing goes back to
 	busyFrame []terminal.Cell
 	busyW     int
-	busyOn    string   // the entry the list was on
-	busyNames []string // the patterns, songs, sounds and voices there were
+	busyOn    string    // the entry the list was on
+	busyNames []string  // the patterns, songs, sounds and voices there were
+	busyText  [2]string // the documents a script found, by their kind
 	busyRips  map[string]*ripped
 	busySong  string // the checksum of the song a compress found of its name
 	busyRip   string
@@ -440,14 +439,17 @@ func (a *tuiApp) execQ(line string) error {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		return err
 	}
-	a.wasUnsaved = [2]bool{kindPattern: a.s.patsModified(), kindSound: a.s.soundsModified()}
+	a.wasUnsaved = [2]bool{kindPattern: a.modified(kindPattern), kindSound: a.modified(kindSound)}
 	if len(f) > 0 && makeVerbs[f[0]] {
 		a.sums = a.s.ripSums()
 	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
-		a.busyOn, a.busyNames, a.busySrc = a.selName(), a.names(), a.s.pats.src
+		a.busyOn, a.busyNames = a.selName(), a.names()
+		if f[0] == "run" || loadsScript(f) {
+			a.busyText = a.s.docTexts()
+		}
 		a.srcWas = a.rv.src
 		a.busyRips, a.busySong = maps.Clone(a.s.rips), ""
 		if f[0] == "compress" && len(f) > 1 && a.s.songs.has(f[1]) {
@@ -495,20 +497,20 @@ func (a *tuiApp) execQ(line string) error {
 	var err error
 	rips := maps.Clone(a.s.rips)
 	if len(f) > 0 && (f[0] == "load" || f[0] == "builtin") {
-		was, names, unsaved := [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}, a.names(), a.wasUnsaved
-		from, owed := a.s.pats.src, a.recordsOwed()
+		was, names, unsaved, owed := a.s.docTexts(), a.names(), a.wasUnsaved, a.recordsOwed()
 		a.andSlots(false, func() { err = Execute(a.s, line) })
 		a.wasUnsaved = unsaved // which the lines that cleared a slot set for themselves
-		lost := false
-		for i := range was {
-			lost = lost || unsaved[i] && was[i] != a.s.docText(i)
-		}
+		now := a.s.docTexts()
+		lost := unsaved[kindPattern] && was[kindPattern] != now[kindPattern] || unsaved[kindSound] && was[kindSound] != now[kindSound]
 		a.noteAway(names)
-		for _, n := range a.letGo(from) {
-			lost = lost || slices.Contains(owed, n)
+		if err == nil && was[kindPattern] != now[kindPattern] {
+			lost = slices.ContainsFunc(a.letGo(), func(n string) bool { return slices.Contains(owed, n) }) || lost
 		}
 		gone := slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(a.names(), n) })
 		said, _, _ := a.log.newest()
+		if err == nil && f[0] == "load" && len(f) > 1 && (f[1] == kindWords[kindSound] || was[kindSound] != now[kindSound]) {
+			a.sayLeftOut()
+		}
 		switch {
 		case err != nil:
 		case lost:
@@ -516,16 +518,11 @@ func (a *tuiApp) execQ(line string) error {
 		case gone && f[0] == "builtin":
 			fmt.Fprintf(a.log, "^Z brings back what they took the place of · %s\n", said)
 		}
-		if err == nil && f[0] == "load" && len(f) > 1 && (f[1] == kindWords[kindSound] || was[kindSound] != a.s.docText(kindSound)) {
-			a.sayLeftOut()
-		}
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
-		from := a.s.pats.src
 		a.andSlots(true, func() {
 			err = Execute(a.s, line)
 			a.s.markUnapplied(false) // so that a slot given what came back applies it
 		})
-		a.comeBack(from)
 	} else {
 		err = Execute(a.s, line)
 	}
@@ -576,7 +573,7 @@ func (a *tuiApp) sameFile(x, y string) bool {
 // read from, a recording or a score by a document, and a document's own file by one
 // entry of it or by the other document
 func (a *tuiApp) overKept(f []string) error {
-	if len(f) < 3 || !slices.Contains([]string{"save", "write", "song", "notes", "render", "export"}, f[0]) {
+	if len(f) < 2 || !slices.Contains([]string{"save", "write", "song", "notes", "render", "export"}, f[0]) {
 		return nil
 	}
 	for _, w := range f[1:] {
@@ -587,6 +584,8 @@ func (a *tuiApp) overKept(f []string) error {
 	file := f[len(f)-1]
 	wav, own := strings.EqualFold(filepath.Ext(file), ".wav"), ""
 	switch {
+	case len(f) < 3:
+		return nil
 	case f[0] == "write" || f[0] == "save" && f[1] == kindWords[kindSound]:
 		own = a.s.pats.src
 	case f[0] == "save":
@@ -769,6 +768,11 @@ func (a *tuiApp) noteKept(verb string) {
 	}
 }
 
+// docTexts is docText of both documents, by their kind
+func (s *Session) docTexts() [2]string {
+	return [2]string{kindPattern: s.docText(kindPattern), kindSound: s.docText(kindSound)}
+}
+
 // docText is a document as a save with no source would write it, by its kind
 func (s *Session) docText(kind int) string {
 	var data []byte
@@ -900,11 +904,19 @@ func (a *tuiApp) alsoLost() string {
 	return out
 }
 
+// modified is whether a document has work no file holds, by its kind
+func (a *tuiApp) modified(kind int) bool {
+	if kind == kindSound {
+		return a.s.soundsModified()
+	}
+	return a.s.patsModified()
+}
+
 // fileGone is the file of a document with nothing else to save that is there no more, ""
 // for none: what it held is in the session alone
 func (a *tuiApp) fileGone() string {
 	for i, src := range []string{a.s.pats.src, a.s.sounds.src} {
-		if _, err := os.Stat(src); src != "" && errors.Is(err, fs.ErrNotExist) && ![]bool{a.s.patsModified(), a.s.soundsModified()}[i] {
+		if _, err := os.Stat(src); src != "" && errors.Is(err, fs.ErrNotExist) && !a.modified(i) {
 			return filepath.Base(src)
 		}
 	}
@@ -1820,10 +1832,15 @@ func (a *tuiApp) finishBusy(err error) {
 	a.tapGiven = nil
 	a.settled(f, err)
 	a.refit(a.busyOn, a.busyNames)
-	if f[0] == "run" && len(f) > 1 && loadsOver(a.s.path(f[1]), 4) {
+	if f[0] == "run" && len(f) > 1 || loadsScript(f) {
+		over, now := loadsOver(a.s.path(f[1]), 4), a.s.docTexts()
 		a.noteAway(a.busyNames)
-		a.letGo(a.busySrc)
-		if a.wasUnsaved != [2]bool{} && slices.ContainsFunc(a.busyNames, func(n string) bool { return !a.s.has(n) }) {
+		a.s.closeEdit(true)
+		if over[kindPattern] && a.busyText[kindPattern] != now[kindPattern] {
+			a.letGo()
+		}
+		lost := func(kind int) bool { return over[kind] && a.wasUnsaved[kind] && a.busyText[kind] != now[kind] }
+		if lost(kindPattern) || lost(kindSound) {
 			said, _, _ := a.log.newest()
 			fmt.Fprintf(a.log, "^Z brings back what was not saved · %s\n", said)
 		}

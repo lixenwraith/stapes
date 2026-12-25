@@ -1516,6 +1516,7 @@ func TestARipWaitsByItsDocument(t *testing.T) {
 	if n := passes(); n != 2 || b.s.patsModified() {
 		t.Fatalf("%d passes, the patterns unsaved %v:\n%s", n, b.s.patsModified(), logOf(b))
 	}
+	b.s.closeEdit(true) // as the next key does
 	b.exec("load pattern " + one)
 	if said, _, _ := b.log.newest(); passes() != -1 || !strings.Contains(said, "^Z brings back what was not saved") {
 		t.Errorf("a load over a pass no record holds: %d passes, said %q", passes(), said)
@@ -1609,6 +1610,19 @@ func TestRecordsKnowsWhichRecordingsPatternsStand(t *testing.T) {
 	}
 	if !strings.Contains(logOf(a), ", 1 of patterns the documents in hand do not hold") {
 		t.Errorf("records says:\n%s", logOf(a))
+	}
+	for _, f := range a.s.ripRecordFiles("take") { // the second's, whose file has a mark
+		if f != a.s.ripRecordPath("take") {
+			os.Remove(f)
+		}
+	}
+	b := rooted(t, 160, 30, root)
+	b.exec("load pattern " + filepath.Join(dir, "music.toml"))
+	if b.bringsBack("take") {
+		t.Error("the first's rip is offered over the second's patterns")
+	}
+	if err := b.exec("reopen take"); err == nil {
+		t.Error("the first's rip comes back over the second's patterns")
 	}
 }
 

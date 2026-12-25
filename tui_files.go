@@ -252,7 +252,13 @@ func (a *tuiApp) filesEnter(merge bool) {
 			return
 		}
 		run := func() { a.exec("run " + quotePath(path)) } // behind the screen, the files left where it made something
-		if docs := a.unsaved(); len(docs) > 0 && loadsOver(path, 4) {
+		var docs []string
+		for i, over := range loadsOver(path, 4) {
+			if over && a.modified(i) {
+				docs = append(docs, kindWords[i]+"s")
+			}
+		}
+		if len(docs) > 0 {
 			a.ask("unsaved "+strings.Join(docs, " and ")+" may give way to what "+row.name+" loads · enter runs it · esc keeps them", run, nil)
 			return
 		}
@@ -262,20 +268,27 @@ func (a *tuiApp) filesEnter(merge bool) {
 	}
 }
 
-// loadsOver is whether a script loads a document or the built-ins, in the place of the
-// one in hand, or runs another that does, as many deep
-func loadsOver(script string, deep int) bool {
-	text, err := os.ReadFile(script)
-	return err == nil && slices.ContainsFunc(strings.Split(string(text), "\n"), func(l string) bool {
+// loadsOver is whether a script loads a document, or the built-ins, in the place of the
+// one in hand, by its kind, or runs another that does, as many deep
+func loadsOver(script string, deep int) (over [2]bool) {
+	text, _ := os.ReadFile(script)
+	for l := range strings.SplitSeq(string(text), "\n") {
 		f := lineArgs(l)
 		switch {
 		case len(f) < 2:
-			return false
-		case f[0] == "run" || loadsScript(f): // from the folder of this one, or of the first
-			return deep > 0 && (loadsOver(filepath.Join(filepath.Dir(script), f[1]), deep-1) || loadsOver(f[1], deep-1))
+		case (f[0] == "run" || loadsScript(f)) && deep > 0: // from the folder of this one, or of the first
+			for _, file := range []string{filepath.Join(filepath.Dir(script), f[1]), f[1]} {
+				for i, o := range loadsOver(file, deep-1) {
+					over[i] = over[i] || o
+				}
+			}
+		case f[0] == "load" || f[0] == "builtin": // the kind named, a voice's the sounds', or what the file holds
+			sounds := f[1] == kindWords[kindSound] || f[1] == kindWords[kindVoice]
+			over[kindPattern] = over[kindPattern] || !sounds
+			over[kindSound] = over[kindSound] || f[1] != kindWords[kindPattern]
 		}
-		return f[0] == "load" || f[0] == "builtin"
-	})
+	}
+	return over
 }
 
 // promptMergeMIDI asks the name a MIDI file's patterns and song join the

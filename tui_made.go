@@ -343,51 +343,39 @@ func (a *tuiApp) recordsOwed() []string {
 	return slices.Sorted(slices.Values(owed))
 }
 
-// letGo gives up, after a load that took the place of the document from, each rip of the
-// session whose name the one in hand has for another, or for another state of it, as its
-// record says. They wait by their document, which undo may bring back; it returns them.
-func (a *tuiApp) letGo(from string) (gone []string) {
+// letGo gives up, once a load changed the patterns in hand, each rip of the session whose
+// name they have for another, or for another state of it, as its record says: undo of the
+// load gives it back. It returns their names.
+func (a *tuiApp) letGo() (gone []string) {
 	for name, rp := range a.s.rips {
-		if from == a.s.pats.src || len(rp.wrote) == 0 || len(a.s.ripEntries(name)) == 0 {
+		if len(rp.wrote) == 0 || len(a.s.ripEntries(name)) == 0 {
 			continue
 		}
 		if rec, _, err := a.s.ripRecordOf(name); err == nil && !rec.isOf(rp) {
-			a.leave(from, name)
-			gone = append(gone, name)
+			a.s.undoGives(name)
+			delete(a.s.rips, name)
+			if gone = append(gone, name); a.rv.name == name { // its row says what brings the other back
+				a.ripOpen = false
+			}
 		}
 	}
 	return gone
 }
 
-// leave takes a rip out of hand, to wait by the document from
-func (a *tuiApp) leave(from, name string) {
-	if a.left == nil {
-		a.left = map[string]map[string]*ripped{}
-	}
-	if a.left[from] == nil {
-		a.left[from] = map[string]*ripped{}
-	}
-	a.left[from][name] = a.s.rips[name]
-	delete(a.s.rips, name)
-	if a.rv.name == name { // its row says what brings the other back
-		a.ripOpen = false
-	}
-}
-
-// comeBack puts the rips that wait by the document undo or redo brought back in hand
-// again, those of their names there now waiting by the document from in their place
-func (a *tuiApp) comeBack(from string) {
-	to := a.s.pats.src
-	if from == to {
+// undoGives has undo of the last edit give the rip of name back as it stands
+func (s *Session) undoGives(name string) {
+	h := &s.hist
+	if len(h.edits) == 0 {
 		return
 	}
-	for name, rp := range a.left[to] {
-		if a.s.rips[name] != nil {
-			a.leave(from, name)
-		}
-		a.s.rips[name] = rp
+	e := &h.edits[len(h.edits)-1]
+	at := slices.IndexFunc(e.docs, func(u undoer) bool { _, rips := u.(*ripsEdit); return rips })
+	if at < 0 {
+		at, e.docs = len(e.docs), append(e.docs, &ripsEdit{s: s, was: map[string]*ripped{}})
 	}
-	delete(a.left, to)
+	if was := e.docs[at].(*ripsEdit).was; was[name] == nil {
+		was[name] = s.rips[name]
+	}
 }
 
 // noteEdited marks in the records just kept what of each rip's song and voices a hand

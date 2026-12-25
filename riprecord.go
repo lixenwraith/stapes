@@ -271,7 +271,16 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	if s.pats.src != "" {
 		rec.Doc, _ = filepath.Abs(s.pats.src)
 	}
-	return writeRipRecord(s.recordPlace(name, &rec), &rec)
+	path := s.recordPlace(name, &rec)
+	for _, f := range s.ripRecordFiles(name) { // another recording's, whose place in the document this one took
+		if was, err := readRipRecord(f); err == nil && f != path && was.Doc != "" && was.Doc == rec.Doc {
+			was.Doc = ""
+			if err := writeRipRecord(f, was); err != nil {
+				return err
+			}
+		}
+	}
+	return writeRipRecord(path, &rec)
 }
 
 // recordPlace is the file a record of the rip name goes into: over the one of the same

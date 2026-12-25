@@ -1223,7 +1223,7 @@ func (a *tuiApp) bringsBack(name string) bool {
 	}
 	file, known := a.recordOf["record "+name]
 	if !known {
-		if rec, _, err := a.s.ripRecordOf(name); err == nil {
+		if rec, _, err := a.s.ripRecordOf(name); err == nil { // none reads, or none is of this document's
 			file = rec.File
 		}
 		if a.recordOf == nil {
@@ -1231,7 +1231,7 @@ func (a *tuiApp) bringsBack(name string) bool {
 		}
 		a.recordOf["record "+name] = file
 	}
-	return file == "" || fileThere(a.s.path(file)) // one that does not read says so as it is tried
+	return file != "" && fileThere(a.s.path(file))
 }
 
 // earlierRip is what Enter does on the row on a rip of an earlier session that no record

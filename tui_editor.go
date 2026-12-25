@@ -994,6 +994,7 @@ func (a *tuiApp) renderEditor(r tui.Region) {
 		a.renderSynth(r)
 		return
 	}
+	a.editClamp() // an edit made or undone anywhere may have taken what the cursor was on
 	a.editRule(r.Sub(1, 0, r.W-2, 1), d)
 	body := r.Sub(0, 1, r.W, r.H-1)
 	inner := func(want int) tui.Region {

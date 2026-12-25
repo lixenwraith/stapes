@@ -736,3 +736,23 @@ func TestTheVoiceInHandIsMarkedAndInView(t *testing.T) {
 		press(a, terminal.KeyDown, 0)
 	}
 }
+
+// TestAnEditUndoneInRipLeavesThePatternInHandWhole: undo in Rip of an edit made in the
+// grid, whose cursor was on what the edit added, leaves a grid Tab goes back to.
+func TestAnEditUndoneInRipLeavesThePatternInHandWhole(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.s.rips["take"] = &ripped{rip: synthRip(2, []string{"melody"}), file: "take.wav"}
+	press(a, terminal.KeyRune, 'n')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyRune, 'a')
+	if a.ed == nil || a.ed.trk != 1 {
+		t.Fatalf("a pattern of two tracks in hand: %+v", a.ed)
+	}
+	press(a, terminal.KeyTab, 0)
+	press(a, terminal.KeyCtrlZ, 0)
+	press(a, terminal.KeyTab, 0)
+	if scr := screenOf(a); a.view != viewEdit || a.ed.trk != 0 || !strings.Contains(scr, "› 0 kick") {
+		t.Errorf("back in the grid on track %d:\n%s", a.ed.trk, scr)
+	}
+}

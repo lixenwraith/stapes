@@ -5,6 +5,7 @@ package stapes
 
 import (
 	"slices"
+	"strings"
 	"unicode"
 
 	"github.com/lixenwraith/terminal"
@@ -136,11 +137,58 @@ func columns(s string) int {
 }
 
 // fitName cuts a name to w cells in its middle, as names of one family differ at
-// their ends
-func fitName(s string, w int) string {
-	for n := max(w, 1); ; n-- {
-		if cut := tui.TruncateMiddle(s, n); columns(cut) <= w || n <= 1 {
-			return cut
+// their ends; fitEnd cuts a string at its end and fitStart at its start
+func fitName(s string, w int) string  { return fitBy(tui.TruncateMiddle, s, max(w, 1)) }
+func fitEnd(s string, w int) string   { return fitBy(tui.Truncate, s, w) }
+func fitStart(s string, w int) string { return fitBy(tui.TruncateLeft, s, w) }
+
+// fitBy cuts a string to the most letters whose columns fit w
+func fitBy(cut func(string, int) string, s string, w int) string {
+	n := w
+	for n > 0 && columns(cut(s, n)) > w {
+		n--
+	}
+	return cut(s, n)
+}
+
+// fitLabel cuts a prompt's label to w cells in its longest word, a file's or an
+// entry's name
+func fitLabel(s string, w int) string {
+	long := ""
+	for f := range strings.FieldsSeq(s) {
+		if columns(f) > columns(long) {
+			long = f
+		}
+	}
+	if over := columns(s) - w; over > 0 {
+		s = strings.Replace(s, long, fitName(long, max(columns(long)-over, 8)), 1)
+	}
+	return fitName(s, w)
+}
+
+// wrapped breaks a string into rows of w cells at its blanks
+func wrapped(s string, w int) []string {
+	for n := w; ; n-- { // fewer letters a row where they take two cells
+		if rows := tui.WrapText(s, n); n <= 1 || !slices.ContainsFunc(rows, func(r string) bool { return columns(r) > w }) {
+			return rows
+		}
+	}
+}
+
+// typedField draws a line's field, in as much of the row as leaves its wide letters
+// their second cells
+func typedField(row tui.Region, state *tui.TextFieldState, opts tui.TextFieldOpts) {
+	for n := row.W; n > row.W/2; n-- {
+		row.TextField(tui.NewTextFieldState(""), tui.TextFieldOpts{Theme: opts.Theme}) // blank to the row's end
+		row.Sub(0, 0, n, 1).TextField(state, opts)
+		wide := 0
+		for _, c := range row.Cells[row.Y*row.TotalW+row.X:][:n] {
+			if c.Rune >= 0xa0 && terminal.RuneWidth(c.Rune) == 2 {
+				wide++
+			}
+		}
+		if n+wide <= row.W {
+			return
 		}
 	}
 }

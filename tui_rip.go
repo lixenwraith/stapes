@@ -8,6 +8,7 @@ package stapes
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -270,6 +271,9 @@ func (ls *liveShow) lay(r *audio.Rip, x []float64, rate, open int) {
 	ls.level = ripLane{name: fresh.name, level: true, marks: append(slices.Clone(ls.level.marks[:i]), fresh.marks...)}
 	ls.kept = len(r.Bars) * r.Meter.Steps()
 	rows := ripRows(rp, ls.name, lanes, ls.level)
+	if i := slices.IndexFunc(rows, func(r ripRow) bool { return r.name == rowGrid }); i >= 0 {
+		rows[i].whole = gridLine(rp.rip, false)
+	}
 	n := plural(len(r.Bars), "bar")
 	frozen := n + " frozen"
 	if open > 0 {
@@ -368,7 +372,7 @@ func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 	if len(rp.passes) > 0 {
 		rows = append(rows, ripRow{name: rowYou, whole: youLine(rp.passes), lanes: []ripLane{youLane(rp, x)}})
 	}
-	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r), doubts: beat, passed: beats})
+	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r, true), doubts: beat, passed: beats})
 	stage := func(st audio.RipStage) {
 		if did := stageLanes(r, x, st); len(did) > 0 {
 			rows = append(rows, ripRow{name: st.String(), whole: stageLine(st, did), did: did, lanes: did})
@@ -532,9 +536,10 @@ func levelAt(lane ripLane, cs, cell int) string {
 	return fmt.Sprintf("peak %.1f dB", 20*math.Log10(peak))
 }
 
-// gridLine is the grid a rip heard: its beats and how far apart they fall, and
-// the chords of its bars in the order they first sound
-func gridLine(r *audio.Rip) string {
+// gridLine is the grid a rip heard: its beats and how far apart they fall, once it
+// stands what tempo that is where the rip has another, and the chords of its bars in
+// the order they first sound
+func gridLine(r *audio.Rip, stands bool) string {
 	var parts []string
 	if n := len(r.Beats) - 1; n < 1 {
 		parts = append(parts, "no beat heard: its tempo's beats from the downbeat")
@@ -550,8 +555,7 @@ func gridLine(r *audio.Rip) string {
 			parts = append(parts, fmt.Sprintf("%s, %.2f to %.2fs apart", plural(n, "beat"), lo, hi))
 		}
 	}
-	// a tempo typed is the rip's, whatever its beats fall at
-	if n := len(r.Beats) - 1; n > 0 && r.BPM > 0 {
+	if n := len(r.Beats) - 1; stands && n > 0 && r.BPM > 0 { // one typed is the rip's, whatever its beats fall at
 		own := 60 * float64(n) / (r.Beats[n] - r.Beats[0]) * float64(r.Meter.Beat()) / audio.StepsPerBeat
 		if math.Abs(own-float64(r.BPM)) > 0.03*float64(r.BPM) {
 			parts = append(parts, fmt.Sprintf("which is %.0f bpm, not %d", own, r.BPM))
@@ -864,7 +868,7 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 		case a.bringsBack(names[at]):
 			fmt.Fprintf(a.log, "enter brings %s back from its record, and then space plays it\n", names[at])
 		default:
-			fmt.Fprintf(a.log, "no record of %s is kept from the session that ripped it: enter goes into it, and 0 there rips it again\n", names[at])
+			fmt.Fprintf(a.log, "no record of %s brings it back: %s\n", names[at], a.earlierRip(names[at]))
 		}
 	case ev.Key == terminal.KeyEnter && at < len(names):
 		a.openRip(names[at])
@@ -878,6 +882,8 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 		at = 0
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		at = len(names)
+	case at < len(names) && strings.ContainsRune("0123456cpfFxrsnyt", r):
+		fmt.Fprintf(a.log, "%c is a key of the rip: enter goes into %s, and it works there\n", r, names[at])
 	}
 	at = min(max(at, 0), len(names))
 	if a.ripNew = at == len(names); !a.ripNew {
@@ -976,13 +982,13 @@ func (a *tuiApp) compressRip() {
 		a.overLost(edited, "it was made", "makes the song anew over the edits", run, nil)
 		return
 	}
-	for _, n := range song { // named as the song's are, and of no song: those are in the group of its name
-		if d, ok := a.s.pats.get(n); ok && !slices.Contains(d.Groups, name) {
+	for _, n := range song { // named as the song's are, and of no song, or a copy, which no verb wrote
+		if d, ok := a.s.pats.get(n); ok && (!slices.Contains(d.Groups, name) || len(a.made.wrote[name]) > 0 && len(a.made.wrote[n]) == 0) {
 			a.ask(n+" is a pattern of your own, and the song's take its place · enter makes the song · esc keeps it", run, nil)
 			return
 		}
 	}
-	a.overLost(a.s.ripEdited(name), "the rip", "makes the song of what was ripped, without the edits", run, nil)
+	a.overLost(a.editedPats(name), "the rip", "makes the song of what was ripped, without the edits", run, nil)
 }
 
 // fitRip is f and F: the voices fitted to the recording, and the song refined, which
@@ -1137,7 +1143,34 @@ func (a *tuiApp) ripRecording(name string) string {
 
 // bringsBack is whether Enter on an earlier session's rip brings it back from its
 // record: one is kept, and has not refused since
-func (a *tuiApp) bringsBack(name string) bool { return a.s.hasRipRecord(name) && !a.refused[name] }
+func (a *tuiApp) bringsBack(name string) bool {
+	files := a.s.ripRecordFiles(name)
+	if len(files) != 1 || a.refused[name] {
+		return len(files) > 0 && !a.refused[name]
+	}
+	file, known := a.recordOf[files[0]]
+	if !known {
+		var rec struct{ File string }
+		if data, err := os.ReadFile(files[0]); err == nil && json.Unmarshal(data, &rec) == nil {
+			file = rec.File
+		}
+		if a.recordOf == nil {
+			a.recordOf = map[string]string{}
+		}
+		a.recordOf[files[0]] = file
+	}
+	return file == "" || fileThere(a.s.path(file))
+}
+
+// earlierRip is what Enter does on the row on a rip of an earlier session that no record
+// brings back, and what works there
+func (a *tuiApp) earlierRip(name string) string {
+	there := "0 there rips it again"
+	if a.ripRecording(name) == "" {
+		there = "its patterns alone are kept"
+	}
+	return "enter goes into " + name + ", ripped in an earlier session: " + there
+}
 
 // ripHear hears the rip from the cursor's time, and makes what it heard the one
 // Space plays; what cannot be heard leaves Space what it had
@@ -1412,9 +1445,9 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 	if a.ripOpen { // the keys are in the rip
 		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
-	room := frame.W - tui.RuneLen(hint) - 4
-	frame.Text(1, 0, tui.Truncate(title(max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
-	frame.Text(max(frame.W-tui.RuneLen(hint)-1, 1), 0, hint, th.HintFg, th.Bg, terminal.AttrNone)
+	room := frame.W - columns(hint) - 4
+	frame.Text(1, 0, fitEnd(title(max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
+	frame.Text(max(frame.W-columns(hint)-1, 1), 0, hint, th.HintFg, th.Bg, terminal.AttrNone)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 	if c.W < ripLabW+8 || c.H < 4 {
 		return
@@ -1486,7 +1519,7 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 			if ln.lane == rv.lane {
 				fg, attr = th.HeaderFg, terminal.AttrBold
 			}
-			c.Text(4, 1+y, tui.Truncate(lane.name, ripLabW-5), fg, th.Bg, attr)
+			c.Text(4, 1+y, fitEnd(lane.name, ripLabW-5), fg, th.Bg, attr)
 			a.drawRipLane(c.Sub(ripLabW, 1+y, w, 1), lane, cs, cc, ln.lane == rv.lane)
 			continue
 		}
@@ -1495,16 +1528,16 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 			fg, attr = th.HeaderFg, terminal.AttrBold
 			c.Cell(0, 1+y, '›', th.Selected, th.Bg, terminal.AttrBold)
 		}
-		c.Text(2, 1+y, tui.Truncate(row.name, ripLabW-3), fg, th.Bg, attr)
+		c.Text(2, 1+y, fitEnd(row.name, ripLabW-3), fg, th.Bg, attr)
 		text, tfg := a.ripRowText(rp, row, cs)
 		room := w
 		mark, mfg := doubtMark(row.doubts, rv.barAt(rp.rip)), th.Warning
 		if mark == "" {
 			mark, mfg = passedMark(row.passed), th.Selected
 		}
-		if mark != "" && w > tui.RuneLen(mark)+8 {
-			room -= tui.RuneLen(mark) + 1
-			c.Text(c.W-tui.RuneLen(mark), 1+y, mark, mfg, th.Bg, terminal.AttrBold)
+		if mark != "" && w > columns(mark)+8 {
+			room -= columns(mark) + 1
+			c.Text(c.W-columns(mark), 1+y, mark, mfg, th.Bg, terminal.AttrBold)
 		}
 		c.Text(ripLabW, 1+y, fitParts(text, room), tfg, th.Bg, terminal.AttrNone)
 	}
@@ -1599,7 +1632,7 @@ func (a *tuiApp) voicesSay(rp *ripped) string {
 	switch {
 	case rp.x == nil:
 		return "voices the score's own"
-	case rp.voices == "":
+	case rp.voices == "" || a.s.voicesSum(a.rv.name) == "": // a refinement may keep none of its
 		return "voices as heard (f fits them to the recording)"
 	case rp.compress && !a.songOnVoices(a.rv.name):
 		return "voices " + rp.voices + ": c puts them in the song"
@@ -1704,7 +1737,7 @@ func (a *tuiApp) ripTitle(rp *ripped, room int) string {
 		bars += fmt.Sprintf(" from %.2fs", r.Downbeat)
 	}
 	tempo := fmt.Sprintf(" · %d bpm %s", r.BPM, r.Meter)
-	file := tui.TruncateMiddle(filepath.Base(rp.file), max(room-tui.RuneLen(tempo), 8))
+	file := fitName(filepath.Base(rp.file), max(room-columns(tempo), 8))
 	return fitParts(fmt.Sprintf("%s%s · %s %s · %s", file, tempo, pitchNames[((r.Root%12)+12)%12], scaleName(r.Scale), bars), room)
 }
 
@@ -1907,18 +1940,18 @@ func (a *tuiApp) drawRipCursor(r tui.Region, rp *ripped, labW, col int) {
 	fit := func(w int) string { // what the lane holds loses its last words before it goes whole
 		for s := text; ; {
 			i := strings.LastIndex(s, ", ")
-			if tui.RuneLen(s) <= w || i < 0 {
+			if columns(s) <= w || i < 0 {
 				return fitParts(s, w)
 			}
 			s = s[:i]
 		}
 	}
-	if n := tui.RuneLen(text); n <= right || n > left && right >= left {
+	if n := columns(text); n <= right || n > left && right >= left {
 		r.Text(x+2, 0, fit(right), th.HeaderFg, th.Bg, terminal.AttrNone)
 		return
 	}
 	text = fit(left)
-	r.Text(left-tui.RuneLen(text), 0, text, th.HeaderFg, th.Bg, terminal.AttrNone)
+	r.Text(left-columns(text), 0, text, th.HeaderFg, th.Bg, terminal.AttrNone)
 }
 
 // under says what the cursor's lane holds at the cursor: the note sounding
@@ -1993,7 +2026,7 @@ func (a *tuiApp) renderRipGone(frame tui.Region) {
 	if a.ripOpen {
 		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
-	frame.Text(1, 0, tui.Truncate(name+" · ripped in an earlier session", max(frame.W-2, 1)), titleFg, th.Bg, attr)
+	frame.Text(1, 0, fitEnd(name+" · ripped in an earlier session", max(frame.W-2, 1)), titleFg, th.Bg, attr)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 	file := a.ripRecording(name)
 	holds := "its patterns are in the documents"
@@ -2022,7 +2055,7 @@ func (a *tuiApp) renderRipGone(frame tui.Region) {
 // sayWrapped writes s into r from row y, wrapped to its width, and gives the
 // row after the blank one under it
 func sayWrapped(r tui.Region, y int, s string, fg, bg color.RGB) int {
-	for _, w := range tui.WrapText(s, max(r.W, 1)) {
+	for _, w := range wrapped(s, max(r.W, 1)) {
 		r.Text(0, y, w, fg, bg, terminal.AttrNone)
 		y++
 	}
@@ -2056,17 +2089,22 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 	}
 	first, used := 0, 0
 	for i := 0; i <= at; i++ {
-		used += lead + tui.RuneLen(items[i]) + 1
+		used += lead + columns(items[i]) + 1
 	}
 	for ; first < at && used > r.W-x0; first++ {
-		used -= lead + tui.RuneLen(items[first]) + 1
+		used -= lead + columns(items[first]) + 1
 	}
 	if first > 0 {
 		r.Text(x0-1, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
 	}
 	x := x0
 	for i := first; i < len(items) && x+lead < r.W-1; i++ {
-		text := tui.Truncate(items[i], r.W-1-x-lead)
+		room := r.W - 1 - x - lead
+		if i != at && columns(items[i]) > room && room < 10 { // too little of a name to tell it by
+			r.Text(x+lead, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
+			return
+		}
+		text := fitEnd(items[i], room)
 		fg, bg, attr := th.HintFg, th.Bg, terminal.AttrNone
 		switch {
 		case i == at && !a.ripOpen:
@@ -2080,7 +2118,7 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 			r.Text(x, 0, "› ", th.Selected, bg, terminal.AttrBold)
 		}
 		r.Text(x+lead, 0, text, fg, bg, attr)
-		x += lead + tui.RuneLen(text) + 1
+		x += lead + columns(text) + 1
 		if i < len(items)-1 && x+lead >= r.W-1 { // more follow
 			r.Text(r.W-1, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
 		}
@@ -2108,7 +2146,7 @@ func (a *tuiApp) renderRipBusy(r tui.Region) {
 	if f[0] == "live" {
 		how, say = "live from ", "its rows fill here as it is heard, a bar at a time, and its patterns go to Synth's list when it ends"
 	}
-	r.Text(1, 0, tui.Truncate(name+" · "+how+filepath.Base(f[1]), max(r.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
+	r.Text(1, 0, fitEnd(name+" · "+how+filepath.Base(f[1]), max(r.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
 	c := r.Sub(1, 1, r.W-2, r.H-1)
 	y := sayWrapped(c, 0, say, th.Fg, th.Bg)
 	if a.s.rips[name] != nil {
@@ -2133,7 +2171,7 @@ func (a *tuiApp) liveShown() *liveShow {
 func (a *tuiApp) renderRipLive(frame tui.Region, ls *liveShow) {
 	th := &a.theme
 	if ls.rp == nil {
-		frame.Text(1, 0, tui.Truncate(liveTitle(ls, max(frame.W-2, 1)), max(frame.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
+		frame.Text(1, 0, fitEnd(liveTitle(ls, max(frame.W-2, 1)), max(frame.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
 		c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 		y := sayWrapped(c, 0, "no bar is frozen yet: the rows fill once the beat is heard, a bar at a time", th.Fg, th.Bg)
 		sayWrapped(c, y, "esc stops it, and nothing of it is kept · : shows the log", th.HintFg, th.Bg)
@@ -2213,7 +2251,7 @@ func (a *tuiApp) ripLine() (string, color.RGB) {
 	case !a.ripOpen && rp == nil && a.bringsBack(name):
 		return "enter brings back " + name + " from its record, as it was left", th.Fg
 	case !a.ripOpen && rp == nil:
-		return "enter goes into " + name + ", ripped in an earlier session: 0 there rips it again", th.Fg
+		return a.earlierRip(name), th.Fg
 	case !a.ripOpen:
 		return "enter goes into " + name + ", to hear it and correct it", th.Fg
 	case rp != nil:
@@ -2385,7 +2423,7 @@ func (a *tuiApp) promptRip(file, text, againOf string) {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		return
 	}
-	label, hint := "rip "+tui.TruncateMiddle(filepath.Base(file), 20), ripSpec
+	label, hint := "rip "+filepath.Base(file), ripSpec
 	if length != "" {
 		label += " (" + length + ")"
 	}
@@ -2484,7 +2522,10 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 		return "", "", errors.New("a rip needs a name: its patterns are <name>_beat_1 and on")
 	}
 	name := f[0]
-	if err := badName(name); err != nil {
+	switch err := badName(name); {
+	case strings.Count(typed, `"`)%2 == 1:
+		return "", "", fmt.Errorf("%s: a quote opens and none closes it", typed)
+	case err != nil:
 		return "", "", err
 	}
 	if len(name) > maxRipName {

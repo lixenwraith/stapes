@@ -528,11 +528,11 @@ func TestAKeptRipIsNotSaidLost(t *testing.T) {
 // fall at says so in its grid's row, and one that they do says nothing of it.
 func TestTheGridSaysTheTempoItsBeatsFallAt(t *testing.T) {
 	r := synthRip(4, []string{"melody"})
-	if got := gridLine(r); strings.Contains(got, "bpm") {
+	if got := gridLine(r, true); strings.Contains(got, "bpm") {
 		t.Errorf("beats at the rip's tempo: %s", got)
 	}
 	r.BPM = 100
-	if got := gridLine(r); !strings.Contains(got, "which is 120 bpm, not 100") {
+	if got := gridLine(r, true); !strings.Contains(got, "which is 120 bpm, not 100") {
 		t.Errorf("beats at another: %s", got)
 	}
 }
@@ -856,5 +856,149 @@ func TestARecordIsReopenedByItsRipsName(t *testing.T) {
 	}
 	if err := b.exec("records del " + beside + " " + beside); err != nil || len(b.s.ripRecordFiles("tune")) != 1 {
 		t.Errorf("del of one named twice: %v, left %v", err, b.s.ripRecordFiles("tune"))
+	}
+}
+
+// TestARipComesBackThoughEachPatternWasEdited: a rip whose every pattern a hand edited is
+// that rip still: its record is kept so, and brings it back the next day; patterns of
+// other notes under the names are another's.
+func TestARipComesBackThoughEachPatternWasEdited(t *testing.T) {
+	for _, whole := range []bool{false, true} {
+		root, dir := t.TempDir(), t.TempDir()
+		music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+		writeWAV(t, wav, slices.Repeat([]float64{0.1}, 44100*6))
+		edit := func(a *tuiApp) {
+			for _, n := range a.s.ripWrote("take") {
+				d, _ := a.s.pats.get(n)
+				for i := range d.Track {
+					if whole {
+						d.Track[i].Event = []audio.StepDef{{Pos: 1, Deg: 6, Oct: 5, Dur: 1, Vel: 0.5}}
+					} else if len(d.Track[i].Event) > 4 {
+						d.Track[i].Event = d.Track[i].Event[1:]
+					}
+				}
+				a.s.pats.markDirty(n)
+			}
+		}
+		a := rooted(t, 100, 30, root)
+		madeUp(t, a, "take", wav, playedRip(3, 1))
+		if !whole {
+			edit(a)
+		}
+		a.exec("save pattern " + music)
+		if owed := a.s.recordsOwed(); len(owed) > 0 {
+			t.Errorf("other notes %v: the record is not kept: %v\n%s", whole, owed, logOf(a))
+		}
+		b := rooted(t, 100, 30, root)
+		b.exec("load pattern " + music)
+		edit(b)
+		if err := b.exec("reopen take"); (err != nil) != whole {
+			t.Errorf("other notes %v: reopen says %v", whole, err)
+		}
+		if !whole && len(b.lost("take")) == 0 {
+			t.Error("the edits are not known to be a hand's")
+		}
+	}
+}
+
+// TestACopyNamedAsTheSongsAreIsAskedAbout: a copy of a song's pattern under the song's
+// next letter is a hand's own, and c asks before the song takes its place.
+func TestACopyNamedAsTheSongsAreIsAskedAbout(t *testing.T) {
+	a := newApp(t, 100, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.openRip("take")
+	press(a, terminal.KeyRune, 'c')
+	settle(t, a)
+	runs(t, a, "cp take_melody_a take_melody_z")
+	press(a, terminal.KeyRune, 'c')
+	shows(t, a, "c over a copy", lineRow, "take_melody_z is a pattern of your own, and the song's take its place")
+}
+
+// TestARefinementThatKeepsNoVoicePromisesNone: where a refinement keeps no voice the
+// rip's line promises none for c to put in.
+func TestARefinementThatKeepsNoVoicePromisesNone(t *testing.T) {
+	a := newApp(t, 100, 30)
+	rp := madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.openRip("take")
+	rp.voices = "refined"
+	if got := a.voicesSay(rp); got != "voices as heard (f fits them to the recording)" {
+		t.Errorf("with no voice of its own: %q", got)
+	}
+}
+
+// TestARipsKeyOnTheRowSaysWhereItWorks: a key of the rip pressed on the row of rips does
+// nothing, and says where it works; a rip nothing names the recording of offers no 0.
+func TestARipsKeyOnTheRowSaysWhereItWorks(t *testing.T) {
+	a := newApp(t, 100, 30)
+	earlierRip(t, a, "old")
+	runs(t, a, "new pattern old_melody_1", "new pattern mine")
+	a.cursorTo("mine")
+	press(a, terminal.KeyTab, 0)
+	shows(t, a, "a rip of its patterns alone", lineRow, "enter goes into old, ripped in an earlier session: its patterns alone are kept")
+	press(a, terminal.KeyRune, 'c')
+	shows(t, a, "c on the row", saidRow, "c is a key of the rip: enter goes into old, and it works there")
+}
+
+// TestARecordOfAFileGoneIsNotOffered: the row offers to bring back no rip whose recording
+// is gone from its path.
+func TestARecordOfAFileGoneIsNotOffered(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	writeWAV(t, wav, slices.Repeat([]float64{0.1}, 44100*6))
+	a := rooted(t, 100, 30, root)
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("save pattern " + music)
+	for _, gone := range []bool{false, true} {
+		if gone {
+			os.Remove(wav)
+		}
+		b := rooted(t, 100, 30, root)
+		b.exec("load pattern " + music)
+		runs(t, b, "new pattern mine")
+		b.cursorTo("mine")
+		press(b, terminal.KeyTab, 0)
+		if got := strings.Contains(rowOf(b, lineRow), "enter brings back take"); got == gone {
+			t.Errorf("gone %v: %q", gone, rowOf(b, lineRow))
+		}
+	}
+}
+
+// TestAQuoteLeftOpenIsRefusedOnItsLine: a rip asked for under a lone quote is refused in
+// words, the line open again, and nothing is run.
+func TestAQuoteLeftOpenIsRefusedOnItsLine(t *testing.T) {
+	a := newApp(t, 100, 30)
+	wav := filepath.Join(t.TempDir(), "take.wav")
+	writeWAV(t, wav, slices.Repeat([]float64{0.1}, 44100*6))
+	a.promptRip(wav, "", "")
+	answer(a, `"`)
+	if a.mode != modePrompt || a.busy != "" || !strings.Contains(rowOf(a, saidRow), "a quote opens and none closes it") {
+		t.Errorf("mode %d, busy %q, said %q", a.mode, a.busy, rowOf(a, saidRow))
+	}
+}
+
+// TestTabAfterARipIsTheListWhereverTheKeysWere: a rip asked for with the keys in the mix
+// leaves Synth's keys on the list, on the rip's patterns.
+func TestTabAfterARipIsTheListWhereverTheKeysWere(t *testing.T) {
+	a := newApp(t, 100, 30)
+	press(a, terminal.KeyRune, 'x')
+	a.busy, a.busyRip, a.busyArgs, a.busyDone = "rip x take", "take", []string{"rip", "x", "take"}, make(chan error, 1)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.finishBusy(nil)
+	press(a, terminal.KeyTab, 0)
+	if a.focus != focusMain || a.selName() != "take_melody_1" {
+		t.Errorf("focus %d on %s", a.focus, a.selName())
+	}
+}
+
+// TestARefinementAsksOverNoNote: F writes the rip's voices alone, so it asks over an
+// edited voice and not over a note edited in the song's patterns.
+func TestARefinementAsksOverNoNote(t *testing.T) {
+	for _, n := range []string{"take_melody_a", "take_melody_1", "take"} {
+		if writes("refine", "take", n) {
+			t.Errorf("a refinement is held to write %s", n)
+		}
+	}
+	if !writes("refine", "take", "take_melody_voice") {
+		t.Error("a refinement is held to write no voice")
 	}
 }

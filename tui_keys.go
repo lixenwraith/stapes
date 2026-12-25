@@ -143,7 +143,7 @@ func (a *tuiApp) keysRune(r rune) {
 			a.startMusic() // the voices sound through the sequencer
 		}
 		if a.s.eng.IsSlotMuted(keysSlot) {
-			fmt.Fprintf(a.log, "slot %d is muted, and the keys sound through it: m or s in the list lets it sound\n", keysSlot)
+			fmt.Fprintf(a.log, "slot %d is muted, and the keys with it: :mute slot %d off\n", keysSlot, keysSlot)
 		}
 		midi := audio.MIDINote(audio.NoteC, k.oct) + semi
 		a.execQ(fmt.Sprintf("note %d %.2f %d %s", midi, k.vel, k.dur, voiceArg(k.instr)))
@@ -222,10 +222,15 @@ func (a *tuiApp) toggleRecord(d *audio.PatternDef) {
 	case a.fullOf(d, 1):
 		return
 	case a.s.eng.IsMusicMuted():
-		fmt.Fprintln(a.log, "music is muted, and a take is recorded against it — :mute none, and then enter records")
+		fmt.Fprintln(a.log, "the music is muted, and a take needs it: :mute none")
 		return
 	}
 	if !a.editPlay() {
+		return
+	}
+	if a.s.startErr != nil { // no bar runs to record over
+		a.giveBack()
+		a.sayNoDevice()
 		return
 	}
 	k.rec, k.take = true, k.take[:0]
@@ -299,6 +304,7 @@ func (a *tuiApp) finishRecording() {
 				return
 			}
 		}
+		a.ed.trk, a.ed.step = max(len(d.Track)-1, 0), k.take[len(k.take)-1].pos // the take in sight
 		a.exec("apply " + d.Name)
 	}
 	k.take = k.take[:0]
@@ -376,7 +382,7 @@ func keysLayout(w, h int) (kw, kh int) {
 // takeLayout lays a take of bars of bar steps out across w: the widest steps
 // that keep it on one row, else a step a cell and as many bars a row as fit
 func takeLayout(w, bars, bar int) (cw, perRow, rows int) {
-	row := func(cw, n int) int { return tui.RuneLen(takeLabel) + n*(1+bar*cw) }
+	row := func(cw, n int) int { return columns(takeLabel) + n*(1+bar*cw) }
 	for cw = 3; cw >= 1; cw-- {
 		if row(cw, bars) <= w {
 			return cw, bars, 1
@@ -387,6 +393,17 @@ func takeLayout(w, bars, bar int) (cw, perRow, rows int) {
 		perRow *= 2
 	}
 	return 1, perRow, (bars + perRow - 1) / perRow
+}
+
+// takeUnit is the steps a take's row breaks at: a bar's, or where the row has not the
+// room, as many of its beats as part it evenly
+func takeUnit(w int, m audio.Meter) int {
+	unit := m.Steps()
+	_, beat := m.Felt()
+	for k := 2; columns(takeLabel)+1+unit > w && unit > beat; k++ {
+		unit = (m.Steps()/beat + k - 1) / k * beat
+	}
+	return unit
 }
 
 const takeLabel = "take "
@@ -400,8 +417,8 @@ const keysSetH = 2
 func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) (least, most int) {
 	_, short := keysLayout(w, 0)
 	_, kh := keysLayout(w, w)
-	bar := d.Signature().Steps()
-	_, _, rows := takeLayout(w, barsOf(d.Steps, bar), bar)
+	unit := takeUnit(w, d.Signature())
+	_, _, rows := takeLayout(w, barsOf(d.Steps, unit), unit)
 	return keysSetH + short + 1 + rows, keysSetH + 1 + kh + 1 + 1 + rows
 }
 
@@ -412,7 +429,7 @@ func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	k := &a.keys
 	th := &a.theme
 	meter := velMeter(k.vel, 10)
-	mx := c.W - tui.RuneLen(meter)
+	mx := c.W - columns(meter)
 	instrFamilyRow(c.Sub(0, 0, mx-1, 1), instrFamily(k.instr), k.instr, th)
 	c.Text(mx, 0, meter, th.HintFg, th.Bg, terminal.AttrNone)
 	lo := audio.MIDINote(audio.NoteC, k.oct)
@@ -420,21 +437,22 @@ func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	c.Text(0, 1, fitParts(info, c.W), th.Fg, th.Bg, terminal.AttrNone)
 	if k.rec {
 		take := fmt.Sprintf("● recording · %s", plural(len(k.take), "note"))
-		if tx := c.W - tui.RuneLen(take); tx > tui.RuneLen(info)+1 {
+		if tx := c.W - columns(take); tx > columns(info)+1 {
 			c.Text(tx, 1, take, th.Error, th.Bg, terminal.AttrBold)
 		}
 	}
 
 	m := d.Signature()
-	tcw, perRow, rows := takeLayout(c.W, barsOf(d.Steps, m.Steps()), m.Steps())
-	tw := tui.RuneLen(takeLabel) + perRow*(1+m.Steps()*tcw)
+	unit := takeUnit(c.W, m)
+	tcw, perRow, rows := takeLayout(c.W, barsOf(d.Steps, unit), unit)
+	tw := columns(takeLabel) + perRow*(1+unit*tcw)
 	kw, kh := keysLayout(c.W, c.H-keysSetH-1-rows)
 	spare := c.H - keysSetH - kh - 1 - rows
 	y := keysSetH + min(max(spare, 0), 1)
 	x0 := max((c.W-whiteKeys*kw)/2, 0)
 	a.drawKeyboard(c.Sub(x0, y, whiteKeys*kw, kh+1), lo, kw, kh)
 	y += kh + 1 + min(max(spare-1, 0), 1)
-	a.drawTake(c.Sub(max((c.W-tw)/2, 0), y, tw, rows), d.Steps, m, tcw, perRow)
+	a.drawTake(c.Sub(max((c.W-tw)/2, 0), y, tw, rows), d.Steps, unit, m, tcw, perRow)
 }
 
 // barsOf is the bars of bar steps that steps run over, the last one partly
@@ -516,11 +534,11 @@ func (a *tuiApp) drawKeyboard(r tui.Region, lo, kw, kh int) {
 	}
 }
 
-// drawTake shows the take bar by bar of meter m over the pattern's steps, cw
-// cells a step and perRow bars a row, a note as its name cut to the step (* for
-// a chord, x for a drum) and, while recording, the step the transport is at lit
-func (a *tuiApp) drawTake(r tui.Region, steps int, m audio.Meter, cw, perRow int) {
-	bar := m.Steps()
+// drawTake shows the take over the pattern's steps in meter m, a bar of them or as much
+// of one as a row holds at a time, cw cells a step and perRow of those a row, a note as
+// its name cut to the step (* for a chord, x for a drum) and, while recording, the step
+// the transport is at lit
+func (a *tuiApp) drawTake(r tui.Region, steps, bar int, m audio.Meter, cw, perRow int) {
 	_, beat := m.Felt()
 	k := &a.keys
 	th := &a.theme
@@ -536,7 +554,7 @@ func (a *tuiApp) drawTake(r tui.Region, steps int, m audio.Meter, cw, perRow int
 	r.Text(0, 0, takeLabel, th.HintFg, th.Bg, terminal.AttrNone)
 	for b := range barsOf(steps, bar) {
 		y := b / perRow
-		x := tui.RuneLen(takeLabel) + b%perRow*(1+bar*cw)
+		x := columns(takeLabel) + b%perRow*(1+bar*cw)
 		r.Cell(x, y, '│', th.Border, th.Bg, terminal.AttrNone)
 		x++
 		for s := range min(bar, steps-b*bar) {
@@ -595,7 +613,7 @@ func instrFamily(i audio.InstrumentType) []audio.InstrumentType {
 // from as late a voice as keeps cur whole on it
 func instrFamilyRow(r tui.Region, fam []audio.InstrumentType, cur audio.InstrumentType, th *palette) {
 	name := func(i audio.InstrumentType) string { return fitName(audio.InstrumentName(i), max(r.W-4, 1)) }
-	wide := func(i audio.InstrumentType) int { return tui.RuneLen(name(i)) + 3 }
+	wide := func(i audio.InstrumentType) int { return columns(name(i)) + 3 }
 	first, used := 0, 0
 	for _, i := range fam {
 		if used += wide(i); i == cur {

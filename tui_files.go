@@ -379,7 +379,7 @@ func (a *tuiApp) filesLine() string {
 	row, ok := a.files.selected()
 	does := func(verb, then string) string {
 		first, _, _ := strings.Cut(then, " · ")
-		return verb + fitName(row.name, max(a.w-2-tui.RuneLen(verb+first), 16)) + then
+		return verb + fitName(row.name, max(a.w-2-columns(verb+first), 16)) + then
 	}
 	switch ext := strings.ToLower(filepath.Ext(row.name)); {
 	case !ok:
@@ -414,14 +414,14 @@ func (a *tuiApp) renderFiles(r tui.Region) {
 	if c.W < 24 || c.H < 2 {
 		return
 	}
-	c.Text(0, 0, tui.TruncateLeft(b.dir, c.W), th.HintFg, th.Bg, terminal.AttrNone)
+	c.Text(0, 0, fitStart(b.dir, c.W), th.HintFg, th.Bg, terminal.AttrNone)
 	c = c.Sub(0, 1, c.W, c.H-1)
 	warn := b.err
 	if err := a.s.ripRefusal(); warn == "" && err != nil {
 		warn = "a recording cannot be ripped: " + err.Error()
 	}
 	if warn != "" && c.H > 3 {
-		c.Text(0, 0, tui.Truncate(warn, c.W), th.Warning, th.Bg, terminal.AttrNone)
+		c.Text(0, 0, fitEnd(warn, c.W), th.Warning, th.Bg, terminal.AttrNone)
 		c = c.Sub(0, 1, c.W, c.H-1)
 	}
 	b.pageH = c.H

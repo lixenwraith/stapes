@@ -136,6 +136,8 @@ func (a *tuiApp) mixTakeOut(row mixRow) {
 		fmt.Fprintf(a.log, "slot %d is empty\n", row.slot)
 	case row.trk >= 0:
 		fmt.Fprintf(a.log, "del on slot %d's own row takes its pattern out; m here mutes track %d, and enter opens it to edit\n", row.slot, row.trk)
+	case a.s.song != nil && a.sig.running: // which fills the slot again as it changes
+		fmt.Fprintf(a.log, "%s fills the slots bar by bar: space stops it, and then del takes a pattern out\n", a.s.song.name)
 	default:
 		n := patName(a.s.slots[row.slot])
 		if a.exec(fmt.Sprintf("slot %d -", row.slot)) == nil {
@@ -172,6 +174,8 @@ func (a *tuiApp) mixLine() (string, color.RGB) {
 		return enter + " · space stops the mix", th.Fg
 	case a.s.slots == [audio.MusicSlots]audio.PatternID{}:
 		return enter, th.Fg
+	case a.sig.musicMuted:
+		return enter + " · the music is muted: :mute none lets space start it", th.Fg
 	}
 	return enter + " · space starts the mix", th.Fg
 }

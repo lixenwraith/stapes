@@ -347,7 +347,29 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 			n++
 		}
 	}
+	if n > 0 {
+		return n
+	}
+	for _, d := range rec.Rip.Patterns(name, bars) { // each edited since the record was kept
+		if now, ok := s.pats.get(d.Name); ok && mostly(now, d) {
+			n++
+		}
+	}
 	return n
+}
+
+// mostly is whether a pattern still holds three in four of another's notes and hits
+func mostly(d, was *audio.PatternDef) bool {
+	held, all := 0, 0
+	for i, t := range was.Track {
+		for _, e := range t.Event {
+			all++
+			if i < len(d.Track) && slices.ContainsFunc(d.Track[i].Event, func(x audio.StepDef) bool { return x.Pos == e.Pos && x.Deg == e.Deg && x.Oct == e.Oct }) {
+				held++
+			}
+		}
+	}
+	return all > 0 && 4*held >= 3*all
 }
 
 // ripRecordOf is the record of the rip name the documents' entries are of, and its

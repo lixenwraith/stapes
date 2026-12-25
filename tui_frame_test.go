@@ -325,3 +325,41 @@ func TestANameWrittenApartReadsAsOne(t *testing.T) {
 		}
 	}
 }
+
+// TestALineInWideLettersKeepsItsEnd: a line being typed in letters of two columns shows
+// its cursor's end, a log's line breaks before the edge, and a title keeps what stands at
+// its right end.
+func TestALineInWideLettersKeepsItsEnd(t *testing.T) {
+	long := strings.Repeat("夜の歌", 12)
+	a := newApp(t, 60, 16)
+	press(a, terminal.KeyRune, 'n')
+	retype(a, long+"終")
+	a.render()
+	if row := rowOf(a, lineRow); !strings.Contains(row, "終") {
+		t.Errorf("the typed end is off the row: %q", row)
+	}
+	press(a, terminal.KeyEscape, 0)
+	for _, l := range wrapped(long+" "+long, 40) {
+		if columns(l) > 40 {
+			t.Errorf("a row of %d columns: %q", columns(l), l)
+		}
+	}
+	for w := range 30 {
+		for _, cut := range []string{fitEnd(long, w), fitStart(long, w), fitName(long, max(w, 1))} {
+			if columns(cut) > max(w, 1) {
+				t.Errorf("%q takes %d columns of %d", cut, columns(cut), w)
+			}
+		}
+	}
+}
+
+// TestAPromptsLabelIsCutInItsNameAlone: the label of a line being typed is whole where the
+// row has the room, and else loses the middle of its longest name, and nothing twice.
+func TestAPromptsLabelIsCutInItsNameAlone(t *testing.T) {
+	label := "rip evening_song_take_two.wav (first 20:00 of 66:40) as: "
+	for w, want := range map[int]string{80: label, 50: "rip evening_…two.wav (first 20:00 of 66:40) as: "} {
+		if got := fitLabel(label, w); got != want && (w == 80 || strings.Count(got, "…") != 1 || columns(got) > w || !strings.HasSuffix(got, " (first 20:00 of 66:40) as: ")) {
+			t.Errorf("at %d columns: %q", w, got)
+		}
+	}
+}

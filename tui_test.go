@@ -850,3 +850,154 @@ func TestAFolderTypedIsNoFilesName(t *testing.T) {
 		t.Errorf("mode %d, said %q, %v", a.mode, rowOf(a, saidRow), files)
 	}
 }
+
+// TestWOverTheDocumentsOwnFileIsRefused: w writes one entry, which would be all the
+// document's own file held, and a rip's score is written over by no key.
+func TestWOverTheDocumentsOwnFileIsRefused(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	own, score := filepath.Join(dir, musicFile), filepath.Join(dir, "tune.mid")
+	runs(t, a, "builtin pattern", "save pattern "+own, "write bass_rolling "+score, "rip "+score+" tune")
+	a.cursorTo("bass_rolling")
+	for file, says := range map[string]string{own: "is a document's own file, which ^S saves whole", score: "tune.mid is what tune was ripped from"} {
+		was := fileText(t, file)
+		press(a, terminal.KeyRune, 'w')
+		answer(a, file)
+		if a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), says) || fileText(t, file) != was {
+			t.Errorf("w to %s: mode %d, said %q", filepath.Base(file), a.mode, rowOf(a, saidRow))
+		}
+		press(a, terminal.KeyEscape, 0)
+	}
+}
+
+// TestASaveLeftOutForOneDocumentGoesOnToTheOther: Esc over a file changed on disk leaves
+// that file alone, and the sounds are saved all the same.
+func TestASaveLeftOutForOneDocumentGoesOnToTheOther(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	music, sounds := filepath.Join(dir, musicFile), filepath.Join(dir, soundsFile)
+	runs(t, a, "builtin pattern", "new sound blip", "save pattern "+music, "save sound "+sounds)
+	a.noteDisk([]string{"save"})
+	os.WriteFile(music, []byte(fileText(t, music)+"# another's\n"), 0o644)
+	runs(t, a, "set beat_basic.steps 32", "set blip.duration 0.3")
+	press(a, terminal.KeyCtrlS, 0)
+	shows(t, a, "a file changed on disk", lineRow, "music.toml changed on disk since it was read")
+	press(a, terminal.KeyEscape, 0)
+	if !strings.Contains(fileText(t, sounds), "duration = 0.3") || !strings.HasSuffix(fileText(t, music), "# another's\n") {
+		t.Errorf("after esc: the sounds saved %v; said %q", strings.Contains(fileText(t, sounds), "duration = 0.3"), rowOf(a, saidRow))
+	}
+}
+
+// TestALoadOverEditsSaysTheyComeBack: a load typed over what was not saved says that ^Z
+// brings it back, and ^Z does.
+func TestALoadOverEditsSaysTheyComeBack(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(inFolder(t, a), "one.toml")
+	runs(t, a, "builtin pattern", "write bass_rolling "+file, "new pattern mine")
+	a.exec("load pattern " + file)
+	a.render()
+	shows(t, a, "a load over an edit", saidRow, "1 pattern(s) loaded", "^Z brings back what was not saved")
+	press(a, terminal.KeyCtrlZ, 0)
+	if !a.s.pats.has("mine") {
+		t.Errorf("mine is not back: %q", rowOf(a, saidRow))
+	}
+	a.exec("save pattern " + file)
+	a.exec("load pattern " + file)
+	if said, _, _ := a.log.newest(); strings.Contains(said, "brings back") {
+		t.Errorf("a load over nothing unsaved: %q", said)
+	}
+}
+
+// TestAnEntryNamedAllTakesNoKey: an entry a file brings in as "all" or "-" is one no
+// command names, and its row says so in place of offering keys that work on every entry.
+func TestAnEntryNamedAllTakesNoKey(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(inFolder(t, a), "odd.toml")
+	track := "\nsteps = 16\n[[pattern.track]]\ninstr = \"kick\"\nevent = [{pos = 0, vel = 0.9}]\n"
+	os.WriteFile(file, []byte("[[pattern]]\nname = \"all\""+track+"[[pattern]]\nname = \"-\""+track), 0o644)
+	runs(t, a, "builtin pattern", "merge "+file, "set beat_basic.steps 32")
+	for _, name := range []string{"all", "-"} {
+		a.cursorTo(name)
+		for _, k := range "r0 a" {
+			press(a, terminal.KeyRune, k)
+		}
+		shows(t, a, name, lineRow, fmt.Sprintf("%q takes no key: to a command it is every entry, or none", name))
+	}
+	if d, _ := a.s.pats.get("beat_basic"); d.Steps != 32 || !a.unapplied("beat_basic") || a.s.eng.IsMusicPlaying() {
+		t.Errorf("the keys reached beat_basic: %d steps, unapplied %v, playing %v", d.Steps, a.unapplied("beat_basic"), a.s.eng.IsMusicPlaying())
+	}
+}
+
+// TestALineRefusedUnderAPrefixLeavesItsEntryAsItWas: a set opened with - or ! that a field
+// refuses makes no table on its way, as one without.
+func TestALineRefusedUnderAPrefixLeavesItsEntryAsItWas(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "builtin sound")
+	was := a.s.entrySum("kick")
+	for _, pre := range []string{"-", "!"} {
+		a.exec(pre + "set kick.layer.0.source.burst.count 3x")
+		if a.s.entrySum("kick") != was || a.exec("play kick") != nil {
+			t.Errorf("%sset: the sound changed, or plays no more: %s", pre, rowOf(a, saidRow))
+		}
+	}
+}
+
+// TestASongTheRipSetsATempoOverGoesOnAtIt: a rip made while a song plays sets the tempo
+// of the session, and the song's end does not put its own back.
+func TestASongTheRipSetsATempoOverGoesOnAtIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.s.song = playingSong("tune")
+	a.setAside([]string{"rip", "x", "y"})
+	a.s.bpm, a.aside.s.bpm = 60, 121
+	a.takeAside()
+	if a.s.bpm != 60 {
+		t.Errorf("the rip set 60 bpm, the session is at %d", a.s.bpm)
+	}
+	a.setAside([]string{"fit", "x"})
+	a.aside.s.bpm = 121
+	if a.takeAside(); a.s.bpm != 121 {
+		t.Errorf("the song went on to 121 bpm under a fit, the session is at %d", a.s.bpm)
+	}
+}
+
+// TestTheBuiltInsOverUnsavedWorkLeaveItMarked: builtin typed over what no file holds says
+// that ^Z brings it back, and a quit still warns; over entries saved in a file it says so
+// of what it took the place of.
+func TestTheBuiltInsOverUnsavedWorkLeaveItMarked(t *testing.T) {
+	a := newApp(t, 120, 30)
+	dir := inFolder(t, a)
+	runs(t, a, "new pattern mine", "new voice my_organ")
+	a.exec("builtin pattern")
+	a.render()
+	shows(t, a, "over an unsaved pattern", saidRow, "^Z brings back what was not saved")
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "unsaved patterns") {
+		t.Errorf("^Q quits %v, said %q", a.quit, rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if !a.s.pats.has("mine") {
+		t.Error("^Z brings mine back not")
+	}
+	a.exec("save sound " + filepath.Join(dir, soundsFile))
+	a.exec("save pattern " + filepath.Join(dir, musicFile))
+	a.exec("builtin sound")
+	a.render()
+	shows(t, a, "over a saved voice", saidRow, "^Z brings back what they took the place of")
+}
+
+// TestATakeIsWrittenAsTheScreenCloses: a signal or a hung-up terminal in the middle of a
+// take leaves its notes in their pattern, which is then what is said to be unwritten.
+func TestATakeIsWrittenAsTheScreenCloses(t *testing.T) {
+	for _, ev := range []terminal.EventType{terminal.EventClosed, terminal.EventError} {
+		a := inGrid(t, 100, 30, "new pattern p", "apply p")
+		file := filepath.Join(t.TempDir(), "p.toml")
+		a.exec("save pattern " + file)
+		press(a, terminal.KeyRune, 'i')
+		press(a, terminal.KeyEnter, 0)
+		press(a, terminal.KeyRune, 'z')
+		a.handle(terminal.Event{Type: ev})
+		if d, _ := a.s.pats.get("p"); !a.quit || len(d.Track) != 2 || !strings.Contains(a.unkept(), "the pattern document's changes") {
+			t.Errorf("event %v: quit %v, %d tracks, unkept %q", ev, a.quit, len(d.Track), a.unkept())
+		}
+	}
+}

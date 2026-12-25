@@ -928,7 +928,7 @@ func (a *tuiApp) gridLab(d *audio.PatternDef, w int) int {
 	lab := gridLabW
 	for i := range d.Track {
 		if !b.roll || i == b.trk { // the roll names its own alone
-			lab = max(lab, tui.RuneLen(a.trackLabel(d, i))+3)
+			lab = max(lab, columns(a.trackLabel(d, i))+3)
 		}
 	}
 	fit := func(lab int) gridFit { return fitGrid(d.Steps, w-lab, b.step, b.left, d.Signature()) }
@@ -1006,14 +1006,18 @@ func (a *tuiApp) renderEditor(r tui.Region) {
 	}
 	// A track's rows grow with its cells, to half a cell's width, on a screen tall
 	// enough that the view still takes no more than half the body
-	lab := a.gridLab(d, r.W-2)
-	g := fitGrid(d.Steps, r.W-2-lab, b.step, b.left, d.Signature())
+	lab, play := a.gridLab(d, r.W-2), a.playStep()
+	at := b.step
+	if play >= 0 && a.focus == focusKeys { // a take is played where the playhead is
+		at = play
+	}
+	g := fitGrid(d.Steps, r.W-2-lab, at, b.left, d.Signature())
 	b.rh = 1
 	if !b.roll && len(d.Track) > 0 {
 		b.rh = min(3, max(g.cw/2, 1), max((r.H/2-3)/len(d.Track), 1))
 	}
 	if a.focus != focusKeys {
-		a.renderGrid(inner(a.gridViewH(d)), d, g, lab)
+		a.renderGrid(inner(a.gridViewH(d)), d, g, lab, play)
 		return
 	}
 	least, most := a.keysViewH(r.W-2, d)
@@ -1027,8 +1031,19 @@ func (a *tuiApp) renderEditor(r tui.Region) {
 	}
 	gap := min(max(body.H-gridH-most, 0), 1)
 	top := inner(gridH + gap + most)
-	a.renderGrid(top.Sub(0, 0, top.W, gridH+1), d, g, lab)
+	a.renderGrid(top.Sub(0, 0, top.W, gridH+1), d, g, lab, play)
 	a.renderKeys(top.Sub(0, gridH+gap, top.W, top.H-gridH-gap), d)
+}
+
+// playStep is the step the pattern in hand plays, in what the mix plays, which an edit
+// not applied may have left at another length; -1 where it does not
+func (a *tuiApp) playStep() int {
+	if slot := a.slotOf(a.ed.name); slot >= 0 && a.sig.running && !a.waits(slot) {
+		if p := audio.GetPattern(a.sig.slots[slot]); p != nil && p.Steps > 0 {
+			return a.sig.step % p.Steps
+		}
+	}
+	return -1
 }
 
 // editRule is the line over the pattern in hand: its name, whether n just made
@@ -1067,26 +1082,20 @@ func (a *tuiApp) editRule(r tui.Region, d *audio.PatternDef) {
 	if a.s.pats.isDirty(d.Name) {
 		mark := "● not applied"
 		r.TextRight(0, mark, th.Warning, th.Bg, terminal.AttrNone)
-		w -= tui.RuneLen(mark) + 1
+		w -= columns(mark) + 1
 	}
-	name := tui.Truncate(d.Name, w)
+	name := fitEnd(d.Name, w)
 	r.Text(0, 0, name, th.HeaderFg, th.Bg, terminal.AttrBold)
-	x := tui.RuneLen(name)
+	x := columns(name)
 	r.Text(x, 0, fitParts(" · "+strings.Join(parts, " · "), max(w-x, 0)), th.HintFg, th.Bg, terminal.AttrNone)
 }
 
 // renderGrid draws the grid: the ruler, the tracks or the roll of one, named beside
 // the ruler, and the line that spells out what lies under the cursor. Over the
 // keyboard it has no cursor.
-func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit, lab int) {
+func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit, lab, play int) {
 	b, th := a.ed, &a.theme
 	b.left = g.first
-	play := -1 // in what the mix plays, which an edit not applied may have left at another length
-	if slot := a.slotOf(b.name); slot >= 0 && a.sig.running && !a.waits(slot) {
-		if p := audio.GetPattern(a.sig.slots[slot]); p != nil && p.Steps > 0 {
-			play = a.sig.step % p.Steps
-		}
-	}
 	rows := min(a.gridRows(d)*b.rh, max(c.H-2, 0))
 	body := c.Sub(0, 1, c.W, rows)
 	switch {
@@ -1095,7 +1104,7 @@ func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit, lab in
 	case len(d.Track) == 0:
 		body.Text(2, 0, "no tracks yet — enter adds the first", th.HintFg, th.Bg, terminal.AttrNone)
 	case b.roll:
-		c.Text(2, 0, tui.TruncateMiddle(a.trackLabel(d, b.trk), lab-3), th.HeaderFg, th.Bg, terminal.AttrBold)
+		c.Text(2, 0, fitName(a.trackLabel(d, b.trk), lab-3), th.HeaderFg, th.Bg, terminal.AttrBold)
 		a.drawRoll(body, d, g, lab, play)
 	default:
 		a.drawGrid(body, d, g, lab, play, b.rh)
@@ -1194,7 +1203,7 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		if !held.sounds(ti) {
 			silent, labFg = "×", th.Unselected
 		}
-		lab := mark + silent + tui.TruncateMiddle(a.trackLabel(d, ti), labW-3)
+		lab := mark + silent + fitName(a.trackLabel(d, ti), labW-3)
 		if ti == cur && b.onName {
 			labBg, lab = th.CursorBg, tui.PadRight(lab, labW-1)
 		}
@@ -1249,7 +1258,7 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 					r.Cell(x+i, y+j, ch, c.fg, bg, terminal.AttrNone)
 				}
 			}
-			if tui.RuneLen(c.text) > g.cw {
+			if columns(c.text) > g.cw {
 				spills = append(spills, spill{s, c})
 			}
 		}
@@ -1317,13 +1326,13 @@ func (a *tuiApp) gridCell(at []audio.StepDef, held, drum, follow, beat bool, cw,
 	if len(at) > 1 {
 		text += "+"
 	}
-	if tui.RuneLen(text) > room {
+	if columns(text) > room {
 		text = "*"
 		if follow && len(at) == 1 && lo.Deg >= 0 && lo.Deg < 10 && lo.Acc == 0 {
 			text = strconv.Itoa(lo.Deg)
 		}
 	}
-	return stepCell{text: text + strings.Repeat("─", max(fill-tui.RuneLen(text), 0)), fg: fg}
+	return stepCell{text: text + strings.Repeat("─", max(fill-columns(text), 0)), fg: fg}
 }
 
 // noteLabel is a note's name cut to room cells
@@ -1383,7 +1392,7 @@ func (a *tuiApp) drawRoll(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 		case deg == 0:
 			labFg = th.HintFg
 		}
-		r.Text(0, row, tui.Truncate(lab, labW-1), labFg, th.Bg, terminal.AttrNone)
+		r.Text(0, row, fitEnd(lab, labW-1), labFg, th.Bg, terminal.AttrNone)
 		out := func(past func(q int) bool) bool {
 			return slices.ContainsFunc(tr.Event, func(e audio.StepDef) bool { return past(a.pitchOf(e)) })
 		}
@@ -1489,10 +1498,10 @@ func (a *tuiApp) drawCursorLine(r tui.Region, d *audio.PatternDef) {
 		parts = append(parts, "the sequencer writes this track anew each bar")
 	}
 	text, w := strings.Join(parts, " · "), r.W-2
-	if tui.RuneLen(text) > w {
+	if columns(text) > w {
 		text = strings.Join(parts[1:], " · ")
 	}
-	if tui.RuneLen(text) > w {
+	if columns(text) > w {
 		parts[1] = fmt.Sprintf("step %d/%d", b.step+1, d.Steps)
 		text = strings.Join(parts[1:], " · ")
 	}

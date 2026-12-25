@@ -288,3 +288,20 @@ func TestEnterOnAPatternThatWaitsKeepsWhatPlays(t *testing.T) {
 		t.Errorf("slot 0 is asked for %s, sounds %s, playing %v", patName(a.s.slots[0]), patName(a.s.eng.SlotPattern(0)), a.s.eng.IsMusicPlaying())
 	}
 }
+
+// TestTheMixsLineSaysWhereItCannotSound: a muted music is no mix Space starts, and a
+// song's slot no one del empties, and either is said.
+func TestTheMixsLineSaysWhereItCannotSound(t *testing.T) {
+	a := newApp(t, 120, 30)
+	runs(t, a, "slot 0 beat_basic", "mute music")
+	onMix(t, a, mixRow{0, -1})
+	shows(t, a, "a muted music", lineRow, "the music is muted: :mute none lets space start it")
+	runs(t, a, "mute none", "music start")
+	ticks(t, a, "the mix must run", func() bool { return a.sig.running })
+	a.s.song = playingSong("tune")
+	press(a, terminal.KeyDelete, 0)
+	shows(t, a, "del under a song", saidRow, "tune fills the slots bar by bar: space stops it, and then del takes a pattern out")
+	if a.slotOf("beat_basic") != 0 {
+		t.Error("the slot is emptied")
+	}
+}

@@ -1,6 +1,7 @@
 package stapes
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -635,7 +636,7 @@ func TestATakeGivesTheSlotBack(t *testing.T) {
 		}
 		waitFor(t, func() bool { return e.IsMusicPlaying() == playing }, "the mix")
 		press(a, terminal.KeyRune, 'i')
-		shows(t, a, "at the keyboard", lineRow, "enter records a take into p, for which it plays in slot 0 in place of was")
+		shows(t, a, "at the keyboard", lineRow, "enter records a take into p · it plays in slot 0 meanwhile, in place of was")
 		press(a, terminal.KeyEnter, 0)
 		if a.slotOf("p") != 0 || !a.keys.rec {
 			t.Fatalf("a take over p, slot %d:\n%s", a.slotOf("p"), logOf(a))
@@ -893,4 +894,173 @@ func (a *tuiApp) pitchName(high bool) string {
 	}
 	oct, deg := a.splitPitch(p)
 	return noteName(a.s.pitch(deg, oct))
+}
+
+// TestARenameUndoneKeepsItsSlot: a pattern renamed while it plays plays on in its slot
+// under either name, through ^Z and ^Y, the pattern in hand still in hand.
+func TestARenameUndoneKeepsItsSlot(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "builtin pattern", "slot 0 beat_basic", "music start")
+	a.cursorTo("beat_basic")
+	press(a, terminal.KeyRune, 'e')
+	a.exec("mv beat_basic groove")
+	for _, step := range []struct {
+		key  terminal.Key
+		name string
+	}{{terminal.KeyNone, "groove"}, {terminal.KeyCtrlZ, "beat_basic"}, {terminal.KeyCtrlY, "groove"}} {
+		press(a, step.key, 0)
+		if a.slotOf(step.name) != 0 || a.ed == nil || a.ed.name != step.name {
+			t.Errorf("%s: slot 0 holds %s, in hand %v", step.name, patName(a.s.slots[0]), a.ed)
+		}
+		ticks(t, a, step.name+" must play on", func() bool { return a.sig.running })
+	}
+}
+
+// TestARenameSaysWhatNamesTheOldName: a pattern a song plays and a voice a pattern plays
+// are named by them still, and will not sound: the rename says so.
+func TestARenameSaysWhatNamesTheOldName(t *testing.T) {
+	a := newApp(t, 120, 30)
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 120, Root: 40, Bars: [][]string{{"beat_basic", "", "", ""}}}, true)
+	runs(t, a, "builtin pattern", "builtin voice")
+	a.exec("mv beat_basic groove")
+	a.render()
+	shows(t, a, "a song's pattern renamed", saidRow, "tune plays it still by the name beat_basic, and will not play so · ^Z takes the rename back")
+	a.exec("mv pad air")
+	a.render()
+	shows(t, a, "a pattern's voice renamed", saidRow, "melody_gen plays it still by the name pad")
+	a.exec("mv groove beat")
+	if said, _, _ := a.log.newest(); strings.Contains(said, "still by the name") {
+		t.Errorf("one nothing names: %q", said)
+	}
+}
+
+// TestSpaceSaysHowItHearsAnEdit: a sound and a voice are heard as edited and stay
+// unapplied, where a pattern's edit is applied, and each row says which.
+func TestSpaceSaysHowItHearsAnEdit(t *testing.T) {
+	a := newApp(t, 120, 30)
+	runs(t, a, "builtin pattern", "builtin sound", "set kick.duration 0.3", "set beat_basic.steps 32")
+	a.cursorTo("beat_basic")
+	shows(t, a, "a pattern", lineRow, "space applies its edit and hears it")
+	a.kind = kindSound
+	a.cursorTo("kick")
+	shows(t, a, "a sound", lineRow, "space hears it as edited · a applies it")
+	press(a, terminal.KeyRune, ' ')
+	if !a.unapplied("kick") {
+		t.Error("space applied the sound's edit")
+	}
+}
+
+// TestAMutedSlotIsMarkedWithAnEditToo: a pattern whose slot is muted is marked so on its
+// row whether or not it has an edit to apply.
+func TestAMutedSlotIsMarkedWithAnEditToo(t *testing.T) {
+	a := newApp(t, 60, 16)
+	runs(t, a, "builtin pattern", "slot 0 beat_basic", "mute slot 0 on", "set beat_basic.steps 32")
+	a.render()
+	if scr := screenOf(a); !strings.Contains(scr, "× beat_basic") {
+		t.Errorf("no mark of the mute:\n%s", scr)
+	}
+}
+
+// TestNoTakeStartsWithNoDevice: where the mix cannot run, Enter at the keyboard records
+// nothing, and the refusal stands on its row.
+func TestNoTakeStartsWithNoDevice(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern mine")
+	a.cursorTo("mine")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'i')
+	a.s.startErr = errors.New("no backend")
+	press(a, terminal.KeyEnter, 0)
+	if a.keys.rec || !strings.Contains(rowOf(a, saidRow), "no audio device to play the mix on") {
+		t.Errorf("recording %v, said %q", a.keys.rec, rowOf(a, saidRow))
+	}
+}
+
+// TestATakeIsSeenWhereItIsPlayed: over the keyboard a pattern wider than the grid shows
+// the bar the playhead is in, and then the take's last note.
+func TestATakeIsSeenWhereItIsPlayed(t *testing.T) {
+	a := newApp(t, 80, 24)
+	runs(t, a, "builtin pattern")
+	a.cursorTo("melody_pulse_bells")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	a.keys.take = append(a.keys.take, takeNote{pos: 60, midi: 60, dur: 2, vel: 0.8, instr: a.keys.instr})
+	press(a, terminal.KeyEnter, 0)
+	a.s.eng.StopMusic()
+	press(a, terminal.KeyNone, 0)
+	if d := a.edPat(); a.ed.step != 60 || a.ed.trk != len(d.Track)-1 || a.ed.left+48 <= 60 {
+		t.Errorf("the grid shows from step %d, its cursor on %d of track %d", a.ed.left, a.ed.step, a.ed.trk)
+	}
+}
+
+// TestAPatternOfUnknownVoicesIsNotHeardInSilence: Space on a pattern whose every voice
+// the session lacks says which it lacks, and sounds nothing.
+func TestAPatternOfUnknownVoicesIsNotHeardInSilence(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern mine", "set mine.track.0.instr theremin")
+	a.cursorTo("mine")
+	press(a, terminal.KeyRune, ' ')
+	shows(t, a, "space on it", saidRow, "mine is silent: this session lacks its voices, theremin")
+	if a.s.alone != nil {
+		t.Error("it is said to play")
+	}
+}
+
+// TestAWaitingVoiceIsNamedWhereItsPatternFails: v on a pattern whose voice is in the list
+// and not applied says that a applies both.
+func TestAWaitingVoiceIsNamedWhereItsPatternFails(t *testing.T) {
+	a := newApp(t, 140, 30)
+	runs(t, a, "builtin pattern", "new voice reed", "set melody_gen.track.0.instr reed")
+	a.kind = kindPattern
+	a.cursorTo("melody_gen")
+	press(a, terminal.KeyRune, 'v')
+	shows(t, a, "v", saidRow, "reed is among the voices, not applied: a applies both")
+	press(a, terminal.KeyRune, 'a')
+	if a.unapplied("melody_gen") || a.unapplied("reed") {
+		t.Errorf("a applied not both: %q", rowOf(a, saidRow))
+	}
+}
+
+// TestALongBarsTakeIsShownWhole: a bar of more steps than a row holds breaks its take's
+// row at a beat, and a note played on any step is on the screen.
+func TestALongBarsTakeIsShownWhole(t *testing.T) {
+	a := inGrid(t, 60, 16, "new pattern p", "set p.steps 64", "set p.meter 16/4")
+	press(a, terminal.KeyRune, 'i')
+	for _, pos := range []int{0, 31, 40, 63} {
+		a.keys.rec, a.keys.take = true, []takeNote{{pos: pos, midi: 60, dur: 2, vel: 0.8, instr: a.keys.instr}}
+		a.render()
+		n := 0
+		for y := range 16 {
+			if row := rowOf(a, y); strings.Contains(row, "│") && strings.Contains(row, "··") {
+				n += strings.Count(row, "C")
+			}
+		}
+		if n != 1 {
+			t.Errorf("a note on step %d is drawn %d times:\n%s", pos+1, n, screenOf(a))
+		}
+	}
+	a.keys.rec = false
+	for w := 40; w <= 120; w++ {
+		for _, m := range []audio.Meter{{}, {Num: 16, Den: 4}, {Num: 15, Den: 4}, {Num: 7, Den: 8}} {
+			_, beat := m.Felt()
+			if unit := takeUnit(w, m); unit%beat != 0 && unit != m.Steps() || columns(takeLabel)+1+unit > w {
+				t.Errorf("%d columns of %v: a row of %d steps", w, m, unit)
+			}
+		}
+	}
+}
+
+// TestAnEntryThatDidNotRegisterIsMarkedAtTheStart: a pattern of one's own the start could
+// not register is marked as one that does not sound, and said, as an edited built-in is.
+func TestAnEntryThatDidNotRegisterIsMarkedAtTheStart(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern mine", "apply mine", "new pattern bad")
+	d, _ := a.s.pats.get("bad")
+	d.Track[0].Event[0].Pos = 40
+	clear(a.s.pats.dirty)
+	a.s.markUnapplied()
+	if a.unapplied("mine") || !a.unapplied("bad") {
+		t.Errorf("mine marked %v, bad marked %v", a.unapplied("mine"), a.unapplied("bad"))
+	}
 }

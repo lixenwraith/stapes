@@ -92,11 +92,14 @@ var makeVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "compre
 // last, for its rip's own
 func (a *tuiApp) songStands(name string) {
 	rp := a.s.rips[name]
-	if rp == nil || rp.compress || !a.s.songs.has(name) || a.s.entrySum(name) == a.busySong {
+	why, _, _ := a.log.newest() // the error, which this row would else cover
+	switch {
+	case rp == nil || !a.s.songs.has(name) || !strings.HasPrefix(why, "error: "):
+		return
+	case !rp.compress && a.s.entrySum(name) == a.busySong: // an earlier rip's
 		return
 	}
 	rp.compress = true
-	why, _, _ := a.log.newest() // the error, which this row would else cover
 	fmt.Fprintf(a.log, "%s · the song %s stands all the same, with no score\n", why, name)
 }
 
@@ -149,14 +152,14 @@ func (a *tuiApp) noteMade(verb string) {
 }
 
 // writes is whether a verb writes the entry n of the rip under name: a rip its patterns
-// and voices, a compress the song, a fit the voices, a refinement both, a script any
+// and voices, a compress the song, a fit and a refinement the voices, a script any
 func writes(verb, name, n string) bool {
 	_, _, own := ripNamed(n)
 	voice := slices.Contains(ripVoices(name), n)
 	switch verb {
-	case "run", "refine":
-		return !own || verb == "run"
-	case "fit", "fits":
+	case "run":
+		return true
+	case "fit", "fits", "refine":
 		return voice
 	case "compress":
 		return !own && !voice
@@ -237,7 +240,16 @@ func (s *Session) ripEdited(name string) []string {
 // lost is what a rip under name in its place would write over that a hand made: its
 // patterns, and its voices
 func (a *tuiApp) lost(name string) []string {
-	return append(a.s.ripEdited(name), a.byHand(ripVoices(name))...)
+	return append(a.editedPats(name), a.byHand(ripVoices(name))...)
+}
+
+// editedPats is the patterns of a rip a hand edited since, but one a fit or a record
+// left as it is
+func (a *tuiApp) editedPats(name string) []string {
+	return slices.DeleteFunc(a.s.ripEdited(name), func(n string) bool {
+		now := a.s.entrySum(n)
+		return now != "" && a.made.wrote[n][now]
+	})
 }
 
 // overLost runs what would write over the entries a hand edited, asked for first where

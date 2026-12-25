@@ -305,3 +305,16 @@ func TestTheMixsLineSaysWhereItCannotSound(t *testing.T) {
 		t.Error("the slot is emptied")
 	}
 }
+
+// TestEnterTakesAPatternOutOfEverySlot: a pattern a line put in two slots goes out of the
+// mix by one Enter, as the line over the keys says.
+func TestEnterTakesAPatternOutOfEverySlot(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "slot 1 one", "slot 3 one")
+	a.cursorTo("one")
+	shows(t, a, "a pattern in two slots", lineRow, "enter takes one out of the mix")
+	press(a, terminal.KeyEnter, 0)
+	if a.slotOf("one") >= 0 {
+		t.Errorf("slot %d still holds it", a.slotOf("one"))
+	}
+}

@@ -1713,7 +1713,14 @@ func (a *tuiApp) enterSel() {
 		a.openFields()
 	default:
 		if n, ok := a.addressableSel(); ok {
-			a.placeInSlot(a.homeSlot(n), n)
+			slot := a.homeSlot(n)
+			in := a.slotOf(n) == slot
+			a.placeInSlot(slot, n)
+			for i, id := range a.s.slots { // out of the mix, where a line put it in two
+				if in && i != slot && patName(id) == n {
+					a.placeInSlot(i, n)
+				}
+			}
 		}
 	}
 }

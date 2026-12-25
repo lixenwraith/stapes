@@ -731,6 +731,12 @@ func (s *Session) markUnapplied() {
 // requestQuit guards a running verb and unsaved work once, then quits, for Ctrl+Q
 // and :quit alike. The question it asks stays on the screen until another key.
 func (a *tuiApp) requestQuit() {
+	save := func(what string) string { // a line, a question and the help keep ^S for themselves
+		if a.mode == modeNormal && !a.help {
+			return " · ^S " + what
+		}
+		return ""
+	}
 	switch {
 	case a.quitArmed:
 		a.quit = true
@@ -744,17 +750,19 @@ func (a *tuiApp) requestQuit() {
 		a.quitAsk += " · any other key lets it run"
 		a.logAsk("%s is still running: quit again cuts it short where it is%s", verb, lost)
 	case a.keys.rec && len(a.keys.take) > 0:
-		a.quitArmed, a.quitAsk = true, plural(len(a.keys.take), "note")+" of a take not written: ^Q again quits without them · enter writes them · any other key goes on"
-		a.logAsk("a take of %s is being recorded: enter writes it into %s; quit again to drop it", plural(len(a.keys.take), "note"), a.ed.name)
-	case a.s.soundsModified() || a.s.patsModified():
-		a.quitArmed, a.quitAsk = true, "unsaved "+strings.Join(a.unsaved(), " and ")+": ^Q again quits without them"
-		if a.mode == modeNormal && !a.help { // which else keep ^S for themselves
-			a.quitAsk += " · ^S saves them"
+		what, docs := plural(len(a.keys.take), "note")+" of a take not written", ""
+		if un := a.unsaved(); len(un) > 0 {
+			docs = strings.Join(un, " and ")
+			what += ", " + docs + " unsaved"
+			docs = ", with the unsaved " + docs
 		}
-		a.quitAsk += " · any other key stays"
+		a.quitArmed, a.quitAsk = true, what+": ^Q again quits without them · enter writes the take · any other key goes on"
+		a.logAsk("a take of %s is being recorded: enter writes it into %s; quit again to drop it%s", plural(len(a.keys.take), "note"), a.ed.name, docs)
+	case a.s.soundsModified() || a.s.patsModified():
+		a.quitArmed, a.quitAsk = true, "unsaved "+strings.Join(a.unsaved(), " and ")+": ^Q again quits without them"+save("saves them")+" · any other key stays"
 		a.logAsk("unsaved changes in %s — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard", a.s.unsavedWords())
 	case a.fileGone() != "":
-		a.quitArmed, a.quitAsk = true, a.fileGone()+" is on no disk now: ^Q again quits without it · ^S writes it again · any other key stays"
+		a.quitArmed, a.quitAsk = true, a.fileGone()+" is on no disk now: ^Q again quits without it"+save("writes it again")+" · any other key stays"
 	default:
 		a.quit = true
 	}

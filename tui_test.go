@@ -818,6 +818,11 @@ func TestAQuitOffersOnlyWhatWorks(t *testing.T) {
 	if err := os.Remove(file); err != nil {
 		t.Fatal(err)
 	}
+	press(a, terminal.KeyRune, '/')
+	if press(a, terminal.KeyCtrlQ, 0); strings.Contains(rowOf(a, saidRow), "^S") || !strings.Contains(rowOf(a, saidRow), "gone.toml is on no disk now") {
+		t.Errorf("over a line, its file gone: %q", rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyEscape, 0)
 	if press(a, terminal.KeyCtrlQ, 0); a.quit || !strings.Contains(rowOf(a, saidRow), "gone.toml is on no disk now: ^Q again quits without it") {
 		t.Errorf("quit %v, said %q", a.quit, rowOf(a, saidRow))
 	}
@@ -1061,4 +1066,15 @@ func TestALoadSaysWhatItLeftOut(t *testing.T) {
 	b.seed()
 	b.render()
 	shows(t, b, "the start over it", saidRow, `error: s.toml holds what did not load: sound "gong"`)
+}
+
+// TestAQuitOverATakeNamesTheUnsavedToo: ^Q while a take is recorded names what else the
+// second one loses.
+func TestAQuitOverATakeNamesTheUnsavedToo(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern p", "apply p")
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyRune, 'z')
+	press(a, terminal.KeyCtrlQ, 0)
+	shows(t, a, "^Q over a take and a new pattern", saidRow, "1 note of a take not written, patterns unsaved: ^Q again quits without them")
 }

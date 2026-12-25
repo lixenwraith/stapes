@@ -166,9 +166,13 @@ func (s *Session) ripSums() map[string]string {
 	return sums
 }
 
+// givesBack are the verbs that may put entries of a rip back as they stood before, after
+// which how its song and voices stand is read from them
+var givesBack = map[string]bool{"undo": true, "redo": true, "load": true, "merge": true, "builtin": true}
+
 // noteMade keeps what a verb wrote of the rips' entries: those it changed, which failed
-// or not it left so, and all of its own where it writes them whole. After undo or redo
-// it reads back how each rip's song and voices stand.
+// or not it left so, and all of its own where it writes them whole. After one that gives
+// entries back it reads how each rip's song and voices stand.
 func (a *tuiApp) noteMade(f []string, failed bool) {
 	m, s, verb, own := &a.made, a.s, f[0], ""
 	switch {
@@ -187,12 +191,12 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			song = s.entrySum(name)
 		}
 		switch {
-		case (verb == "undo" || verb == "redo") && !s.ripHere(name): // of a document not in hand
-		case verb == "undo" || verb == "redo":
+		case givesBack[verb] && !s.ripHere(name): // of a document not in hand
+		case givesBack[verb]:
 			if by, known := m.songs[name][song]; known || song == "" {
 				rp.compress = song != "" && by == rp.rip
 			}
-			if voices == "" && a.voicesWas[name] == "" { // of another sound document's hand
+			if voices == "" && a.voicesWas[name] == "" { // another sound document is in hand
 				continue
 			}
 			held, known := m.voices[name][voices]
@@ -248,6 +252,19 @@ func set[T any](m map[string]map[string]T, k, sum string, v T) {
 		m[k] = map[string]T{}
 	}
 	m[k][sum] = v
+}
+
+// noteVoices keeps how each rip's voices stand before a line that may put others in their
+// place, a hand's edit among them, for one that brings them back
+func (a *tuiApp) noteVoices() {
+	a.voicesWas = map[string]string{}
+	for name, rp := range a.s.rips {
+		sum := a.s.voicesSum(name)
+		a.voicesWas[name] = sum
+		if _, known := a.made.voices[name][sum]; sum != "" && !known && a.made.voices != nil {
+			set(a.made.voices, name, sum, voicesHeld{rp.voices, rp.lineVoices()})
+		}
+	}
 }
 
 // voicesSum is the checksum of the voices named of a rip, "" where the document holds

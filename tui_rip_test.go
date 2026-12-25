@@ -2277,3 +2277,22 @@ func TestADocumentsOwnRecordHoldsItsSong(t *testing.T) {
 		t.Errorf("the record gone by: %+v, %v, owed %v", rec, err, a.recordsOwed())
 	}
 }
+
+// TestALoadReadsWhetherTheSongIsThere: a rip's song that no save kept goes as its document
+// is loaded again, the rip knows it and owes nothing, and undo gives both back.
+func TestALoadReadsWhetherTheSongIsThere(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music := filepath.Join(dir, "music.toml")
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	a.exec("compress take")
+	settle(t, a)
+	line(a, "load pattern "+music)
+	if owed := a.recordsOwed(); a.s.rips["take"] != rp || rp.compress || len(owed) > 0 {
+		t.Errorf("in hand %v, its song its own %v, owed %v:\n%s", a.s.rips["take"] == rp, rp.compress, owed, logOf(a))
+	}
+	if press(a, terminal.KeyCtrlZ, 0); !rp.compress || !a.s.songs.has("take") {
+		t.Errorf("^Z: the song there %v, the rip's own %v", a.s.songs.has("take"), rp.compress)
+	}
+}

@@ -509,6 +509,7 @@ func (a *tuiApp) execQ(line string) error {
 	put := a.s.asItIs(f)
 	var err error
 	rips := maps.Clone(a.s.rips)
+	a.noteVoices()
 	if len(f) > 0 && (f[0] == "load" || f[0] == "builtin") {
 		was, names, unsaved, owed := a.s.docTexts(), a.names(), a.wasUnsaved, a.recordsOwed()
 		a.andSlots(false, func() { err = Execute(a.s, line) })
@@ -536,10 +537,6 @@ func (a *tuiApp) execQ(line string) error {
 		was := map[string]string{}
 		for _, n := range a.s.voices.order {
 			was[n] = a.s.entrySum(n)
-		}
-		a.voicesWas = map[string]string{}
-		for name := range a.s.rips {
-			a.voicesWas[name] = a.s.voicesSum(name)
 		}
 		n, _ := editCount(f[0], f[1:])
 		loads := a.stepMarks(f[0], n)
@@ -730,7 +727,7 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.voicesBack()
 		a.voicesBack = nil
 	}
-	if f[0] == "undo" || f[0] == "redo" || makeVerbs[f[0]] {
+	if givesBack[f[0]] || makeVerbs[f[0]] {
 		a.noteMade(f, err != nil)
 		a.rv.lanesOf = nil // laid out again: a pass may leave the rip as it was and settle a doubt
 	}

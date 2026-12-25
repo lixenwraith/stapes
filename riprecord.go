@@ -254,8 +254,9 @@ func (s *Session) keepRipRecords() error {
 		return nil
 	}
 	var kept []string
+	typed := s.hist.press != 0 && s.hist.depth <= 1 // at the TUI, which holds no rip over another's patterns
 	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
-		if !s.ripHere(name) || s.ofAnother(name, s.rips[name]) {
+		if !s.ripHere(name) || !typed && s.ofAnother(name, s.rips[name]) {
 			continue
 		}
 		if err := s.keepRipRecord(name, s.rips[name]); err != nil {
@@ -270,16 +271,12 @@ func (s *Session) keepRipRecords() error {
 	return nil
 }
 
-// ofAnother is whether the document in hand holds more of the patterns its own record's
-// rip made than of the rip in hand: a script opened it over that one's
+// ofAnother is whether the document in hand holds more of the patterns a record's rip
+// made than of the rip in hand: a script opened it over that one's
 func (s *Session) ofAnother(name string, rp *ripped) bool {
-	doc, err := filepath.Abs(s.pats.src)
-	if err != nil || s.pats.src == "" {
-		return false
-	}
 	return slices.ContainsFunc(s.ripRecordFiles(name), func(f string) bool {
 		rec, err := readRipRecord(f)
-		return err == nil && rec.Doc == doc && s.madeMore(rec, name, rp)
+		return err == nil && s.madeMore(rec, name, rp)
 	})
 }
 

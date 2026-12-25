@@ -727,6 +727,7 @@ func (a *tuiApp) settled(f []string, err error) {
 		for _, name := range a.busyBack {
 			a.noteReopened(name)
 		}
+		a.noteScriptSave(f[1])
 	case f[0] == "save":
 		a.noteEdited(len(f) < 2 || f[1] != kindWords[kindSound]) // the patterns' save keeps the records
 	}

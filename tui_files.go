@@ -273,15 +273,15 @@ func (a *tuiApp) filesEnter(merge bool) {
 // scriptDeep is how deep a script is read for the scripts it runs
 const scriptDeep = 4
 
-// scriptLines are the lines of a script of two words or more, those of one it runs in
-// their place, as many deep
+// scriptLines are the lines of a script, those of one it runs in their place, as many
+// deep
 func scriptLines(script string, deep int) (lines [][]string) {
 	text, _ := os.ReadFile(script)
 	for l := range strings.SplitSeq(string(text), "\n") {
 		f := lineArgs(l)
 		switch {
-		case len(f) < 2:
-		case (f[0] == "run" || loadsScript(f)) && deep > 0: // from the folder of this one, or of the first
+		case len(f) == 0:
+		case len(f) > 1 && (f[0] == "run" || loadsScript(f)) && deep > 0: // from the folder of this one, or of the first
 			for _, file := range []string{filepath.Join(filepath.Dir(script), f[1]), f[1]} {
 				lines = append(lines, scriptLines(file, deep-1)...)
 			}
@@ -296,7 +296,7 @@ func scriptLines(script string, deep int) (lines [][]string) {
 // one in hand, by its kind
 func loadsOver(script string) (over [2]bool) {
 	for _, f := range scriptLines(script, scriptDeep) {
-		if f[0] != "load" && f[0] != "builtin" {
+		if len(f) < 2 || f[0] != "load" && f[0] != "builtin" {
 			continue
 		}
 		kind := f[1] // a kind, or a file, whose tables say it, and either where it is not there to ask

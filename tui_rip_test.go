@@ -3083,3 +3083,38 @@ func TestAScriptsWorkOnTheRipInHandStands(t *testing.T) {
 		t.Errorf("the correction in hand over the first's patterns %v, owed %v:\n%s", a.s.rips["take"] != nil, owed, logOf(a))
 	}
 }
+
+// TestACorrectionsPatternDeletedIsKeptSo: a rip corrected, what the correction added
+// deleted by hand and saved over the document it was before: its record is kept.
+func TestACorrectionsPatternDeletedIsKeptSo(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	a.s.hist.press = 1 // as at the keyboard
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), beatless(playedRip(3, 1))).opts.nodrums = true
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	ripAgain(t, a, "take", playedRip(3, 1))
+	a.exec("del take_beat_1")
+	a.exec("save pattern")
+	if owed := a.recordsOwed(); len(owed) > 0 || strings.Contains(logOf(a), "is not kept") {
+		t.Errorf("owed %v:\n%s", owed, logOf(a))
+	}
+}
+
+// TestAScriptsSaveNotesWhatAHandEdited: a pattern of a rip's song edited by hand and saved
+// by a script of one's own is known for a hand's the next day.
+func TestAScriptsSaveNotesWhatAHandEdited(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "keep.slab")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("compress take")
+	settle(t, a)
+	a.exec("save pattern " + music)
+	line(a, "set take_melody_a.track.0.event.0.vel 0.3")
+	writeFile(t, script, "save pattern\n")
+	line(a, "run "+script)
+	settle(t, a)
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.Made["take_melody_a"] != "" || rec.Made["take_beat_a"] == "" {
+		t.Errorf("the record: %v, %v", rec.Made, err)
+	}
+}

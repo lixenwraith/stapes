@@ -272,12 +272,12 @@ func scriptVerbs(script, name string) (verbs []string) {
 	lines := scriptLines(script, scriptDeep)
 	loaded := 0
 	for i, f := range lines {
-		if (f[0] == "load" || f[0] == "builtin") && f[1] != kindWords[kindSound] && f[1] != kindWords[kindVoice] {
+		if (f[0] == "load" || f[0] == "builtin") && len(f) > 1 && f[1] != kindWords[kindSound] && f[1] != kindWords[kindVoice] {
 			loaded = i
 		}
 	}
 	for _, f := range lines[loaded:] {
-		if makeVerbs[f[0]] && f[0] != "run" && f[1] == name {
+		if makeVerbs[f[0]] && f[0] != "run" && len(f) > 1 && f[1] == name {
 			verbs = append(verbs, f[0])
 		}
 	}
@@ -482,6 +482,27 @@ func (a *tuiApp) overLost(edited []string, since, does string, run, back func())
 		a.ask(edited[0]+" was edited since "+since+" · enter "+does+" · esc keeps them", run, back)
 	default:
 		a.ask(fmt.Sprintf("%s and %d more were edited since %s · enter %s · esc keeps them", edited[0], n-1, since, does), run, back)
+	}
+}
+
+// noteScriptSave has the records of what a script saved as a save typed leaves them: the
+// rips now in hand kept, and what a hand edited of them marked
+func (a *tuiApp) noteScriptSave(script string) {
+	var saved [2]bool
+	for _, f := range scriptLines(a.s.path(script), scriptDeep) {
+		if f[0] == "save" {
+			sounds := len(f) > 1 && f[1] == kindWords[kindSound]
+			saved[kindPattern], saved[kindSound] = saved[kindPattern] || !sounds, saved[kindSound] || sounds || len(f) < 2
+		}
+	}
+	switch {
+	case saved[kindPattern] && !a.s.patsModified() && a.s.pats.src != "":
+		if len(a.recordsOwed()) > 0 {
+			_ = a.s.keepRipRecords() // says itself what it could not
+		}
+		a.noteEdited(true)
+	case saved[kindSound]:
+		a.noteEdited(false)
 	}
 }
 

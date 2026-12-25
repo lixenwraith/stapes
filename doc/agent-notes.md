@@ -274,9 +274,11 @@ proves wrong or that a document now states, and link the document instead.
   song plays before its render or play. The engine keeps one drum's takes for
   offline renders, so a render on a kit other than the transport's renders both
   kits' takes again.
-- The terminal package's reader sends one `EventError` when its read fails, a
-  hung-up terminal's EOF among them, and stops: a TUI that only logs it ticks
-  on with no input forever, so `RunTUI` closes on it as on `EventClosed`.
+- The terminal package sends one `EventError` when its read or a write fails, a
+  hung-up terminal's EOF among them, and `EventClosed` at every poll after:
+  `RunTUI` closes on either. It takes SIGTERM and SIGHUP itself too, a second
+  one unread ending the program with no word, unless `SetSignalMode(false)` says
+  they are the program's, as `cmd/stapes` does, which says what one cut short.
   `PostEvent` drops what finds its 16-slot queue full of ticks, so `cmd/stapes`
   posts a signal's `EventClosed` until the loop ends.
 - A test of the rip view rips for real only where the rip is the rule: a rip of
@@ -291,7 +293,8 @@ proves wrong or that a document now states, and link the document instead.
   A rip comes up with its bars opened, so a test presses `Esc` twice to reach
   the row of rips.
 - While a long verb runs the session is its alone: the screen draws the frame
-  it found, the tick conducts nothing, a second `^Q` reads nothing, and a
+  it found, the tick conducts only a song that played as it started, on a copy
+  of what a song needs (`aside`), a second `^Q` reads nothing, and a
   close says what was unwritten as the verb started (`busyUnkept`), since
   `Unkept` ranges over `rips` as a rip writes them. A test reads the session
   before the key or after `settle`: CI's race run fails it otherwise.
@@ -312,7 +315,22 @@ proves wrong or that a document now states, and link the document instead.
   test that opens a prompt itself draws (`render`) before it reads the screen,
   as `press` does.
 - A TUI line joined of parts by ` · ` is fitted with `fitParts`, which drops
-  whole parts from its end: the part a reader can least lose goes first.
+  whole parts from its end: the part a reader can least lose goes first. The row
+  of what was last said cuts a path to its file (`shortPaths`), so a verb's
+  words stay as they are.
+- Every frame goes to the terminal through `flush`, which lays wide runes in two
+  cells and drops what takes none; a test of a name's columns reads `a.cells`. A
+  row is measured by `columns` and cut by `fitEnd`, `fitStart` or `fitName`,
+  never by the terminal module's own, which count letters.
+- `Session.slots` is what each slot was last asked for, `Engine.SlotPattern` what
+  sounds there: they part until the next bar line, and a song asks its next bar
+  ahead. A key that shows, gives back or stops one reads both (`waits`, `vacate`,
+  `settleSlots`). A start or a stop is taken a buffer later, so a key asks
+  `musicOn`, not `IsMusicPlaying`.
+- A flag that says how a rip stands (`ripped.compress`, `voices`) is not undone
+  with the documents: the TUI keeps by checksum what each verb wrote
+  (`noteMade`) and reads the flag back from what undo left. A verb new to
+  writing a rip's entries goes into `makeVerbs`, and what it writes in `writes`.
 - The command line stays open after Enter, so a key test that runs a line and
   goes on presses Esc first; `song` is a long verb, so a test settles after
   Space on a song's row.

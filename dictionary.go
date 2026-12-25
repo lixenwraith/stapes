@@ -57,8 +57,9 @@ func cmdCompress(s *Session, a []string) error {
 	for part, p := range pct {
 		threshold[part] = p / 100
 	}
-	if err := s.compress(a[0], rp.rip, threshold, s.compressOpt); err != nil {
-		return err
+	stands, err := s.compress(a[0], rp.rip, threshold, s.compressOpt)
+	if err != nil && !(stands && errors.Is(err, errStopped)) {
+		return stoppedAs("compress", err, "the patterns and the song stay as they were")
 	}
 	rp.compress = true
 	if d, ok := s.songs.get(a[0]); ok { // where the song came from, which the rip view finds again after a restart
@@ -66,18 +67,18 @@ func cmdCompress(s *Session, a []string) error {
 		d.Desc = ripDesc + file
 		s.songs.markDirty(a[0])
 	}
-	return nil
+	return stoppedAs("compress", err, "the song "+a[0]+" stands, not scored against the recording")
 }
 
 // ripDesc opens a compressed song's desc, the recording's path after it
 const ripDesc = "ripped from "
 
-// compress matches a rip's bars to as few patterns as each part's threshold
-// allows, the greedy grouping refined by a search with a term for the patterns
-// in use, and writes the dictionary and the song in place of what an earlier
-// compress of the name made. The song's render is ripped back against the rip,
-// so what the compression lost is a score.
-func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]float64, o compressOptions) error {
+// compress matches a rip's bars to as few patterns as each part's threshold allows, the
+// greedy grouping refined by a search with a term for the patterns in use, and writes
+// the dictionary and the song in place of an earlier compress's. The song's render is
+// ripped back against the rip, so what was lost is a score; stands is that the song is
+// written, a stop before it leaving the documents as they were.
+func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]float64, o compressOptions) (stands bool, err error) {
 	r = r.MendPickup(threshold[audio.RipBeat])
 	var assign [audio.RipParts][]int
 	parts := 0
@@ -94,7 +95,10 @@ func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]
 			continue
 		}
 		parts++
-		refined := refineAssignment(r, part, greedy, threshold[part], o)
+		refined := refineAssignment(s.stopCtx(), r, part, greedy, threshold[part], o)
+		if err := s.stopped(); err != nil { // nothing is written before the last part's
+			return false, err
+		}
 		assign[part] = refined
 		before, after := distinct(greedy), distinct(refined)
 		line := fmt.Sprintf("%s: %d bar(s) in %d pattern(s)", audio.RipPartNames[part], bars, after)
@@ -105,17 +109,17 @@ func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]
 	}
 	pats, song := r.Song(name, assign)
 	if len(pats) == 0 {
-		return fmt.Errorf("%s: nothing heard to compress", name)
+		return false, fmt.Errorf("%s: nothing heard to compress", name)
 	}
 	for _, p := range pats {
 		if s.has(p.Name) && !s.pats.has(p.Name) {
-			return fmt.Errorf("%q: already exists and is not a pattern", p.Name)
+			return false, fmt.Errorf("%q: already exists and is not a pattern", p.Name)
 		}
 	}
 	kit := r.Kit(name)
 	for _, d := range kit {
 		if s.has(d.Name) && !s.sounds.has(d.Name) {
-			return fmt.Errorf("%q: already exists and is not a sound", d.Name)
+			return false, fmt.Errorf("%q: already exists and is not a sound", d.Name)
 		}
 	}
 	// an earlier dictionary of the name goes, so another threshold leaves no strays
@@ -134,7 +138,7 @@ func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]
 	// the matched drums register at once, as the song names them; unsaved till a save
 	for _, d := range kit {
 		if _, err := s.eng.DefineSound(d.Clone()); err != nil {
-			return fmt.Errorf("sound %q: %w", d.Name, err)
+			return false, fmt.Errorf("sound %q: %w", d.Name, err)
 		}
 		s.sounds.put(d, true)
 		s.sounds.clearDirty(d.Name)
@@ -151,11 +155,11 @@ func (s *Session) compress(name string, r *audio.Rip, threshold [audio.RipParts]
 	}
 	score, err := s.songScore(song, r)
 	if err != nil {
-		return err
+		return true, err
 	}
 	fmt.Fprintf(s.out, "the song rips back at %.2f of the recording's rip on its own grid: drums %.2f melody %.2f bass %.2f\n",
 		score.Total, score.Drums, score.Melody, score.Bass)
-	return nil
+	return true, nil
 }
 
 // dictionaryName reports a pattern name a compress of name makes: the name, a
@@ -184,12 +188,12 @@ func distinct(assign []int) int {
 	return len(seen)
 }
 
-// refineAssignment searches the assignment of a part's bars to the bars that
-// stand for them, seeded with the greedy grouping: a genome of each bar's
-// representative, scored by the representatives in use, heavily by any bar
-// farther from its own than the threshold and lightly by the mean distance; a
-// better one is taken, each group's medoid standing for it.
-func refineAssignment(r *audio.Rip, part audio.RipPart, greedy []int, threshold float64, o compressOptions) []int {
+// refineAssignment searches the assignment of a part's bars to the bars that stand for
+// them, seeded with the greedy grouping: a genome of each bar's representative, scored
+// by the representatives in use, heavily by any bar farther from its own than the
+// threshold and lightly by the mean distance; a better one is taken, each group's medoid
+// standing for it. ctx ends the search at a generation.
+func refineAssignment(ctx context.Context, r *audio.Rip, part audio.RipPart, greedy []int, threshold float64, o compressOptions) []int {
 	var bars []int
 	for b, rep := range greedy {
 		if rep >= 0 {
@@ -247,7 +251,7 @@ func refineAssignment(r *audio.Rip, part audio.RipPart, greedy []int, threshold 
 		&genetic.UniformCombiner[[]int, int, float64]{MixProbability: 0.9},
 		&genetic.CategoricalPerturbator{Categories: n}, cfg)
 	e.SetSeeds([][]int{slices.Clone(seed)})
-	pool, err := e.Run(context.Background())
+	pool, err := e.Run(ctx)
 	if err != nil || len(pool.Members) == 0 {
 		return greedy
 	}
@@ -287,7 +291,8 @@ func (s *Session) songScore(d *audio.SongDef, want *audio.Rip) (audio.RipScore, 
 	if err != nil {
 		return audio.RipScore{}, err
 	}
-	got, err := s.songRipper(d).Samples(buf, audio.AudioSampleRate)
+	ripper := s.songRipper(d)
+	got, err := apart(s, func() (*audio.Rip, error) { return ripper.Samples(buf, audio.AudioSampleRate) })
 	if err != nil {
 		return audio.RipScore{}, err
 	}
@@ -341,7 +346,8 @@ func (s *Session) songJudge(d *audio.SongDef, rp *ripped) (audio.RipFidelity, er
 	if err != nil {
 		return audio.RipFidelity{}, err
 	}
-	got, err := s.songRipper(d).Sound(buf, audio.AudioSampleRate, nil)
+	ripper := s.songRipper(d)
+	got, err := apart(s, func() (*audio.RipSound, error) { return ripper.Sound(buf, audio.AudioSampleRate, nil) })
 	if err != nil {
 		return audio.RipFidelity{}, err
 	}
@@ -406,7 +412,8 @@ func (s *Session) soundOf(rp *ripped) (*audio.RipSound, error) {
 		return nil, errScore(rp)
 	}
 	if rp.sound == nil {
-		snd, err := s.ripper().Sound(rp.x, rp.rate, rp.rip.Beats)
+		ripper := s.ripper()
+		snd, err := apart(s, func() (*audio.RipSound, error) { return ripper.Sound(rp.x, rp.rate, rp.rip.Beats) })
 		if err != nil {
 			return nil, err
 		}
@@ -438,7 +445,8 @@ func (s *Session) renderBars(d *audio.SongDef, tl [][audio.MusicSlots]audio.Patt
 	if len(tl) != len(heads) { // a range of the song's bars: the heads of those bars
 		heads = heads[len(heads)-len(tl):]
 	}
-	return s.eng.RenderBars(tl, heads, d.Root, d.ScaleID(), d.Chords, 1, only)
+	root, scale, chords := d.Root, d.ScaleID(), slices.Clone(d.Chords)
+	return apart(s, func() ([]float64, error) { return s.eng.RenderBars(tl, heads, root, scale, chords, 1, only) })
 }
 
 // songTimeline resolves a song's bars, applying quietly what it plays that is
@@ -518,7 +526,7 @@ func cmdSong(s *Session, a []string) error {
 			return fmt.Errorf("%q: nothing ripped under that name this session (rip first; the song's name is its rip's)", a[0])
 		}
 		_, err := s.reportSong(a[0], d, rp, "")
-		return err
+		return stoppedAs("song", err, "not scored")
 	}
 	// the instruments named after the file are the only ones that sound: a
 	// line of the song on its own, to hear it against the recording
@@ -532,7 +540,7 @@ func cmdSong(s *Session, a []string) error {
 	}
 	buf, err := s.renderSong(d, only)
 	if err != nil {
-		return err
+		return stoppedAs("song", err, "nothing written")
 	}
 	f, err := os.Create(s.path(a[1]))
 	if err != nil {
@@ -734,7 +742,15 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 	if err != nil {
 		return err
 	}
-	if total, err = s.refit(name, rp, d, total); err != nil {
+	// a voice kept is refined, though a stop ends the rounds before the last
+	better := func(to float64) {
+		if to > total {
+			rp.voices = "refined"
+		}
+		total = to
+	}
+	fitted, err := s.refit(name, rp, d, total)
+	if better(fitted); err != nil {
 		return err
 	}
 	// each voice's tonal floor, taken once so the rounds do not compound it
@@ -754,11 +770,10 @@ func (s *Session) refine(name string, rp *ripped, d *audio.SongDef, rounds int, 
 		}
 		start := total
 		voiced, err := s.refineVoices(name, rp, d, total, o, floors)
-		if err != nil {
+		if better(voiced); err != nil {
 			return err
 		}
-		fmt.Fprintf(s.out, "round %d: voices %.2f -> %.2f\n", round, total, voiced)
-		total = voiced
+		fmt.Fprintf(s.out, "round %d: voices %.2f -> %.2f\n", round, start, voiced)
 		if total-start < 0.005 {
 			fmt.Fprintf(s.out, "converged after %d round(s)\n", round)
 			break
@@ -816,7 +831,12 @@ func (s *Session) refit(name string, rp *ripped, d *audio.SongDef, total float64
 		}
 	}
 	after, err := s.songJudge(d, rp)
-	if err != nil {
+	if err != nil { // stopped before they are judged: the voices in hand stand
+		for reg, line := range lines {
+			if *line.voice = held[reg]; held[reg] != nil {
+				err = cmp.Or(define(reg, held[reg]), err)
+			}
+		}
 		return total, err
 	}
 	kept := after.Total > before.Total

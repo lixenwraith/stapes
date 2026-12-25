@@ -15,7 +15,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -46,6 +45,7 @@ type ripView struct {
 	pageW  int      // the cells the last frame showed, a screen for PgUp and PgDn
 	follow bool     // the cursor on the sound heard last, of a live rip, until it is moved
 	armed  string   // a correction pressed once over hand edits, which the same key again runs
+	ask    string   // its question, on the screen until another key
 	tap    *tapPass // a beat's pass while its taps are given, nil otherwise
 	// the lanes of the rip they were laid out from, laid out again for another
 	lanesOf      *audio.Rip
@@ -107,7 +107,7 @@ const ripLaid = "laid"
 // ripStageSays is each row in a line, a decoder's stage as the library says it
 var ripStageSays = map[string]string{
 	rowSound:      "the recording's level, a step's peak a cell",
-	rowYou:        "the passes you gave the rip, each in the place of what it heard there; ^Z takes the last back",
+	rowYou:        "the passes you gave the rip, each in the place of what it heard there",
 	rowGrid:       "the beats and bars the notes are laid on, drawn as the ruler",
 	"strikes":     "a note a strike starts, to its end",
 	"glides":      "a sound followed across its cells, parted into the notes it rests on",
@@ -208,9 +208,11 @@ func ripLanes(r *audio.Rip, seconds float64) (lanes []ripLane, lo, hi int) {
 	return lanes, lo, hi
 }
 
-// cellSteps is the steps a cell of the timeline holds at the view's zoom
+// cellSteps is the steps a cell of the timeline holds at the view's zoom, the beat the
+// one the bar is felt in, as the cursor's line counts it: 6/8's dotted quarter
 func (rv *ripView) cellSteps(m audio.Meter) int {
-	return [...]int{1, m.Beat(), m.Steps()}[rv.zoom]
+	_, beat := m.Felt()
+	return [...]int{1, beat, m.Steps()}[rv.zoom]
 }
 
 // layout lays the rip out once for each rip it is shown, the cursor placed on
@@ -220,6 +222,9 @@ func (rv *ripView) layout(rp *ripped) {
 		return
 	}
 	rv.lanesOf = rp.rip
+	if rv.tap != nil && rv.tap.rip != rp.rip { // its span is of a rip that is no more
+		rv.tap = nil
+	}
 	rv.lanes, rv.lo, rv.hi = ripLanes(rp.rip, rp.seconds())
 	var level ripLane
 	if rp.x != nil {
@@ -268,6 +273,9 @@ func (ls *liveShow) lay(r *audio.Rip, x []float64, rate, open int) {
 	ls.level = ripLane{name: fresh.name, level: true, marks: append(slices.Clone(ls.level.marks[:i]), fresh.marks...)}
 	ls.kept = len(r.Bars) * r.Meter.Steps()
 	rows := ripRows(rp, ls.name, lanes, ls.level)
+	if i := slices.IndexFunc(rows, func(r ripRow) bool { return r.name == rowGrid }); i >= 0 {
+		rows[i].whole = gridLine(rp.rip, false)
+	}
 	n := plural(len(r.Bars), "bar")
 	frozen := n + " frozen"
 	if open > 0 {
@@ -366,7 +374,7 @@ func ripRows(rp *ripped, name string, lanes []ripLane, level ripLane) []ripRow {
 	if len(rp.passes) > 0 {
 		rows = append(rows, ripRow{name: rowYou, whole: youLine(rp.passes), lanes: []ripLane{youLane(rp, x)}})
 	}
-	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r), doubts: beat, passed: beats})
+	rows = append(rows, ripRow{name: rowGrid, whole: gridLine(r, true), doubts: beat, passed: beats})
 	stage := func(st audio.RipStage) {
 		if did := stageLanes(r, x, st); len(did) > 0 {
 			rows = append(rows, ripRow{name: st.String(), whole: stageLine(st, did), did: did, lanes: did})
@@ -485,16 +493,18 @@ func mostWhy(marks []ripMark) string {
 }
 
 // soundLine is the recording a rip heard: how long, at what rate, and how many
-// channels heard as one
+// channels heard as one, where that is known: a stream gives them mixed
 func soundLine(rp *ripped) string {
-	ch := "one channel"
+	ch := ""
 	switch {
+	case rp.channels == 1:
+		ch = " · one channel"
 	case rp.channels == 2:
-		ch = "two channels heard as one"
+		ch = " · two channels heard as one"
 	case rp.channels > 2:
-		ch = fmt.Sprintf("%d channels heard as one", rp.channels)
+		ch = fmt.Sprintf(" · %d channels heard as one", rp.channels)
 	}
-	return fmt.Sprintf("%s · %s kHz · %s", clock(rp.seconds()), strconv.FormatFloat(float64(rp.rate)/1000, 'g', 4, 64), ch)
+	return fmt.Sprintf("%s · %s kHz%s", clock(rp.seconds()), strconv.FormatFloat(float64(rp.rate)/1000, 'g', 4, 64), ch)
 }
 
 // levelLane is the sound's peak a step, what the sound's row draws; a step of
@@ -528,9 +538,10 @@ func levelAt(lane ripLane, cs, cell int) string {
 	return fmt.Sprintf("peak %.1f dB", 20*math.Log10(peak))
 }
 
-// gridLine is the grid a rip heard: its beats and how far apart they fall, and
-// the chords of its bars in the order they first sound
-func gridLine(r *audio.Rip) string {
+// gridLine is the grid a rip heard: its beats and how far apart they fall, once it
+// stands what tempo that is where the rip has another, and the chords of its bars in
+// the order they first sound
+func gridLine(r *audio.Rip, stands bool) string {
 	var parts []string
 	if n := len(r.Beats) - 1; n < 1 {
 		parts = append(parts, "no beat heard: its tempo's beats from the downbeat")
@@ -544,6 +555,12 @@ func gridLine(r *audio.Rip) string {
 			parts = append(parts, fmt.Sprintf("%s, %.2fs apart", plural(n, "beat"), (lo+hi)/2))
 		} else {
 			parts = append(parts, fmt.Sprintf("%s, %.2f to %.2fs apart", plural(n, "beat"), lo, hi))
+		}
+	}
+	if n := len(r.Beats) - 1; stands && n > 0 && r.BPM > 0 { // one typed is the rip's, whatever its beats fall at
+		own := 60 * float64(n) / (r.Beats[n] - r.Beats[0]) * float64(r.Meter.Beat()) / audio.StepsPerBeat
+		if math.Abs(own-float64(r.BPM)) > 0.03*float64(r.BPM) {
+			parts = append(parts, fmt.Sprintf("which is %.0f bpm, not %d", own, r.BPM))
 		}
 	}
 	var chords []string
@@ -665,10 +682,15 @@ func ripPatternsAt(rp *ripped, name string, b int) []string {
 	return out
 }
 
-// barAt is the bar of the rip the cursor is in, the first for a pickup
+// barAt is the bar of the rip the cursor is in, the first for a pickup and the last
+// past them all
 func (rv *ripView) barAt(r *audio.Rip) int {
 	return min(max(floorDiv(rv.at, r.Meter.Steps()), 0), max(len(r.Bars)-1, 0))
 }
+
+// past is whether the cursor is on sound after the rip's last bar, as a live rip's is
+// while its bars come behind
+func (rv *ripView) past(r *audio.Rip) bool { return floorDiv(rv.at, r.Meter.Steps()) >= len(r.Bars) }
 
 // listOf joins names as a cell holds them, a name that repeats counted, the
 // first few said and the rest counted
@@ -710,10 +732,107 @@ func (a *tuiApp) showRip(name string) {
 // openRip shows Rip on that rip, the keys in it
 func (a *tuiApp) openRip(name string) {
 	if a.s.rips[name] == nil && a.s.hasRipRecord(name) {
-		a.exec("reopen " + name) // its record brings it back whole; refused, it opens as an earlier session's
+		if err := a.exec("reopen " + name); err != nil { // it opens as an earlier session's
+			if a.refused == nil {
+				a.refused = map[string]diskState{}
+			}
+			a.refused[name] = diskOf(a.ripRecording(name)) // until the file there is another
+			if !strings.Contains(err.Error(), name) {      // a reader's own words name neither
+				fmt.Fprintf(a.log, "error: the recording of %s does not read: %v · it is %s\n", name, err, a.ripRecording(name))
+			}
+		} else {
+			delete(a.refused, name)
+			rp := a.s.rips[name]
+			as := "is back as it was left"
+			if !a.setTransport(rp.rip) {
+				as = "is back · the tempo and key stay the session's"
+			}
+			others := slices.DeleteFunc(a.s.ripWrote(name), func(n string) bool { return !a.s.pats.has(n) || rp.wrote[n] != nil || len(a.made.wrote[n]) > 0 })
+			if len(others) > 0 { // the document is of before the save its record is of
+				as = "is back as it was last kept, which made no " + listOf(others, 2)
+			}
+			fmt.Fprintf(a.log, "%s %s · its earlier passes and corrections are past undo\n", name, as)
+		}
 	}
 	a.showRip(name)
 	a.view, a.ripOpen = viewRip, true
+}
+
+// setTransport puts the transport at a rip's meter, tempo, key and tuning, as rip did,
+// a line each, where the session stands as it started and nothing plays: its patterns
+// are written in that key. False where the session stands at others.
+func (a *tuiApp) setTransport(r *audio.Rip) bool {
+	s := a.s
+	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || len(s.prog) > 0 || s.eng.Tuning() != 0 || s.eng.IsMusicPlaying() || s.alone != nil {
+		return s.bpm == r.BPM && s.root == r.Root && s.scale == r.Scale
+	}
+	a.playAs(r)
+	return true
+}
+
+// followRips gives the session the tempo, meter and key of a rip that undo or redo put
+// in another's place, where it played at that one's; was are the rips before it
+func (a *tuiApp) followRips(was map[string]*ripped) {
+	s := a.s
+	for name, old := range was {
+		now := s.rips[name]
+		if now == nil || now.rip == old.rip || s.bpm != old.rip.BPM || s.root != old.rip.Root || s.scale != old.rip.Scale || s.meter != old.rip.Meter ||
+			s.bpm == now.rip.BPM && s.root == now.rip.Root && s.scale == now.rip.Scale && s.meter == now.rip.Meter {
+			continue
+		}
+		said, _, _ := a.log.newest()
+		a.playAs(now.rip)
+		fmt.Fprintf(a.log, "%s · at its tempo and key again\n", said)
+		return
+	}
+}
+
+// playAs runs the lines that set the tempo, meter, key and tuning a rip was heard at
+func (a *tuiApp) playAs(r *audio.Rip) {
+	s := a.s
+	if r.Meter != s.meter {
+		a.exec("meter " + r.Meter.String())
+	}
+	a.exec(fmt.Sprintf("bpm %d", r.BPM))
+	key := fmt.Sprintf("key %d %s", r.Root, scaleName(r.Scale))
+	for _, deg := range r.Progression {
+		key += " " + strconv.Itoa(deg)
+	}
+	a.exec(key)
+	if r.Tuning != s.tuning {
+		a.exec("tuning " + strconv.FormatFloat(r.Tuning, 'g', -1, 64))
+	}
+}
+
+// ripDone is what is said as a rip ends: the passes it could not take first, and what
+// goes on from it, which is not the same for a score or where nothing was heard
+func (a *tuiApp) ripDone(name string, asked bool) string {
+	rp := a.s.rips[name]
+	var parts []string
+	for _, l := range slices.Backward(a.log.Lines()) {
+		if strings.HasPrefix(l, "> ") {
+			break
+		}
+		if strings.HasPrefix(l, name+"'s pass over ") && strings.Contains(l, " is not kept: ") || strings.HasPrefix(l, "stopped: "+name+"'s rip again stands") {
+			parts = append([]string{l}, parts...)
+		}
+	}
+	if asked && len(parts) > 0 { // the stop came once the new rip stood
+		parts = append(parts, "^Z takes the rip back with its passes")
+	}
+	switch {
+	case len(rp.wrote) == 0:
+		parts = append(parts, name+" heard nothing", "0 rips it again under other words", "esc goes back to the rips")
+	case rp.x == nil:
+		parts = append(parts, name+": c compresses it into a song", "space then plays that", "6 takes its drums off or on", "^S saves its patterns")
+	default:
+		back := "esc goes back to the rips"
+		if a.rv.layout(rp); a.rv.open { // as a first rip comes up, and one whose lanes were open
+			back = "esc goes to its rows"
+		}
+		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", back)
+	}
+	return strings.Join(parts, " · ")
 }
 
 // ripSel is the rips of the row and where its cursor is among them: on the rip
@@ -742,10 +861,17 @@ func (a *tuiApp) ripNames() []string {
 	for n := range a.s.rips {
 		seen[n] = true
 	}
-	for _, names := range [][]string{a.s.pats.order, a.s.songs.order} {
-		for _, n := range names {
-			if r := a.s.ripOf(n); r != "" {
-				seen[r] = true
+	for _, n := range a.s.songs.order {
+		if a.s.ripFrom(n) != "" {
+			seen[n] = true
+		}
+	}
+	asked := map[string]bool{}
+	for _, n := range a.s.pats.order {
+		if name, _, _ := ripNamed(n); name != "" && !seen[name] && !asked[name] {
+			asked[name] = true
+			if a.s.ripStood(name) {
+				seen[name] = true
 			}
 		}
 	}
@@ -759,13 +885,20 @@ func (a *tuiApp) ripNames() []string {
 func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 	space := r == ' '
 	switch {
+	case a.undoes(ev): // which may take the rip under the row, or bring one back
+		return
 	case space && a.s.sounding():
 		a.exec("hear stop")
 	case space && at < len(names):
-		if rp := a.s.rips[names[at]]; rp != nil {
-			a.exec("hear " + names[at] + " " + ripSource(rp, ""))
-		} else {
-			fmt.Fprintf(a.log, "%s was ripped in an earlier session: enter goes into it, and 0 there rips it again\n", names[at])
+		switch rp := a.s.rips[names[at]]; {
+		case rp != nil && rp.x == nil && !a.s.songMade(names[at]):
+			fmt.Fprintf(a.log, "%s is a score, which its song plays: enter goes into it, and c there makes the song\n", names[at])
+		case rp != nil:
+			a.exec("hear " + names[at] + " " + a.ripSource(names[at], ""))
+		case a.bringsBack(names[at]):
+			fmt.Fprintf(a.log, "enter brings %s back from its record, and then space plays it\n", names[at])
+		default:
+			fmt.Fprintf(a.log, "no record of %s brings it back: %s\n", names[at], a.earlierRip(names[at]))
 		}
 	case ev.Key == terminal.KeyEnter && at < len(names):
 		a.openRip(names[at])
@@ -779,35 +912,26 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 		at = 0
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		at = len(names)
+	case at < len(names) && strings.ContainsRune("0123456cpfFxrsnyt", r):
+		n, how := names[at], "enter goes into %s, and it works there"
+		switch file, rp := a.ripRecording(n), a.s.rips[n]; {
+		case rp != nil && rp.x == nil && (r == 'f' || r == 'r'):
+			fmt.Fprintf(a.log, "%c is no key of %s: a score has no recording\n", r, n)
+			return
+		case rp != nil:
+		case a.bringsBack(n):
+			how = "enter brings %s back, and it works there"
+		case r == '0' && file != "" && fileThere(a.s.path(file)), (r == 'p' || r == 'x') && a.s.songs.has(n):
+		default:
+			fmt.Fprintf(a.log, "%c is no key of %s\n", r, strings.TrimPrefix(a.earlierRip(n), "enter goes into "))
+			return
+		}
+		fmt.Fprintf(a.log, "%c is a key of the rip: "+how+"\n", r, n)
 	}
 	at = min(max(at, 0), len(names))
 	if a.ripNew = at == len(names); !a.ripNew {
 		a.showRip(names[at])
 	}
-}
-
-// ripOf is the rip a document name is of: the longest name of a rip of this
-// session it is or begins, else the name an earlier rip's pattern or song was
-// ripped under; "" for none
-func (s *Session) ripOf(n string) string {
-	best := ""
-	for name := range s.rips {
-		if (n == name || strings.HasPrefix(n, name+"_")) && len(name) > len(best) {
-			best = name
-		}
-	}
-	if best != "" {
-		return best
-	}
-	for _, part := range audio.RipPartNames {
-		if i := strings.LastIndex(n, "_"+part+"_"); i > 0 {
-			return n[:i]
-		}
-	}
-	if d, ok := s.songs.get(n); ok && strings.HasPrefix(d.Desc, ripDesc) {
-		return n
-	}
-	return ""
 }
 
 // ripKey takes Rip's keys: the row's while the keys are on it, else those of the
@@ -826,6 +950,9 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	armed := rv.armed
 	rv.armed = ""
 	rp := a.s.rips[rv.name]
+	if rp != nil {
+		rv.layout(rp)
+	}
 	if rv.tap != nil && rp != nil {
 		a.tapKey(ev, r, rp)
 		return
@@ -845,23 +972,27 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	case r == ' ':
 		a.ripSpace(rp)
 		return
+	case r == 'p' && !a.s.songs.has(rv.name) && rp == nil:
+		fmt.Fprintf(a.log, "no song of %s is in the documents · %s\n", rv.name, a.ripWayBack())
+		return
+	case rp != nil && heardNothing(rp) && r != 0 && strings.ContainsRune("psnxcfF", r):
+		fmt.Fprintf(a.log, "%s heard nothing, and nothing is made of that · 0 rips it again under other words\n", rv.name)
+		return
+	case r == 'p' && !a.s.songs.has(rv.name):
+		fmt.Fprintf(a.log, "%s has no song yet: c compresses the rip into one\n", rv.name)
+		return
 	case r == 'p':
-		a.exec("hear stop")
-		a.exec("song " + rv.name + " play")
+		a.playSongOf(rv.name)
 		return
 	case r == 'x':
 		a.promptExport()
 		return
-	case ev.Key == terminal.KeyCtrlZ:
-		a.exec("undo")
-		return
-	case ev.Key == terminal.KeyCtrlY:
-		a.exec("redo")
+	case a.undoes(ev):
 		return
 	}
 	if rp == nil {
-		if strings.ContainsRune("hl[]jkgG=+-rsn123456cfFt", r) || ev.Key != terminal.KeyRune {
-			fmt.Fprintf(a.log, "%s was ripped in an earlier session: 0 rips it again, and then the keys work\n", rv.name)
+		if strings.ContainsRune("hl[]jkgG=+-rsn123456cfFty", r) || ev.Key != terminal.KeyRune {
+			fmt.Fprintf(a.log, "%s was ripped in an earlier session: %s, and then the keys work\n", rv.name, a.ripWayBack())
 		}
 		return
 	}
@@ -880,16 +1011,60 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	case r >= '1' && r <= '6':
 		a.correct(rp, r, armed)
 	case r == 'c':
-		a.exec("compress " + rv.name)
+		a.compressRip()
 	case r == 'f' || r == 'F':
-		verb := map[rune]string{'f': "fit", 'F': "refine"}[r]
-		if rp.x == nil {
-			fmt.Fprintf(a.log, "%s is a score: its voices are its own, with no recording to %s them to\n", rv.name, verb)
-			return
-		}
-		a.exec(verb + " " + rv.name)
+		a.fitRip(rp, map[rune]string{'f': "fit", 'F': "refine"}[r])
 	}
 	rv.clamp(m)
+}
+
+// compressRip is c: the song made of what was ripped, asked for first where a hand
+// edited what the last one wrote, or a pattern of the rip, which the song would lack
+func (a *tuiApp) compressRip() {
+	name := a.rv.name
+	run := func() { a.exec("compress " + name) }
+	song := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !writes("compress", name, n) })
+	if edited := a.byHand(song); len(edited) > 0 {
+		a.overLost(edited, "it was made", "makes the song anew over the edits", run, nil)
+		return
+	}
+	for _, n := range song { // named as the song's are, and of no song, or a copy, which no verb wrote
+		made := len(a.made.wrote[n]) > 0
+		d, ok := a.s.pats.get(n)
+		switch known := len(a.made.wrote[name]) > 0; {
+		case ok && (!slices.Contains(d.Groups, name) || known && !made):
+			a.ask(n+" is a pattern of your own, and the song's take its place · enter makes the song · esc keeps it", run, nil)
+			return
+		case a.s.sounds.has(n) && !made && (known || !a.s.songs.has(name)):
+			a.ask(n+" is a sound of your own, and the song's drum takes its place · enter makes the song · esc keeps it", run, nil)
+			return
+		}
+	}
+	a.overLost(a.editedPats(name), "the rip", "makes the song without the edits", run, nil)
+}
+
+// fitRip is f and F: the voices fitted to the recording, and the song refined, which
+// has to be this rip's; asked for first where a hand edited what they write
+func (a *tuiApp) fitRip(rp *ripped, verb string) {
+	name := a.rv.name
+	switch {
+	case rp.x == nil:
+		fmt.Fprintf(a.log, "%s is a score: its voices are its own, with no recording to %s them to\n", name, verb)
+		return
+	case verb == "refine" && a.s.songs.has(name) && !rp.compress:
+		fmt.Fprintf(a.log, "song %s is an earlier rip's: c compresses this one in its place, and then F refines it\n", name)
+		return
+	}
+	run := func() { a.exec(verb + " " + name) }
+	own := a.ownVoices(name)
+	for _, l := range ripLines(rp.rip) {
+		if n := name + "_" + l.word + "_voice"; slices.Contains(own, n) {
+			a.ask(n+" is a voice of your own, and the fit's takes its place · enter "+verb+"s · esc keeps it", run, nil)
+			return
+		}
+	}
+	made := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !writes(verb, name, n) })
+	a.overLost(a.byHand(made), "it was made", map[string]string{"fit": "fits the voices over the edits", "refine": "refines the song over the edits"}[verb], run, nil)
 }
 
 // move takes the keys that move about a rip's stack: t, the cursor in time,
@@ -973,17 +1148,19 @@ func (a *tuiApp) ripEnter(rp *ripped) {
 		if a.ed != nil {
 			a.closeEditor()
 		}
-		a.view, a.listCursor[a.kind] = viewList, at
+		a.view, a.focus, a.fresh, a.listCursor[a.kind] = viewList, focusMain, "", at
+	default:
+		fmt.Fprintf(a.log, "%s draws no lanes: t says what it holds at the cursor\n", row.name)
 	}
 }
 
-// ripSource is what Space plays of a rip: the one of the recording, the song and
-// the notes heard last, and before any the recording, or a score's song
-func ripSource(rp *ripped, last string) string {
+// ripSource is what Space plays of a rip of this session: what r, s or n heard last,
+// while the documents hold the song, else the recording, or a score's song
+func (a *tuiApp) ripSource(name, last string) string {
 	switch {
-	case last != "":
+	case last != "" && (last != "song" || a.s.songMade(name)):
 		return last
-	case rp.x == nil:
+	case a.s.rips[name].x == nil:
 		return "song"
 	}
 	return "recording"
@@ -996,22 +1173,135 @@ func (a *tuiApp) ripSpace(rp *ripped) {
 	case a.s.sounding():
 		a.exec("hear stop")
 	case rp == nil:
-		fmt.Fprintf(a.log, "%s was ripped in an earlier session: 0 rips it again, and then space plays it\n", a.rv.name)
+		fmt.Fprintf(a.log, "%s was ripped in an earlier session: %s, and then space plays it\n", a.rv.name, a.ripWayBack())
 	default:
-		a.ripHear(rp, ripSource(rp, a.rv.src))
+		a.ripHear(rp, a.ripSource(a.rv.name, a.rv.src))
 	}
 }
 
+// ripWayBack is how an earlier session's rip comes back to hand: from its record,
+// where one is kept that its documents and its file still answer, else ripped again
+func (a *tuiApp) ripWayBack() string {
+	if file := a.ripRecording(a.rv.name); file == "" || !fileThere(file) {
+		return "^O picks what it was ripped from, and enter there rips it"
+	}
+	return "0 rips it again"
+}
+
+// ripRecording is the file an earlier session's rip was made of, as its song says or
+// its record; "" where neither does
+func (a *tuiApp) ripRecording(name string) string {
+	file, known := a.recordOf["of "+name]
+	if !known {
+		if file = a.s.ripFrom(name); file == "" {
+			if rec, _, err := a.s.ripRecordOf(name); err == nil {
+				file = rec.File
+			}
+		}
+		if a.recordOf == nil {
+			a.recordOf = map[string]string{}
+		}
+		a.recordOf["of "+name] = file
+	}
+	return file
+}
+
+// making is whether the lines so far have changed a document since the last edit was closed
+func (s *Session) making() bool {
+	return s.pats.edit != nil || s.songs.edit != nil || s.sounds.edit != nil || s.voices.edit != nil
+}
+
+// lastEdit is the verbs of the edit undo would take back, the one in the making among
+// them
+func (s *Session) lastEdit() []string {
+	switch h := &s.hist; {
+	case h.open && s.making():
+		return h.verbs
+	case len(h.edits) > 0:
+		return h.edits[len(h.edits)-1].verbs
+	}
+	return nil
+}
+
+// lastPass is whether undo would take back a pass over the rip of name
+func (s *Session) lastPass(name string) bool {
+	if last := slices.Compact(slices.Clone(s.lastEdit())); !slices.Equal(last, []string{"pass"}) {
+		return false
+	}
+	if s.ripEdit != nil { // the edit in the making
+		_, of := s.ripEdit.was[name]
+		return of
+	}
+	return slices.ContainsFunc(s.hist.edits[len(s.hist.edits)-1].docs, func(u undoer) bool {
+		e, rips := u.(*ripsEdit)
+		if !rips {
+			return false
+		}
+		_, of := e.was[name]
+		return of
+	})
+}
+
+// bringsBack is whether Enter on an earlier session's rip brings it back from its
+// record: one is kept, and has not refused since
+func (a *tuiApp) bringsBack(name string) bool {
+	if at, refused := a.refused[name]; refused && diskOf(at.path) == at || !a.s.hasRipRecord(name) {
+		return false
+	}
+	file, known := a.recordOf["record "+name]
+	if !known {
+		if rec, _, err := a.s.ripRecordOf(name); err == nil { // none reads, or none is of this document's
+			file = rec.File
+		}
+		if a.recordOf == nil {
+			a.recordOf = map[string]string{}
+		}
+		a.recordOf["record "+name] = file
+	}
+	return file != "" && fileThere(a.s.path(file))
+}
+
+// earlierRip is what Enter does on the row on a rip of an earlier session that no record
+// brings back, and what works there
+func (a *tuiApp) earlierRip(name string) string {
+	there := "0 there rips it again"
+	switch file := a.ripRecording(name); {
+	case file == "":
+		there = "its patterns alone are kept"
+	case !fileThere(a.s.path(file)):
+		there = "its recording is gone, and ^O picks another"
+	}
+	return "enter goes into " + name + ", ripped in an earlier session: " + there
+}
+
 // ripHear hears the rip from the cursor's time, and makes what it heard the one
-// Space plays
+// Space plays; what cannot be heard leaves Space what it had
 func (a *tuiApp) ripHear(rp *ripped, what string) {
-	if what == "recording" && rp.x == nil {
+	switch {
+	case what == "recording" && rp.x == nil:
 		fmt.Fprintf(a.log, "%s is a score: no recording to hear; s plays the song, n the notes\n", a.rv.name)
+		return
+	case what == "song" && !a.s.songMade(a.rv.name):
+		fmt.Fprintf(a.log, "%s has no song of its own yet: c compresses the rip into one, and then s plays it\n", a.rv.name)
+		return
+	}
+	// to the millisecond at or after the cursor, so that a bar's first step is in it
+	t := math.Ceil(max(axisOf(rp.rip).at(float64(a.rv.at)), 0)*1000) / 1000
+	mix := a.s.slots
+	if a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64))) != nil {
 		return
 	}
 	a.rv.src = what
-	t := max(axisOf(rp.rip).at(float64(a.rv.at)), 0)
-	a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64)))
+	var out []string // a mix of one's own the song took the slots of
+	for _, id := range mix {
+		if n := patName(id); what == "song" && id != audio.PatternSilence && !slices.Contains(a.songPatterns(a.rv.name), n) {
+			out = append(out, n)
+		}
+	}
+	if len(out) > 0 {
+		said, _, _ := a.log.newest()
+		fmt.Fprintf(a.log, "%s out of the mix, whose slots the song has · %s\n", listOf(out, 3)+map[bool]string{true: " is", false: " are"}[len(out) == 1], said)
+	}
 }
 
 // correct rips the recording again under the rip's words with one changed: half
@@ -1032,27 +1322,29 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 	}
 	run := func(o ripOpts) {
 		line := lineOf(o)
-		if edited := a.s.ripEdited(name); len(edited) > 0 && armed != line {
-			a.rv.armed = line
-			fmt.Fprintf(a.log, "%s was edited since %s was ripped: %c again rips over the edits\n", edited[0], name, key)
+		if edited := a.lost(name); len(edited) > 0 && armed != line {
+			a.rv.armed, a.rv.ask = line, fmt.Sprintf("%c again rips over the edits · %s was edited since the rip · any other key keeps them", key, edited[0])
+			a.logAsk("%s was edited since %s was ripped: %c again rips over the edits", edited[0], name, key)
 			return
 		}
 		a.exec(line)
 	}
 	// a word asked for is read as rip reads it; over hand edits, enter is asked again
-	ask := func(label, prefill string, read func(string) error) {
-		a.openPrompt(label, prefill, func(v string) {
+	var ask func(takes, text string, read func(string) error)
+	ask = func(takes, text string, read func(string) error) {
+		label := "rip " + fitName(name, max(a.w/2-15, 8)) + " again at: " // half the row, the rest what is typed
+		a.openPrompt(label, text, func(v string) {
+			back := func() { ask(takes, v, read) }
 			if err := read(v); err != nil {
 				fmt.Fprintf(a.log, "error: %v; the rip stands\n", err)
+				back()
+				a.promptHint = "" // the refusal is said over the line, open again on what was typed
 				return
 			}
 			line := lineOf(o)
-			if edited := a.s.ripEdited(name); len(edited) > 0 {
-				a.openPrompt(edited[0]+" was edited since the rip: enter rips over the edits, esc keeps them: ", v, func(string) { a.exec(line) })
-				return
-			}
-			a.exec(line)
+			a.overEdits(name, "rips", func() { a.exec(line) }, back)
 		})
+		a.promptHint = takes
 	}
 	switch key {
 	case '1':
@@ -1068,14 +1360,14 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		}
 		o.bpm = bpm * 2
 	case '3':
-		ask(fmt.Sprintf("rip %s again at a tempo, %d to %d: ", name, audio.MinBPM, audio.MaxBPM), strconv.Itoa(bpm), func(v string) error {
+		ask(fmt.Sprintf("a tempo, %d to %d", audio.MinBPM, audio.MaxBPM), strconv.Itoa(bpm), func(v string) error {
 			n, err := ripBPM(v)
 			o.bpm = n
 			return err
 		})
 		return
 	case '4':
-		ask(fmt.Sprintf("rip %s again in a meter, as 3/4 or 6/8: ", name), rp.rip.Meter.String(), func(v string) error {
+		ask("a meter, as 3/4 or 6/8", rp.rip.Meter.String(), func(v string) error {
 			m, err := audio.ParseMeter(v)
 			if err != nil {
 				return err
@@ -1088,7 +1380,7 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		})
 		return
 	case '5':
-		ask(fmt.Sprintf("rip %s again with the lead, sung busy high low loud soft long or short: ", name), cmp.Or(o.lead, &a.s.lead).String(), func(v string) error {
+		ask("a lead: sung busy high low loud soft long short", cmp.Or(o.lead, &a.s.lead).String(), func(v string) error {
 			rule, err := ripLead(v)
 			o.lead = &rule
 			return err
@@ -1100,20 +1392,10 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 	run(o)
 }
 
-// ripEdited is the patterns a rip of this session wrote that differ now from
-// what it wrote, by their names, or that are gone
-func (s *Session) ripEdited(name string) []string {
-	rp := s.rips[name]
-	if rp == nil {
-		return nil
-	}
-	var out []string
-	for _, n := range slices.Sorted(maps.Keys(rp.wrote)) {
-		if d, ok := s.pats.get(n); !ok || !reflect.DeepEqual(d, rp.wrote[n]) {
-			out = append(out, n)
-		}
-	}
-	return out
+// overEdits runs what would write name's patterns and voices again, at once where
+// they stand as the rip wrote them, and asked for first where one was edited since
+func (a *tuiApp) overEdits(name, does string, run, back func()) {
+	a.overLost(a.lost(name), "the rip", does+" over the edits", run, back)
 }
 
 // ripAgain asks on the line for the rip shown again, its name and words there to
@@ -1126,12 +1408,15 @@ func (a *tuiApp) ripAgain() {
 		a.promptRip(rp.file, strings.TrimSpace(name+" "+strings.Join(o.words(), " ")), name)
 		return
 	}
-	file := a.s.ripFrom(name)
+	file, words := a.ripRecording(name), ""
 	if file == "" {
 		fmt.Fprintf(a.log, "nothing says which recording %s was ripped from: ^O picks one, and enter there rips it\n", name)
 		return
 	}
-	a.promptRip(file, name, name)
+	if rec, _, err := a.s.ripRecordOf(name); err == nil {
+		words = strings.Join(slices.DeleteFunc(slices.Clone(rec.Words), func(w string) bool { return w == "again" }), " ")
+	}
+	a.promptRip(file, strings.TrimSpace(name+" "+words), name)
 }
 
 // ripFrom is the file the song of an earlier session's rip says it was ripped
@@ -1161,37 +1446,90 @@ func (a *tuiApp) promptExport() {
 			dir = filepath.Dir(f)
 		}
 	}
-	verb, what := "song "+name, "song"
+	verb, what, takes := "song "+name, "song", ".wav is its sound, .mid its notes"
 	if !song {
 		if rp == nil {
-			fmt.Fprintf(a.log, "%s has no song, and was ripped in an earlier session: 0 rips it again\n", name)
+			fmt.Fprintf(a.log, "%s has no song, and was ripped in an earlier session: %s\n", name, a.ripWayBack())
 			return
 		}
-		verb, what = "notes "+name, "notes"
+		verb, what, takes = "notes "+name, "notes", "a .mid; c first makes a song, which exports as sound too"
 	}
-	var commit func(string)
-	commit = func(file string) {
-		switch ext := strings.ToLower(filepath.Ext(file)); {
-		case what == "notes" && !isMIDI(file):
-			fmt.Fprintf(a.log, "%s: the notes export as a .mid; as a .wav on recorded notes, :notes %s <file.wav> sampled <dir>\n", file, name)
-			return
-		case what == "song" && !isMIDI(file) && ext != ".wav":
-			fmt.Fprintf(a.log, "%s: the song exports as a .mid or a .wav\n", file)
-			return
-		}
-		if _, err := os.Stat(a.s.path(file)); err == nil {
-			a.openPrompt(filepath.Base(file)+" is there: enter writes over it, esc keeps it: ", file, func(f string) {
-				if f != file {
-					commit(f) // another name, asked about in its turn
-					return
-				}
-				a.exec(verb + " " + quotePath(file))
-			})
-			return
-		}
-		a.exec(verb + " " + quotePath(file))
+	label := "export " + name + "'s " + what + " to: "
+	var ask func(string)
+	ask = func(offer string) {
+		a.openPrompt(label, offer, func(typed string) {
+			file, why := homePath(typed), ""
+			switch ext, of := strings.ToLower(filepath.Ext(file)), a.rippedFrom(file); {
+			case of != "": // the one file no export may write over
+				why = fmt.Sprintf("%s is what %s was ripped from: name the export otherwise", filepath.Base(file), of)
+			case what == "notes" && !isMIDI(file):
+				why = fmt.Sprintf("the notes export as a .mid; as a .wav on recorded notes, :notes %s <file.wav> sampled <dir>", name)
+			case what == "song" && !isMIDI(file) && ext != ".wav":
+				why = "the song exports as a .mid or a .wav, not as " + filepath.Base(file)
+			default:
+				a.overFile(file, func() { a.exec(verb + " " + quotePath(file)) }, func() { ask(typed) })
+				return
+			}
+			fmt.Fprintf(a.log, "error: %s\n", why)
+			ask(typed)
+			a.promptHint = "" // the refusal is said over the line
+		})
+		a.promptHint = takes
 	}
-	a.openPrompt("export "+name+"'s "+what+" to: ", filepath.Join(dir, name+".mid"), commit)
+	offer := filepath.Join(dir, name+".mid")
+	if a.rippedFrom(offer) != "" { // a score's own
+		offer = filepath.Join(dir, name+"_"+what+".mid")
+	}
+	ask(offer)
+}
+
+// rippedFrom is the rip whose recording or score a file is, of this session or of an
+// earlier one; "" for none
+func (a *tuiApp) rippedFrom(file string) string {
+	if of := a.s.rippedFrom(file); of != "" {
+		return of
+	}
+	names, _ := a.ripSel()
+	for _, n := range names { // an earlier session's, whose record names it
+		if a.sameFile(file, a.ripRecording(n)) {
+			return n
+		}
+	}
+	return ""
+}
+
+// rippedFrom is the rip of this session, or the song of the documents, a file was
+// ripped as, "" for neither
+func (s *Session) rippedFrom(file string) string {
+	at, err := os.Stat(s.path(file))
+	if err != nil {
+		return ""
+	}
+	same := func(f string) bool {
+		fi, err := os.Stat(f)
+		return f != "" && err == nil && os.SameFile(at, fi)
+	}
+	for _, n := range slices.Sorted(maps.Keys(s.rips)) {
+		if same(s.path(s.rips[n].file)) {
+			return n
+		}
+	}
+	for _, n := range s.songs.order {
+		if same(s.ripFrom(n)) {
+			return n
+		}
+	}
+	return ""
+}
+
+// overFile writes a file at once where none is there, and where one is asks first,
+// Esc going back to the line its name was typed on
+func (a *tuiApp) overFile(file string, write, back func()) {
+	if _, err := os.Stat(a.s.path(file)); err != nil {
+		write()
+		return
+	}
+	a.ask(filepath.Base(file)+" is there · enter writes over it · esc keeps it", write, back)
 }
 
 // renderRip lays Rip out in the body: the row of rips, and under it the rip the
@@ -1215,9 +1553,12 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 		return
 	}
 	rv.layout(rp)
-	hint := "space " + ripSource(rp, rv.src) + " · " + ripZooms[rv.zoom]
+	hint := ripZooms[rv.zoom]
 	if rv.here {
-		hint = "space " + ripSource(rp, rv.src) + " · here · " + ripZooms[rv.zoom]
+		hint = "here · " + hint
+	}
+	if rp.x != nil || a.s.songMade(rv.name) { // a score sounds by its song alone
+		hint = "space " + a.ripSource(rv.name, rv.src) + " · " + hint
 	}
 	a.drawStack(frame, rp, func(room int) string { return a.ripTitle(rp, room) }, hint)
 }
@@ -1232,9 +1573,9 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 	if a.ripOpen { // the keys are in the rip
 		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
-	room := frame.W - tui.RuneLen(hint) - 4
-	frame.Text(1, 0, tui.Truncate(title(max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
-	frame.Text(max(frame.W-tui.RuneLen(hint)-1, 1), 0, hint, th.HintFg, th.Bg, terminal.AttrNone)
+	room := frame.W - columns(hint) - 4
+	frame.Text(1, 0, fitEnd(title(max(room, 8)), max(room, 1)), titleFg, th.Bg, attr)
+	frame.Text(max(frame.W-columns(hint)-1, 1), 0, hint, th.HintFg, th.Bg, terminal.AttrNone)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 	if c.W < ripLabW+8 || c.H < 4 {
 		return
@@ -1306,7 +1647,7 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 			if ln.lane == rv.lane {
 				fg, attr = th.HeaderFg, terminal.AttrBold
 			}
-			c.Text(4, 1+y, tui.Truncate(lane.name, ripLabW-5), fg, th.Bg, attr)
+			c.Text(4, 1+y, fitEnd(lane.name, ripLabW-5), fg, th.Bg, attr)
 			a.drawRipLane(c.Sub(ripLabW, 1+y, w, 1), lane, cs, cc, ln.lane == rv.lane)
 			continue
 		}
@@ -1315,16 +1656,16 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 			fg, attr = th.HeaderFg, terminal.AttrBold
 			c.Cell(0, 1+y, '›', th.Selected, th.Bg, terminal.AttrBold)
 		}
-		c.Text(2, 1+y, tui.Truncate(row.name, ripLabW-3), fg, th.Bg, attr)
+		c.Text(2, 1+y, fitEnd(row.name, ripLabW-3), fg, th.Bg, attr)
 		text, tfg := a.ripRowText(rp, row, cs)
 		room := w
 		mark, mfg := doubtMark(row.doubts, rv.barAt(rp.rip)), th.Warning
 		if mark == "" {
 			mark, mfg = passedMark(row.passed), th.Selected
 		}
-		if mark != "" && w > tui.RuneLen(mark)+8 {
-			room -= tui.RuneLen(mark) + 1
-			c.Text(c.W-tui.RuneLen(mark), 1+y, mark, mfg, th.Bg, terminal.AttrBold)
+		if mark != "" && w > columns(mark)+8 {
+			room -= columns(mark) + 1
+			c.Text(c.W-columns(mark), 1+y, mark, mfg, th.Bg, terminal.AttrBold)
 		}
 		c.Text(ripLabW, 1+y, fitParts(text, room), tfg, th.Bg, terminal.AttrNone)
 	}
@@ -1339,6 +1680,8 @@ func (a *tuiApp) ripRowText(rp *ripped, row *ripRow, cs int) (string, color.RGB)
 		return row.still, th.HintFg
 	case row.name == rowSong:
 		return a.ripSongRow(rp)
+	case row.name == rowPatterns && !a.rv.here:
+		return a.ripPatternsRow(rp, row)
 	case !a.rv.here:
 		return row.whole, th.Fg
 	}
@@ -1348,12 +1691,35 @@ func (a *tuiApp) ripRowText(rp *ripped, row *ripRow, cs int) (string, color.RGB)
 	return "—", th.Unselected
 }
 
+// ripPatternsRow is the patterns' row: those the rip wrote, and how many of them the
+// document holds no more
+func (a *tuiApp) ripPatternsRow(rp *ripped, row *ripRow) (string, color.RGB) {
+	gone := 0
+	for n := range rp.wrote {
+		if !a.s.pats.has(n) {
+			gone++
+		}
+	}
+	switch {
+	case gone == 0:
+		return row.whole, a.theme.Fg
+	case gone == len(rp.wrote):
+		return "none in the document: 0 rips them again", a.theme.Warning
+	}
+	return fmt.Sprintf("%d of them gone from the document · %s", gone, row.whole), a.theme.Warning
+}
+
+// heardNothing is whether a rip holds no note and no hit, as of a silent recording
+func heardNothing(rp *ripped) bool { return len(rp.rip.Notes) == 0 && len(rp.rip.Hits()) == 0 }
+
 // ripSongRow is the song's row: how the song of the rip stands, and at the
 // cursor the patterns the bar there plays
 func (a *tuiApp) ripSongRow(rp *ripped) (string, color.RGB) {
 	th := &a.theme
 	d, ok := a.s.songs.get(a.rv.name)
 	switch {
+	case !ok && heardNothing(rp):
+		return "none, as nothing was heard", th.HintFg
 	case !ok:
 		return "none yet: c compresses the rip into one", th.HintFg
 	case !rp.compress:
@@ -1370,7 +1736,10 @@ func (a *tuiApp) ripSongRow(rp *ripped) (string, color.RGB) {
 		}
 	}
 	if !a.rv.here {
-		return fmt.Sprintf("%s in %s · %s", plural(len(d.Bars), "bar"), plural(len(pats), "pattern"), ripVoicesSay(rp)), th.Fg
+		return fmt.Sprintf("%s in %s · %s", plural(len(d.Bars), "bar"), plural(len(pats), "pattern"), a.voicesSay(rp)), th.Fg
+	}
+	if a.rv.past(rp.rip) {
+		return "past its last bar", th.HintFg
 	}
 	bar := min(a.rv.barAt(rp.rip), len(d.Bars)-1)
 	var names []string
@@ -1385,12 +1754,29 @@ func (a *tuiApp) ripSongRow(rp *ripped) (string, color.RGB) {
 	return fmt.Sprintf("bar %d of %d · %s", bar+1, len(d.Bars), strings.Join(names, ", ")), th.Fg
 }
 
-// ripVoicesSay says what plays a rip's song, and the key that goes on from there
-func ripVoicesSay(rp *ripped) string {
-	if rp.x == nil {
+// voicesSay says what plays a rip's song, and the key that goes on from there: a song
+// made before a fit that gave its lines voices plays on those it was made with
+func (a *tuiApp) voicesSay(rp *ripped) string {
+	switch {
+	case rp.x == nil:
 		return "voices the score's own"
+	case rp.voices == "" || a.s.voicesSum(a.rv.name) == "": // a refinement may keep none of its
+		return "voices as heard (f fits them to the recording)"
+	case rp.compress && !a.songOnVoices(a.rv.name):
+		return "voices " + rp.voices + ": c puts them in the song"
+	case rp.voices == "fitted":
+		return "voices fitted (F refines the song)"
 	}
-	return map[string]string{"": "voices as heard (f fits them to the recording)", "fitted": "voices fitted (F refines the song)", "refined": "voices refined"}[rp.voices]
+	return "voices " + rp.voices
+}
+
+// songOnVoices is whether a pattern of the song under name plays on a voice of its rip's
+func (a *tuiApp) songOnVoices(name string) bool {
+	own := ripVoices(name)
+	return slices.ContainsFunc(a.songPatterns(name), func(p string) bool {
+		d, _ := a.s.pats.get(p)
+		return slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool { return slices.Contains(own, t.Instr) })
+	})
 }
 
 // ripHere is what a row holds at the cursor's cell: where the cursor is in a
@@ -1401,13 +1787,20 @@ func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs int) string {
 	r := rp.rip
 	cell, bar := floorDiv(rv.at, cs), rv.barAt(r)
 	var parts []string
+	if rv.past(r) && slices.Contains([]string{rowGrid, rowBars, rowPatterns}, row.name) {
+		return "past the last bar"
+	}
 	switch row.name {
 	case rowSound:
 		return levelAt(row.lanes[0], cs, cell)
-	case rowGrid:
-		x, sub := axisOf(r), r.Meter.Beat()
-		beat := min(max(floorDiv(rv.at, sub), 0), max(len(x.beats)-2, 0))
-		parts = append(parts, fmt.Sprintf("beat %d of %d, %.2fs long", beat+1, len(x.beats)-1, x.beats[beat+1]-x.beats[beat]))
+	case rowGrid: // in the beats the bar is felt in, as the cursor's line counts them
+		x := axisOf(r)
+		_, felt := r.Meter.Felt()
+		k := felt / r.Meter.Beat()
+		n := max((len(x.beats)-1+k-1)/k, 1)
+		beat := min(max(floorDiv(rv.at, felt), 0), n-1)
+		long := x.beats[min((beat+1)*k, len(x.beats)-1)] - x.beats[beat*k]
+		parts = append(parts, fmt.Sprintf("beat %d of %d, %.2fs long", beat+1, n, long))
 		if c := ripChordAt(r, bar); c != "" {
 			parts = append(parts, "chord "+c)
 		}
@@ -1419,11 +1812,8 @@ func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs int) string {
 		}
 	case rowLines:
 		for _, l := range row.lanes {
-			for _, m := range l.marks {
-				if m.from <= rv.at && rv.at < m.to {
-					parts = append(parts, l.name+" "+m.note)
-					break
-				}
+			if m := noteIn(l, rv.at, cs); m != nil {
+				parts = append(parts, l.name+" "+m.note)
 			}
 		}
 	case rowBars:
@@ -1442,7 +1832,7 @@ func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs int) string {
 		}
 		parts = append(parts, plural(notes, "note"), plural(hits, "hit"))
 	case rowPatterns:
-		parts = ripPatternsAt(rp, rv.name, bar)
+		parts = slices.DeleteFunc(ripPatternsAt(rp, rv.name, bar), func(n string) bool { return !a.s.pats.has(n) })
 	}
 	for _, l := range row.did {
 		var names []string
@@ -1475,15 +1865,30 @@ func (a *tuiApp) ripTitle(rp *ripped, room int) string {
 		bars += fmt.Sprintf(" from %.2fs", r.Downbeat)
 	}
 	tempo := fmt.Sprintf(" · %d bpm %s", r.BPM, r.Meter)
-	file := tui.TruncateMiddle(filepath.Base(rp.file), max(room-tui.RuneLen(tempo), 8))
+	file := fitName(filepath.Base(rp.file), max(room-columns(tempo), 8))
 	return fitParts(fmt.Sprintf("%s%s · %s %s · %s", file, tempo, pitchNames[((r.Root%12)+12)%12], scaleName(r.Scale), bars), room)
+}
+
+// noteIn is the note a lane draws in the cursor's cell: the one sounding at its first
+// step, else the first that starts in it; nil for none
+func noteIn(l ripLane, at, cs int) *ripMark {
+	var in *ripMark
+	for i, m := range l.marks {
+		switch {
+		case m.from <= at && at < m.to:
+			in = &l.marks[i]
+		case in == nil && floorDiv(m.from, cs) == floorDiv(at, cs):
+			return &l.marks[i]
+		}
+	}
+	return in
 }
 
 // ripSongLine says how the song of the rip stands and what its voices are
 func (a *tuiApp) ripSongLine(rp *ripped) (string, color.RGB) {
 	th := &a.theme
 	name := a.rv.name
-	voices := ripVoicesSay(rp)
+	voices := a.voicesSay(rp)
 	d, ok := a.s.songs.get(name)
 	switch {
 	case !ok:
@@ -1506,7 +1911,8 @@ func (a *tuiApp) ripSongLine(rp *ripped) (string, color.RGB) {
 // a bar's start where none does, a dot a beat, the cursor's cell lit
 func (a *tuiApp) drawRipRuler(r tui.Region, m audio.Meter, cs, cc int) {
 	th := &a.theme
-	steps, sub := m.Steps(), m.Beat()
+	steps := m.Steps()
+	_, sub := m.Felt()
 	cells := make([]rune, r.W)
 	bold := make([]bool, r.W)
 	for i := range cells {
@@ -1550,9 +1956,9 @@ func (a *tuiApp) drawRipRuler(r tui.Region, m audio.Meter, cs, cc int) {
 
 // drawRipLane draws a lane on the cells shown: a note as its name from its cell
 // held by a line to its end, cut where the next note's cell begins, and at a
-// step a cell cut to its length, so a sixteenth's name to its letter; zoomed
-// out, only the first name of a cell shows. A hit is a block as high as its
-// velocity, the loudest of a cell.
+// step a cell cut to its length, so a sixteenth's name to its letter, a sharp's
+// small as the grid writes it; zoomed out, only the first name of a cell shows. A hit
+// is a block as high as its velocity, the loudest of a cell.
 func (a *tuiApp) drawRipLane(r tui.Region, lane ripLane, cs, cc int, cur bool) {
 	th := &a.theme
 	left, w := a.rv.left, r.W
@@ -1618,8 +2024,8 @@ func (a *tuiApp) drawRipLane(r tui.Region, lane ripLane, cs, cc int, cur bool) {
 			if cs == 1 {
 				room = min(room, end-c0+1)
 			}
-			name := []rune(m.note)
-			n := min(len(name), max(room, 1))
+			name := []rune(cutNote(m.note, max(room, 1)))
+			n := len(name)
 			for i := range n {
 				put(c0+i, name[i], th.Fg)
 			}
@@ -1658,11 +2064,22 @@ func (a *tuiApp) drawRipCursor(r tui.Region, rp *ripped, labW, col int) {
 	}
 	x := labW + col
 	r.Cell(x, 0, '▲', th.Selected, th.Bg, terminal.AttrBold)
-	if n := tui.RuneLen(text); x+2+n <= r.W || x-1-n < 0 {
-		r.Text(x+2, 0, tui.Truncate(text, max(r.W-x-2, 0)), th.HeaderFg, th.Bg, terminal.AttrNone)
-	} else {
-		r.Text(x-1-n, 0, text, th.HeaderFg, th.Bg, terminal.AttrNone)
+	right, left := r.W-x-2, x-1
+	fit := func(w int) string { // what the lane holds loses its last words before it goes whole
+		for s := text; ; {
+			i := strings.LastIndex(s, ", ")
+			if columns(s) <= w || i < 0 {
+				return fitParts(s, w)
+			}
+			s = s[:i]
+		}
 	}
+	if n := columns(text); n <= right || n > left && right >= left {
+		r.Text(x+2, 0, fit(right), th.HeaderFg, th.Bg, terminal.AttrNone)
+		return
+	}
+	text = fit(left)
+	r.Text(left-columns(text), 0, text, th.HeaderFg, th.Bg, terminal.AttrNone)
 }
 
 // under says what the cursor's lane holds at the cursor: the note sounding
@@ -1688,6 +2105,17 @@ func (rv *ripView) under(cs int) string {
 			return lane.name + " —"
 		}
 		return lane.name + " " + listOf(names, 3)
+	case lane.name == rowYou: // a tap, or a note given a player
+		n := 0
+		for _, m := range lane.marks {
+			if floorDiv(m.from, cs) == c {
+				n++
+			}
+		}
+		if n == 0 {
+			return "no mark of yours here"
+		}
+		return "you, " + plural(n, "mark") + " here"
 	case lane.drum:
 		peak, hit := 0.0, false
 		for _, m := range lane.marks {
@@ -1700,12 +2128,7 @@ func (rv *ripView) under(cs int) string {
 		}
 		return fmt.Sprintf("%s, vel %.2f", lane.name, peak)
 	}
-	var at *ripMark
-	for i, m := range lane.marks {
-		if m.from <= rv.at && rv.at < m.to {
-			at = &lane.marks[i]
-		}
-	}
+	at := noteIn(lane, rv.at, cs)
 	if at == nil {
 		return lane.name + " —"
 	}
@@ -1731,29 +2154,25 @@ func (a *tuiApp) renderRipGone(frame tui.Region) {
 	if a.ripOpen {
 		titleFg, attr = th.HeaderFg, terminal.AttrBold
 	}
-	frame.Text(1, 0, tui.Truncate(name+" · ripped in an earlier session", max(frame.W-2, 1)), titleFg, th.Bg, attr)
+	frame.Text(1, 0, fitEnd(name+" · ripped in an earlier session", max(frame.W-2, 1)), titleFg, th.Bg, attr)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
-	song := a.s.songs.has(name)
-	pats := len(a.s.ripWrote(name))
-	file := a.s.ripFrom(name)
+	file := a.ripRecording(name)
+	holds := "its patterns are in the documents"
+	if a.s.songs.has(name) {
+		if holds = "its patterns and its song are in the documents"; a.ripOpen {
+			holds += ": p plays the song, x exports it"
+		}
+	}
 	var say []string
 	switch {
-	case !song && pats == 0:
-		say = append(say, "nothing in the documents is of a rip named "+name)
+	case !a.ripOpen && a.bringsBack(name):
+		say = append(say, "enter brings it back whole from its record: what it heard, your passes, and every key", holds)
+	case file == "":
+		say = append(say, holds, "nothing here says which recording it was ripped from: ^O picks one, and enter there rips it; under this name with again after it, it takes its place")
+	case !fileThere(file):
+		say = append(say, holds, "it was ripped from "+file+", which is gone: ^O picks the recording, and enter there rips it")
 	default:
-		say = append(say, "what rip heard is kept by the session that ripped it, and that session has ended; the patterns and the song are in the documents")
-		switch {
-		case file == "":
-			say = append(say, "nothing says which recording it was ripped from: ^O picks one, and enter rips it")
-		case !fileThere(file):
-			say = append(say, "it was ripped from "+file+", which is gone: ^O picks the recording, and enter rips it")
-		default:
-			say = append(say, "it was ripped from "+file+": 0 rips it again in "+name+"'s place")
-		}
-		say = append(say, "these need it ripped again: r s n hear, 1 to 6 correct, c compress, f fit, F refine")
-		if song {
-			say = append(say, "these work as it is: p plays the song, x exports it, ^S saves")
-		}
+		say = append(say, holds, "0 rips it again in its place, and then its rows and the other keys are back", "it was ripped from "+file)
 	}
 	y := 0
 	for _, l := range say {
@@ -1764,7 +2183,7 @@ func (a *tuiApp) renderRipGone(frame tui.Region) {
 // sayWrapped writes s into r from row y, wrapped to its width, and gives the
 // row after the blank one under it
 func sayWrapped(r tui.Region, y int, s string, fg, bg color.RGB) int {
-	for _, w := range tui.WrapText(s, max(r.W, 1)) {
+	for _, w := range wrapped(s, max(r.W, 1)) {
 		r.Text(0, y, w, fg, bg, terminal.AttrNone)
 		y++
 	}
@@ -1792,20 +2211,28 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 		items = append(items, n)
 	}
 	items = append(items, ripPlus)
-	const x0, lead = 7, 2 // the cursor's mark and a blank before an item
+	const x0, lead = 7, 2                     // the cursor's mark and a blank before an item
+	for i, it := range items[:len(items)-1] { // a long name leaves the row to the others too
+		items[i] = fitName(it, max((r.W-x0)/2, 12))
+	}
 	first, used := 0, 0
 	for i := 0; i <= at; i++ {
-		used += lead + tui.RuneLen(items[i]) + 1
+		used += lead + columns(items[i]) + 1
 	}
 	for ; first < at && used > r.W-x0; first++ {
-		used -= lead + tui.RuneLen(items[first]) + 1
+		used -= lead + columns(items[first]) + 1
 	}
 	if first > 0 {
 		r.Text(x0-1, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
 	}
 	x := x0
 	for i := first; i < len(items) && x+lead < r.W-1; i++ {
-		text := tui.Truncate(items[i], r.W-1-x-lead)
+		room := r.W - 1 - x - lead
+		if i != at && columns(items[i]) > room && room < 10 { // too little of a name to tell it by
+			r.Text(x+lead, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
+			return
+		}
+		text := fitEnd(items[i], room)
 		fg, bg, attr := th.HintFg, th.Bg, terminal.AttrNone
 		switch {
 		case i == at && !a.ripOpen:
@@ -1819,7 +2246,10 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 			r.Text(x, 0, "› ", th.Selected, bg, terminal.AttrBold)
 		}
 		r.Text(x+lead, 0, text, fg, bg, attr)
-		x += lead + tui.RuneLen(text) + 1
+		x += lead + columns(text) + 1
+		if i < len(items)-1 && x+lead >= r.W-1 { // more follow
+			r.Text(r.W-1, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
+		}
 	}
 }
 
@@ -1839,12 +2269,12 @@ func (a *tuiApp) renderRipNew(r tui.Region) {
 // name standing until it ends, and the keys that stop it and show the log
 func (a *tuiApp) renderRipBusy(r tui.Region) {
 	th := &a.theme
-	f := splitArgs(a.busy)
+	f := a.busyArgs
 	name, how, say := a.rv.name, "being ripped from ", "what it hears comes up here when it ends, and its patterns in Synth's list"
 	if f[0] == "live" {
 		how, say = "live from ", "its rows fill here as it is heard, a bar at a time, and its patterns go to Synth's list when it ends"
 	}
-	r.Text(1, 0, tui.Truncate(name+" · "+how+filepath.Base(f[1]), max(r.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
+	r.Text(1, 0, fitEnd(name+" · "+how+filepath.Base(f[1]), max(r.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
 	c := r.Sub(1, 1, r.W-2, r.H-1)
 	y := sayWrapped(c, 0, say, th.Fg, th.Bg)
 	if a.s.rips[name] != nil {
@@ -1869,7 +2299,7 @@ func (a *tuiApp) liveShown() *liveShow {
 func (a *tuiApp) renderRipLive(frame tui.Region, ls *liveShow) {
 	th := &a.theme
 	if ls.rp == nil {
-		frame.Text(1, 0, tui.Truncate(liveTitle(ls, max(frame.W-2, 1)), max(frame.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
+		frame.Text(1, 0, fitEnd(liveTitle(ls, max(frame.W-2, 1)), max(frame.W-2, 1)), th.HeaderFg, th.Bg, terminal.AttrBold)
 		c := frame.Sub(1, 1, frame.W-2, frame.H-1)
 		y := sayWrapped(c, 0, "no bar is frozen yet: the rows fill once the beat is heard, a bar at a time", th.Fg, th.Bg)
 		sayWrapped(c, y, "esc stops it, and nothing of it is kept · : shows the log", th.HintFg, th.Bg)
@@ -1946,19 +2376,19 @@ func (a *tuiApp) ripLine() (string, color.RGB) {
 	switch rp := a.s.rips[name]; {
 	case at == len(names):
 		return "enter picks a recording or a score to rip, in the files", th.Fg
-	case !a.ripOpen && rp == nil && a.s.hasRipRecord(name):
+	case !a.ripOpen && rp == nil && a.bringsBack(name):
 		return "enter brings back " + name + " from its record, as it was left", th.Fg
 	case !a.ripOpen && rp == nil:
-		return "enter goes into " + name + ", ripped in an earlier session: 0 there rips it again", th.Fg
+		return a.earlierRip(name), th.Fg
 	case !a.ripOpen:
 		return "enter goes into " + name + ", to hear it and correct it", th.Fg
 	case rp != nil:
 		return a.ripStackLine(rp)
 	}
 	if d, ok := a.s.songs.get(name); ok {
-		return fmt.Sprintf("song %s: %d bar(s), saved in the pattern document", name, len(d.Bars)), th.HintFg
+		return fmt.Sprintf("song %s, %s, is in the pattern document: p plays it", name, plural(len(d.Bars), "bar")), th.HintFg
 	}
-	return "no song: c compresses a rip of this session into one", th.HintFg
+	return a.ripWayBack() + " · esc goes back to the rips", th.HintFg
 }
 
 // ripStackLine is the line over the keys while they are in a rip: what Enter
@@ -1971,6 +2401,9 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	row := &rv.rows[rv.rowAt()]
 	bar := rv.barAt(rp.rip)
 	says := row.name + ": " + ripStageSays[row.name]
+	if row.name == rowYou && a.passesHere(rp) && a.s.lastPass(rv.name) {
+		says += " · ^Z takes the last back"
+	}
 	d, unsure := doubtAt(row.doubts, bar)
 	switch {
 	case rv.tap != nil:
@@ -2001,17 +2434,21 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 		if _, ok := a.s.songs.get(rv.name); ok {
 			return "enter goes to the song " + rv.name + " in Synth's list", th.Fg
 		}
+		if heardNothing(rp) {
+			return "no song: nothing was heard · 0 rips it again under other words", th.HintFg
+		}
 		return "no song yet: c compresses the rip into one", th.HintFg
 	case row.name == rowGrid:
 		return says, th.HintFg
 	case len(row.lanes) == 0:
 		return "nothing heard, as a quiet recording rips · 0 rips it again under other words", th.HintFg
 	}
-	if s := "enter draws " + row.name + " · " + ripStageSays[row.name]; tui.RuneLen(s) <= a.w-2 {
-		return s, th.Fg
-	}
-	return says, th.Fg
+	return "enter draws " + says, th.Fg
 }
+
+// passesHere is whether the rip was given a pass in this session, which undo can take
+// back: those its record brought back with it, it cannot
+func (a *tuiApp) passesHere(rp *ripped) bool { return len(rp.passes) > a.made.passes[rp] }
 
 func fileThere(p string) bool {
 	info, err := os.Stat(p)
@@ -2031,15 +2468,22 @@ func (a *tuiApp) ripBar() []keyHelp {
 	switch {
 	case at == len(names):
 		return []keyHelp{{"←→", "move"}, {"enter", "pick a file"}}
-	case !a.ripOpen && rp == nil:
+	case !a.ripOpen && (rp == nil || rp.x == nil && !a.s.songMade(a.rv.name)):
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, {"^O", "files"}}
 	case !a.ripOpen:
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, space, {"^O", "files"}}
 	case rp == nil:
-		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
+		var keys []keyHelp
+		if file := a.ripRecording(a.rv.name); file != "" && fileThere(file) {
+			keys = append(keys, keyHelp{"0", "rip it again"})
+		}
+		if a.s.songs.has(a.rv.name) {
+			keys = append(keys, keyHelp{"p", "play the song"}, keyHelp{"x", "export"})
+		}
+		return append(keys, keyHelp{"^O", "files"}, keyHelp{"^Z", "undo"})
 	}
 	if a.rv.tap != nil {
-		return []keyHelp{{"b", "tap"}, {"space", "again"}, {"enter", "keep"}, {"esc", "drop"}}
+		return []keyHelp{{"b", "tap"}, {"space", "again"}, {"enter", "keep"}}
 	}
 	// the stack's keys: Enter where the cursor's row opens, and t, which turns
 	// every row between the whole rip and the cursor
@@ -2047,35 +2491,50 @@ func (a *tuiApp) ripBar() []keyHelp {
 	if a.rv.here {
 		depth.what = "whole"
 	}
+	a.rv.layout(rp)
 	stack := []keyHelp{{"↑↓", "rows"}, {"enter", "open"}, depth}
-	if a.rv.open {
+	switch row := a.rv.rows[a.rv.rowAt()]; {
+	case a.rv.open:
 		stack = []keyHelp{{"↑↓", "lanes"}, depth}
+	case len(row.lanes) == 0 && row.name != rowPatterns && (row.name != rowSong || !a.s.songs.has(a.rv.name)):
+		stack = []keyHelp{{"↑↓", "rows"}, depth} // enter draws nothing of it
 	}
 	keys := []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}}
 	if rp.x == nil {
 		keys = []keyHelp{space, {"s n", "hear"}, {"6", "drums"}}
+		if !a.s.songMade(a.rv.name) { // nothing of it sounds before its song is made
+			keys = []keyHelp{{"c", "make its song"}, {"6", "drums"}}
+		}
 	}
 	again := keyHelp{"0", "again"}
-	if a.rv.layout(rp); len(a.rv.lanes) == 0 { // a rip that heard nothing: the way out first
-		keys = []keyHelp{space, again, keys[2], keys[1]}
+	if len(a.rv.lanes) == 0 { // a rip that heard nothing: the way out first
+		keys = []keyHelp{space, again, {"1-6", "correct"}, {"r", "hear"}}
 	}
-	if a.rv.layout(rp); !a.rv.open {
+	if !a.rv.open {
 		if _, ok := doubtAt(a.rv.rows[a.rv.rowAt()].doubts, a.rv.barAt(rp.rip)); ok {
 			keys = append([]keyHelp{{"y", "help it"}}, keys...)
 		}
 	}
-	if len(rp.passes) > 0 {
+	if a.passesHere(rp) {
 		keys = append(keys, keyHelp{"^Z", "undo"})
 	}
-	keys = append(append(keys, stack...), keyHelp{"c", "compress"}, keyHelp{"- =", "zoom"})
+	keys = append(keys, stack...)
+	if len(a.rv.lanes) > 0 && (rp.x != nil || a.s.songMade(a.rv.name)) {
+		keys = append(keys, keyHelp{"c", "compress"})
+	}
+	keys = append(keys, keyHelp{"- =", "zoom"})
 	if _, ok := a.s.songs.get(a.rv.name); ok {
 		keys = append(keys, keyHelp{"p", "song"})
 	}
-	if len(a.rv.lanes) > 0 {
-		keys = append(keys, again)
+	if len(a.rv.lanes) == 0 {
+		return keys
 	}
+	keys = append(keys, again)
 	if rp.x != nil {
-		keys = append(keys, keyHelp{"f", "fit"}, keyHelp{"F", "refine"})
+		keys = append(keys, keyHelp{"f", "fit"})
+	}
+	if rp.x != nil && a.s.songMade(a.rv.name) { // the song it refines
+		keys = append(keys, keyHelp{"F", "refine"})
 	}
 	return append(keys, keyHelp{"x", "export"})
 }
@@ -2095,7 +2554,7 @@ func (a *tuiApp) promptRip(file, text, againOf string) {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		return
 	}
-	label, hint := "rip "+tui.TruncateMiddle(filepath.Base(file), 20), ripSpec
+	label, hint := "rip "+filepath.Base(file), ripSpec
 	if length != "" {
 		label += " (" + length + ")"
 	}
@@ -2104,11 +2563,11 @@ func (a *tuiApp) promptRip(file, text, againOf string) {
 	}
 	switch {
 	case isMIDI(file):
-		hint = "name [bars] [nodrums] · a score's tempo, meter and lead are its own"
+		hint = "a score's tempo, meter and lead are its own · name [bars] [nodrums]"
 	case costs != "":
-		hint += " · " + costs
+		hint = costs + " · " + hint
 	}
-	a.askRip(label+" as: ", file, cmp.Or(text, a.s.freeRipName(wordOf(file))), againOf)
+	a.askRip(label+" as: ", hint, file, cmp.Or(text, a.s.freeRipName(ripWordOf(file))), againOf)
 	a.promptHint = hint
 }
 
@@ -2116,7 +2575,8 @@ func (a *tuiApp) promptRip(file, text, againOf string) {
 // it hears: a file gone since closes it, what else it refuses is said with the
 // line open again on what was typed, and in the place of patterns edited by
 // hand, or of no rip of this session, enter is asked once more.
-func (a *tuiApp) askRip(label, file, text, againOf string) {
+func (a *tuiApp) askRip(label, hint, file, text, againOf string) {
+	defer func() { a.promptBare = true }() // an empty line is refused in words, as any other rip takes no name of
 	a.openPrompt(label, text, func(typed string) {
 		if _, _, err := a.s.ripAbout(file); err != nil {
 			fmt.Fprintf(a.log, "error: %v\n", err)
@@ -2125,21 +2585,19 @@ func (a *tuiApp) askRip(label, file, text, againOf string) {
 		line, over, err := a.s.ripLineOf(file, typed, againOf)
 		if err != nil {
 			fmt.Fprintf(a.log, "error: %v\n", err)
-			a.askRip(label, file, typed, againOf)
+			a.askRip(label, hint, file, typed, againOf)
 			return
 		}
-		run := func(string) {
-			a.files.open = false
-			a.exec(line)
+		run := func() { a.exec(line) } // which leaves the files, where it is a rip that stands
+		back := func() {
+			a.askRip(label, hint, file, typed, againOf)
+			a.promptHint = hint
 		}
-		switch edited := a.s.ripEdited(over); {
-		case len(edited) > 0:
-			a.openPrompt(edited[0]+" was edited since the rip: enter rips over the edits, esc keeps them: ", typed, run)
-		case over != "" && a.s.rips[over] == nil && len(a.s.ripWrote(over)) > 0:
-			a.openPrompt(over+"'s patterns are of no rip of this session: enter rips in their place, esc keeps them: ", typed, run)
-		default:
-			run(typed)
+		if over != "" && a.s.rips[over] == nil && len(a.s.ripWrote(over)) > 0 {
+			a.ask(over+"'s patterns are of no rip of this session · enter rips in their place · esc keeps them", run, back)
+			return
 		}
+		a.overEdits(over, "rips", run, back)
 	})
 }
 
@@ -2170,7 +2628,7 @@ func (s *Session) ripAbout(file string) (length, costs string, err error) {
 	case err != nil:
 		return "", "", fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples)", base, err)
 	case sec < 4:
-		return "", "", fmt.Errorf("%s is %s long: a rip needs four seconds or more", base, stamp(sec))
+		return "", "", fmt.Errorf("%s is %s long: a rip needs four seconds or more", base, stamp(math.Floor(sec*100)/100))
 	}
 	length = clock(sec)
 	if sec > ripMostSeconds {
@@ -2191,7 +2649,11 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 	if end < len(typed) { // a '#' no quote holds starts no comment here: its word is read as typed
 		f = strings.Fields(typed)
 	}
-	if len(f) == 0 {
+	open := strings.HasPrefix(typed, `"`) || strings.Contains(typed, ` "`) // one in a word is the word's
+	switch {
+	case open && strings.Count(typed, `"`)%2 == 1:
+		return "", "", fmt.Errorf("%s: a quote opens and none closes it", typed)
+	case len(f) == 0 || f[0] == "":
 		return "", "", errors.New("a rip needs a name: its patterns are <name>_beat_1 and on")
 	}
 	name := f[0]
@@ -2199,6 +2661,9 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 		return "", "", err
 	}
 	if len(name) > maxRipName {
+		if utf8.RuneCountInString(name) < len(name) { // counted in bytes, which a reader does not see
+			return "", "", fmt.Errorf("a name is %d bytes at most, and a letter past a to z takes two or more: %q takes %d", maxRipName, name, len(name))
+		}
 		return "", "", fmt.Errorf("%q: at most %d characters, so the names of its voices fit", name, maxRipName)
 	}
 	o, err := readRipWords(file, f[1:])
@@ -2211,12 +2676,14 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 		over = name
 	case s.ripNameFree(name) != nil || s.songs.has(name):
 		return "", "", fmt.Errorf("%q is taken: %s is free, or add again to rip in its place", name, s.freeRipName(name))
+	case s.has(name): // its song would share the name, and del would take the other
+		return "", "", fmt.Errorf("%q is the name of another entry of the documents: %s is free", name, s.freeRipName(name))
 	}
 	return strings.TrimSpace("rip " + quotePath(file) + " " + name + " " + strings.Join(o.words(), " ")), over, nil
 }
 
 // freeRipName is base, cut to a rip name's length, or the first of base_2,
-// base_3 … that no rip, earlier rip's patterns or song holds
+// base_3 … that no rip, earlier rip's patterns or other entry holds
 func (s *Session) freeRipName(base string) string {
 	for i := 1; ; i++ {
 		n := cutTo(base, maxRipName)
@@ -2224,7 +2691,7 @@ func (s *Session) freeRipName(base string) string {
 			suf := "_" + strconv.Itoa(i)
 			n = cutTo(base, maxRipName-len(suf)) + suf
 		}
-		if s.ripNameFree(n) == nil && !s.songs.has(n) {
+		if s.ripNameFree(n) == nil && !s.has(n) {
 			return n
 		}
 	}
@@ -2255,25 +2722,31 @@ var maxRipName = func() int {
 // minutes; the rest is left unheard
 const ripMostSeconds = 20 * 60
 
-// wavHead reads what a WAV's header says without its samples: its rate and its
-// seconds, refused where ReadWAV would refuse the header
+// wavHead is a WAV's rate and its seconds, as wavForm reads them
 func wavHead(path string) (rate int, seconds float64, err error) {
+	rate, _, seconds, err = wavForm(path)
+	return rate, seconds, err
+}
+
+// wavForm reads what a WAV's header says without its samples: its rate, its channels
+// and its seconds, refused where ReadWAV would refuse the header
+func wavForm(path string) (rate, channels int, seconds float64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	size := info.Size()
 	var head [12]byte
 	if _, err := f.ReadAt(head[:], 0); err != nil || string(head[0:4]) != "RIFF" || string(head[8:12]) != "WAVE" {
-		return 0, 0, errors.New("wav: not a RIFF WAVE stream")
+		return 0, 0, 0, errors.New("wav: not a RIFF WAVE stream")
 	}
 	le16 := func(b []byte) int { return int(b[0]) | int(b[1])<<8 }
-	format, channels, bits, data := 0, 0, 0, int64(-1)
+	format, bits, data := 0, 0, int64(-1)
 	for off := int64(12); off+8 <= size; {
 		var ch [8]byte
 		if _, err := f.ReadAt(ch[:], off); err != nil {
@@ -2284,11 +2757,11 @@ func wavHead(path string) (rate int, seconds float64, err error) {
 		switch string(ch[:4]) {
 		case "fmt ":
 			if n < 16 {
-				return 0, 0, errors.New("wav: short fmt chunk")
+				return 0, 0, 0, errors.New("wav: short fmt chunk")
 			}
 			b := make([]byte, min(n, 26))
 			if _, err := f.ReadAt(b, off+8); err != nil {
-				return 0, 0, err
+				return 0, 0, 0, err
 			}
 			format, channels = le16(b), le16(b[2:])
 			rate, bits = le16(b[4:])|le16(b[6:])<<16, le16(b[14:])
@@ -2301,12 +2774,12 @@ func wavHead(path string) (rate int, seconds float64, err error) {
 		off += 8 + n + n&1
 	}
 	if data < 0 || channels < 1 || channels > 32 || rate < 8000 || rate > 192000 {
-		return 0, 0, fmt.Errorf("wav: no data, %d channels or %d Hz", channels, rate)
+		return 0, 0, 0, fmt.Errorf("wav: no data, %d channels or %d Hz", channels, rate)
 	}
 	if !(format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32) || format == 3 && (bits == 32 || bits == 64)) {
-		return 0, 0, fmt.Errorf("wav: format %d at %d bits is not PCM or float", format, bits)
+		return 0, 0, 0, fmt.Errorf("wav: format %d at %d bits is not PCM or float", format, bits)
 	}
-	return rate, float64(data/int64(bits/8*channels)) / float64(rate), nil
+	return rate, channels, float64(data/int64(bits/8*channels)) / float64(rate), nil
 }
 
 // youLine is the row of the listener's passes: how many, and each in its span

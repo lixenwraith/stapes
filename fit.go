@@ -193,10 +193,18 @@ func cmdNotes(s *Session, a []string) error {
 		if err != nil {
 			return err
 		}
-		x, on, err := set.sampledRip(r, float64(len(rp.x))/float64(max(rp.rate, 1)))
-		if err != nil {
-			return err
+		type played struct {
+			x  []float64
+			on string
 		}
+		p, err := apart(s, func() (played, error) {
+			x, on, err := set.sampledRip(r, float64(len(rp.x))/float64(max(rp.rate, 1)))
+			return played{x, on}, err
+		})
+		if err != nil {
+			return stoppedAs("notes", err, "nothing written")
+		}
+		x, on := p.x, p.on
 		f, err := os.Create(s.path(a[1]))
 		if err != nil {
 			return err
@@ -233,7 +241,7 @@ func cmdNotes(s *Session, a []string) error {
 	if rp.x != nil {
 		var err error
 		if snd, err = s.soundOf(rp); err != nil {
-			return err
+			return stoppedAs("notes", err, "none listed")
 		}
 	}
 	support := func(n audio.RipNote) string {
@@ -1275,9 +1283,15 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 	var rows []fitRow
 	var taken, kept int
 	var failed []string
+	stood := func(n int) error {
+		return stoppedAs("fits", errStopped, fmt.Sprintf("the rows of %s stand in %s, and the same line goes on after them", plural(n, "loop"), dir))
+	}
 	for i, l := range loops {
 		if parts > 0 && i%parts != part {
 			continue
+		}
+		if s.stopped() != nil {
+			return stood(taken)
 		}
 		recording, err := os.ReadFile(l.at(l.wav))
 		if err != nil {
@@ -1311,7 +1325,11 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 				}
 				sc.presentVoices(o.notes)
 			} else {
-				r, err := s.ripper().Samples(x, rate)
+				ripper := s.ripper()
+				r, err := apart(s, func() (*audio.Rip, error) { return ripper.Samples(x, rate) })
+				if errors.Is(err, errStopped) {
+					return stood(taken)
+				}
 				if err != nil {
 					failed = append(failed, fmt.Sprintf("%s: %v", l.wav, err))
 					continue
@@ -1322,6 +1340,9 @@ func (s *Session) fits(dir, from string, o fitOptions, part, parts int, given bo
 				sc = s.ripScene(x, rate, r, o)
 			}
 			loop = s.fitRows(strings.TrimSuffix(l.wav, ".wav"), sc, lines, lab, corpus, o)
+			if s.stopped() != nil { // the loop in hand is fitted in part: its rows are not written
+				return stood(taken)
+			}
 			if err := whole(file, loop); err != nil {
 				return err
 			}

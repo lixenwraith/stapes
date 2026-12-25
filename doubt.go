@@ -98,11 +98,20 @@ func unsurePlayer(n audio.RipNote) bool {
 // playerDoubts are the bars where the rip is unsure who plays its notes over
 // the bass, where it has two lines or more to give them to
 func playerDoubts(r *audio.Rip) []ripDoubt {
-	if len(r.Lines) < 2 || len(r.Bars) == 0 {
+	if len(r.Lines) < 2 {
 		return nil
 	}
+	unsure, all := playerNotes(r)
+	return runsOf(doubtPlayer, len(r.Bars), 1, func(b int) bool {
+		return unsure[b] >= playerDoubtNotes && float64(unsure[b]) >= playerDoubtShare*float64(all[b])
+	})
+}
+
+// playerNotes counts each bar's notes over the bass, and those of them the front
+// end heard and named no player of surely
+func playerNotes(r *audio.Rip) (unsure, all []int) {
 	x := axisOf(r)
-	unsure, all := make([]int, len(r.Bars)), make([]int, len(r.Bars))
+	unsure, all = make([]int, len(r.Bars)), make([]int, len(r.Bars))
 	for _, n := range r.Notes {
 		if n.Bass || n.Further || n.Line < 0 {
 			continue
@@ -114,34 +123,52 @@ func playerDoubts(r *audio.Rip) []ripDoubt {
 			}
 		}
 	}
-	return runsOf(doubtPlayer, len(r.Bars), 1, func(b int) bool {
-		return unsure[b] >= playerDoubtNotes && float64(unsure[b]) >= playerDoubtShare*float64(all[b])
-	})
+	return unsure, all
 }
 
-// beatDoubts are the spans of bars, beatDoubtBars at a time, where the rip's
-// beats and its strong onsets disagree. A strong onset is a strike of no pitch
-// as the front end timed it, a drum's or none's, or the start of a note at the
-// rip's median velocity or over that does not glide: a soft note, a grace note
-// or a slide's start may lie off the steps in a steady take, a struck drum or
-// an accent seldom does. Each onset is a phase on the steps of the beats, and a
-// front end that reads onsets early or late throughout reads them all at one
-// phase, the rip's own, which a span is held to: a span is in doubt where its
-// onsets hold to a phase of their own, beatPhaseOff of a step or more from the
-// rip's, as a beat misplaced there would, or to no phase at all, as onsets on
-// no grid would.
+// beatDoubts are the spans of bars, beatDoubtBars at a time, where the rip's beats and
+// its strong onsets disagree (beatOnsets): where the onsets hold to a phase of their own,
+// beatPhaseOff of a step or more from the rip's, as a beat misplaced there would, or to
+// none, as onsets on no grid would. The rip's own is the phase of all its onsets, so a
+// front end that reads them early or late throughout puts no span in doubt.
 func beatDoubts(r *audio.Rip) []ripDoubt {
 	if len(r.Beats) < 2 || len(r.Bars) < beatDoubtBars {
 		return nil
 	}
+	bars, all := beatOnsets(r)
+	if all.n < beatDoubtOnsets*len(r.Bars) || all.held() < beatPhaseRip {
+		return nil // too few onsets, or none on one phase, to hold a span to
+	}
+	var out []ripDoubt
+	for b := 0; b+beatDoubtBars <= len(r.Bars); b += beatDoubtBars {
+		span := phaseOf(bars[b : b+beatDoubtBars])
+		if span.n < beatDoubtOnsets*beatDoubtBars {
+			continue
+		}
+		if span.held() < beatPhaseNone || span.held() >= beatPhaseHeld && span.off(all) >= beatPhaseOff {
+			if n := len(out); n > 0 && out[n-1].to == b {
+				out[n-1].to = b + beatDoubtBars
+			} else {
+				out = append(out, ripDoubt{what: doubtBeat, from: b, to: b + beatDoubtBars})
+			}
+		}
+	}
+	return out
+}
+
+// beatOnsets sums a rip's strong onsets as phases on the steps of its beats, a
+// bar's each and the whole rip's: a strike of no pitch as the front end timed
+// it, a drum's or none's, or the start of a note at the rip's median velocity or
+// over that does not glide, since a soft note, a grace note or a slide's start
+// may lie off the steps in a steady take.
+func beatOnsets(r *audio.Rip) (bars []onsetPhase, all onsetPhase) {
 	x := axisOf(r)
 	vels := make([]float64, 0, len(r.Notes))
 	for _, n := range r.Notes {
 		vels = append(vels, n.Vel)
 	}
 	loud := median(vels)
-	var all onsetPhase
-	bars := make([]onsetPhase, len(r.Bars))
+	bars = make([]onsetPhase, len(r.Bars))
 	onset := func(t float64) {
 		if b := ripBarOf(r, x, t); b >= 0 {
 			bars[b].add(x.step(t))
@@ -156,29 +183,7 @@ func beatDoubts(r *audio.Rip) []ripDoubt {
 	for _, h := range r.Struck {
 		onset(h.Start)
 	}
-	if all.n < beatDoubtOnsets*len(r.Bars) || all.held() < beatPhaseRip {
-		return nil // too few onsets, or none on one phase, to hold a span to
-	}
-	at := all.at()
-	var out []ripDoubt
-	for b := 0; b+beatDoubtBars <= len(r.Bars); b += beatDoubtBars {
-		var span onsetPhase
-		for _, p := range bars[b : b+beatDoubtBars] {
-			span.sin, span.cos, span.n = span.sin+p.sin, span.cos+p.cos, span.n+p.n
-		}
-		if span.n < beatDoubtOnsets*beatDoubtBars {
-			continue
-		}
-		off := math.Abs(math.Remainder(span.at()-at, 1))
-		if span.held() < beatPhaseNone || span.held() >= beatPhaseHeld && off >= beatPhaseOff {
-			if n := len(out); n > 0 && out[n-1].to == b {
-				out[n-1].to = b + beatDoubtBars
-			} else {
-				out = append(out, ripDoubt{what: doubtBeat, from: b, to: b + beatDoubtBars})
-			}
-		}
-	}
-	return out
+	return bars, all
 }
 
 // onsetPhase sums onsets as phases on the steps of the beats, a step a turn
@@ -203,6 +208,18 @@ func (p onsetPhase) held() float64 {
 
 // at is the phase they hold to, in steps, from -0.5 to 0.5
 func (p onsetPhase) at() float64 { return math.Atan2(p.sin, p.cos) / (2 * math.Pi) }
+
+// off is how far their phase lies from q's, in steps, up to half of one
+func (p onsetPhase) off(q onsetPhase) float64 { return math.Abs(math.Remainder(p.at()-q.at(), 1)) }
+
+// phaseOf is the onsets of several bars together
+func phaseOf(bars []onsetPhase) onsetPhase {
+	var p onsetPhase
+	for _, b := range bars {
+		p.sin, p.cos, p.n = p.sin+b.sin, p.cos+b.cos, p.n+b.n
+	}
+	return p
+}
 
 // runsOf is each run of bars of n that doubt holds over, least bars long
 func runsOf(what string, n, least int, doubt func(b int) bool) []ripDoubt {
@@ -250,4 +267,66 @@ func doubtMark(ds []ripDoubt, bar int) string {
 		mark += fmt.Sprintf(" +%d", len(ds)-1)
 	}
 	return mark
+}
+
+// cmdDoubts says a rip's doubts, a line a span as the screen marks it with a ?,
+// each with its seconds and how sure the rip is there, and with all every span
+// measured, those in doubt marked
+func cmdDoubts(s *Session, a []string) error {
+	name := a[0]
+	every := len(a) > 1
+	if every && a[1] != "all" {
+		return fmt.Errorf("doubts: %q: want all, for every span measured", a[1])
+	}
+	rp := s.rips[name]
+	switch {
+	case rp == nil:
+		return fmt.Errorf("doubts: no rip of this session is named %q", name)
+	case rp.x == nil:
+		return fmt.Errorf("doubts: %s is a score, given and not heard: it doubts nothing", name)
+	}
+	r := rp.rip
+	sum := func(ns []int) (n int) {
+		for _, v := range ns {
+			n += v
+		}
+		return n
+	}
+	unsure, notes := playerNotes(r)
+	bars, whole := beatOnsets(r)
+	doubts := ripDoubts(rp)
+	spans := doubts
+	if every {
+		spans = nil
+		for b := range r.Bars {
+			if len(r.Lines) > 1 && notes[b] > 0 {
+				spans = append(spans, ripDoubt{what: doubtPlayer, from: b, to: b + 1})
+			}
+		}
+		for b := 0; b+beatDoubtBars <= len(r.Bars); b += beatDoubtBars {
+			if phaseOf(bars[b:b+beatDoubtBars]).n > 0 {
+				spans = append(spans, ripDoubt{what: doubtBeat, from: b, to: b + beatDoubtBars})
+			}
+		}
+	}
+	fmt.Fprintf(s.out, "%s: %s in doubt over %s; %s over the bass on %s, %d of no sure player; %s hold at %.2f to one phase\n", name, plural(len(doubts), "span"),
+		plural(len(r.Bars), "bar"), plural(sum(notes), "note"), plural(len(r.Lines), "line"), sum(unsure), plural(whole.n, "onset"), whole.held())
+	x, steps := axisOf(r), float64(r.Meter.Steps())
+	for _, d := range spans {
+		mark := ""
+		if every && slices.ContainsFunc(doubts, func(q ripDoubt) bool { return q.what == d.what && q.from < d.to && d.from < q.to }) {
+			mark = " ?"
+		}
+		from, to := x.at(float64(d.from)*steps), x.at(float64(d.to)*steps)
+		fmt.Fprintf(s.out, "%-6s bars %d to %d, %.3fs to %.3fs, ", d.what, d.from+1, d.to, from, to)
+		if d.what == doubtPlayer {
+			u, n := sum(unsure[d.from:d.to]), sum(notes[d.from:d.to])
+			fmt.Fprintf(s.out, "sure %.2f: %d of %s of no sure player%s\n", 1-float64(u)/float64(max(n, 1)), u, plural(n, "note"), mark)
+			continue
+		}
+		p := phaseOf(bars[d.from:d.to])
+		fmt.Fprintf(s.out, "sure %.2f: %s hold at %.2f to a phase %.2f of a step off the rip's%s\n",
+			max(p.held()*math.Cos(2*math.Pi*p.off(whole)), 0), plural(p.n, "onset"), p.held(), p.off(whole), mark)
+	}
+	return nil
 }

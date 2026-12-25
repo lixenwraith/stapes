@@ -9,6 +9,7 @@ package stapes
 import (
 	"cmp"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -36,6 +37,16 @@ type LogBuffer struct {
 }
 
 func NewLogBuffer(max int) *LogBuffer { return &LogBuffer{max: max} }
+
+// logLines is the least a screen's log keeps: a transcript of some minutes whole
+const logLines = 5000
+
+// keep has the buffer hold n lines at least
+func (l *LogBuffer) keep(n int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.max = max(l.max, n)
+}
 
 // Lines is what the buffer holds, for a host whose screen never opened
 func (l *LogBuffer) Lines() []string {
@@ -108,6 +119,11 @@ type listRow struct {
 // patterns those no song plays, then each song, its patterns under it while it
 // is open
 func (a *tuiApp) listRows() []listRow {
+	return a.rowsOf(func(song string) bool { return a.songOpen[song] })
+}
+
+// rowsOf are the list's rows with the patterns shown of each song open says
+func (a *tuiApp) rowsOf(open func(song string) bool) []listRow {
 	names := a.kindNames()
 	rows := make([]listRow, 0, len(names)+len(a.s.songs.order))
 	sung := map[string]bool{}
@@ -128,7 +144,7 @@ func (a *tuiApp) listRows() []listRow {
 	}
 	for _, song := range a.s.songs.order {
 		rows = append(rows, listRow{name: song, song: true})
-		if a.songOpen[song] {
+		if open(song) {
 			for _, p := range a.songPatterns(song) {
 				rows = append(rows, listRow{name: p, in: true})
 			}
@@ -170,17 +186,41 @@ func (a *tuiApp) selName() string {
 	return row.name
 }
 
-// addressableSel is the selection when the command grammar can name it
+// addressableSel is the selection when a command can name it
 func (a *tuiApp) addressableSel() (string, bool) {
-	n := a.selName()
-	if n == "" {
+	row, ok := a.selRow()
+	if !ok {
 		return "", false
 	}
-	if !addressable(n) {
-		fmt.Fprintf(a.log, "%q: not addressable (space/dot/# in name)\n", n)
+	if why := a.unnamable(row); why != "" {
+		fmt.Fprintf(a.log, "error: %s\n", why)
 		return "", false
 	}
-	return n, true
+	return row.name, true
+}
+
+// unnamable is why no key works on an entry, "" for one a command can name: a loaded
+// file may hold a name no line can say, or one a line takes for an entry of another
+// kind, as sounds and voices are looked up before patterns
+func (a *tuiApp) unnamable(row listRow) string {
+	n, other := row.name, ""
+	switch {
+	case !addressable(n):
+		return fmt.Sprintf("%q takes no key: a name with a blank, a dot or a # · rename it in its file", n)
+	case !slices.Equal(splitArgs(n), []string{n}):
+		return n + " takes no key: a command's line reads the \" in it as its own · rename it in its file"
+	case n == "all" || n == "-":
+		return fmt.Sprintf("%q takes no key: to a command it is every entry, or none · rename it in its file", n)
+	case row.song:
+	case a.kind != kindSound && a.s.sounds.has(n):
+		other = "sound"
+	case a.kind == kindPattern && a.s.voices.has(n):
+		other = "voice"
+	}
+	if other == "" {
+		return ""
+	}
+	return fmt.Sprintf("%s takes no key: a %s has the name too, and a line means that · rename one in its file", n, other)
 }
 
 // addressable rejects names the command grammar cannot express. Creation
@@ -323,13 +363,13 @@ func (a *tuiApp) emitField(name, key string, fv reflect.Value, segs []string, de
 			}
 		}
 	default:
-		lst := st
-		if !unset && omitEmpty && fv.IsZero() {
-			lst.Fg = a.theme.HintFg // serialization would omit it: default
+		lst, val := st, "= "+formatLeaf(fv)
+		if omitEmpty && fv.IsZero() { // a save omits it, and what reads it takes its own default
+			lst.Fg, val = a.theme.HintFg, val+" (unset)"
 		}
 		a.nodes = append(a.nodes, tui.TreeNode{
 			Key: full, Label: key, Depth: depth,
-			Style: lst, Suffix: "= " + formatLeaf(fv), SuffixStyle: sufSt,
+			Style: lst, Suffix: val, SuffixStyle: sufSt,
 			Data: &nodeMeta{segs: segs, leaf: true, ro: depth == 0 && key == "name"},
 		})
 	}
@@ -428,12 +468,12 @@ func (a *tuiApp) render() {
 	// found stays and only what reads nothing of the session is drawn again
 	if a.busy != "" {
 		a.drawBusy(w, h)
-		a.term.Flush(a.cells, w, h)
+		a.flush(w, h)
 		return
 	}
 	a.sig = a.engineSig()
 	a.draw(w, h)
-	a.term.Flush(a.cells, w, h)
+	a.flush(w, h)
 }
 
 // drawNow lays the frame out as the session stands, before a long verb takes
@@ -489,14 +529,17 @@ func (a *tuiApp) renderTooSmall(r tui.Region) {
 	}
 	var ls []line
 	add := func(s string, fg color.RGB) {
-		for _, w := range tui.WrapText(s, max(r.W-2, 1)) {
+		for _, w := range wrapped(s, max(r.W-2, 1)) {
 			ls = append(ls, line{w, fg})
 		}
 	}
 	add(fmt.Sprintf("stapes needs a terminal of at least %d×%d", minW, minH), a.theme.Warning)
 	add(fmt.Sprintf("this one is %d×%d", a.w, a.h), a.theme.Fg)
-	if a.quitArmed {
-		add("unsaved changes: ^Q again discards them", a.theme.Warning)
+	if a.busy != "" {
+		add(a.busyArgs[0]+" runs on meanwhile", a.theme.Fg)
+	}
+	if q, _, _ := strings.Cut(a.quitAsk, " · "); a.quitArmed { // what else it offers is of a screen that takes keys
+		add(q, a.theme.Warning)
 	} else {
 		add("enlarge it to go on, or ^Q to quit", a.theme.HintFg)
 	}
@@ -587,20 +630,18 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 			fg, attr = th.HeaderFg, terminal.AttrBold
 		}
 		r.Text(x, 0, tab, fg, th.Bg, attr)
-		x += tui.RuneLen(tab)
+		x += columns(tab)
 	}
+	a.listCursor[a.kind] = min(max(a.listCursor[a.kind], 0), max(len(a.listRows())-1, 0)) // which the mix goes by
 	rest := r.Sub(0, 1, r.W, r.H-1)
-	var docs []string
-	if a.s.patsModified() {
-		docs = append(docs, "patterns")
-	}
-	if a.s.soundsModified() {
-		docs = append(docs, "sounds")
-	}
-	if len(docs) > 0 {
+	if docs := a.unsaved(); len(docs) > 0 {
 		var last tui.Region
 		last, rest = tui.Dock(rest, tui.SideBottom, 1)
-		last.Text(1, 0, tui.Truncate("● unsaved "+strings.Join(docs, " and ")+" · ^S saves", last.W-2), th.Warning, th.Bg, terminal.AttrNone)
+		say := "● unsaved " + strings.Join(docs, " and ")
+		if a.mode == modeNormal {
+			say += " · ^S saves"
+		}
+		last.Text(1, 0, fitEnd(say, last.W-2), th.Warning, th.Bg, terminal.AttrNone)
 	}
 	in := a.focus == focusFields
 	switch {
@@ -609,6 +650,9 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 		return
 	case in && r.W < wideW:
 		a.renderFields(rest.Sub(1, 0, rest.W-2, rest.H))
+		return
+	case a.focus == focusMix && r.W < wideW:
+		a.renderMix(rest.Sub(0, 0, rest.W-1, rest.H), 0)
 		return
 	case r.W < wideW:
 		if a.kind == kindPattern { // the heads, the entries or the word that there are none, a blank row
@@ -619,12 +663,11 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 	}
 	listR, sideR := tui.Dock(rest, tui.SideLeft, min(max(r.W*2/5, 30), 52)-2)
 	a.renderList(listR)
-	side := sideR.Sub(1, 0, sideR.W-1, sideR.H)
-	if in || a.kind != kindPattern && a.selName() != "" {
-		a.renderFields(side)
+	if in || a.kind != kindPattern && a.selName() != "" && a.focus != focusMix {
+		a.renderFields(sideR.Sub(1, 0, sideR.W-1, sideR.H))
 		return
 	}
-	a.renderMix(side, a.mixFrom())
+	a.renderMix(sideR, a.mixFrom())
 }
 
 // column is one fixed-width field of a list row after the name
@@ -661,16 +704,28 @@ func (a *tuiApp) renderList(r tui.Region) {
 	for i, row := range rows {
 		items[i] = a.listItem(row, nameW, cols)
 	}
-	c := min(max(a.listCursor[a.kind], 0), len(items)-1)
-	a.listCursor[a.kind] = c
+	c := a.listCursor[a.kind]
 	a.listPageH = list.H
 	a.listScroll[a.kind] = tui.AdjustScroll(c, a.listScroll[a.kind], list.H, len(items))
+	top := a.listScroll[a.kind]
 	cur := th.FocusBg
-	if a.focus == focusMain {
+	switch a.focus {
+	case focusMix: // which has the one cursor
+		c = -1
+	case focusMain:
 		cur = th.CursorBg
 	}
-	list.List(items, c, a.listScroll[a.kind], tui.ListOpts{Idle: a.focus != focusMain, Theme: th.widgets()})
-	list.Cell(0, c-a.listScroll[a.kind], '›', th.Selected, cur, terminal.AttrBold)
+	list.List(items, c, top, tui.ListOpts{Idle: a.focus != focusMain, Theme: th.widgets()})
+	for y, row := range rows[top:min(top+list.H, len(rows))] {
+		bg := th.Bg
+		if top+y == c {
+			bg = cur
+			list.Cell(0, y, '›', th.Selected, cur, terminal.AttrBold)
+		}
+		if a.kind == kindPattern && !row.song && a.s.pats.isDirty(row.name) && a.slotOf(row.name) >= 0 { // its slot's number has the star's place
+			list.Cell(items[top+y].Indent+1, y, '*', th.Warning, bg, terminal.AttrNone)
+		}
+	}
 }
 
 // listItem is a row as the list draws it: a song under the mark of whether it is
@@ -681,14 +736,7 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 	n := row.name
 	it := tui.ListItem{Indent: 1, TextStyle: tui.Style{Fg: th.Fg}}
 	if row.song {
-		d, _ := a.s.songs.get(n)
-		it.Icon, it.IconStyle = '▶', tui.Style{Fg: th.HintFg}
-		if a.songOpen[n] {
-			it.Icon = '▼'
-		}
-		it.Text = n + "   song · " + plural(len(d.Bars), "bar")
-		it.TextStyle = tui.Style{Fg: th.HeaderFg, Attr: terminal.AttrBold}
-		return it
+		return a.songItem(n, nameW+colsWidth(cols))
 	}
 	if row.in {
 		it.Indent, nameW = 3, nameW-2
@@ -739,17 +787,54 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 		if dirty {
 			it.Icon, it.IconStyle = '*', tui.Style{Fg: th.Warning}
 		}
-		if id := audio.PatternIDByName(n); id != audio.PatternSilence {
-			if si := a.slotOf(id); si >= 0 {
-				it.Icon, it.IconStyle = rune('0'+si), tui.Style{Fg: th.Selected}
-				if dirty {
-					it.IconStyle.Fg = th.Warning
-				}
+		if si := a.slotOf(n); si >= 0 {
+			it.Icon, it.IconStyle = rune('0'+si), tui.Style{Fg: th.Selected}
+			if a.sig.muted[si] { // silent, as the mix draws it
+				it.Icon, it.IconStyle.Fg = '×', th.Unselected
+			}
+			if dirty {
+				it.IconStyle.Fg = th.Warning
 			}
 		}
 	}
 	it.Text = rowText(n, nameW, cols, field)
 	return it
+}
+
+// songItem is a song's row: whether its patterns are shown under it, and its bars
+func (a *tuiApp) songItem(n string, nameW int) tui.ListItem {
+	th := &a.theme
+	d, _ := a.s.songs.get(n)
+	it := tui.ListItem{Indent: 1, Icon: '▶', IconStyle: tui.Style{Fg: th.HintFg}, TextStyle: tui.Style{Fg: th.HeaderFg, Attr: terminal.AttrBold}}
+	if a.songOpen[n] {
+		it.Icon = '▼'
+	}
+	bars := " song · " + plural(len(d.Bars), "bar")
+	it.Text = fitName(n, max(nameW-columns(bars), 8)) + bars
+	return it
+}
+
+// unapplied is whether the list's entry has an edit the registry lacks
+func (a *tuiApp) unapplied(n string) bool {
+	switch a.kind {
+	case kindSound:
+		return a.s.sounds.isDirty(n)
+	case kindVoice:
+		return a.s.voices.isDirty(n)
+	}
+	return a.s.pats.isDirty(n)
+}
+
+// registered is whether the list's entry n was ever applied, so that the registry
+// holds a copy of it
+func (a *tuiApp) registered(n string) bool {
+	switch a.kind {
+	case kindSound:
+		return audio.SoundDefByName(n) != nil
+	case kindVoice:
+		return audio.VoiceDefByName(n) != nil
+	}
+	return audio.PatternIDByName(n) != audio.PatternSilence
 }
 
 func colsWidth(cols []column) int {
@@ -763,10 +848,10 @@ func colsWidth(cols []column) int {
 // rowText lays a name and its columns out at fixed widths, the columns right-aligned
 func rowText(name string, nameW int, cols []column, field func(column) string) string {
 	var b strings.Builder
-	b.WriteString(tui.PadRight(tui.Truncate(name, nameW), nameW))
+	b.WriteString(tui.PadRight(fitName(name, nameW), nameW))
 	for _, c := range cols {
 		b.WriteByte(' ')
-		b.WriteString(tui.PadLeft(tui.Truncate(field(c), c.w), c.w))
+		b.WriteString(tui.PadLeft(fitEnd(field(c), c.w), c.w))
 	}
 	return b.String()
 }
@@ -776,11 +861,13 @@ var slotRoles = [audio.MusicSlots]string{"rhythm", "melody", "fill", "bass"}
 
 // renderMix shows what each slot sounds on one timeline, under a line that says
 // whether the mix plays: as many bars of the sequencer's four-bar cycle as fit,
-// around the playhead. It is always drawn and takes no keys. Its rows, each
-// slot's title and tracks, part the slots by a blank row where they fit, and
-// else start at the title that leaves slot from whole on screen.
+// around the playhead. Its rows, each slot's title and tracks, part the slots by a
+// blank row where they fit, and else start at the title that leaves slot from whole on
+// screen, or where the keys are in it follow its cursor, those out of view counted.
 func (a *tuiApp) renderMix(r tui.Region, from int) {
 	th := &a.theme
+	margin := r.Sub(0, 1, 1, r.H-1) // the cursor's mark, the titles taking their whole column
+	r = r.Sub(1, 0, r.W-1, r.H)
 	if r.H < 2 || r.W < mixLabW+4 {
 		return
 	}
@@ -790,17 +877,25 @@ func (a *tuiApp) renderMix(r tui.Region, from int) {
 		state = "waits while " + al.name + " plays alone"
 	case al != nil:
 		state = al.name + " plays alone"
+	case a.sig.musicMuted:
+		state = "muted, :mute none lets it sound"
 	case a.sig.running:
 		state = "playing"
 	}
-	r.Text(0, 0, "the mix", th.HeaderFg, th.Bg, terminal.AttrBold)
-	r.Text(8, 0, tui.Truncate("· "+state, r.W-8), th.HintFg, th.Bg, terminal.AttrNone)
+	if a.view == viewList && a.focus == focusMain {
+		state += " · x for its keys"
+	}
 	body := r.Sub(0, 1, r.W, r.H-1)
-	rows := a.mixRows()
+	rows, at := a.mixOn()
 	top, spare := 0, 0
-	if len(rows) <= body.H {
+	in := a.view == viewList && a.focus == focusMix
+	switch {
+	case len(rows) <= body.H:
 		spare = min((body.H-len(rows))/audio.MusicSlots, 1)
-	} else {
+	case in:
+		a.mixTop = tui.AdjustScroll(at, a.mixTop, body.H, len(rows))
+		top = a.mixTop
+	default:
 		// From the first slot's title that leaves the slot wanted whole on screen
 		end := len(rows)
 		if from+1 < audio.MusicSlots {
@@ -810,12 +905,21 @@ func (a *tuiApp) renderMix(r tui.Region, from int) {
 			top = slices.Index(rows, mixRow{s, -1})
 		}
 	}
+	if below := len(rows) - top - body.H; below > 0 || top > 0 {
+		state = fmt.Sprintf("↑%d ↓%d rows · ", top, max(below, 0)) + state
+	}
+	r.Text(0, 0, "the mix", th.HeaderFg, th.Bg, terminal.AttrBold)
+	r.Text(8, 0, fitParts("· "+state, r.W-8), th.HintFg, th.Bg, terminal.AttrNone)
 	tl := fitTimeline(body.W-mixLabW, a.sig.meter)
 	for i, y := top, 0; i < len(rows) && y < body.H; i, y = i+1, y+1 {
 		if rows[i].trk < 0 && i > top {
 			y += spare
 		}
-		a.drawMixRow(body.Sub(0, y, body.W, 1), rows[i], tl)
+		cur := in && i == at
+		if cursor := margin.Sub(0, y, 1, 1); cur {
+			cursor.Cell(0, 0, '›', th.Selected, th.CursorBg, terminal.AttrBold)
+		}
+		a.drawMixRow(body.Sub(0, y, body.W, 1), rows[i], tl, cur)
 	}
 }
 
@@ -881,25 +985,38 @@ func fitTimeline(w int, m audio.Meter) timeline {
 
 // drawMixRow draws a row of the mix: a slot's number and role with what it plays,
 // whether it is muted, and under which group, motif and tiers, or one of its
-// tracks along the timeline, the pattern repeating as it plays
-func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
+// tracks along the timeline, the pattern repeating as it plays; the cursor's marked
+func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) {
 	g, th := a.sig, &a.theme
 	pat := audio.GetPattern(g.slots[row.slot])
+	labBg := th.Bg
+	if cursor {
+		labBg = th.CursorBg
+		r.Sub(0, 0, mixLabW-1, 1).Fill(labBg)
+	}
 	if row.trk < 0 {
-		r.Text(0, 0, fmt.Sprintf("slot %d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, th.Bg, terminal.AttrBold)
+		r.Text(0, 0, fmt.Sprintf("slot %d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, labBg, terminal.AttrBold)
 		x := mixLabW
 		put := func(s string, fg color.RGB, attr terminal.Attr) {
-			s = tui.Truncate(s, r.W-x)
+			s = fitEnd(s, r.W-x)
 			r.Text(x, 0, s, fg, th.Bg, attr)
-			x += tui.RuneLen(s)
+			x += columns(s)
 		}
 		muted := ""
 		if g.muted[row.slot] {
 			muted = " · muted"
 		}
+		waits := ""
+		if next := g.asked[row.slot]; g.running && next != g.slots[row.slot] {
+			waits = " · then " + patName(next) + ", from its bar line"
+			if next == audio.PatternSilence {
+				waits = " · out from its bar line"
+			}
+		}
 		if pat == nil || pat.Steps <= 0 {
 			put("-", th.Unselected, terminal.AttrNone)
 			put(muted, th.Warning, terminal.AttrBold)
+			put(waits, th.HintFg, terminal.AttrNone)
 			return
 		}
 		var tiers []string
@@ -917,9 +1034,9 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 		if bar := pat.Meter.Steps(); pat.Steps/bar > 1 {
 			info += fmt.Sprintf(" · bar %d/%d", g.step%pat.Steps/bar+1, pat.Steps/bar)
 		}
-		put(tui.Truncate(pat.Name, r.W-x-tui.RuneLen(muted)), th.Fg, terminal.AttrNone)
+		put(fitEnd(pat.Name, r.W-x-columns(muted)), th.Fg, terminal.AttrNone)
 		put(muted, th.Warning, terminal.AttrBold)
-		put(info, th.HintFg, terminal.AttrNone)
+		put(waits+info, th.HintFg, terminal.AttrNone)
 		return
 	}
 	if pat == nil || pat.Steps <= 0 || row.trk >= len(pat.Tracks) {
@@ -933,7 +1050,10 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 	case g.tracks[row.slot].soloed&(1<<row.trk) != 0:
 		labFg = th.Selected
 	}
-	r.Text(2, 0, tui.Truncate(fmt.Sprintf("%d %s", row.trk, audio.InstrumentName(tr.Instr)), mixLabW-3), labFg, th.Bg, terminal.AttrNone)
+	if !sounds {
+		r.Cell(1, 0, '×', labFg, labBg, terminal.AttrNone)
+	}
+	r.Text(2, 0, fitName(fmt.Sprintf("%d %s", row.trk, a.voiceWord(audio.InstrumentName(tr.Instr), pat.Name)), mixLabW-3), labFg, labBg, terminal.AttrNone)
 	bar := tl.m.Steps()
 	_, per := tl.m.Felt()
 	span := tl.bars * bar
@@ -977,9 +1097,17 @@ func velGlyph(v float64) rune { return meterGlyph(v, 1, 0) }
 
 // logLines wraps the log to width w, oldest first
 func (a *tuiApp) logLines(w int) []string {
+	if a.wrapW != w || len(a.wraps) > 2*logLines {
+		a.wrapW, a.wraps = w, map[string][]string{}
+	}
 	var out []string
 	for _, l := range a.log.Lines() {
-		out = append(out, tui.WrapText(l, max(w, 1))...)
+		rows, known := a.wraps[l]
+		if !known {
+			rows = wrapped(l, max(w, 1))
+			a.wraps[l] = rows
+		}
+		out = append(out, rows...)
 	}
 	return out
 }
@@ -988,6 +1116,10 @@ func (a *tuiApp) logLines(w int) []string {
 // last line over the line being typed
 func (a *tuiApp) renderConsole(r tui.Region) {
 	lines := a.logLines(r.W - 2)
+	if a.logScroll > 0 { // scrolled back, it stays on its lines as more come
+		a.logScroll += max(len(lines)-a.logTotal, 0)
+	}
+	a.logTotal = len(lines)
 	a.logScroll = min(a.logScroll, max(len(lines)-r.H, 0))
 	start := max(len(lines)-r.H-a.logScroll, 0)
 	off := max(r.H-len(lines), 0)
@@ -997,14 +1129,23 @@ func (a *tuiApp) renderConsole(r tui.Region) {
 	}
 }
 
-// renderMessage is the log's last line, on the frame's row for it
+// renderMessage is the frame's row for what was said: a question a second press of
+// its key answers, for as long as it is asked, else what a prompt takes, else the
+// log's last line
 func (a *tuiApp) renderMessage(r tui.Region) {
+	if q := a.question(); q != "" {
+		r.Text(1, 0, fitParts(q, r.W-2), a.theme.Warning, a.theme.Bg, terminal.AttrBold)
+		return
+	}
+	if a.mode == modeCommand {
+		return // the log itself is over the command line
+	}
 	if a.mode == modePrompt && a.promptHint != "" {
 		r.Text(1, 0, fitParts(a.promptHint, r.W-2), a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		return
 	}
 	line, at, ok := a.log.newest()
-	if !ok {
+	if !ok || line == a.asked { // asked no longer
 		return
 	}
 	until := at.Add(noteShows)
@@ -1015,7 +1156,37 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 		return // gone from the line; : shows the log
 	}
 	a.msgUntil = until
-	r.Text(1, 0, tui.Truncate(line, r.W-2), a.logFg(line), a.theme.Bg, terminal.AttrNone)
+	if columns(line) > r.W-2 {
+		line = shortPaths(line)
+	}
+	r.Text(1, 0, fitParts(line, r.W-2), a.logFg(line), a.theme.Bg, terminal.AttrNone)
+}
+
+// shortPaths leaves the last name of each whole path in a line, as the log over the
+// body shows the rest: a folder's length would push what is said of the file out
+func shortPaths(s string) string {
+	const ends = `/:,;"`
+	words := strings.Split(s, " ")
+	var out []string
+	for i := 0; i < len(words); i++ {
+		if !strings.HasPrefix(strings.TrimLeft(words[i], `"`), "/") {
+			out = append(out, words[i])
+			continue
+		}
+		// a folder's name may hold blanks: on to the last word with a folder's end in it
+		last := i
+		for j := i + 1; j < len(words) && filepath.Ext(strings.TrimRight(words[j-1], ends)) == "" && !strings.HasPrefix(words[j], "/"); j++ {
+			if strings.Contains(words[j], "/") {
+				last = j
+			}
+		}
+		w := words[last]
+		if at := strings.LastIndexByte(strings.TrimRight(w, ends), '/'); at > 0 || last > i {
+			w = "…" + w[max(at, 0):]
+		}
+		out, i = append(out, w), last
+	}
+	return strings.Join(out, " ")
 }
 
 // noteShows and errorShows are how long the line over the keys shows what the
@@ -1031,7 +1202,7 @@ const (
 // long it has run and the keys that work meanwhile
 func (a *tuiApp) drawBusy(w, h int) {
 	th := &a.theme
-	kept := len(a.busyFrame) == len(a.cells) // a screen that changed size is laid out again at the end
+	kept := a.busyW == w && len(a.busyFrame) == len(a.cells) // a screen that changed size is laid out again at the end
 	if kept {
 		copy(a.cells, a.busyFrame)
 	} else {
@@ -1049,10 +1220,10 @@ func (a *tuiApp) drawBusy(w, h int) {
 	if !kept {
 		header.Fill(th.HeaderBg)
 		header.Text(1, 0, "stapes", th.HeaderFg, th.HeaderBg, terminal.AttrBold)
-		say := "the screen is laid out for its new size when " + splitArgs(a.busy)[0] + " ends"
-		body.Text(1, 1, tui.Truncate(say, max(body.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
+		say := "the screen is laid out for its new size when " + a.busyArgs[0] + " ends"
+		body.Text(1, 0, fitEnd(say, max(body.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
 	}
-	if ls := a.liveShown(); ls != nil && kept && a.mode != modeCommand { // under the row of rips, which stays
+	if ls := a.liveShown(); ls != nil && a.mode != modeCommand { // under the row of rips, which stays
 		stack := body.Sub(0, 1, body.W, body.H-1)
 		stack.Fill(th.Bg)
 		a.renderRipLive(stack, ls)
@@ -1070,10 +1241,20 @@ func (a *tuiApp) drawBusy(w, h int) {
 // and a mark turning each tick, or Esc's question, and the keys
 func (a *tuiApp) renderBusyFoot(r tui.Region) {
 	th := &a.theme
-	verb := splitArgs(a.busy)[0]
-	if a.mode != modeCommand {
-		if t := a.log.tail(1); len(t) > 0 {
-			r.Text(1, 0, tui.Truncate(t[0], r.W-2), a.logFg(t[0]), th.Bg, terminal.AttrNone)
+	verb := a.busyArgs[0]
+	if q := a.question(); q != "" {
+		r.Text(1, 0, fitParts(q, r.W-2), th.Warning, th.Bg, terminal.AttrBold)
+	} else if a.mode != modeCommand {
+		t := a.log.tail(2)
+		if len(t) > 0 && t[len(t)-1] == a.asked { // a question withdrawn
+			t = t[:len(t)-1]
+		}
+		if len(t) > 0 {
+			said := t[len(t)-1]
+			if len(a.busyArgs) > 1 { // a stage is said after its file's path, which the line under it names
+				said = strings.Replace(said, a.busyArgs[1], filepath.Base(a.busyArgs[1]), 1)
+			}
+			r.Text(1, 0, fitParts(said, r.W-2), a.logFg(said), th.Bg, terminal.AttrNone)
 		}
 	}
 	line := r.Sub(0, 1, r.W, 1)
@@ -1089,7 +1270,7 @@ func (a *tuiApp) renderBusyFoot(r tui.Region) {
 			say = "stopping " + verb + " at its next step"
 		}
 		line.Text(1, 0, head, th.Warning, th.FocusBg, terminal.AttrBold)
-		line.Text(1+tui.RuneLen(head), 0, tui.Truncate(say, max(line.W-2-tui.RuneLen(head), 0)), th.Fg, th.FocusBg, terminal.AttrNone)
+		line.Text(1+columns(head), 0, fitEnd(say, max(line.W-2-columns(head), 0)), th.Fg, th.FocusBg, terminal.AttrNone)
 	}
 	keys, exits := a.busyBar(verb)
 	a.renderBar(r.Sub(0, 2, r.W, 2), keys, exits)
@@ -1098,18 +1279,17 @@ func (a *tuiApp) renderBusyFoot(r tui.Region) {
 // busyBar is the keys that work while a verb runs, and the way out
 func (a *tuiApp) busyBar(verb string) (keys, exits []keyHelp) {
 	log := keyHelp{":", "the log"}
-	if a.mode == modeCommand {
-		log.what = "the screen"
-	}
 	quit := []keyHelp{{"^Q", "quit"}}
 	switch {
 	case a.stopAsk:
 		return []keyHelp{{"enter", "stop " + verb}}, append([]keyHelp{{"esc", "let it run"}}, quit...)
-	case a.stopSent || !stopVerbs[verb]:
+	case a.mode == modeCommand:
+		return []keyHelp{{"PgUp PgDn", "scroll"}}, append([]keyHelp{{"esc", "the screen"}}, quit...)
+	case a.stopSent || !canStop(a.busyArgs):
 		return []keyHelp{log}, quit
 	}
 	stop := keyHelp{"esc", "stop " + verb}
-	if ls := a.liveShown(); ls != nil && ls.rp != nil && a.ripOpen && a.mode != modeCommand {
+	if ls := a.liveShown(); ls != nil && ls.rp != nil && a.ripOpen {
 		depth := keyHelp{"t", "here"}
 		if a.rv.here {
 			depth.what = "whole"
@@ -1117,7 +1297,11 @@ func (a *tuiApp) busyBar(verb string) (keys, exits []keyHelp) {
 		if a.rv.open {
 			return []keyHelp{{"esc", "close"}, {"↑↓", "lanes"}, {"←→", "time"}, {"G", "follow"}, log, depth, {"- =", "zoom"}}, quit
 		}
-		return []keyHelp{stop, {"↑↓", "rows"}, {"←→", "time"}, {"G", "follow"}, log, {"enter", "open"}, depth, {"- =", "zoom"}}, quit
+		keys := []keyHelp{stop, {"↑↓", "rows"}, {"←→", "time"}, {"G", "follow"}, log, {"enter", "open"}, depth, {"- =", "zoom"}}
+		if at := a.rv.rowAt(); at >= len(a.rv.rows) || len(a.rv.rows[at].lanes) == 0 { // a row that draws nothing yet
+			keys = slices.Delete(keys, 5, 6)
+		}
+		return keys, quit
 	}
 	return []keyHelp{stop, log}, quit
 }
@@ -1140,7 +1324,7 @@ func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
 		return r
 	}
 	top, mix := tui.Dock(r, tui.SideTop, want)
-	a.renderMix(mix.Sub(1, 0, mix.W-2, mix.H), a.mixFrom())
+	a.renderMix(mix.Sub(0, 0, mix.W-1, mix.H), a.mixFrom())
 	return top
 }
 
@@ -1148,10 +1332,10 @@ func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
 // parts from its end, so that what stays reads whole. A first part too long is
 // cut as any text is.
 func fitParts(s string, w int) string {
-	for tui.RuneLen(s) > w {
+	for columns(s) > w {
 		i := strings.LastIndex(s, " · ")
 		if i < 0 {
-			return tui.Truncate(s, w)
+			return fitEnd(s, w)
 		}
 		s = s[:i]
 	}
@@ -1166,18 +1350,21 @@ const footH = 4
 // place of the one that says what Enter does.
 func (a *tuiApp) renderFoot(r tui.Region) {
 	th := &a.theme
-	if a.mode != modeCommand { // the log itself is over the command line
-		a.renderMessage(r.Sub(0, 0, r.W, 1))
-	}
+	a.renderMessage(r.Sub(0, 0, r.W, 1))
 	line := r.Sub(0, 1, r.W, 1)
 	switch a.mode {
 	case modeCommand:
-		line.TextField(a.cmdField, tui.TextFieldOpts{Prefix: ":", Focused: true, Theme: th.widgets()})
-	case modeEdit:
-		pre := tui.Truncate(a.editPath, r.W/2) + " = "
-		line.TextField(a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Theme: th.widgets()})
-	case modePrompt:
-		line.TextField(a.editField, tui.TextFieldOpts{Prefix: a.promptLabel, Focused: true, Theme: th.widgets()})
+		typedField(line, a.cmdField, tui.TextFieldOpts{Prefix: ":", Focused: true, Theme: th.widgets()})
+	case modeEdit, modePrompt:
+		room := max(r.W/2, r.W-2-columns(a.editField.Value())) // half the row is the field's where it needs it
+		pre := fitLabel(a.promptLabel, room)
+		if a.mode == modeEdit {
+			pre = fitStart(a.editPath, room-3) + " = " // the field's name is the path's end
+		}
+		typedField(line, a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Theme: th.widgets()})
+	case modeAsk:
+		line.Fill(th.FocusBg)
+		line.Text(1, 0, fitParts(a.asks, line.W-2), th.Warning, th.FocusBg, terminal.AttrBold)
 	default:
 		line.Fill(th.FocusBg)
 		s, fg := a.enterLine()
@@ -1191,12 +1378,12 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 func (a *tuiApp) renderBar(bar tui.Region, keys, exits []keyHelp) {
 	th := &a.theme
 	bar.Fill(th.HeaderBg)
-	width := func(k keyHelp) int { return tui.RuneLen(k.keys) + 1 + tui.RuneLen(k.what) }
+	width := func(k keyHelp) int { return columns(k.keys) + 1 + columns(k.what) }
 	put := func(x, y int, k keyHelp) int {
 		bar.Text(x, y, k.keys, th.HeaderFg, th.HeaderBg, terminal.AttrNone)
-		x += tui.RuneLen(k.keys) + 1
+		x += columns(k.keys) + 1
 		bar.Text(x, y, k.what, th.HintFg, th.HeaderBg, terminal.AttrNone)
-		return x + tui.RuneLen(k.what) + 2
+		return x + columns(k.what) + 2
 	}
 	// The ways out stand at the second row's right end; the keys pack into the
 	// first row and what the second has left, in order, and ? has the rest
@@ -1228,10 +1415,29 @@ func (a *tuiApp) editLine() string {
 		return ""
 	}
 	if a.focus == focusKeys {
-		if a.keys.rec {
+		switch {
+		case a.keys.rec:
 			return fmt.Sprintf("enter writes the take into %s, %s · esc too, and leaves", d.Name, plural(len(a.keys.take), "note"))
+		case len(d.Track) >= audio.MaxPatternTracks:
+			return fmt.Sprintf("%s holds %d tracks, as many as a pattern can: no take fits · the letters are notes until esc", d.Name, len(d.Track))
+		case a.sig.musicMuted:
+			return "the music is muted, and the notes with it: :mute none lets enter record a take · esc goes back"
+		case a.s.startErr != nil:
+			return "no audio device: a take has no mix to play to, and the letters no sound · esc goes back"
 		}
-		return "enter records a take into " + d.Name + " · the letters are notes until esc"
+		rec := "enter records a take into " + d.Name
+		if audio.PatternIDByName(d.Name) == audio.PatternMelodyGen {
+			return "enter records a take, which the sequencer writes over here · n in the list makes a pattern of your own · the letters are notes until esc"
+		}
+		if song := a.s.song; song != nil && a.sig.running {
+			rec += ", played against " + song.name
+		} else if slot := a.homeSlot(d.Name); !a.inMix(d.Name) { // where it is to play for the take
+			rec += fmt.Sprintf(" · it plays in slot %d meanwhile", slot)
+			if held := a.s.slots[slot]; held != audio.PatternSilence {
+				rec += ", in place of " + patName(held)
+			}
+		}
+		return rec + " · the letters are notes until esc"
 	}
 	if len(d.Track) == 0 {
 		return "enter adds the first track · i brings the keyboard"
@@ -1242,10 +1448,16 @@ func (a *tuiApp) editLine() string {
 	}
 	enter := "enter places a hit"
 	switch idx, tonal := a.targets(d), a.tonalTrack(d); {
+	case len(idx) > 1 && tonal:
+		enter = fmt.Sprintf("enter removes the chord, its %d notes", len(idx))
+	case len(idx) > 1:
+		enter = fmt.Sprintf("enter removes the %d hits", len(idx))
 	case len(idx) > 0 && tonal:
 		enter = "enter removes " + a.pitchWord(tr, tr.Event[idx[0]])
 	case len(idx) > 0:
 		enter = "enter removes the hit"
+	case a.generated(d, b.trk):
+		enter = "enter places a note, which the sequencer writes over at its next bar"
 	case tonal:
 		next := a.nextNote(d)
 		enter = fmt.Sprintf("enter places %s, %s", a.pitchWord(tr, next), stepsWord(max(next.Dur, 1)))
@@ -1259,12 +1471,18 @@ func (a *tuiApp) hearWords(n string) string {
 	switch playing := a.s.eng.IsMusicPlaying(); {
 	case !a.inMix(n) && al != nil && al.name == n:
 		return "space stops it"
+	case !a.inMix(n) && a.silent(n) != "":
+		return "nothing of it to hear yet"
+	case !a.inMix(n) && a.unapplied(n) && a.registered(n):
+		return "space applies the edit and hears " + n + " alone"
 	case !a.inMix(n):
 		return "space hears " + n + " alone"
 	case playing && a.s.pats.isDirty(n):
 		return "space plays the edit"
 	case playing:
 		return "space stops the mix"
+	case a.s.eng.IsMusicMuted():
+		return "the music is muted: :mute none lets space play it"
 	}
 	return "space plays " + n + " with the mix"
 }
@@ -1280,41 +1498,93 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 	back := ""
 	switch {
 	case a.help:
-		keys, out = []keyHelp{{"↑↓", "scroll"}, {"any other key", "closes"}}, out[2:]
+		keys, out = []keyHelp{{"↑↓", "scroll"}, {"PgUp PgDn", "a page"}, {"any other key", "closes"}}, out[2:]
 	case a.mode == modeCommand:
 		keys, back, out = []keyHelp{{"enter", "run"}, {"↑↓", "earlier lines"}, {"PgUp/PgDn", "the log"}}, "close", out[2:]
 	case a.mode == modeEdit:
 		keys, back, out = []keyHelp{{"enter", "set"}}, "leave it", out[2:]
 	case a.mode == modePrompt:
 		keys, back, out = []keyHelp{{"enter", "go on"}}, "leave it", out[2:]
+	case a.mode == modeAsk: // as the question says, whose end a narrow row cuts
+		does := map[string]string{"enter": "go on", "esc": "leave it"}
+		for _, p := range strings.Split(a.asks, " · ") {
+			if k, what, _ := strings.Cut(p, " "); does[k] != "" && what != "" {
+				does[k], _, _ = strings.Cut(what, ",")
+			}
+		}
+		keys, back, out = []keyHelp{{"enter", does["enter"]}}, does["esc"], out[2:]
 	case a.inFiles():
 		keys = filesBar
 	case a.view == viewRip:
 		if keys = a.ripBar(); a.ripOpen {
 			back = "rips"
-			if a.rv.open && a.s.rips[a.rv.name] != nil {
+			switch rp := a.s.rips[a.rv.name]; {
+			case rp != nil && a.rv.tap != nil:
+				back = "drop"
+			case rp != nil && a.rv.open:
 				back = "rows"
 			}
 		}
 	case a.view == viewEdit && a.focus == focusKeys:
 		keys, back = a.keysBar(), "grid"
+	case a.view == viewEdit && a.ed != nil && a.ed.back == focusMix:
+		keys, back = a.gridBar(), "mix"
 	case a.view == viewEdit:
 		keys, back = a.gridBar(), "list"
 	case a.focus == focusFields:
-		keys, back = []keyHelp{{"↑↓", "move"}, {"←→", "fold"}, {"enter", "edit"}, {"a", "add"}, {"del", "delete"}, {"space", "hear"},
-			{"^Z", "undo"}, {"^Y", "redo"}}, "list"
-	case a.kind == kindPattern:
-		keys = []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"m", "mute"},
-			{"0-3", "a slot"}, {"s", "solo"}, {"del del", "delete"}, {"^Z", "undo"}, {"^S", "save"}, {"f", "fields"}, {"^D", "duplicate"},
-			{"/", "find"}, {"^Y", "redo"}}
+		keys, back = a.fieldsBar(), "list"
+	case a.focus == focusMix:
+		keys, back = a.mixBar(), "list"
 	default:
-		keys = []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"^D", "duplicate"},
-			{"del del", "delete"}, {"^Z", "undo"}, {"/", "find"}, {"^S", "save"}, {"^Y", "redo"}}
+		keys = a.listBar()
 	}
 	if back != "" {
 		return keys, append([]keyHelp{{"esc", back}}, out...)
 	}
 	return keys, out
+}
+
+// fieldsBar is the keys of a row's fields, those that work on the one the cursor is on
+func (a *tuiApp) fieldsBar() []keyHelp {
+	m, _ := a.curMeta()
+	keys := []keyHelp{{"↑↓", "move"}, {"←→", "fold"}}
+	switch {
+	case m == nil:
+	case m.ro:
+	case m.leaf:
+		keys = append(keys, keyHelp{"enter", "edit"})
+	case m.slice && !a.curExpandable():
+		keys = append(keys, keyHelp{"enter", "add"})
+	default:
+		keys = append(keys, keyHelp{"enter", "fold"})
+	}
+	if m != nil && (m.slice || m.elem) {
+		keys = append(keys, keyHelp{"a", "add"})
+	}
+	if m != nil && m.elem {
+		keys = append(keys, keyHelp{"del", "delete"})
+	}
+	return append(keys, keyHelp{"space", "hear"}, keyHelp{"^Z", "undo"}, keyHelp{"^Y", "redo"}, keyHelp{"H L", "fold, unfold all"})
+}
+
+// listBar is the keys of Synth's list, those that work on the row the cursor is on
+func (a *tuiApp) listBar() []keyHelp {
+	row, ok := a.selRow()
+	switch {
+	case !ok:
+		return []keyHelp{{"n", "new"}, {"←→", "lists"}, {"^O", "files"}, {"^Z", "undo"}, {"^S", "save"}, {"^Y", "redo"}}
+	case a.unnamable(row) != "":
+		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"n", "new"}, {"x", "the mix"}, {"^Z", "undo"}, {"^S", "save"}, {"/", "find"}, {"^Y", "redo"}}
+	case row.song:
+		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "patterns"}, {"n", "new"}, {"del del", "delete"},
+			{"^Z", "undo"}, {"^S", "save"}, {"/", "find"}, {"^Y", "redo"}}
+	case a.kind == kindPattern:
+		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"x", "the mix"},
+			{"m", "mute"}, {"0-3", "a slot"}, {"s", "solo"}, {"del del", "delete"}, {"^Z", "undo"}, {"^S", "save"}, {"f", "fields"}, {"^D", "duplicate"},
+			{"/", "find"}, {"^Y", "redo"}}
+	}
+	return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"^D", "duplicate"},
+		{"del del", "delete"}, {"^Z", "undo"}, {"/", "find"}, {"^S", "save"}, {"x", "the mix"}, {"^Y", "redo"}}
 }
 
 // enterLine says what Enter does where the keys are, the line above them; in Rip,
@@ -1333,46 +1603,102 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 	case a.view == viewEdit && a.ed != nil:
 		return a.editLine(), th.Fg
 	case a.focus == focusFields:
-		m, full := a.curMeta()
-		switch {
-		case m == nil:
-			return "esc closes", th.HintFg
-		case m.ro:
-			return "the name is what the entry is registered under · :mv renames it", th.HintFg
-		case m.leaf:
-			return "enter edits " + full, th.Fg
-		case m.slice && !a.curExpandable():
-			return "enter adds the first to " + full, th.Fg
-		}
-		return "enter folds " + full + ", or unfolds it", th.Fg
+		return a.fieldsLine()
+	case a.focus == focusMix:
+		return a.mixLine()
 	}
+	return a.listLine()
+}
+
+// fieldsLine says what Enter does on the field the cursor is on, named by its path's
+// end where the whole has no room
+func (a *tuiApp) fieldsLine() (string, color.RGB) {
+	th := &a.theme
+	m, full := a.curMeta()
+	at := func(lead, tail string) string { // the tail goes before the name is cut
+		if columns(lead)+columns(full)+columns(tail) > a.w-2 {
+			tail = ""
+		}
+		return lead + fitStart(full, max(a.w-2-columns(lead), 1)) + tail
+	}
+	switch {
+	case m == nil:
+		return "esc closes", th.HintFg
+	case a.unnamableSel() != "":
+		return a.unnamableSel(), th.Warning
+	case m.ro:
+		return "the name is what the entry is registered under · :mv renames it", th.HintFg
+	case m.leaf && a.unapplied(a.selName()):
+		return at("enter edits ", " · esc, and then a applies what is edited"), th.Fg
+	case m.leaf:
+		return at("enter edits ", ""), th.Fg
+	case m.slice && !a.curExpandable():
+		return at("enter adds the first to ", ""), th.Fg
+	}
+	return at("enter folds ", ", or unfolds it"), th.Fg
+}
+
+func (a *tuiApp) unnamableSel() string {
+	row, _ := a.selRow()
+	return a.unnamable(row)
+}
+
+// listLine says what Enter does on the list's row, and then Space
+func (a *tuiApp) listLine() (string, color.RGB) {
+	th := &a.theme
 	row, ok := a.selRow()
 	n := row.name
+	hear := " · space hears it alone"
+	if al := a.s.alone; al != nil && al.name == n {
+		hear = " · space stops it"
+	} else if ok && !row.song && a.kind == kindPattern && a.silent(n) != "" {
+		hear = ""
+	} else if ok && !row.song && a.unapplied(n) && a.registered(n) {
+		hear = " · space hears it as edited · a applies it"
+		if a.kind == kindPattern { // play applies what it is to sound
+			hear = " · space applies its edit and hears it"
+		}
+	}
 	switch {
 	case !ok:
 		return "nothing here yet · n makes one", th.HintFg
+	case a.unnamable(row) != "":
+		return a.unnamable(row), th.Warning
 	case row.song:
 		d, _ := a.s.songs.get(n)
 		fold := "shows its patterns"
 		if a.songOpen[n] {
 			fold = "folds its patterns away"
 		}
-		return fmt.Sprintf("enter %s · space plays %s, taking the slots · song of %s", fold, n, plural(len(d.Bars), "bar")), th.Fg
-	case a.kind == kindSound:
-		return "enter moves into the fields of " + n + " · space plays it", th.Fg
+		if len(a.songPatterns(n)) == 0 {
+			fold = "has no pattern of it to show here"
+		}
+		hear := "space plays it, and takes the slots, tempo and key"
+		if a.s.song != nil && a.s.song.name == n {
+			hear = "space stops it"
+		}
+		return fmt.Sprintf("enter %s · %s · song of %s", fold, hear, plural(len(d.Bars), "bar")), th.Fg
 	case a.kind == kindVoice:
-		return "enter moves into the fields of " + n + " · space plays middle C on it", th.Fg
+		return "enter moves into the fields of " + n + strings.Replace(hear, "it alone", "middle C on it", 1), th.Fg
+	case a.kind == kindSound:
+		return "enter moves into the fields of " + n + strings.Replace(hear, " alone", "", 1), th.Fg
 	}
 	slot := a.homeSlot(n)
-	id := audio.PatternIDByName(n)
-	if id != audio.PatternSilence && a.slotOf(id) >= 0 {
-		return "enter takes " + n + " out of the mix · space hears it alone", th.Fg
+	switch {
+	case a.slotOf(n) < 0:
+	case a.waits(slot) && a.sig.slots[slot] != audio.PatternSilence:
+		return "enter has " + patName(a.sig.slots[slot]) + " play on, where " + n + " waits for its bar line" + hear, th.Fg
+	case a.waits(slot):
+		return "enter takes " + n + " out of the mix, where it waits for its slot's bar line" + hear, th.Fg
+	default:
+		return "enter takes " + n + " out of the mix" + hear, th.Fg
 	}
-	s := fmt.Sprintf("enter puts %s in the mix, slot %d", n, slot)
-	if held := a.s.eng.SlotPattern(slot); held != audio.PatternSilence {
-		s += ", in place of " + patName(held)
+	if held := a.slots()[slot]; held != audio.PatternSilence {
+		// both names said, whatever they take from each other
+		room := max((a.w-2-columns("enter puts  in slot 0, in place of "))/2, 8)
+		return fmt.Sprintf("enter puts %s in slot %d, in place of %s", fitName(n, room), slot, fitName(patName(held), room)) + hear, th.Fg
 	}
-	return s + " · space hears it alone", th.Fg
+	return fmt.Sprintf("enter puts %s in the mix, slot %d", n, slot) + hear, th.Fg
 }
 
 // renderHelp lays the key reference of where the keys are, then the keys that
@@ -1384,7 +1710,7 @@ func (a *tuiApp) renderHelp(r tui.Region) {
 	keyW := 0
 	for _, sec := range secs {
 		for _, l := range sec.lines {
-			keyW = max(keyW, tui.RuneLen(l.keys))
+			keyW = max(keyW, columns(l.keys))
 		}
 	}
 	c := r.Sub(1, 0, r.W-2, r.H)
@@ -1397,7 +1723,7 @@ func (a *tuiApp) renderHelp(r tui.Region) {
 	for _, sec := range secs {
 		rows = append(rows, row{keys: sec.title, title: true})
 		for _, l := range sec.lines {
-			for i, w := range tui.WrapText(l.what, whatW) {
+			for i, w := range wrapped(l.what, whatW) {
 				k := ""
 				if i == 0 {
 					k = l.keys
@@ -1440,8 +1766,10 @@ func (a *tuiApp) renderFields(r tui.Region) {
 		what = "· nothing is selected in the list"
 	case a.fresh == name:
 		what += " · new"
+	case a.unapplied(name):
+		what += " · edited, not applied"
 	}
-	r.Text(7, 0, tui.Truncate(what, r.W-7), th.HintFg, th.Bg, terminal.AttrNone)
+	r.Text(7, 0, fitEnd(what, r.W-7), th.HintFg, th.Bg, terminal.AttrNone)
 	if name == "" {
 		a.nodes = a.nodes[:0]
 		return

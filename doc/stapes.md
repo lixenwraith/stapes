@@ -496,7 +496,7 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   one row opened at a time. The session asks every rip for its stages
   (`Ripper.Stages`). A finished rip keeps no frames, so the bands and what the
   models heard have no row, and a live one draws none of the stream's own reads
-  (`Frames`, `Open`).
+  (`Frames`, `Open`), only how many bars are still open.
 - A rip says how sure it is of nothing, so stapes measures its doubt
   (`ripDoubts`, doubt.go), a span of bars at a time (`ripDoubt`), of a recording
   and never of a score: the player, in a bar where two or more of its notes
@@ -516,9 +516,11 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   doubted 2 spans of 18 loops. The lines row and the grid's end in a `?` and the span the
   cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
   such a row the line over the keys says what the rip is unsure of. A row with
-  no doubt marks nothing. `y` on the grid's row in doubt starts a beat's pass
-  (`tapPass`, tui_pass.go): the recording heard from the bar before the span,
-  `b` reading a tap by the clock from the hearing's start (`tuiNow`), `space`
+  no doubt marks nothing. `doubts` (`cmdDoubts`) prints the same spans for a
+  script, or every span it measures. `y` on the grid's row in doubt starts a
+  beat's pass (`tapPass`, tui_pass.go): the recording heard from the bar before
+  the span, `b` reading a tap, one each beat the bar is felt in (`feltBeats`),
+  by the clock from the hearing's start (`tuiNow`), `space`
   hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
   dropping them. The span is heard from the bar before to the beat after it,
   however long (`hear ... to`), and a tap is read as it is pressed less a
@@ -532,8 +534,23 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   and its span where no `?` stands (`ripRow.passed`, `passedMark`).
 - A rip's change is an edit undo steps back over with the patterns it wrote:
   `takeRip` keeps the rip it replaces (`noteRip`), and the edit puts it back
-  (`ripsEdit`), so `^Z` in Rip takes back a pass or a rip again, and the
-  first rip of a name goes with its patterns; `^Y` makes it again.
+  (`ripsEdit`), so `^Z` takes back a pass or a rip again, and the first rip of
+  a name goes with its patterns; `^Y` makes it again. The rips kept so of one
+  recording hold its samples once (`dropRips`). Undo gives the documents back
+  and no more, so the TUI reads whose a song is from what they then hold, and
+  how a rip stood with those voices, kept by the rip (`madeState`, tui_made.go),
+  and puts a transport that stood at the rip taken back at the one that stands
+  again (`followRips`).
+- A load whose patterns are another rip's of the name in hand, or another state
+  of it, as its record says, gives that one up (`letGo`), a merge where the
+  other's record made more of what is then in hand (`letGoMerged`), and undo
+  gives it back (`undoGives`), as it takes back the one its record brought
+  (`ofItsLoad`). A script goes by what its edits did (`editsSince`), and a rip
+  it brought back is as one a typed `reopen` did (`scriptBack`). A rip ahead of
+  its own document's record, by a fit, a song or a pass that moved no note,
+  stays as that document comes back; loaded over itself, the document gives up
+  the pass. A song is made on the fitted voices the sounds' document still holds
+  (`voicesThere`).
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -554,8 +571,9 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
 - `rip ... again` rips in the place of its name's rip (`takeRip`): the new
   rip's voices validated before the earlier patterns, voices and rip give way,
   so one that fails or hears nothing leaves the earlier standing and says so.
-  A correction asks its key again over a pattern edited since the rip, a
-  difference from what it wrote (`ripped.wrote`).
+  A correction asks its key again over what a hand edited since the rip, a
+  difference from what a verb wrote (`ripEdited`), and `c`, `f` and `F` ask on
+  the line over what they would write anew (`overLost`).
 - The line a rip is asked for on (`promptRip`) reads a WAV's header alone
   (`ripAbout`, `wavHead`), before it opens and again at Enter, and what is
   typed as `rip` reads it (`ripLineOf`, `readRipWords`), so what `rip` would
@@ -568,50 +586,60 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   on.
 - After a restart, a rip's patterns and song are in the documents. Saving the
   patterns keeps a record of each rip of the session (`keepRipRecords`,
-  riprecord.go) in the root's `rips` folder, a JSON file a rip: its file and
-  the recording's checksum, its words, the rip, each line's voice as heard and
-  its passes. `reopen <name>` (`cmdReopen`), and Rip when it opens the rip,
-  bring it back whole from that record, the recording read again, with no rip
-  run and the documents as they are; a recording gone or changed since, known
-  by its checksum, or a record of another version (`ripRecordVersion`), is
-  refused and the rip stays an earlier session's. With no record the view says
-  the transcript and recording went with the session, and `0` asks the line
-  for the recording `compress` named in the song's `desc` (`ripDesc`,
-  `ripFrom`).
-- `pass` gives a rip of this session a listener's pass over a span of its
-  bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
-  patterns written again as `rip ... again` writes them (`takeRip`) and the
-  pass kept on the rip (`ripped.passes`), the line that gave it among it, so a
-  script replays it after the rip. A rip again under other words is given
-  the passes of the rip in its place (`passAgain`), each over the new rip's
-  bars that hold the seconds it acted at, its taps or the notes it moved: a
-  beat's whose taps fall a quarter or more off the new rip's beats there, or
-  a player's with no note of no sure player left, is said and dropped. `beat` rips the recording's samples again (`hearSamples`) on the beats
-  given (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`:
-  a tap each, a gap of a beat and a half or more filled in evenly, each bar's
-  taps put on the line that fits them best, since the library reads a bar's
-  beats from its bar lines alone), and the rip's own around them, each given
+  riprecord.go) in the root's `rips` folder, a JSON file a rip: its file and the
+  recording's checksum, its words, the rip, each line's voice as heard, its
+  passes, and the checksum of each entry it made (`Made`), empty for one a hand
+  edited or made beside them. One of another recording, or saved with another
+  document (`Doc`), under a name taken stands beside it (`recordPlace`), a
+  document the TUI saves under another name takes along the records of its rips
+  not in hand (`carryRecords`), and a record that cannot be kept is said and
+  stops no save. A rip whose patterns the documents hold and whose record lacks
+  a correction, a pass, its song or its voices is owed one (`recordsOwed`): `^Q`
+  asks over it and `^S` writes it. `reopen <name>` (`cmdReopen`), and Rip when
+  it opens the rip, bring it back whole from the record whose entries the
+  documents hold, of several the one they hold most of (`ripRecordOf`), the
+  recording read again, with no rip run and the documents as they are; a
+  recording gone or changed since, known by its checksum, or a record of a later
+  version (`ripRecordVersion`), is refused and the rip stays an earlier
+  session's. A record holds no undo: it starts from the reopen, as the line then
+  says. Only `records del` removes a record. With no record the view says the
+  transcript and recording went with the session, and `0` asks the line for the
+  recording `compress` named in the song's `desc` (`ripDesc`, `ripFrom`).
+- `pass` gives a rip of this session a listener's pass over a span of its bars
+  (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its patterns
+  written again as `rip ... again` writes them (`takeRip`) and the pass kept on
+  the rip (`ripped.passes`), the line that gave it among it, so a script replays
+  it after the rip. A rip again under other words is given the passes of the rip
+  in its place (`passAgain`), each over the new rip's bars that hold the seconds
+  it acted at, its taps, each of the beat it is nearest to, or the notes it
+  moved: a beat's whose taps fall a quarter or more off the new rip's beats
+  there, or a player's with no note of no sure player left, is said and dropped.
+  `beat` rips the recording's samples again (`hearSamples`) on the beats given
+  (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`: a tap
+  each, a gap of a beat and a half or more filled in evenly, each bar's taps put
+  on the line that fits them best, since the library reads a bar's beats from
+  its bar lines alone), and the rip's own around them, each given
   `ripOnsetLeadSec` later, as the library gives a grid's beats back that much
-  before the sound it read them from. `player` (`passPlayer`) gives the notes
-  of no sure player the span holds to the line named, in a copy of the rip:
-  each note's line in the transcript, and its step on the bars where they
-  kept it, found at its start's step and its pitch, moved to that line's.
-  The rip's lines are its players where the front end names families, the
-  lead picking only which is first over the whole rip (audio's `players`), so
-  which line leads is no pass: `rip ... lead` sets it.
+  before the sound it read them from. `player` (`passPlayer`) gives the notes of
+  no sure player the span holds to the line named, in a copy of the rip: each
+  note's line in the transcript, and its step on the bars where they kept it,
+  found at its start's step and its pitch, moved to that line's. The rip's lines
+  are its players where the front end names families, the lead picking only
+  which is first over the whole rip (audio's `players`), so which line leads is
+  no pass: `rip ... lead` sets it.
 
 ### Hosts
 
 What a host forces, the verbs and keys the same on each:
 
-- `Esc` over a long verb that can stop (`rip`, `pass`, `live`, `run`, `fit`,
-  `refine`, `tune`) asks, and `Enter` stops it at its next step through the session's
-  stop: a search hands it to the genetic module's `Run`, which checks it once
-  a generation, a loop checks it between its steps, and a rip's hearing runs
-  apart from the verb, so the verb returns at once and the hearing runs out
-  unseen, its result dropped. The verb puts back what it changed (the lead, a
-  line's voice) and says what stands. `render`, `song`, `notes`,
-  `hear ... notes`, `compress`, `fits`, `corpus` and `bench` run to their end.
+- `Esc` over a long verb that can stop (`stopVerbs`, and `hear ... notes`)
+  asks, and `Enter` stops it at its next step through the session's stop: a
+  search hands it to the genetic module's `Run`, which checks it once a
+  generation, a loop checks it between its steps, and a rip's hearing or a
+  render runs apart from the verb, so the verb returns at once and the work runs
+  out unseen, its result dropped. The verb puts back what it changed (the lead,
+  a line's voice) and says what stands. `corpus`, `bench`, `rows`, `truth`,
+  `agree` and `wait` run to their end.
 - One long verb runs at a time, behind the screen. The screen closes at once
   on `^Q` twice, a host's `EventClosed` or input that ends (`EventError`: a
   hung-up terminal over ssh or on a tty reads EOF), and a verb still running
@@ -622,11 +650,12 @@ What a host forces, the verbs and keys the same on each:
   exits; a host that keeps the session, stapes mobile among them, waits.
 - `hear` and `song ... play` sound on the machine stapes runs on, so over ssh
   on the remote one; with no device there (no backend took the stream) they
-  refuse, naming the verb that renders to a WAV instead.
+  refuse, a song naming the verb that renders it to a WAV instead.
 - The memory check reads what the system says is free (`systemFree`):
   MemAvailable on Linux and Android, the free, inactive and laundry pages on
   FreeBSD; elsewhere a rip runs unchecked. A build with cgo off differs in
   nothing here.
-- On a raw tty the view's marks are glyphs a console's font holds: box
-  drawing, `▲ ↑ ↓ · ○ ●` and a running verb's `-\|/`; its hits are the grid's
-  velocity blocks.
+- On a raw tty the marks are glyphs a console's font holds: box drawing,
+  `▲ ▶ ▼ ↑ ↓ › ‹ · • ○ ● × … —` and a running verb's `-\|/`; hits are velocity
+  blocks. A terminal of 16 colors, or of none, shows in reverse video what a
+  background alone would mark (`unlit`, tui_cells.go).

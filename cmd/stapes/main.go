@@ -80,6 +80,7 @@ func run() error {
 // stdout.
 func runTUI(s *stapes.Session, lb *stapes.LogBuffer) error {
 	term := terminal.New()
+	_ = term.SetSignalMode(false) // the signals are taken here, which says what one cut short
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sig)

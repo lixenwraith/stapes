@@ -24,7 +24,7 @@ func TestTappedBeatsTakeTheSpansPlace(t *testing.T) {
 		beats = append(beats, 0.5+0.5*float64(b))
 	}
 	taps := []float64{2.55, 3.04, 3.56, 4.05}
-	got, filled, err := tappedBeats(beats, 4, 1, 2, taps)
+	got, filled, err := tappedBeats(beats, 4, 1, 1, 2, taps)
 	if err != nil || filled != 0 || len(got) != 4 {
 		t.Fatalf("bar 2 tapped: %v, %d filled, %v", got, filled, err)
 	}
@@ -33,7 +33,7 @@ func TestTappedBeatsTakeTheSpansPlace(t *testing.T) {
 			t.Errorf("bar 2's beat %d %.4f, the tap %.4f", i, got[i], taps[i])
 		}
 	}
-	got, filled, err = tappedBeats(beats, 4, 1, 2, []float64{4.05, 2.55, 3.55}) // out of order, one missed
+	got, filled, err = tappedBeats(beats, 4, 1, 1, 2, []float64{4.05, 2.55, 3.55}) // out of order, one missed
 	if err != nil || filled != 1 || len(got) != 4 || math.Abs(got[1]-3.05) > 0.01 {
 		t.Errorf("a missed tap: %v, %d filled, %v", got, filled, err)
 	}
@@ -44,7 +44,7 @@ func TestTappedBeatsTakeTheSpansPlace(t *testing.T) {
 		{2.5, 3.0, 3.5, 4.5},          // on the next bar's downbeat
 		{2.5},                         // one tap
 	} {
-		if got, _, err := tappedBeats(beats, 4, 1, 2, bad); err == nil {
+		if got, _, err := tappedBeats(beats, 4, 1, 1, 2, bad); err == nil {
 			t.Errorf("taps %v taken: %v", bad, got)
 		}
 	}
@@ -151,9 +151,10 @@ func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	if !strings.Contains(log, "> pass off beat 3 4 4.450 4.950 5.450 5.950 6.450 6.950 7.450 7.950") { // a mixer period, 50 ms, off each
 		t.Errorf("enter ran:\n%s", log)
 	}
-	if a.rv.tap != nil {
-		t.Error("the pass stayed open after enter")
+	if a.rv.tap == nil || len(a.rv.tap.taps) != 8 { // the made-up recording rips to nothing
+		t.Errorf("a refused pass left no tap to give again: %+v\n%s", a.rv.tap, log)
 	}
+	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyRune, 'y')
 	press(a, terminal.KeyRune, 'b')
 	press(a, terminal.KeyEscape, 0)
@@ -202,8 +203,13 @@ func TestAPassOfThePlayerGivesUnsureNotesToALine(t *testing.T) {
 	if d, ok := s.pats.get("take_melody_1"); !ok || len(d.Track) != 2 || len(d.Track[0].Event) != 8 || len(d.Track[1].Event) != 16 {
 		t.Errorf("take_melody_1 written again: %v %+v", ok, d)
 	}
+	out.Reset()
+	runOrFatal(t, s, &out, "pass take player 2 2 strings\n") // agreed with, which settles the bar as a change does
+	if !strings.Contains(out.String(), "of no sure player left with strings") || len(ripDoubts(s.rips["take"])) != 0 {
+		t.Errorf("an answer that agrees with the rip:\n%s", out.String())
+	}
 	before := s.rips["take"]
-	for _, bad := range []string{"pass take player 2 2 violin", "pass take player 1 1 strings", "pass take player 2 2 strings"} {
+	for _, bad := range []string{"pass take player 2 2 violin", "pass take player 1 1 strings"} {
 		if err := Execute(s, bad); err == nil {
 			t.Errorf("%q taken", bad)
 		}
@@ -224,7 +230,7 @@ func TestYNamesThePlayerOfBarsInDoubt(t *testing.T) {
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyUp, 0)
 	press(a, terminal.KeyRune, 'y')
-	lacks(t, a, "y", "who plays the notes of no sure player in bars 2 to 3, piano or strings:")
+	lacks(t, a, "y", "who plays bars 2 to 3:", "piano or strings · the notes there of no sure player go to it")
 	typeIn(a, "strings")
 	press(a, terminal.KeyEnter, 0)
 	settle(t, a)
@@ -329,8 +335,8 @@ func TestARipAgainKeepsItsPasses(t *testing.T) {
 	rp := s.rips["take"]
 	bpb := rp.rip.Meter.Steps() / rp.rip.Meter.Beat()
 	var taps []string
-	for i := bpb; i < 2*bpb; i++ {
-		taps = append(taps, strconv.FormatFloat(rp.rip.Beats[i]+0.02, 'f', 3, 64))
+	for i := bpb; i < 2*bpb; i++ { // before the beats, as a hand is as often
+		taps = append(taps, strconv.FormatFloat(rp.rip.Beats[i]-0.03, 'f', 3, 64))
 	}
 	runOrFatal(t, s, &out, "pass take beat 2 2 "+strings.Join(taps, " ")+"\n")
 	out.Reset()
@@ -373,5 +379,78 @@ func TestAPlayerPassGoesToTheRipInItsPlace(t *testing.T) {
 	s.passAgain("take", passes)
 	if len(s.rips["take"].passes) != 0 || !strings.Contains(out.String(), "take's pass over bar 2 is not kept: bar 2 holds no note of no sure player") {
 		t.Errorf("a pass with no note to move kept, or unsaid: %+v\n%s", s.rips["take"].passes, out.String())
+	}
+}
+
+// TestTapsGoWithTheRipTheyWereOn: taps in hand as the rip under them becomes another, of
+// fewer bars, are dropped, and space hears the rip there is.
+func TestTapsGoWithTheRipTheyWereOn(t *testing.T) {
+	a := newApp(t, 100, 30)
+	of := func(bars int) *ripped {
+		return &ripped{rip: offBeatRip(bars, 2, 4), x: make([]float64, 1800), rate: 100, channels: 1, file: "off.wav"}
+	}
+	a.s.rips["off"] = of(8)
+	a.openRip("off")
+	a.render()
+	press(a, terminal.KeyEscape, 0)
+	for a.rv.row != rowGrid {
+		press(a, terminal.KeyUp, 0)
+	}
+	press(a, terminal.KeyRune, 'y')
+	press(a, terminal.KeyRune, 'b')
+	if a.rv.tap == nil {
+		t.Fatal("y offers no pass")
+	}
+	r := *of(2).rip
+	r.Beats = r.Beats[:3] // the span of the taps is past its end
+	a.s.rips["off"].rip = &r
+	press(a, terminal.KeyRune, ' ')
+	if a.rv.tap != nil || strings.Contains(rowOf(a, lineRow), "tapped") {
+		t.Errorf("the taps %+v over another rip, the line %q", a.rv.tap, rowOf(a, lineRow))
+	}
+}
+
+// TestAPassToALineThereIsNoneOfIsRefused: a player's pass on a rip that heard no line over
+// the bass is refused in words.
+func TestAPassToALineThereIsNoneOfIsRefused(t *testing.T) {
+	s := newTestSession(t, &bytes.Buffer{})
+	defer teardown(t, s)
+	r := *synthRip(2, []string{"melody"})
+	r.Lines = nil
+	if _, _, err := passPlayer(s, "take", &ripped{rip: &r}, 0, 1, []string{"melody"}); err == nil || !strings.Contains(err.Error(), "take has no line over the bass") {
+		t.Errorf("said %v", err)
+	}
+}
+
+// TestAPassIsFoundAgainInItsBars: a pass's taps, early or late and a felt beat each or
+// every beat, are of the bars they were tapped over, and a player's notes of the bars they
+// start in, a hair before a bar line too.
+func TestAPassIsFoundAgainInItsBars(t *testing.T) {
+	for _, c := range []struct {
+		what  string
+		meter audio.Meter
+		each  int // the beats between two
+		shift float64
+		to    int
+	}{
+		{doubtBeat, audio.Meter{}, 1, -0.04, 1}, {doubtBeat, audio.Meter{}, 1, 0.04, 1},
+		{doubtBeat, audio.Meter{Num: 6, Den: 8}, 3, -0.04, 1}, {doubtBeat, audio.Meter{Num: 6, Den: 8}, 1, -0.04, 1}, {doubtBeat, audio.Meter{Num: 6, Den: 8}, 1, 0.04, 1},
+		{doubtPlayer, audio.Meter{}, 1, 0, 1},
+	} {
+		bpb := c.meter.Steps() / c.meter.Beat()
+		r := &audio.Rip{Meter: c.meter, Bars: make([]audio.RipBar, 4)}
+		for i := range 4*bpb + 1 {
+			r.Beats = append(r.Beats, float64(i)*0.25)
+		}
+		p := ripPass{what: c.what}
+		for i := bpb; i < 2*bpb; i += c.each {
+			p.at = append(p.at, r.Beats[i]+c.shift)
+		}
+		if c.what == doubtPlayer {
+			p.at = append(p.at, r.Beats[2*bpb]-0.01)
+		}
+		if from, to := p.barsIn(r); from != 1 || to != c.to {
+			t.Errorf("%+v: bars %d to %d", c, from, to)
+		}
 	}
 }

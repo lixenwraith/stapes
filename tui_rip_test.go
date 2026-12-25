@@ -3139,3 +3139,22 @@ func TestADocumentAScriptOpenedKeepsItsRecord(t *testing.T) {
 		t.Errorf("the record of %d bars, of %q, the other's in hand %v, %v:\n%s", len(rec.Rip.Bars), rec.Doc, b.s.rips["take"] != nil, err, logOf(b))
 	}
 }
+
+// TestAMergedRipWithAHandsEditIsKnown: over a correction with no beat, not saved, the
+// first's document merged, its beat edited by hand: the rip in hand is not that of a beat.
+func TestAMergedRipWithAHandsEditIsKnown(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music := filepath.Join(dir, "music.toml")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("set take_beat_1.track.0.event.0.vel 0.3")
+	a.exec("save pattern " + music)
+	bare := ripAgain(t, a, "take", beatless(playedRip(3, 1)))
+	bare.opts.nodrums = true
+	if line(a, "merge pattern "+music); a.s.rips["take"] == bare {
+		t.Errorf("the rip with no beat stays in hand over one:\n%s", logOf(a))
+	}
+	if a.openRip("take"); a.s.rips["take"] == nil || !slices.Equal(a.lost("take"), []string{"take_beat_1"}) {
+		t.Errorf("the first's rip back, edited %v:\n%s", a.lost("take"), logOf(a))
+	}
+}

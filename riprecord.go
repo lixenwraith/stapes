@@ -286,34 +286,43 @@ func (s *Session) ofAnother(name string, rp *ripped) bool {
 		if err != nil {
 			return false
 		}
-		held, _ := s.madeOwn(rec)
+		held, _, _ := s.madeOwn(rec)
 		return s.madeMore(rec, name, rp) || opened && s.savedWith(name, rec) && !(rec.ripAs(rp) && rec.passed(rp)) && held >= s.asWrote(name, rp)
 	})
 }
 
 // madeMore is whether a record's rip made more of the patterns the documents hold of the
-// name than the rip in hand did, or as many, all it made, where some of that one's are gone
+// name than the rip in hand did: as they were made, then with those edited since, then
+// where it made them all and some of the other's are gone
 func (s *Session) madeMore(rec *ripRecord, name string, rp *ripped) bool {
-	held, whole := s.madeOwn(rec)
-	gone := slices.ContainsFunc(slices.Collect(maps.Keys(rp.wrote)), func(n string) bool { return !s.pats.has(n) })
-	as := s.asWrote(name, rp)
-	return held > as || held == as && whole && gone
+	held, there, whole := s.madeOwn(rec)
+	as, here := s.asWrote(name, rp), 0
+	for n := range rp.wrote {
+		if s.pats.has(n) {
+			here++
+		}
+	}
+	return held > as || held == as && (there > here || there == here && whole && here < len(rp.wrote))
 }
 
 // madeOwn is how many patterns of its own a record's rip made that the documents hold as
-// it made them, and whether that is all of them
-func (s *Session) madeOwn(rec *ripRecord) (held int, whole bool) {
+// it made them, how many they hold at all, and whether the first is all of them
+func (s *Session) madeOwn(rec *ripRecord) (held, there int, whole bool) {
 	whole = true
 	for n, sum := range rec.Made {
-		if _, _, own := ripNamed(n); own {
-			if sum != "" && s.entrySum(n) == sum {
-				held++
-			} else {
-				whole = false
-			}
+		if _, _, own := ripNamed(n); !own {
+			continue
+		}
+		if s.pats.has(n) {
+			there++
+		}
+		if sum != "" && s.entrySum(n) == sum {
+			held++
+		} else {
+			whole = false
 		}
 	}
-	return held, whole
+	return held, there, whole
 }
 
 // asWrote is how many patterns of a rip the documents hold as it wrote them, but for the

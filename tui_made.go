@@ -709,7 +709,7 @@ func (a *tuiApp) letGoMerged(before ripsBefore) {
 		if err != nil {
 			return true
 		}
-		as, whole := a.s.madeOwn(rec)
+		as, _, whole := a.s.madeOwn(rec)
 		over := slices.ContainsFunc(slices.Collect(maps.Keys(rp.wrote)), func(n string) bool {
 			return a.s.entrySum(n) == rec.Made[n] && a.s.editedIn(name, rp, n)
 		})

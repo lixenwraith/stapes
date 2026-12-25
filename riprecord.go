@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -401,8 +402,10 @@ func (s *Session) recordPlace(name string, rec *ripRecord) string {
 			return at
 		}
 	case was.Doc == "":
-		if o, err := readRipWords(was.File, was.Words); err == nil && s.holds(name, was, o.patternBars()) > 0 {
-			return own
+		if o, err := readRipWords(was.File, was.Words); err == nil {
+			if as, edited := s.holds(name, was, o.patternBars()); as+edited > 0 {
+				return own
+			}
 		}
 	}
 	sum := sha256.Sum256([]byte(rec.Sum + rec.Doc))
@@ -446,6 +449,11 @@ func writeRipRecord(path string, rec *ripRecord) error {
 // session asks about before it writes over them
 func (s *Session) markEdited(name string, edited, made []string) error {
 	rec, path, err := s.ripRecordOf(name)
+	for _, f := range s.ripRecordFiles(name) { // the document's own, just kept, before any it holds more of
+		if own, err := readRipRecord(f); err == nil && s.savedWith(name, own) && own.wrote(name, s.rips[name]) {
+			rec, path = own, f
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -467,9 +475,9 @@ func (s *Session) markEdited(name string, edited, made []string) error {
 	return writeRipRecord(path, rec)
 }
 
-// holds is how far the documents are the ones a record was kept of: two for an entry
-// they hold as it was made, one for an edited one that is there
-func (s *Session) holds(name string, rec *ripRecord, bars int) int {
+// holds is how far the documents are the ones a record was kept of: how many entries they
+// hold as they were made, and how many edited since
+func (s *Session) holds(name string, rec *ripRecord, bars int) (as, edited int) {
 	made := rec.Made
 	if made == nil { // of version 1, which kept the rip alone
 		made = map[string]string{}
@@ -477,25 +485,24 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 			made[d.Name] = patternSum(d)
 		}
 	}
-	n := 0
 	for e, sum := range made {
 		switch now := s.entrySum(e); {
 		case now == "" || !s.pats.has(e) && !s.songs.has(e): // the voices and drums of a rip are in the sounds' document, which may be any
 		case now == sum:
-			n += 2
+			as++
 		case sum == "":
-			n++
+			edited++
 		}
 	}
-	if n > 0 {
-		return n
+	if as+edited > 0 {
+		return as, edited
 	}
 	for _, d := range rec.written(name, bars) { // each edited since the record was kept
 		if now, ok := s.pats.get(d.Name); ok && mostly(now, d) {
-			n++
+			edited++
 		}
 	}
-	return n
+	return as, edited
 }
 
 // holdsAll is whether the documents hold every pattern of a record's rip, and its song,
@@ -546,10 +553,13 @@ func (rec *ripRecord) isOf(rp *ripped) bool {
 		rec.Voices == rp.voices && rec.Compress == rp.compress && rec.passed(rp)
 }
 
-// passed is whether a record holds the passes a rip was given, and no other
+// passed is whether a record holds the passes a rip was given, and no other: the same
+// taps, however written, or the same line named over the same notes
 func (rec *ripRecord) passed(rp *ripped) bool {
+	last := func(line string) string { return line[strings.LastIndexByte(line, ' ')+1:] }
 	return slices.EqualFunc(rec.Passes, rp.passes, func(p ripPassRecord, q ripPass) bool {
-		return p.What == q.what && p.From == q.from && p.To == q.to && p.Line == q.line && slices.Equal(p.At, q.at)
+		return p.What == q.what && p.From == q.from && p.To == q.to && (p.What == doubtBeat || last(p.Line) == last(q.line)) &&
+			slices.EqualFunc(p.At, q.at, func(x, y float64) bool { return math.Abs(x-y) < 0.001 })
 	})
 }
 
@@ -595,12 +605,13 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 			refused = cmp.Or(refused, fmt.Errorf("%s: %w", f, err))
 			continue
 		}
-		n := 2 * s.holds(name, rec, o.patternBars())
-		if n == 0 && rec.File == s.ripFrom(name) {
-			n = 2
+		as, edited := s.holds(name, rec, o.patternBars())
+		if as+edited == 0 && rec.File == s.ripFrom(name) {
+			edited = 1
 		}
+		n := as<<16 | edited
 		if s.savedWith(name, rec) { // of equals the document's own
-			n++
+			n |= 1 << 15
 		}
 		if n > most {
 			best, path, most = rec, f, n
@@ -772,7 +783,8 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly)+with)
 	}
 	_, best, err := s.ripRecordOf(name) // of two of a name one, which reopen brings back
-	here := err == nil && best == path && (s.savedWith(name, rec) || s.holds(name, rec, o.patternBars()) > 0) || s.holdsAll(name, rec)
+	as, edited := s.holds(name, rec, o.patternBars())
+	here := err == nil && best == path && (s.savedWith(name, rec) || as+edited > 0) || s.holdsAll(name, rec)
 	if here {
 		parts = append(parts, "its patterns are in hand")
 	} else {
@@ -823,7 +835,7 @@ func (s *Session) recordsOwed() []string {
 			continue
 		}
 		rec, _, err := s.ripRecordOf(name)
-		if err != nil || rec.Voices != rp.voices && s.voicesSum(name) != "" || rec.Compress != rp.compress || !rec.passed(rp) {
+		if err != nil || rec.Voices != rp.voices && (rp.voices == "" || s.voicesSum(name) != "") || rec.Compress != rp.compress || !rec.passed(rp) {
 			owed = append(owed, name)
 			continue
 		}

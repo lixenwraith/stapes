@@ -2364,3 +2364,26 @@ func TestARipBroughtBackTakesNoFitFromAnother(t *testing.T) {
 		t.Errorf("^Z: the first in hand %v, its voices %q", a.s.rips["take"] == rp, rp.voices)
 	}
 }
+
+// TestARecordJustKeptIsTheOneGoneBy: a rip with a pattern edited by hand, saved in one
+// document with its song and in another without it, owes neither a record.
+func TestARecordJustKeptIsTheOneGoneBy(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	line(a, "set take_beat_1.track.0.event.0.vel 0.3")
+	a.exec("compress take")
+	settle(t, a)
+	a.exec("save pattern " + filepath.Join(dir, "one.toml"))
+	a.exec("save pattern")
+	a.s.closeEdit(true)
+	press(a, terminal.KeyCtrlZ, 0)
+	if a.s.songs.has("take") {
+		t.Fatal("the song is there still")
+	}
+	two := filepath.Join(dir, "two.toml")
+	a.exec("save pattern " + two)
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.Doc != two || rec.Made["take_beat_1"] != "" || len(a.recordsOwed()) > 0 {
+		t.Errorf("gone by the record of %+v, %v, owed %v:\n%s", rec, err, a.recordsOwed(), logOf(a))
+	}
+}

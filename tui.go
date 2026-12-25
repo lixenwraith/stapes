@@ -225,6 +225,7 @@ type tuiApp struct {
 	busyText   [2]string // the documents a script found, by their kind
 	busyOwed   []string  // and the rips no record held as they stood
 	busyRips   map[string]*ripped
+	busyHere   map[string]bool   // those of them the documents held a pattern of
 	voicesBack func()            // gives a rip's lines back the voices a compress went without
 	marks      voiceMarks        // why voices and patterns are marked unapplied
 	voicesWas  map[string]string // each rip's voices, by their checksum, as undo found them
@@ -465,7 +466,7 @@ func (a *tuiApp) execQ(line string) error {
 			a.busyText, a.busyOwed = a.s.docTexts(), a.recordsOwed()
 		}
 		a.srcWas = a.rv.src
-		a.busyRips, a.busySong = maps.Clone(a.s.rips), ""
+		a.busyRips, a.busyHere, a.busySong = maps.Clone(a.s.rips), a.s.ripsHere(), ""
 		if f[0] == "compress" && len(f) > 1 && a.s.songs.has(f[1]) {
 			a.busySong = a.s.entrySum(f[1])
 		}
@@ -509,7 +510,7 @@ func (a *tuiApp) execQ(line string) error {
 	}
 	put := a.s.asItIs(f)
 	var err error
-	rips := maps.Clone(a.s.rips)
+	rips, here := maps.Clone(a.s.rips), a.s.ripsHere()
 	a.noteVoices()
 	if len(f) > 0 && (f[0] == "load" || f[0] == "builtin") {
 		was, names, unsaved, owed := a.s.docTexts(), a.names(), a.wasUnsaved, a.recordsOwed()
@@ -518,8 +519,8 @@ func (a *tuiApp) execQ(line string) error {
 		now := a.s.docTexts()
 		lost := unsaved[kindPattern] && was[kindPattern] != now[kindPattern] || unsaved[kindSound] && was[kindSound] != now[kindSound]
 		a.noteAway(names)
-		if err == nil && was[kindPattern] != now[kindPattern] {
-			gone := a.letGo(rips)
+		if h := a.s.hist.edits; err == nil && len(h) > 0 && h[len(h)-1].newPatterns() {
+			gone := a.letGo(rips, here)
 			lost = lost || slices.ContainsFunc(owed, func(n string) bool { return slices.Contains(gone, n) || !a.s.ripHere(n) })
 		}
 		gone := slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(a.names(), n) })
@@ -554,7 +555,7 @@ func (a *tuiApp) execQ(line string) error {
 			maps.DeleteFunc(rips, func(name string, _ *ripped) bool { // one it brings nothing of stands
 				return !slices.ContainsFunc(came, func(n string) bool { return (a.s.pats.has(n) || a.s.songs.has(n)) && (n == name || ripsOwn(name, n)) })
 			})
-			a.letGo(rips)
+			a.letGo(rips, here)
 		}
 		if said, _, _ := a.log.newest(); err == nil && len(over) > 0 {
 			fmt.Fprintf(a.log, "^Z brings back your %s · %s\n", listOf(over, 2), said)
@@ -1921,8 +1922,8 @@ func (a *tuiApp) finishBusy(err error) {
 	if script {
 		a.s.closeEdit(true) // undo gives back what it did, and no slot
 		over, now = loadsOver(a.s.path(f[1]), 4), a.s.docTexts()
-		if over[kindPattern] && a.busyText[kindPattern] != now[kindPattern] {
-			gone = a.letGo(a.busyRips) // and none the script made
+		if over[kindPattern] {
+			gone = a.letGo(a.busyRips, a.busyHere) // and none the script made
 		}
 	}
 	a.settled(f, err)

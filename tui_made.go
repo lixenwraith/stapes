@@ -196,7 +196,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			if by, known := m.songs[name][song]; known || song == "" {
 				rp.compress = song != "" && by == rp.rip
 			}
-			if voices == "" && a.voicesWas[name] == "" { // another sound document is in hand
+			if undoes := verb == "undo" || verb == "redo"; voices == "" && (!undoes || a.voicesWas[name] == "") { // another sound document is in hand
 				continue
 			}
 			held, known := m.voices[name][voices]
@@ -222,10 +222,9 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			} else if _, known := m.songs[name][song]; !known {
 				set(m.songs, name, song, nil) // an earlier rip's
 			}
-			// a rip brought back says nothing of voices another of its name was fitted with, nor
-			// does one whose voices are in no document in hand
-			_, known := m.voices[name][voices]
-			if !(verb == "reopen" && known) && (voices != "" || rp.voices == "") {
+			// one played as heard says nothing of voices another of its name was fitted with, nor
+			// does one whose own are in no document in hand
+			if _, known := m.voices[name][voices]; (voices == "") == (rp.voices == "") || voices != "" && !known {
 				set(m.voices, name, voices, voicesHeld{rp.voices, rp.lineVoices()})
 			}
 		}
@@ -264,7 +263,7 @@ func (a *tuiApp) noteVoices() {
 	for name, rp := range a.s.rips {
 		sum := a.s.voicesSum(name)
 		a.voicesWas[name] = sum
-		if _, known := a.made.voices[name][sum]; sum != "" && !known && a.made.voices != nil {
+		if _, known := a.made.voices[name][sum]; sum != "" && rp.voices != "" && !known && a.made.voices != nil {
 			set(a.made.voices, name, sum, voicesHeld{rp.voices, rp.lineVoices()})
 		}
 	}
@@ -405,6 +404,21 @@ func (a *tuiApp) recordsOwed() []string {
 	return slices.Sorted(slices.Values(owed))
 }
 
+// ripsHere are the rips in hand whose patterns or song the documents hold
+func (s *Session) ripsHere() map[string]bool {
+	here := map[string]bool{}
+	for name := range s.rips {
+		here[name] = s.ripHere(name)
+	}
+	return here
+}
+
+// newPatterns is whether an edit put another patterns' document in the place of the one
+// in hand, or the same again
+func (e *edit) newPatterns() bool {
+	return slices.ContainsFunc(e.docs, func(u undoer) bool { d, pats := u.(*docEdit[*audio.PatternDef]); return pats && d.srcSet })
+}
+
 // noteDocs notes which patterns' file each rip in hand is of
 func (a *tuiApp) noteDocs() {
 	if a.made.docs == nil {
@@ -419,16 +433,21 @@ func (a *tuiApp) noteDocs() {
 
 // letGo gives up, once a load changed the patterns in hand, each rip in hand before it
 // whose name they have for another, or for another state of it, as its record says, or
-// where none is theirs the patterns; one ahead of its own document's record alone, by a
-// fit or a pass, stays. Undo of the load gives it back. It returns their names.
-func (a *tuiApp) letGo(before map[string]*ripped) (gone []string) {
+// where none is theirs the patterns. One ahead of its own document's record alone, by a
+// fit or a pass, stays as that comes back, but for a pass where the document was here, in
+// hand, and is loaded over itself. Undo of the load gives it back. It returns their names.
+func (a *tuiApp) letGo(before map[string]*ripped, here map[string]bool) (gone []string) {
 	for name, rp := range a.s.rips {
 		if before[name] != rp || len(rp.wrote) == 0 || !a.s.ripHere(name) {
 			continue
 		}
 		own := a.made.docs[rp] == a.s.pats.src
 		rec, _, err := a.s.ripRecordOf(name)
-		if err == nil && (rec.isOf(rp) || own && rec.wrote(name, rp)) || err != nil && (own || 2*a.s.asWrote(name, rp) > len(rp.wrote)) {
+		switch {
+		case err != nil && (own || 2*a.s.asWrote(name, rp) > len(rp.wrote)):
+			continue
+		case err != nil:
+		case rec.isOf(rp), own && rec.wrote(name, rp) && (rp.compress || !rec.Compress) && (!here[name] || rec.passed(rp)):
 			continue
 		}
 		if h := &a.s.hist; len(h.edits) > 0 {

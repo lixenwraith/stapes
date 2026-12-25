@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -441,17 +442,36 @@ func (a *tuiApp) execQ(line string) error {
 		}()
 		return nil
 	}
+	put := a.s.asItIs(f)
 	err := Execute(a.s, line)
 	switch {
 	case errors.Is(err, ErrQuit):
 		a.requestQuit()
 	case err != nil:
+		put()
 		fmt.Fprintf(a.log, "error: %v\n", err)
 	}
 	if len(f) > 0 {
 		a.settled(f)
 	}
 	return err
+}
+
+// asItIs puts the entry a set or an add is of back as it is now: one refused on its
+// value has by then made the tables its path goes through, which nothing says
+func (s *Session) asItIs(f []string) (put func()) {
+	put = func() {}
+	if len(f) < 2 || f[0] != "set" && f[0] != "add" {
+		return put
+	}
+	name, _, _ := strings.Cut(f[1], ".")
+	root, _, err := s.docRoot(name)
+	if err != nil {
+		return put
+	}
+	v := reflect.ValueOf(root).Elem()
+	was := deepCopy(v)
+	return func() { v.Set(was) }
 }
 
 // settled brings what the screen goes by into step with the session after a line:

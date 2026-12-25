@@ -659,3 +659,24 @@ func TestALitKeyGoesOut(t *testing.T) {
 		}
 	}
 }
+
+// TestARefusedValueLeavesTheEntryAsItWas: a value a field refuses, and a line that is
+// refused, change nothing of the entry, whose sound still validates, plays and is saved.
+func TestARefusedValueLeavesTheEntryAsItWas(t *testing.T) {
+	a := newApp(t, 100, 40)
+	runs(t, a, "new sound zap", "apply zap")
+	was := a.s.docText(kindSound)
+	a.kind = kindSound
+	a.cursorTo("zap")
+	press(a, terminal.KeyRune, 'f')
+	press(a, terminal.KeyRune, 'L') // every field unfolded
+	retypeField(a, "zap.layer.0.source.burst.count", "3x")
+	a.exec("set zap.layer.0.source.vibrato.rate fast")
+	a.exec("add zap.layer.0.source.burst.count")
+	if got := a.s.docText(kindSound); got != was {
+		t.Errorf("three lines refused changed the sound to:\n%s\nof:\n%s\n%s", got, was, logOf(a))
+	}
+	if n := strings.Count(logOf(a), "error: "); n != 3 || a.exec("apply zap") != nil {
+		t.Errorf("%d lines refused, or the sound no longer applies:\n%s", n, logOf(a))
+	}
+}

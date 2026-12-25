@@ -131,7 +131,9 @@ func (a *tuiApp) mixEnter(row mixRow) {
 
 // mixTakeOut is Delete in the mix, which deletes no pattern: the slot's goes out of it
 func (a *tuiApp) mixTakeOut(row mixRow) {
-	switch {
+	switch now := a.mixPattern(row.slot); {
+	case a.s.slots[row.slot] == audio.PatternSilence && now != audio.PatternSilence:
+		fmt.Fprintf(a.log, "%s goes out of slot %d at its bar line already\n", patName(now), row.slot)
 	case a.s.slots[row.slot] == audio.PatternSilence:
 		fmt.Fprintf(a.log, "slot %d is empty\n", row.slot)
 	case row.trk >= 0:
@@ -200,6 +202,8 @@ func (a *tuiApp) mixBar() []keyHelp {
 		}
 	case row.trk >= 0 && a.sig.slots[row.slot] != a.s.slots[row.slot]: // the tracks' mutes are of the pattern to come
 		drop = "m s del"
+	case row.trk < 0 && a.s.slots[row.slot] == audio.PatternSilence: // on its way out
+		drop = "del"
 	case row.trk >= 0:
 		keys[3].what, keys[4].what, drop = "mute track", "solo track", "del"
 	}

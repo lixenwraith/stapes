@@ -1113,3 +1113,38 @@ func TestRenamesUndoneOneByOne(t *testing.T) {
 	press(a, terminal.KeyCtrlZ, 0)
 	name("a2", false)
 }
+
+// TestStepsRefusedAreAskedForAgain: a length no pattern takes is refused over its line,
+// which stays open on it, so that what is typed next is no key of the grid.
+func TestStepsRefusedAreAskedForAgain(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern p")
+	press(a, terminal.KeyRune, 's')
+	answer(a, "100")
+	if a.mode != modePrompt || a.editField.Value() != "100" || !strings.Contains(rowOf(a, saidRow), `steps "100": want 1 to 64`) {
+		t.Errorf("mode %d on %q, said %q", a.mode, a.editField.Value(), rowOf(a, saidRow))
+	}
+	answer(a, "32")
+	if d, _ := a.s.pats.get("p"); d.Steps != 32 || a.mode != modeNormal {
+		t.Errorf("%d steps, mode %d", d.Steps, a.mode)
+	}
+}
+
+// TestThePatternTheSequencerWritesIsNotMarked: the generated melody, whose last track the
+// sequencer writes as it plays, is unapplied after an undo only where a hand edited it.
+func TestThePatternTheSequencerWritesIsNotMarked(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "builtin pattern", "slot 1 melody_gen", "bpm 200", "music start")
+	bar := func() int64 { b, _, _ := a.s.eng.Transport(); return b }
+	waitFor(t, func() bool { return bar() > 1 }, "the generated melody must go round")
+	line(a, "new pattern other")
+	press(a, terminal.KeyCtrlZ, 0)
+	if a.unapplied("melody_gen") {
+		t.Error("melody_gen is marked, and nobody edited it")
+	}
+	line(a, "set melody_gen.desc mine")
+	line(a, "apply melody_gen")
+	press(a, terminal.KeyCtrlZ, 0)
+	if !a.unapplied("melody_gen") {
+		t.Error("an edit of it taken back over its applied copy leaves no mark")
+	}
+}

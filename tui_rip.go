@@ -819,11 +819,7 @@ func (a *tuiApp) ripDone(name string, asked bool) string {
 	case rp.x == nil:
 		parts = append(parts, name+": c compresses it into a song", "space then plays that", "6 takes its drums off or on", "^S saves its patterns")
 	default:
-		back := "esc goes back to the rips"
-		if a.rv.open {
-			back = "esc goes to its rows"
-		}
-		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", back)
+		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", "esc goes to its rows")
 	}
 	return strings.Join(parts, " · ")
 }
@@ -1209,8 +1205,11 @@ func (a *tuiApp) bringsBack(name string) bool {
 // brings back, and what works there
 func (a *tuiApp) earlierRip(name string) string {
 	there := "0 there rips it again"
-	if a.ripRecording(name) == "" {
+	switch file := a.ripRecording(name); {
+	case file == "":
 		there = "its patterns alone are kept"
+	case !fileThere(a.s.path(file)):
+		there = "its recording is gone, and ^O picks another"
 	}
 	return "enter goes into " + name + ", ripped in an earlier session: " + there
 }
@@ -1228,9 +1227,20 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	}
 	// to the millisecond at or after the cursor, so that a bar's first step is in it
 	t := math.Ceil(max(axisOf(rp.rip).at(float64(a.rv.at)), 0)*1000) / 1000
-	was := a.rv.src
-	if a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64))) == nil {
-		a.rv.src, a.srcWas = what, was
+	was, mix := a.rv.src, a.s.slots
+	if a.exec(fmt.Sprintf("hear %s %s from %s", a.rv.name, what, strconv.FormatFloat(t, 'f', 3, 64))) != nil {
+		return
+	}
+	a.rv.src, a.srcWas = what, was
+	var out []string // a mix of one's own the song took the slots of
+	for _, id := range mix {
+		if n := patName(id); what == "song" && id != audio.PatternSilence && !slices.Contains(a.songPatterns(a.rv.name), n) {
+			out = append(out, n)
+		}
+	}
+	if len(out) > 0 {
+		said, _, _ := a.log.newest()
+		fmt.Fprintf(a.log, "%s · the song has the slots, and %s out of the mix\n", said, listOf(out, 3)+map[bool]string{true: " is", false: " are"}[len(out) == 1])
 	}
 }
 
@@ -2446,7 +2456,10 @@ func (a *tuiApp) ripBar() []keyHelp {
 	}
 	keys = append(keys, again)
 	if rp.x != nil {
-		keys = append(keys, keyHelp{"f", "fit"}, keyHelp{"F", "refine"})
+		keys = append(keys, keyHelp{"f", "fit"})
+	}
+	if rp.x != nil && rp.compress { // the song it refines
+		keys = append(keys, keyHelp{"F", "refine"})
 	}
 	return append(keys, keyHelp{"x", "export"})
 }

@@ -491,7 +491,7 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 	case ev.Key == terminal.KeyCtrlD:
 		a.gridMix(d, fmt.Sprintf("%s.track.%d", b.name, b.trk), 1)
 	case r == 's':
-		a.promptSteps(d)
+		a.promptSteps(strconv.Itoa(d.Steps))
 	case r == 'm':
 		switch slot := a.slotOf(b.name); {
 		case slot < 0:
@@ -794,12 +794,14 @@ func (a *tuiApp) gridCycleInstr(d *audio.PatternDef, other bool) {
 
 // promptSteps asks for the pattern's length; a shorter one drops the events past it,
 // which the row over the line and the last thing said say
-func (a *tuiApp) promptSteps(d *audio.PatternDef) {
+func (a *tuiApp) promptSteps(offer string) {
 	name := a.ed.name
-	a.openPrompt("steps, 1 to "+strconv.Itoa(audio.MaxPatternLen)+": ", strconv.Itoa(d.Steps), func(v string) {
+	a.openPrompt("steps, 1 to "+strconv.Itoa(audio.MaxPatternLen)+": ", offer, func(v string) {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > audio.MaxPatternLen {
 			fmt.Fprintf(a.log, "error: steps %q: want 1 to %d\n", v, audio.MaxPatternLen)
+			a.promptSteps(v)
+			a.promptHint = "" // the refusal is said over the line
 			return
 		}
 		cur := a.edPat()

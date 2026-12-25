@@ -348,7 +348,7 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 	made := rec.Made
 	if made == nil { // of version 1, which kept the rip alone
 		made = map[string]string{}
-		for _, d := range rec.Rip.Patterns(name, bars) {
+		for _, d := range rec.written(name, bars) {
 			made[d.Name] = patternSum(d)
 		}
 	}
@@ -365,12 +365,35 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 	if n > 0 {
 		return n
 	}
-	for _, d := range rec.Rip.Patterns(name, bars) { // each edited since the record was kept
+	for _, d := range rec.written(name, bars) { // each edited since the record was kept
 		if now, ok := s.pats.get(d.Name); ok && mostly(now, d) {
 			n++
 		}
 	}
 	return n
+}
+
+// written is the patterns the rip wrote, whose tracks name its lines' voices as heard: a
+// fit names its own on the rip since, and in no pattern
+func (rec *ripRecord) written(name string, bars int) []*audio.PatternDef {
+	lines := ripLines(rec.Rip)
+	fitted := make([]*audio.VoiceDef, len(lines))
+	for i, l := range lines {
+		if fitted[i] = *l.voice; i < len(rec.Heard) {
+			*l.voice = rec.Heard[i]
+		}
+	}
+	out := rec.Rip.Patterns(name, bars)
+	for i, l := range lines {
+		*l.voice = fitted[i]
+	}
+	return out
+}
+
+// isOf is whether a record is of the rip rp: of its recording, under its words
+func (rec *ripRecord) isOf(rp *ripped) bool {
+	return (rec.Sum == hex.EncodeToString(rp.sum[:]) || rp.x == nil && filepath.Base(rec.File) == filepath.Base(rp.file)) &&
+		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM
 }
 
 // mostly is whether a pattern still holds three in four of another's notes and hits
@@ -504,7 +527,7 @@ func cmdReopen(s *Session, a []string) error {
 	}
 	rp.passes = rec.passes()
 	rp.wrote = map[string]*audio.PatternDef{}
-	for _, d := range rec.Rip.Patterns(name, o.patternBars()) {
+	for _, d := range rec.written(name, o.patternBars()) {
 		rp.wrote[d.Name] = d
 	}
 	s.rips[name] = rp

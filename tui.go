@@ -597,6 +597,8 @@ func (a *tuiApp) settled(f []string, err error) {
 		}
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
+	case f[0] == "load" && err == nil:
+		a.letGo()
 	}
 	if f[0] == "undo" || f[0] == "redo" || makeVerbs[f[0]] {
 		a.noteMade(f, err != nil)
@@ -729,8 +731,16 @@ func (s *Session) fileText(kind int, src string) string {
 // markUnapplied marks each entry the registry holds otherwise than its document,
 // which an edit that applied what it wrote leaves so once it is undone
 func (s *Session) markUnapplied() {
+	byHandOf := func(id audio.PatternID, d *audio.PatternDef) *audio.PatternDef {
+		if id == audio.PatternMelodyGen && len(d.Track) > 0 { // its last track the sequencer writes, bar by bar
+			d = clonePatternDef(d)
+			d.Track = d.Track[:len(d.Track)-1]
+		}
+		return d
+	}
 	for _, n := range s.pats.order {
-		if p := audio.GetPattern(audio.PatternIDByName(n)); !s.pats.isDirty(n) && (p == nil || !sameCanonical(audio.MarshalPatternDefs, s.pats.byName[n], p.Def())) {
+		id := audio.PatternIDByName(n)
+		if p := audio.GetPattern(id); !s.pats.isDirty(n) && (p == nil || !sameCanonical(audio.MarshalPatternDefs, byHandOf(id, s.pats.byName[n]), byHandOf(id, p.Def()))) {
 			s.pats.dirty[n] = true
 		}
 	}
@@ -809,7 +819,7 @@ func (a *tuiApp) logAsk(format string, args ...any) {
 func (a *tuiApp) unkept() string {
 	lost := a.s.Unkept()
 	i := strings.Index(lost, "what rip heard of ")
-	if i < 0 || len(a.s.recordsOwed()) > 0 {
+	if i < 0 || len(a.recordsOwed()) > 0 {
 		return lost
 	}
 	for name := range a.s.rips {
@@ -893,7 +903,7 @@ func (a *tuiApp) savePending(kind string) bool {
 		return modified
 	}
 	_, err := os.Stat(src)
-	return errors.Is(err, fs.ErrNotExist) || kind == "pattern" && len(a.s.recordsOwed()) > 0
+	return errors.Is(err, fs.ErrNotExist) || kind == "pattern" && len(a.recordsOwed()) > 0
 }
 
 // saveInTurn saves the first of kinds that is to be written and then the rest, a

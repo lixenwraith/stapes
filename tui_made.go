@@ -285,6 +285,44 @@ func (a *tuiApp) overLost(edited []string, since, does string, run, back func())
 	}
 }
 
+// recordsOwed are the rips whose record does not hold them as they stand: what the
+// session knows, and those of which a verb has written an entry since
+func (a *tuiApp) recordsOwed() []string {
+	owed := a.s.recordsOwed()
+	for name := range a.s.rips {
+		rec, _, err := a.s.ripRecordOf(name)
+		if err != nil || slices.Contains(owed, name) {
+			continue
+		}
+		for n, sum := range rec.Made {
+			if now := a.s.entrySum(n); sum != "" && now != "" && now != sum && a.made.wrote[n][now] {
+				owed = append(owed, name)
+				break
+			}
+		}
+	}
+	return slices.Sorted(slices.Values(owed))
+}
+
+// letGo gives up, after a load, a rip of the session whose name the document loaded has
+// for another, which a record speaks for: the first's own brings it back
+func (a *tuiApp) letGo() {
+	for name, rp := range a.s.rips {
+		if len(rp.wrote) == 0 || len(a.s.ripEntries(name)) == 0 {
+			continue
+		}
+		if rec, _, err := a.s.ripRecordOf(name); err != nil || rec.isOf(rp) {
+			continue
+		}
+		if slices.ContainsFunc(a.s.ripRecordFiles(name), func(f string) bool {
+			rec, err := readRipRecord(f)
+			return err == nil && rec.isOf(rp)
+		}) {
+			delete(a.s.rips, name)
+		}
+	}
+}
+
 // noteEdited marks in the records just kept what of each rip's song and voices a hand
 // edited, and says of a record that could not be kept that the next save tries again
 func (a *tuiApp) noteEdited() {
@@ -295,7 +333,7 @@ func (a *tuiApp) noteEdited() {
 			}
 		}
 	}
-	if owed := a.s.recordsOwed(); len(owed) > 0 && len(a.s.ripRecordsDir()) > 0 {
+	if owed := a.recordsOwed(); len(owed) > 0 && len(a.s.ripRecordsDir()) > 0 {
 		fmt.Fprintf(a.log, "error: the record of %s is not kept, and without it the next start has its patterns alone · ^S tries again\n", listOf(owed, 2))
 	}
 }

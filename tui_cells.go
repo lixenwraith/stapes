@@ -168,11 +168,29 @@ func fitLabel(s string, w int) string {
 
 // wrapped breaks a string into rows of w cells at its blanks
 func wrapped(s string, w int) []string {
-	for n := w; ; n-- { // fewer letters a row where they take two cells
-		if rows := tui.WrapText(s, n); n <= 1 || !slices.ContainsFunc(rows, func(r string) bool { return columns(r) > w }) {
-			return rows
+	if columns(s) == tui.RuneLen(s) {
+		return tui.WrapText(s, w)
+	}
+	var rows []string
+	row, at := "", 0
+	for word := range strings.SplitSeq(s, " ") {
+		if n := columns(word); row != "" && at+1+n <= w {
+			row, at = row+" "+word, at+1+n
+			continue
+		}
+		if row != "" {
+			rows = append(rows, row)
+		}
+		row, at = "", 0
+		for _, r := range word { // which may be longer than a row
+			n := columns(string(r))
+			if at+n > w && row != "" {
+				rows, row, at = append(rows, row), "", 0
+			}
+			row, at = row+string(r), at+n
 		}
 	}
+	return append(rows, row)
 }
 
 // typedField draws a line's field, in as much of the row as leaves its wide letters

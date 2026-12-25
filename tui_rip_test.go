@@ -1161,3 +1161,112 @@ func TestARipComesBackAtNoTempoUnderWhatSounds(t *testing.T) {
 		t.Errorf("the tempo is %d under a pattern heard alone", a.s.bpm)
 	}
 }
+
+// TestAFittedRipSavedAgainWasEditedByNobody: a rip whose lines were heard in no voice of
+// their own, fitted and saved, asks over no edit on the next day nor, saved again, on the
+// one after; and voices fitted once more are saved with the record that speaks for them.
+func TestAFittedRipSavedAgainWasEditedByNobody(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, sounds, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "sounds.toml"), filepath.Join(dir, "take.wav")
+	writeWAV(t, wav, slices.Repeat([]float64{0.1}, 44100*6))
+	start := func() *tuiApp {
+		a := rooted(t, 100, 30, root)
+		a.s.files.musicTarget, a.s.files.soundsTarget = music, sounds
+		return a
+	}
+	fit := func(a *tuiApp, level float64) {
+		rp := a.s.rips["take"]
+		a.sums = a.s.ripSums()
+		for _, l := range ripLines(rp.rip) {
+			v := &audio.VoiceDef{Name: "take_" + l.word + "_voice", Wave: "saw", Level: level}
+			*l.voice = v
+			a.s.voices.put(v, true)
+		}
+		rp.voices = "fitted"
+		a.noteMade([]string{"fit", "take"}, false)
+	}
+	a := start()
+	r := synthRip(3, []string{"melody"})
+	rp := madeUp(t, a, "take", wav, r)
+	rp.heard = make([]*audio.VoiceDef, len(ripLines(r)))
+	fit(a, 0.5)
+	a.exec("save pattern " + music)
+	a.exec("save sound " + sounds)
+	for day := range 3 {
+		b := start()
+		b.exec("load pattern " + music)
+		b.exec("load sound " + sounds)
+		if err := b.exec("reopen take"); err != nil {
+			t.Fatal(err)
+		}
+		if got := b.lost("take"); len(got) > 0 {
+			t.Errorf("day %d: %v were edited by hand", day, got)
+		}
+		if day == 1 {
+			fit(b, 0.7)
+		}
+		b.exec(fmt.Sprintf("new pattern day%d", day))
+		press(b, terminal.KeyCtrlS, 0)
+		if owed := b.recordsOwed(); len(owed) > 0 {
+			t.Errorf("day %d: the record is owed after ^S:\n%s", day, logOf(b))
+		}
+	}
+}
+
+// TestALoadLetsGoOfAnotherSongsRipOfTheName: with two documents each holding a rip of one
+// name, the second loaded shows its own on the row, brings it back, and saves in peace.
+func TestALoadLetsGoOfAnotherSongsRipOfTheName(t *testing.T) {
+	root := t.TempDir()
+	doc := map[string]string{}
+	for i, song := range []string{"one", "two"} {
+		dir := t.TempDir()
+		wav := filepath.Join(dir, "take.wav")
+		writeWAV(t, wav, slices.Repeat([]float64{0.1 * float64(i+1)}, 44100*6))
+		a := rooted(t, 100, 30, root)
+		madeUp(t, a, "take", wav, playedRip(3+i, 1))
+		doc[song] = filepath.Join(dir, "song.toml")
+		a.exec("save pattern " + doc[song])
+	}
+	a := rooted(t, 100, 30, root)
+	a.exec("load pattern " + doc["one"])
+	a.openRip("take")
+	a.exec("load pattern " + doc["two"])
+	if a.s.rips["take"] != nil || !a.bringsBack("take") {
+		t.Fatalf("the first song's rip stands over the second's patterns:\n%s", logOf(a))
+	}
+	a.openRip("take")
+	if rp := a.s.rips["take"]; rp == nil || len(rp.rip.Bars) != 4 || len(a.lost("take")) > 0 {
+		t.Errorf("the second's: %v, edited %v", rp, a.lost("take"))
+	}
+	a.exec("new pattern other")
+	a.exec("save pattern")
+	if owed := a.recordsOwed(); len(owed) > 0 || strings.Contains(logOf(a), "is not kept") {
+		t.Errorf("owed %v:\n%s", owed, logOf(a))
+	}
+	a.exec("save pattern")
+	a.exec("load pattern " + doc["two"])
+	if a.s.rips["take"] == nil {
+		t.Error("its own document loaded again lets the rip go")
+	}
+}
+
+// TestTheRipsSongSaysWhoseSlotsItTook: s over a mix of one's own says that the song has
+// the slots, and what it put out of them; F is a key once there is a song to refine.
+func TestTheRipsSongSaysWhoseSlotsItTook(t *testing.T) {
+	a := newApp(t, 140, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.openRip("take")
+	offers := func(song bool) {
+		t.Helper()
+		if keys, _ := a.barKeys(); slices.ContainsFunc(keys, func(k keyHelp) bool { return k.keys == "F" }) != song {
+			t.Errorf("a song there %v, the keys %v", song, keys)
+		}
+	}
+	offers(false)
+	press(a, terminal.KeyRune, 'c')
+	settle(t, a)
+	offers(true)
+	runs(t, a, "new pattern mine", "apply mine", "slot 0 mine")
+	press(a, terminal.KeyRune, 's')
+	shows(t, a, "s", saidRow, "the song has the slots, and mine is out of the mix")
+}

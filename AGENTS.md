@@ -90,7 +90,7 @@ says what is owed.
   a round changes its corpus or its bench.
 - A change to the corpus or the bench keeps the `bench` lines before and after,
   on the same weights, in the round's record, and says whether the corpus bytes
-  change (`corpus <dir> 24 4 aug gen nowav` before and after, `diff -r`), and so
+  change (`corpus <dir> 24 4 aug nowav` before and after, `diff -r`), and so
   whether a new round is needed: the PR body says only whether the bytes change.
 - The main checkout's `weights/`, which git ignores and Lixen backs up, holds
   the installed line alone (`installed/`, `NOTICE.md`, `LICENSE`,

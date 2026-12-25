@@ -2,6 +2,7 @@ package stapes
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1349,5 +1350,53 @@ func TestALoadMarksWhatSoundsOtherwiseAlone(t *testing.T) {
 	a.exec("load pattern " + two)
 	if a.s.pats.isDirty("beat") || !a.s.pats.isDirty("tune") {
 		t.Errorf("beat is marked %v, tune %v", a.s.pats.isDirty("beat"), a.s.pats.isDirty("tune"))
+	}
+}
+
+// TestAVerbAloneEndsNothing: each verb typed with fewer words than it takes, plain or
+// opened with a - or a !, is answered in words by a session that goes on.
+func TestAVerbAloneEndsNothing(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "builtin pattern", "slot 0 beat_basic")
+	for _, verb := range slices.Sorted(maps.Keys(commands)) {
+		for n := range commands[verb].min {
+			for _, open := range []string{"", "-", "!"} {
+				l := open + verb + strings.Repeat(" x", n)
+				line(a, l)
+				settle(t, a)
+				if a.busy != "" || a.quit || !a.s.pats.has("beat_basic") {
+					t.Fatalf("after %s: busy %q, quit %v", l, a.busy, a.quit)
+				}
+			}
+		}
+	}
+}
+
+// TestARefusedAnswerKeepsItsLineOpen: a field's value and a file's path that are refused
+// stay on the line, whose keys then edit no note.
+func TestARefusedAnswerKeepsItsLineOpen(t *testing.T) {
+	a := newApp(t, 100, 30)
+	inFolder(t, a)
+	runs(t, a, "new pattern mine")
+	press(a, terminal.KeyRune, 'f')
+	for range 40 {
+		if m, full := a.curMeta(); m != nil && full == "mine.steps" {
+			break
+		}
+		press(a, terminal.KeyDown, 0)
+	}
+	for _, bad := range []string{"abc", ""} {
+		press(a, terminal.KeyEnter, 0)
+		answer(a, bad)
+		if a.mode != modeEdit || a.editField.Value() != bad {
+			t.Errorf("%q: mode %d, the line %q, said %q", bad, a.mode, a.editField.Value(), rowOf(a, saidRow))
+		}
+		press(a, terminal.KeyEscape, 0)
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyRune, 'w')
+	answer(a, "/nowhere/mine.toml")
+	if a.mode != modePrompt || a.editField.Value() != "/nowhere/mine.toml" || !strings.Contains(rowOf(a, saidRow), "error: ") {
+		t.Errorf("w: mode %d, the line %q, said %q", a.mode, a.editField.Value(), rowOf(a, saidRow))
 	}
 }

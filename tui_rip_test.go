@@ -1446,3 +1446,22 @@ func TestRecordsGoesByWhatBringsARipBack(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestTheSoundsSaveSaysNothingOfRecords: ^S over a rip never saved, with sounds to save too
+// whose file is known, says of its record that it is kept, and not before that it is not.
+func TestTheSoundsSaveSaysNothingOfRecords(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	runs(t, a, "new sound zap")
+	a.exec("save sound " + filepath.Join(dir, "sounds.toml"))
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("set zap.duration 0.3")
+	press(a, terminal.KeyCtrlS, 0)
+	if a.mode != modePrompt || a.s.soundsModified() || strings.Contains(logOf(a), "is not kept") {
+		t.Errorf("after the sounds: mode %d, unsaved %v\n%s", a.mode, a.s.soundsModified(), logOf(a))
+	}
+	answer(a, filepath.Join(dir, "music.toml"))
+	if l := logOf(a); !strings.Contains(l, "kept the record of take") {
+		t.Errorf("after the patterns:\n%s", l)
+	}
+}

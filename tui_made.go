@@ -365,8 +365,9 @@ func (a *tuiApp) letGo() {
 }
 
 // noteEdited marks in the records just kept what of each rip's song and voices a hand
-// edited, and says of a record that could not be kept that the next save tries again
-func (a *tuiApp) noteEdited() {
+// edited, and says of one that the patterns' save, which has kept them, could not that
+// the next tries again
+func (a *tuiApp) noteEdited(kept bool) {
 	for name := range a.s.rips {
 		if edited := a.byHand(a.s.ripEntries(name)); len(edited) > 0 && a.s.hasRipRecord(name) {
 			if err := a.s.markEdited(name, edited); err != nil {
@@ -374,7 +375,7 @@ func (a *tuiApp) noteEdited() {
 			}
 		}
 	}
-	if owed := a.recordsOwed(); len(owed) > 0 && len(a.s.ripRecordsDir()) > 0 {
+	if owed := a.recordsOwed(); kept && len(owed) > 0 && len(a.s.ripRecordsDir()) > 0 {
 		fmt.Fprintf(a.log, "error: the record of %s is not kept, and without it the next start has its patterns alone · ^S tries again\n", listOf(owed, 2))
 	}
 }

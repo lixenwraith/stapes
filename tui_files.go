@@ -338,11 +338,17 @@ func (a *tuiApp) promptSaveHere(kind string) {
 		return
 	}
 	a.askInvalid(kind, func() {
-		a.promptSavePath("save "+kind+" -> "+filepath.Base(dir)+string(filepath.Separator), dir, name, src, docEnds, func(file string) {
-			if a.exec("save "+kind+" "+quotePath(file)) == nil {
+		var ask func(offer string)
+		ask = func(offer string) {
+			a.promptSavePath("save "+kind+" -> "+filepath.Base(dir)+string(filepath.Separator), dir, offer, src, docEnds, func(file string) {
+				if a.exec("save "+kind+" "+quotePath(file)) != nil {
+					ask(file)
+					return
+				}
 				a.files.load(dir)
-			}
-		})
+			})
+		}
+		ask(name)
 	})
 }
 

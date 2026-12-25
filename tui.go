@@ -510,7 +510,7 @@ func (a *tuiApp) execQ(line string) error {
 		case gone && f[0] == "builtin":
 			fmt.Fprintf(a.log, "^Z brings back what they took the place of · %s\n", said)
 		}
-		if err == nil && f[0] == "load" && (f[1] == kindWords[kindSound] || was[kindSound] != a.s.docText(kindSound)) {
+		if err == nil && f[0] == "load" && len(f) > 1 && (f[1] == kindWords[kindSound] || was[kindSound] != a.s.docText(kindSound)) {
 			a.sayLeftOut()
 		}
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
@@ -659,7 +659,7 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "reopen" && len(f) == 2 && a.s.rips[f[1]] != nil:
 		a.noteReopened(f[1])
 	case f[0] == "save":
-		a.noteEdited()
+		a.noteEdited(len(f) < 2 || f[1] != kindWords[kindSound]) // the patterns' save keeps the records
 	}
 	a.recordOf = nil                                           // a line may write a record, or what one is known by
 	if keepVerbs[f[0]] || f[0] == "run" || f[0] == "records" { // which may leave a record what it was refused for
@@ -966,7 +966,8 @@ func (a *tuiApp) saveModified() {
 		fmt.Fprintln(a.log, "nothing to save — no document diverges from disk")
 		return
 	}
-	if src := a.s.pats.src; src == "" || a.inBank(src) { // the prompt last, which esc ends
+	filed := func(src string) bool { return src != "" && !a.inBank(src) }
+	if filed(a.s.sounds.src) && !filed(a.s.pats.src) { // the prompt last, which esc ends
 		a.saveInTurn("sound", "pattern")
 		return
 	}
@@ -1792,7 +1793,7 @@ func (a *tuiApp) finishBusy(err error) {
 	a.tapGiven = nil
 	a.settled(f, err)
 	a.refit(a.busyOn)
-	if f[0] == "run" && loadsOver(a.s.path(f[1]), 4) {
+	if f[0] == "run" && len(f) > 1 && loadsOver(a.s.path(f[1]), 4) {
 		a.noteAway(a.busyNames)
 	}
 	if gone := slices.ContainsFunc(a.busyNames, func(n string) bool { return !a.s.has(n) }); gone && f[0] == "run" && a.wasUnsaved != [2]bool{} && len(a.unsaved()) == 0 {
@@ -2566,15 +2567,13 @@ func (a *tuiApp) editKey(ev terminal.Event) {
 	switch ev.Key {
 	case terminal.KeyEnter:
 		val := strings.TrimSpace(a.editField.Value())
-		a.mode = modeNormal
-		if val == "" {
+		switch {
+		case val == "":
 			fmt.Fprintf(a.log, "empty value; clear a field with :unset %s\n", a.editPath)
-			return
+		case val == strings.TrimSpace(a.editWas), // a set of the value it has would mark an edit
+			a.exec("set "+a.editPath+" "+quoteValue(val)) == nil: // refused, it stays on the line
+			a.mode = modeNormal
 		}
-		if val == strings.TrimSpace(a.editWas) { // a set of the value it has would mark an edit
-			return
-		}
-		a.exec("set " + a.editPath + " " + quoteValue(val))
 	case terminal.KeyEscape:
 		a.mode = modeNormal
 	default:
@@ -2690,6 +2689,9 @@ func (a *tuiApp) promptNewIn(slot int) {
 		a.openEditor(name, focusGrid)
 		a.fresh, a.ed.back = name, back
 		where := "beside what plays"
+		if !a.musicOn() {
+			where = "· the mix starts with it"
+		}
 		if slot < 0 {
 			slot = a.homeSlot(name)
 		}
@@ -2751,7 +2753,13 @@ func (a *tuiApp) promptWrite() {
 	if a.kind == kindPattern {
 		ends = append(slices.Clone(ends), ".mid", ".midi")
 	}
-	a.promptSavePath("write "+n+" -> file: ", "", n+".toml", "", ends, func(file string) {
-		a.exec("write " + n + " " + quotePath(file))
-	})
+	var ask func(offer string)
+	ask = func(offer string) {
+		a.promptSavePath("write "+n+" -> file: ", "", offer, "", ends, func(file string) {
+			if a.exec("write "+n+" "+quotePath(file)) != nil {
+				ask(file) // the refusal over the line, open again on what was typed
+			}
+		})
+	}
+	ask(n + ".toml")
 }

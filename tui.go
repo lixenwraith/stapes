@@ -466,6 +466,7 @@ func (a *tuiApp) execQ(line string) error {
 	}
 	put := a.s.asItIs(f)
 	var err error
+	rips := maps.Clone(a.s.rips)
 	a.wasUnsaved = [2]bool{kindPattern: a.s.patsModified(), kindSound: a.s.soundsModified()}
 	if len(f) > 0 && (f[0] == "load" || f[0] == "builtin") {
 		was, names := [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}, a.names()
@@ -497,6 +498,9 @@ func (a *tuiApp) execQ(line string) error {
 	}
 	if len(f) > 0 {
 		a.settled(f)
+		if f[0] == "undo" || f[0] == "redo" {
+			a.followRips(rips)
+		}
 	}
 	return err
 }

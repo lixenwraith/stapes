@@ -1008,3 +1008,31 @@ func TestARefinementAsksOverNoNote(t *testing.T) {
 		t.Error("a refinement is held to write no voice")
 	}
 }
+
+// TestARipTakenBackPlaysAtItsTempoAgain: ^Z over a rip again gives the session the tempo
+// and key of the rip it brings back, and ^Y the other's, where nobody set another since.
+func TestARipTakenBackPlaysAtItsTempoAgain(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "take.wav")
+	writeWAV(t, wav, thumpLoop())
+	a := newApp(t, 120, 30)
+	ripIn(t, a, wav, "take")
+	at := []int{a.s.bpm, 0}
+	typeIn(a, ":rip "+wav+" take bpm 77 again")
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+	press(a, terminal.KeyEscape, 0)
+	if at[1] = a.s.bpm; at[0] == at[1] {
+		t.Fatalf("both rips are at %d bpm", at[0])
+	}
+	for i, k := range []terminal.Key{terminal.KeyCtrlZ, terminal.KeyCtrlY, terminal.KeyCtrlZ} {
+		press(a, k, 0)
+		if want := a.s.rips["take"].rip; a.s.bpm != at[i%2] || a.s.root != want.Root || a.s.scale != want.Scale {
+			t.Errorf("step %d: the session is at %d bpm in %s, the rip at %d", i, a.s.bpm, a.s.keyName(), want.BPM)
+		}
+		shows(t, a, "taken back or made again", saidRow, []string{"undid rip", "redid rip"}[i%2])
+	}
+	a.exec("bpm 99")
+	if press(a, terminal.KeyCtrlY, 0); a.s.bpm != 99 {
+		t.Errorf("^Y went over a tempo set by hand: %d", a.s.bpm)
+	}
+}

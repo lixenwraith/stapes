@@ -759,6 +759,30 @@ func (a *tuiApp) setTransport(r *audio.Rip) bool {
 	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || len(s.prog) > 0 || s.eng.Tuning() != 0 || s.eng.IsMusicPlaying() {
 		return s.bpm == r.BPM && s.root == r.Root && s.scale == r.Scale
 	}
+	a.playAs(r)
+	return true
+}
+
+// followRips gives the session the tempo, meter and key of a rip that undo or redo put
+// in another's place, where it played at that one's; was are the rips before it
+func (a *tuiApp) followRips(was map[string]*ripped) {
+	s := a.s
+	for name, old := range was {
+		now := s.rips[name]
+		if now == nil || now.rip == old.rip || s.bpm != old.rip.BPM || s.root != old.rip.Root || s.scale != old.rip.Scale || s.meter != old.rip.Meter ||
+			s.bpm == now.rip.BPM && s.root == now.rip.Root && s.scale == now.rip.Scale && s.meter == now.rip.Meter {
+			continue
+		}
+		said, _, _ := a.log.newest()
+		a.playAs(now.rip)
+		fmt.Fprintf(a.log, "%s · at its tempo and key again\n", said)
+		return
+	}
+}
+
+// playAs runs the lines that set the tempo, meter, key and tuning a rip was heard at
+func (a *tuiApp) playAs(r *audio.Rip) {
+	s := a.s
 	if r.Meter != s.meter {
 		a.exec("meter " + r.Meter.String())
 	}
@@ -768,10 +792,9 @@ func (a *tuiApp) setTransport(r *audio.Rip) bool {
 		key += " " + strconv.Itoa(deg)
 	}
 	a.exec(key)
-	if r.Tuning != 0 {
+	if r.Tuning != s.tuning {
 		a.exec("tuning " + strconv.FormatFloat(r.Tuning, 'g', -1, 64))
 	}
-	return true
 }
 
 // ripDone is what is said as a rip ends: the passes it could not take first, and what

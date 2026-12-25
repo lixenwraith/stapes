@@ -773,18 +773,16 @@ func TestTheMixNamesWhatSoundsThoughInNoDocument(t *testing.T) {
 func TestASongStartedOverAnotherIsStoppedAtOnce(t *testing.T) {
 	a := newApp(t, 100, 30)
 	runs(t, a, "new pattern one", "apply all")
-	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"one", "", "", ""}}}, true)
-	a.exec("song tune play")
-	settle(t, a)
-	ticks(t, a, "the song must sound", func() bool { return a.s.eng.IsMusicPlaying() })
-	a.exec("song tune play")
-	settle(t, a)
-	for end := time.Now().Add(100 * time.Millisecond); time.Now().Before(end); {
-		if !a.musicOn() {
-			t.Fatal("the song just asked for is taken to be off")
-		}
+	for _, n := range []string{"first", "second"} {
+		a.s.songs.put(&audio.SongDef{Name: n, BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"one", "", "", ""}}}, true)
+	}
+	for _, n := range []string{"first", "second"} {
+		a.listCursor[kindPattern] = slices.IndexFunc(a.listRows(), func(r listRow) bool { return r.song && r.name == n })
+		press(a, terminal.KeyRune, ' ')
+		settle(t, a)
+		ticks(t, a, n+" must sound", func() bool { return a.s.song != nil && a.s.song.name == n && a.s.eng.IsMusicPlaying() })
 	}
 	if a.mixPlay(); a.s.song != nil {
-		t.Error("space did not stop it")
+		t.Errorf("space did not stop it:\n%s", logOf(a))
 	}
 }

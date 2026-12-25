@@ -716,7 +716,7 @@ func TestAScriptTakesWhatItLoadsAwayOutOfTheMix(t *testing.T) {
 // TestASongEndsWithItsDocument: a song whose patterns a load takes away stops, no pattern
 // of it left in a slot though its next bar leaves the slot empty.
 func TestASongEndsWithItsDocument(t *testing.T) {
-	a := newApp(t, 100, 30)
+	a := newApp(t, 140, 30)
 	other := filepath.Join(t.TempDir(), "other.toml")
 	writeFile(t, other, "[[pattern]]\nname = \"alien\"\nsteps = 16\n")
 	runs(t, a, "new pattern one", "new pattern two", "apply all")
@@ -729,7 +729,7 @@ func TestASongEndsWithItsDocument(t *testing.T) {
 	if a.s.song != nil || a.s.slots != [audio.MusicSlots]audio.PatternID{} {
 		t.Errorf("the song plays %v, the slots are asked for %v", a.s.song != nil, a.s.slots)
 	}
-	shows(t, a, "the row", saidRow, "one out of the mix, in no document now")
+	shows(t, a, "the row", saidRow, "1 pattern(s) loaded · tune stopped: one, two in no document now")
 }
 
 // TestWhatSoundsIsGivenBackOnce: a wait taken back gives the slot what sounds there under

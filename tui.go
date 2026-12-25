@@ -1643,15 +1643,25 @@ func (a *tuiApp) outOfMix(names []string, undone bool) {
 			n := patName(id)
 			return slices.Contains(names, n) && !a.s.pats.has(n) && other(n) == ""
 		}
-		if slices.ContainsFunc(p.bars, func(bar [audio.MusicSlots]audio.PatternID) bool { return slices.ContainsFunc(bar[:], gone) }) {
+		var lacks []string
+		for _, bar := range p.bars {
+			for _, id := range bar {
+				if n := patName(id); gone(id) && !slices.Contains(lacks, n) {
+					lacks = append(lacks, n)
+				}
+			}
+		}
+		if len(lacks) > 0 {
 			stay := a.slots()
 			for slot, id := range stay {
 				if gone(id) {
-					out, stay[slot] = append(out, patName(id)), audio.PatternSilence
+					stay[slot] = audio.PatternSilence
 				}
 			}
 			a.exec("music stop")
 			a.settleSlots(stay)
+			said = fmt.Sprintf("%s · %s stopped: %s in no document now", said, p.name, listOf(lacks, 2))
+			fmt.Fprintln(a.log, said)
 		}
 	}
 	for slot, id := range a.s.slots {

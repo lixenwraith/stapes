@@ -1916,6 +1916,42 @@ func TestARipMarksWhatItIsUnsureOf(t *testing.T) {
 	lacks(t, a, "bars 3 and 4 off the rip's phase", "? beat, bars 3 to 4")
 }
 
+// TestDoubtsSaysASpanALine: doubts prints the spans the screen marks with a ?, a
+// line a span with its bars, its seconds and how sure the rip is there, and with
+// all every span measured, those in doubt marked; a bar a pass settled is out, and
+// a score, no rip and another word are refused.
+func TestDoubtsSaysASpanALine(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	s.rips["take"] = &ripped{rip: playedRip(4, 1, 2), x: make([]float64, 900), rate: 100, channels: 1, file: "take.wav"}
+	s.rips["off"] = &ripped{rip: offBeatRip(8, 2, 4), x: make([]float64, 1800), rate: 100, channels: 1, file: "off.wav"}
+	s.rips["tune"] = &ripped{rip: playedRip(3, 1), file: "tune.mid"}
+	runOrFatal(t, s, &out, "doubts take\ndoubts off\n")
+	want := `take: 1 span in doubt over 4 bars; 32 notes over the bass on 2 lines, 16 of no sure player; 32 onsets hold at 1.00 to one phase
+player bars 2 to 3, 2.500s to 6.500s, sure 0.00: 16 of 16 notes of no sure player
+off: 1 span in doubt over 8 bars; 32 notes over the bass on 1 line, 0 of no sure player; 32 onsets hold at 0.57 to one phase
+beat   bars 3 to 4, 4.500s to 8.500s, sure 0.00: 8 onsets hold at 1.00 to a phase 0.36 of a step off the rip's
+`
+	if out.String() != want {
+		t.Errorf("doubts said:\n%swant:\n%s", out.String(), want)
+	}
+	s.rips["take"].passes = []ripPass{{what: doubtPlayer, from: 1, to: 2}}
+	out.Reset()
+	runOrFatal(t, s, &out, "doubts take all\n! doubts tune\n! doubts none\n! doubts take some\n")
+	for _, l := range []string{
+		"player bars 2 to 2, 2.500s to 4.500s, sure 0.00: 8 of 8 notes of no sure player\n",
+		"player bars 3 to 3, 4.500s to 6.500s, sure 0.00: 8 of 8 notes of no sure player ?\n",
+		"player bars 4 to 4, 6.500s to 8.500s, sure 1.00: 0 of 8 notes of no sure player\n",
+		"beat   bars 1 to 2, 0.500s to 4.500s, sure 1.00: 16 onsets hold at 1.00 to a phase 0.00 of a step off the rip's\n",
+		"tune is a score, given and not heard: it doubts nothing", `no rip of this session is named "none"`, `"some": want all`,
+	} {
+		if !strings.Contains(out.String(), l) {
+			t.Errorf("doubts take all lacks %q:\n%s", l, out.String())
+		}
+	}
+}
+
 // offBeatRip is a stagedRip of bars bars of one line, a note a beat, whose notes
 // of bars from to to, counted from 0, start 0.05 s late, two fifths of a step at
 // its 120 bpm, as onsets do where a rip misplaced the beat

@@ -272,11 +272,22 @@ func (s *Session) keepRipRecords() error {
 }
 
 // ofAnother is whether the document in hand holds more of the patterns a record's rip
-// made than of the rip in hand: a script opened it over that one's
+// made than of the rip in hand: a script opened it over that one's. Where the lines so far
+// did open it, and made nothing of the rip, its own record need hold no fewer.
 func (s *Session) ofAnother(name string, rp *ripped) bool {
+	opened := s.pats.edit != nil && s.pats.edit.srcSet
+	if s.ripEdit != nil {
+		if _, made := s.ripEdit.was[name]; made {
+			opened = false
+		}
+	}
 	return slices.ContainsFunc(s.ripRecordFiles(name), func(f string) bool {
 		rec, err := readRipRecord(f)
-		return err == nil && s.madeMore(rec, name, rp)
+		if err != nil {
+			return false
+		}
+		held, _ := s.madeOwn(rec)
+		return s.madeMore(rec, name, rp) || opened && s.savedWith(name, rec) && !(rec.ripAs(rp) && rec.passed(rp)) && held >= s.asWrote(name, rp)
 	})
 }
 

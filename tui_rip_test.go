@@ -3118,3 +3118,24 @@ func TestAScriptsSaveNotesWhatAHandEdited(t *testing.T) {
 		t.Errorf("the record: %v, %v", rec.Made, err)
 	}
 }
+
+// TestADocumentAScriptOpenedKeepsItsRecord: a rip of another recording under the name, not
+// saved, and a script that opens the first's document, edits its patterns and saves it.
+func TestADocumentAScriptOpenedKeepsItsRecord(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "fix.slab")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), otherRip(3)) // of one pattern
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	far := filepath.Join(t.TempDir(), "take.wav")
+	writeWAV(t, far, slices.Repeat([]float64{0.1}, 44100*6))
+	madeUp(t, b, "take", far, beatless(playedRip(4, 1)))
+	b.s.closeEdit(true)
+	writeFile(t, script, "load pattern "+music+"\nset take_melody_1.track.0.event.0.vel 0.3\nsave pattern\n")
+	line(b, "run "+script)
+	settle(t, b)
+	if rec, _, err := b.s.ripRecordOf("take"); err != nil || len(rec.Rip.Bars) != 3 || rec.Doc != music || b.s.rips["take"] != nil {
+		t.Errorf("the record of %d bars, of %q, the other's in hand %v, %v:\n%s", len(rec.Rip.Bars), rec.Doc, b.s.rips["take"] != nil, err, logOf(b))
+	}
+}

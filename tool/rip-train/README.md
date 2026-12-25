@@ -84,7 +84,6 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `LOOPS`, `BARS` | 20000, 4 | loops rendered, bars a loop; 200 loops is a smoke test |
 | `PARTS` | 1 | exports at once, each rendering every `PARTS`-th loop on a core of its own; a last export renders any loop they left and writes `corpus.json` |
 | `AUG` | `aug` | a room, a mix, voices redrawn near the registered ones in sound and no pedal, a soft clip in a third, a compressor and a noise floor in half, each loop rendered off A440 by up to a quarter tone; empty for clean renders |
-| `GEN` | `gen` | the word `gen`, which `corpus` reads and which says nothing: every loop but an overlap is arranged over the whole keyboard with or without it, a key and its chords, a line alone to six parts (drums, bass, a keyboard's two hands, a guitar's strokes, a pad, an arpeggio, a melody from its motif, its double, a counter-line), parts entering and dropping out, swing, triplets, rests and breaks, played with accents, swells, a feel off the grid and a drifting tempo ([Rip training §3](../../doc/rip-training.md#arranged-loops)); empty leaves the word out and changes nothing |
 | `METERS` | `meters` | the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4 by share, three in ten starting part-way into a bar; empty for 4/4 from a bar line |
 | `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labeled with no beat; `overlaps <share>` for another share, empty for none |
 | `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labeled with its cents at every frame, which is what teaches the notes model's cents head a glide |
@@ -167,7 +166,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   fits them on those rows, into `$FIT/ripbars.toml`, beside the root and not
   in it, so the stages after read what they read before. `VOICES` is a corpus
   whose labels state every voice and that kept its audio, such as `corpus
-  <dir> 400 4 gen meters overlaps` (no `aug`, `glide` or `sampled`, whose lines
+  <dir> 400 4 meters overlaps` (no `aug`, `glide` or `sampled`, whose lines
   a fit hears otherwise or that state no voice), 400 loops or more; at the fit's
   sizes a loop takes 1.6 to 2.2 minutes on one core (11 to 14 hours for 400),
   its candidates scored on as many cores as a generation holds (16). The bars
@@ -568,13 +567,14 @@ One is rendered again from this checkout:
    `tool/rip-lab/datasets/nsynth_families.py <audio> <n> 1 bass=all brass=all flute=all guitar=all keyboard=all mallet=all organ=all reed=all string=all synth_lead=all vocal=all`.
 2. **The build of its commit**: `git worktree add <tree> <commit>`, then
    `go -C <tree> build -o <build> ./cmd/stapes`.
-3. **The line in parts**: `STAPES=<build>`, `PARTS=3` and the knobs that write the
-   line, which `line` prints for a look first: `CORPUS`, `LOOPS` and `SEED` as it
-   says, `WAV=`, `SAMPLED=<n>` but for `engine-dad4f44`, and `AUG=` and
+3. **The line in parts**, by that tree's `pipeline.sh`, which writes the word `gen`
+   that this one's `corpus` refuses: `STAPES=<build>`, `PARTS=3` and the knobs that
+   write the line, which `line` prints for a look first: `CORPUS`, `LOOPS` and `SEED`
+   as it says, `WAV=`, `SAMPLED=<n>` but for `engine-dad4f44`, and `AUG=` and
    `OVERLAPS='overlaps 0.75'` for `clean-feaef3e`, the other corpus knobs unset.
 
 ```bash
-STAPES=<build> PARTS=3 CORPUS=<c>/gen-feaef3e-s30 LOOPS=10000 WAV= SAMPLED=<n> SEED=30 tool/rip-train/pipeline.sh corpus
+STAPES=<build> PARTS=3 CORPUS=<c>/gen-feaef3e-s30 LOOPS=10000 WAV= SAMPLED=<n> SEED=30 <tree>/tool/rip-train/pipeline.sh corpus
 ```
 
 A corpus on disk is shown to be its build's bytes in minutes, without its render
@@ -684,7 +684,7 @@ The stages are three commands; the script only strings them together.
 ```bash
 dir=$HOME/.local/state/stapes/byhand   # outside the checkout: the corpus, the weights, a root to bench in
 mkdir -p "$dir/root" "$dir/bare"
-printf 'corpus corpus 20000 4 aug gen meters overlaps nowav\n' > "$dir/corpus.slab"   # read from the script's folder
+printf 'corpus corpus 20000 4 aug meters overlaps nowav\n' > "$dir/corpus.slab"   # read from the script's folder
 go build -o "$dir/stapes" ./cmd/stapes
 XDG_CONFIG_HOME="$dir/bare" "$dir/stapes" -headless -config-dir "$dir/bare" -s "$dir/corpus.slab"   # no model, no bank or override: the instruments alone
 python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin" --steps 20000 --batch 8 --every 1000 --holdout 200 --checkpoint "$dir/ripframe.pt"
@@ -796,7 +796,7 @@ The path at a small size, which shows that it holds together and nothing of
 recordings:
 
 ```bash
-printf 'corpus corpus 1600 12 gen meters\n' > "$dir/corpus.slab"   # with its audio: the held-out loops are ripped
+printf 'corpus corpus 1600 12 meters\n' > "$dir/corpus.slab"   # with its audio: the held-out loops are ripped
 go run ./cmd/stapes -headless -s "$dir/corpus.slab"
 python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin" --checkpoint "$dir/ripframe.pt" \
     --steps 5000 --dim 128 --heads 4 --layers 4 --ffn 512 --pcen --holdout 160 --every 500

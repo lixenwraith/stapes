@@ -222,7 +222,7 @@ another, or of none, by name, and one is exported again for a new layout. A labe
 each note's own MIDI number, and a model's cells are the piano's 88 keys (§5). The kinds
 of corpus:
 
-- **Rendered:** `corpus <dir> 40000 4 aug gen meters overlaps nowav codec`, loops of 4
+- **Rendered:** `corpus <dir> 40000 4 aug meters overlaps nowav codec`, loops of 4
   bars: three in four arranged over the whole keyboard in seven meters, one in four
   single notes overlapping in none (below). [Rip design §3](rip-design.md#3-learning)
   lists what `aug` draws. `codec` sends a third through Opus (64, 80 or 96 kbps), MP3
@@ -382,13 +382,12 @@ BY-NC-SA 4.0:
 
 ### Arranged loops
 
-Every loop that is not an overlap is arranged; the word `gen` is read and says
-nothing. The arranger (`arrange.go`)
+Every loop that is not an overlap is arranged. The arranger (`arrange.go`)
 writes a loop's parts in steps, plays them as a player would, and lays them out as
 patterns the engine renders (audio's `Step.Late` holds an onset off its step). It
 draws from a stream of its own, its meter and its start from another (`meters`), and
 each rule below has its test in `stapes_test.go` on the labels of `corpus <dir> 2000 4
-gen meters overlaps aug glide sampled <set> labels` over a set of four recorded
+meters overlaps aug glide sampled <set> labels` over a set of four recorded
 instruments, no render and no weights needed, its loops of two sections as drawn and
 not heard (rule 10 hears loops of its own). The figures are those 2,000 loops', 1,478
 of them arranged.
@@ -657,8 +656,8 @@ floor, from a stream of its own. Its test reads three such loops at -61.9, -65.3
 
 ### The words
 
-- Rules 1 to 8, 10's sections and 11 have no word, and `gen` is read and says
-  nothing: they are one arrangement, its parts, chords, motif, texture, bands,
+- Rules 1 to 8, 10's sections and 11 have no word: they are one arrangement, its parts,
+  chords, motif, texture, bands,
   rhythm, performance, sections and ringing drawn together, each from a stream of
   its own, and none alone is music with a real arrangement's textures.
 - `meters` is a word of its own: it moves every beat and bar line, so a run can keep
@@ -2143,7 +2142,7 @@ as long in seconds and not theirs.
 
 Audio's joint path alone (`grid_margin` -2) decides the tempo, the bar line and the meter as
 one path over the heads, in the corpus's seven meters. Read with no model, the cues the
-analysis's, on the 574 loops of 4 s or more of `corpus <dir> 600 4 aug gen meters seed
+analysis's, on the 574 loops of 4 s or more of `corpus <dir> 600 4 aug meters seed
 5`: with the labels as the heads, the decoders' ceiling, and with heads spoiled to the
 trained F1s, 0.778 and 0.839 (beats missed, thrice as often in the first second, weak
 beats and a compound bar's inner eighths lower, a simple bar's eighths at half and some

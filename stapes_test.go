@@ -4979,7 +4979,7 @@ func TestFitsGivenFitsEachVoiceOnItsOwnNotes(t *testing.T) {
 	defer teardown(t, s)
 	dir := t.TempDir()
 	corpus, given, ripped := filepath.Join(dir, "engine"), filepath.Join(dir, "given"), filepath.Join(dir, "ripped")
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s 2 2 gen\nfits %[2]s from %[1]s given\nfits %[3]s from %[1]s part 0/2\n! fits %[3]s from %[1]s given\n", corpus, given, ripped))
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s 2 2\nfits %[2]s from %[1]s given\nfits %[3]s from %[1]s part 0/2\n! fits %[3]s from %[1]s given\n", corpus, given, ripped))
 	var m fitsManifest
 	if data, err := os.ReadFile(filepath.Join(given, fitsFile)); err != nil || json.Unmarshal(data, &m) != nil || !m.Given || m.Weights != "" {
 		t.Errorf("fits.json of fits given reads %+v (%v)", m, err)
@@ -5577,9 +5577,9 @@ func TestACorpusGoesOnWhereItStopped(t *testing.T) {
 	defer teardown(t, s)
 	runOrFatal(t, s, &out, fmt.Sprintf(`
 builtin pattern
-corpus %[1]s 5 1 aug gen nowav
-corpus %[2]s 5 1 aug gen nowav part 0/2
-corpus %[2]s 5 1 aug gen nowav part 1/2
+corpus %[1]s 5 1 aug nowav
+corpus %[2]s 5 1 aug nowav part 0/2
+corpus %[2]s 5 1 aug nowav part 1/2
 `, one, parts))
 	if _, err := os.Stat(filepath.Join(parts, "corpus.json")); err == nil {
 		t.Error("a part wrote corpus.json")
@@ -5591,7 +5591,7 @@ corpus %[2]s 5 1 aug gen nowav part 1/2
 	if err := os.Remove(filepath.Join(parts, "loop_003.json")); err != nil { // stopped before its label
 		t.Fatal(err)
 	}
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 5 1 aug gen nowav\n", parts))
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 5 1 aug nowav\n", parts))
 	files, err := os.ReadDir(one)
 	if err != nil {
 		t.Fatal(err)
@@ -5619,7 +5619,7 @@ func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	at := func(name string) string { return filepath.Join(dir, name) }
-	line := fmt.Sprintf("corpus %s 6 2 aug gen meters overlaps glide nowav seed 2", dir)
+	line := fmt.Sprintf("corpus %s 6 2 aug meters overlaps glide nowav seed 2", dir)
 	runOrFatal(t, s, &out, line+"\n")
 	if !strings.Contains(out.String(), "the softer raised") {
 		t.Fatalf("no loop of two sections raised: %s", out.String())
@@ -9393,8 +9393,8 @@ func recordedInstr(set *sampleSet, name string) (*sampleInstr, bool) {
 // TestEachWordDrawsWhatItNamesAlone: meters changes only the loops it puts in
 // another meter or starts part-way, overlaps only those it gives single notes,
 // glide only a moving note's cents and a scoop's pitch, aug only the voices,
-// sampled only the instruments and kits only the drums; gen says nothing, a
-// line's labels the same with the word, and corpus refuses a word it has not
+// sampled only the instruments and kits only the drums; and corpus refuses a
+// word it has not, by name
 func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeNSynth(dir, "keyboard_acoustic_000", 0.5, 21, 108, 2); err != nil {
@@ -9478,19 +9478,9 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 			t.Errorf("%s changed no loop", w.word)
 		}
 	}
-	for _, word := range []string{"dense", "midi"} {
-		if err := Execute(s, fmt.Sprintf("corpus %s 4 1 gen %s", dir, word)); err == nil || !strings.Contains(err.Error(), word) {
+	for _, word := range []string{"dense", "midi", "gen"} {
+		if err := Execute(s, fmt.Sprintf("corpus %s 4 1 aug %s", dir, word)); err == nil || !strings.Contains(err.Error(), word) {
 			t.Errorf("corpus took %q: %v", word, err)
-		}
-	}
-	with, without := filepath.Join(dir, "with"), filepath.Join(dir, "without")
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 4 1 gen labels\ncorpus %s 4 1 labels\n", with, without))
-	for i := range 4 {
-		name := fmt.Sprintf("loop_%03d.json", i)
-		a, errA := os.ReadFile(filepath.Join(with, name))
-		b, errB := os.ReadFile(filepath.Join(without, name))
-		if errA != nil || errB != nil || !bytes.Equal(a, b) {
-			t.Errorf("%s under gen is not the label without it: %v, %v", name, errA, errB)
 		}
 	}
 }

@@ -1079,7 +1079,7 @@ proves wrong or that a document now states, and link the document instead.
   down.
 - A change that must not move the corpus or the bench is read before and after
   with an empty `XDG_CONFIG_HOME` and one root holding the models: the hash of
-  `corpus <dir> 24 4 aug gen meters overlaps nowav`'s files, `bench 12 4` and
+  `corpus <dir> 24 4 aug meters overlaps nowav`'s files, `bench 12 4` and
   `bench 24 16 meters`.
 - A corpus is its architecture's as well as its commit's: rendered on arm64
   (`qemu-aarch64-static` runs one in a container, 15 s a loop) its bands and the
@@ -1095,7 +1095,7 @@ proves wrong or that a document now states, and link the document instead.
   voice's of it.
 - A redraw sets its level by two notes of 0.06 s it renders (`loudness`), and a
   labels pass draws every loop's voices: the 2,000 loops of `corpus <dir> 2000 4
-  gen meters overlaps aug glide labels` take 3.6 s, half of it those notes.
+  meters overlaps aug glide labels` take 3.6 s, half of it those notes.
 - `onPitch` reads A0 played 70 ms as two periods through the damper, its share
   moving from 0.88 to 0.98 as its window's start moves 20 ms. The lowest of
   thousands of redraws scattered around five voices falls under the lowest of
@@ -1384,7 +1384,7 @@ proves wrong or that a document now states, and link the document instead.
 - A tool that names its corpus in its source dies with the corpus: take the
   corpus, the checkpoint and the first loop as arguments.
 - **A judge's whole path runs in ninety minutes on four cores**, nearly all of
-  it the notes model: `corpus fit 360 4 aug gen` and `corpus held 40 4 aug gen
+  it the notes model: `corpus fit 360 4 aug` and `corpus held 40 4 aug
   seed 2`, both with their audio; a frame model of width 64, two layers, 2000
   steps; a notes model (`--pitchnet`), 2500 steps; `rows` of the 400 loops; the
   fit; `rip` and `truth ... timed` over the 40 left out, against their labels

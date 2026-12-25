@@ -765,18 +765,6 @@ taught steps where a run from nothing, taught as long, read 0.54 (three quarters
   notes model's.
 - Used by no round by 2027-03-31, whether it is kept is decided again.
 
-### Delete the word `gen`
-
-- Priority: P3
-- Affected files: `tune.go` (`cmdCorpus`), `tool/rip-train/pipeline.sh` (`GEN`),
-  `tool/rip-train/README.md`, `README.md`, `command.go`
-
-Every loop is arranged, so `corpus` reads `gen` and it says nothing;
-`pipeline.sh` still writes it from its `GEN` knob, whose comment speaks of a
-bank's loops as `FOCUS`'s does of patterns, and the lab's kept lines carry it.
-What closes it: the knob and its row in the trainer's README deleted, then the
-word refused, a kept line that carries it still run by the build that wrote it.
-
 ### Bring the rest of the lab in
 
 - Priority: P2
@@ -1174,7 +1162,7 @@ sound a phone's rip runs, beside the ear's 3.3 s wait.
 A corpus is its `.bands` but for its labels ([Rip
 training §2](rip-training.md#2-the-frames-loop_nnnbands)). Each value's four
 bytes laid out as planes and deflated keep the frames to the bit in 0.61 of the
-space, on eight loops of `corpus <dir> 24 4 aug gen nowav` and on recorded sets
+space, on eight loops of `corpus <dir> 24 4 aug nowav` and on recorded sets
 alike. A disk made to compress the files as they stand keeps 0.72 with no change
 here ([Agent notes](agent-notes.md#corpus-and-bench)), so the format is owed for
 the 0.11 between. Close: blocks of frames each so stored, under an index the

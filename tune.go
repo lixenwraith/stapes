@@ -1506,7 +1506,6 @@ func cmdCorpus(s *Session, a []string) error {
 		switch {
 		case a[n-1] == "aug":
 			o.aug = true
-		case a[n-1] == "gen": // every loop is arranged: the word is read and says nothing
 		case a[n-1] == "glide":
 			o.glide = true
 		case a[n-1] == "meters":

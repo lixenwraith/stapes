@@ -2817,13 +2817,16 @@ func TestARipInNoDocumentInHandIsOwedNothing(t *testing.T) {
 	other := filepath.Join(dir, "other.toml")
 	runs(t, a, "new pattern mine", "save pattern "+other)
 	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
-	runs(t, a, "new voice take_melody_voice")
+	voice := "take_" + rp.rip.Lines[0].Name + "_voice"
+	runs(t, a, "new voice "+voice)
 	rp.voices = "fitted"
 	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
 	a.sums = a.s.ripSums()
-	runs(t, a, "set take_melody_voice.wave square")
-	d, _ := a.s.voices.get("take_melody_voice")
-	*ripLines(rp.rip)[0].voice = d.Clone()
+	runs(t, a, "set "+voice+".wave square")
+	d, _ := a.s.voices.get(voice)
+	d = d.Clone()
+	d.Name = "" // as a fit leaves it in the rip
+	*ripLines(rp.rip)[0].voice = d
 	a.noteMade([]string{"fit", "take"}, false) // as a second fit leaves it
 	a.s.closeEdit(true)
 	if owed := a.recordsOwed(); len(owed) != 1 {

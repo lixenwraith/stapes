@@ -309,7 +309,7 @@ func (s *Session) voicesStepped(f []string, name string) bool {
 func (a *tuiApp) noteVoices() {
 	for name, rp := range a.s.rips {
 		others := rp.voices == "" && slices.ContainsFunc(ripVoices(name), func(v string) bool {
-			return a.s.voices.has(v) && a.made.wrote[v][a.s.entrySum(v)] && !a.s.playsOn(rp, v)
+			return a.s.voices.has(v) && a.made.wrote[v][a.s.entrySum(v)] && !a.s.playsOn(name, rp, v)
 		})
 		if sum := a.s.voicesSum(name); sum != "" && a.made.voices != nil && !others {
 			if a.made.voices[rp] == nil {
@@ -473,7 +473,7 @@ func (a *tuiApp) recordsOwed() []string {
 		}
 		made := a.s.madeOf(name, rp)
 		for n, sum := range rec.Made {
-			if ofSounds(name, n) && !a.s.playsOn(rp, n) { // another rip's of the name
+			if ofSounds(name, n) && !a.s.playsOn(name, rp, n) { // another rip's of the name
 				continue
 			}
 			if now := a.s.entrySum(n); sum != "" && now != "" && made[n] != sum && a.made.wrote[n][now] {
@@ -485,11 +485,17 @@ func (a *tuiApp) recordsOwed() []string {
 	return slices.Sorted(slices.Values(owed))
 }
 
-// playsOn is whether a line of a rip plays on a voice as the document holds it
-func (s *Session) playsOn(rp *ripped, n string) bool {
+// playsOn is whether a line of the rip name plays on a voice of the document, as that
+// holds it
+func (s *Session) playsOn(name string, rp *ripped, n string) bool {
 	now, ok := s.voices.get(n)
-	return ok && slices.ContainsFunc(rp.lineVoices(), func(v *audio.VoiceDef) bool {
-		return v != nil && v.Name == n && sameCanonical(audio.MarshalVoices, now, v)
+	return ok && slices.ContainsFunc(ripLines(rp.rip), func(l ripLine) bool {
+		if *l.voice == nil || name+"_"+l.word+"_voice" != n {
+			return false
+		}
+		v := (*l.voice).Clone() // which the rip holds under no name
+		v.Name = n
+		return sameCanonical(audio.MarshalVoices, now, v)
 	})
 }
 

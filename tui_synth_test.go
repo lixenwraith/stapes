@@ -852,7 +852,7 @@ func TestAPatternLoadedAwayLeavesTheMix(t *testing.T) {
 	runs(t, a, "new pattern guest", "save pattern "+file, "del guest", "new pattern mine", "apply mine", "slot 0 mine")
 	a.exec("load pattern " + file)
 	press(a, terminal.KeyNone, 0)
-	if a.s.slots[0] != audio.PatternSilence || !strings.Contains(rowOf(a, saidRow), "1 pattern(s) loaded · mine out of the mix") {
+	if a.s.slots[0] != audio.PatternSilence || !strings.Contains(rowOf(a, saidRow), "mine out of the mix, in no document now · 1 pattern(s) loaded") {
 		t.Errorf("slot 0 holds %s, said %q", patName(a.s.slots[0]), rowOf(a, saidRow))
 	}
 }

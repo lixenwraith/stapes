@@ -234,7 +234,7 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	if as == file {
 		as = ""
 	}
-	rec := ripRecord{Version: ripRecordVersion, File: file, As: as, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind, Made: map[string]string{},
+	rec := ripRecord{Version: ripRecordVersion, File: file, As: as, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind,
 		Words: splitArgs(strings.Join(rp.opts.words(), " ")), Voices: rp.voices, Compress: rp.compress, Heard: rp.heard, Rip: rp.rip}
 	switch {
 	case rp.x == nil:
@@ -260,14 +260,7 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	for _, p := range rp.passes {
 		rec.Passes = append(rec.Passes, ripPassRecord{What: p.what, From: p.from, To: p.to, Line: p.line, Says: p.says, At: p.at})
 	}
-	for _, n := range s.ripEntries(name) {
-		rec.Made[n] = s.entrySum(n)
-	}
-	for n, d := range rp.wrote { // whatever was edited of it since, but for the rip's voices a fit gave its tracks
-		if now, ok := s.pats.get(n); !ok || patternSum(onVoicesOf(now, d, name)) != patternSum(d) {
-			rec.Made[n] = patternSum(d)
-		}
-	}
+	rec.Made = s.madeOf(name, rp)
 	if s.pats.src != "" {
 		rec.Doc, _ = filepath.Abs(s.pats.src)
 	}
@@ -281,6 +274,21 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 		}
 	}
 	return writeRipRecord(path, &rec)
+}
+
+// madeOf is what a record says a rip made: each entry the documents hold of it as they
+// hold it, but a pattern edited since as the rip wrote it
+func (s *Session) madeOf(name string, rp *ripped) map[string]string {
+	made := map[string]string{}
+	for _, n := range s.ripEntries(name) {
+		made[n] = s.entrySum(n)
+	}
+	for n, d := range rp.wrote { // the rip's voices, which a fit gave its tracks, are no edit
+		if now, ok := s.pats.get(n); !ok || patternSum(onVoicesOf(now, d, name)) != patternSum(d) {
+			made[n] = patternSum(d)
+		}
+	}
+	return made
 }
 
 // recordPlace is the file a record of the rip name goes into: over the one of the same

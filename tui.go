@@ -441,7 +441,9 @@ func (a *tuiApp) execQ(line string) error {
 	}
 	a.wasUnsaved = [2]bool{kindPattern: a.modified(kindPattern), kindSound: a.modified(kindSound)}
 	if len(f) > 0 && makeVerbs[f[0]] {
-		a.sums = a.s.ripSums()
+		if a.sums = a.s.ripSums(); f[0] == "compress" && len(f) > 1 {
+			a.voicesThere(f[1])
+		}
 	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false

@@ -1647,3 +1647,50 @@ func TestEachDocumentKeepsItsRipsSongAndVoices(t *testing.T) {
 		t.Errorf("the second's rip has not its song: %+v\n%s", rp != nil && rp.compress, logOf(b))
 	}
 }
+
+// TestAScriptsEditLeavesNoRecordOwed: a rip's pattern a script edited is kept in its
+// record as the rip made it, and once saved nothing is owed.
+func TestAScriptsEditLeavesNoRecordOwed(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	script := filepath.Join(dir, "edit.slab")
+	writeFile(t, script, "set take_melody_1.track.0.event.0.vel 0.31\n")
+	line(a, "run "+script)
+	settle(t, a)
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	if owed := a.recordsOwed(); len(owed) > 0 || strings.Contains(logOf(a), "is not kept") {
+		t.Errorf("owed %v:\n%s", owed, logOf(a))
+	}
+}
+
+// TestASongIsMadeOnVoicesThereAre: compress after another sound document took the place of
+// the one that held a rip's fitted voices names none of them.
+func TestASongIsMadeOnVoicesThereAre(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	sounds := filepath.Join(dir, "other.toml")
+	runs(t, a, "new sound zap", "save sound "+sounds)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	voiced := func() (n int) {
+		for _, l := range ripLines(rp.rip) {
+			if *l.voice != nil {
+				n++
+			}
+		}
+		return n
+	}
+	for _, l := range ripLines(rp.rip) {
+		*l.voice = &audio.VoiceDef{Wave: "square"}
+		a.s.voices.put(&audio.VoiceDef{Name: "take_" + l.word + "_voice", Wave: "square"}, true)
+	}
+	if a.voicesThere("take"); voiced() != 3 {
+		t.Fatalf("%d of 3 voices the documents hold are played", voiced())
+	}
+	a.exec("load sound " + sounds)
+	a.exec("compress take")
+	settle(t, a)
+	if voiced() != 0 {
+		t.Errorf("%d lines play on voices no document holds", voiced())
+	}
+}

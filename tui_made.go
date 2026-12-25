@@ -92,6 +92,20 @@ type voicesHeld struct {
 	lines []*audio.VoiceDef
 }
 
+// voicesThere has each line of a rip whose own voice no document holds any more, another
+// sound document loaded or the voice deleted, play on a built-in one, so that a song made
+// of it names none that is gone
+func (a *tuiApp) voicesThere(name string) {
+	if rp := a.s.rips[name]; rp != nil {
+		for _, l := range ripLines(rp.rip) {
+			if !a.s.voices.has(name + "_" + l.word + "_voice") {
+				*l.voice = nil
+			}
+		}
+	}
+}
+
+// lineVoices are the voices a rip's lines are played in
 func (rp *ripped) lineVoices() []*audio.VoiceDef {
 	var out []*audio.VoiceDef
 	for _, l := range ripLines(rp.rip) {
@@ -328,13 +342,14 @@ func (a *tuiApp) overLost(edited []string, since, does string, run, back func())
 // session knows, and those of which a verb has written an entry since
 func (a *tuiApp) recordsOwed() []string {
 	owed := a.s.recordsOwed()
-	for name := range a.s.rips {
+	for name, rp := range a.s.rips {
 		rec, _, err := a.s.ripRecordOf(name)
 		if err != nil || slices.Contains(owed, name) {
 			continue
 		}
+		made := a.s.madeOf(name, rp)
 		for n, sum := range rec.Made {
-			if now := a.s.entrySum(n); sum != "" && now != "" && now != sum && a.made.wrote[n][now] {
+			if now := a.s.entrySum(n); sum != "" && now != "" && made[n] != sum && a.made.wrote[n][now] {
 				owed = append(owed, name)
 				break
 			}

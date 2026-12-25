@@ -824,3 +824,19 @@ func TestASongStartedOverAnotherIsStoppedAtOnce(t *testing.T) {
 		t.Errorf("space did not stop it:\n%s", logOf(a))
 	}
 }
+
+// TestAPatternACorrectionDropsLeavesTheMix: a rip again without its drums takes the beat
+// out of the mix with the document, and leaves the melody in its slot.
+func TestAPatternACorrectionDropsLeavesTheMix(t *testing.T) {
+	a := rooted(t, 140, 30, t.TempDir())
+	wav := filepath.Join(t.TempDir(), "take.wav")
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("slot 0 take_beat_1")
+	a.exec("slot 1 take_melody_1")
+	a.busy, a.busyArgs, a.busyNames, a.busyRip = "rip", []string{"rip", wav, "take", "nodrums", "again"}, a.names(), "take"
+	ripAgain(t, a, "take", beatless(playedRip(3, 1)))
+	a.finishBusy(nil)
+	if a.slotOf("take_beat_1") >= 0 || a.slotOf("take_melody_1") != 1 || !strings.Contains(logOf(a), "take_beat_1 out of the mix, in no document now") {
+		t.Errorf("the beat in slot %d, the melody in %d:\n%s", a.slotOf("take_beat_1"), a.slotOf("take_melody_1"), logOf(a))
+	}
+}

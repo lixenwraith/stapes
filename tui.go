@@ -1955,6 +1955,8 @@ func (a *tuiApp) finishBusy(err error) {
 			a.noteRenames(a.busyNames)
 		}
 		a.outOfMix(a.busyNames, !loads)
+	} else { // a rip again and a song made again may drop some of theirs
+		a.outOfMix(a.busyNames, false)
 	}
 	a.refit(a.busyOn, a.busyNames)
 	if script {

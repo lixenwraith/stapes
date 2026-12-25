@@ -323,10 +323,20 @@ func (a *tuiApp) noteVoices() {
 // voicesSum is the checksum of the voices named of a rip, "" where the document holds
 // none
 func (s *Session) voicesSum(name string) string {
+	return sumOfVoices(name, func(v string) string {
+		if !s.voices.has(v) {
+			return ""
+		}
+		return s.entrySum(v)
+	})
+}
+
+// sumOfVoices is voicesSum of voices whose checksums are sum's, "" for one there is none of
+func sumOfVoices(name string, sum func(v string) string) string {
 	var sums []string
 	for _, v := range ripVoices(name) {
-		if s.voices.has(v) {
-			sums = append(sums, v+s.entrySum(v))
+		if of := sum(v); of != "" {
+			sums = append(sums, v+of)
 		}
 	}
 	if len(sums) == 0 {
@@ -354,6 +364,11 @@ func (a *tuiApp) noteReopened(name string) {
 					set(a.made.wrote, n, sum, true)
 				}
 			}
+		}
+	}
+	if rp := a.s.rips[name]; a.made.voices != nil { // and how it stood with the voices it was kept beside
+		if kept := sumOfVoices(name, func(v string) string { return rec.Made[v] }); kept != "" {
+			a.made.voices[rp] = map[string]voicesHeld{kept: {rec.Voices, rp.lineVoices()}}
 		}
 	}
 	if doc := a.s.patsFile(); rec.Doc == "" && doc != "" {

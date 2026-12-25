@@ -3006,3 +3006,27 @@ func TestAScriptsSongIsItsRips(t *testing.T) {
 		t.Errorf("a copy with no song is owed %v", owed)
 	}
 }
+
+// TestSoundsOpenedAfterAFitSayHowTheyWereKept: the next day a rip kept as heard is fitted
+// before its own sounds are opened: with them it is played as heard again.
+func TestSoundsOpenedAfterAFitSayHowTheyWereKept(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, sounds := filepath.Join(dir, "music.toml"), filepath.Join(dir, "sounds.toml")
+	a := rooted(t, 140, 30, root)
+	r := playedRip(3, 1)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
+	voice := "take_" + r.Lines[0].Name + "_voice"
+	runs(t, a, "new voice "+voice, "save sound "+sounds) // as the models heard it
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	b.s.closeEdit(true)
+	runs(t, b, "new voice "+voice, "set "+voice+".wave square")
+	b.s.rips["take"].voices = "fitted"
+	b.noteMade([]string{"fit", "take"}, false) // as fit leaves it
+	b.s.closeEdit(true)
+	if b.exec("load sound " + sounds); b.s.rips["take"].voices != "" {
+		t.Errorf("with the voices as heard: %q", b.s.rips["take"].voices)
+	}
+}

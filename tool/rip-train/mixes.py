@@ -58,7 +58,7 @@ SPARE = (2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15)  # channels a note goes to
 LINE_KEYS = (36, 38, 42)  # a kick's, a snare's and a hihat's key where a label names none
 # a guitar take's other recordings: the word its part's label says, and the letter a list's condition puts in the guitar's
 SOUNDS = {"pickup": "p", "driven": "d"}
-DRAWN = ("drive", "room")  # what a take's label says its sound was heard through, carried into a mix's label
+DRAWN = ("drive", "room", "codec")  # what a take's label says its sound was heard through, carried into a mix's label
 
 
 def part(e: dict) -> str:
@@ -399,7 +399,7 @@ def events(d: Draw, parts: list[str]) -> tuple[list, list]:
                     if src <= e["frame"] < src + n:
                         e = dict(e, frame=e["frame"] - src + at, **({"instr": PARTS[p[0]]} if key == "events" else {}), **({"nth": int(p[1:])} if p[1:] else {}))
                         if t.lab.get("placed") and e.get("drum", -1) < 0 and e.get("midi", 0) > 0:
-                            e["placed"] = True  # its own start is placed; the other takes' stand where they were struck
+                            e.setdefault("placed", True)  # as its take's starts are, unless its take says it was struck; the other takes' stand where they were struck
                         if "end" in e:
                             e["end"] += at - src
                         out.append(e)
@@ -594,25 +594,29 @@ def jams(beats: tuple[list, list], notes: list) -> dict:
     return {"annotations": ann}
 
 
-def marked(path: str, own: dict) -> int:
-    """a corpus loop's label with each note whose start is placed marked so, from the mix's own label: a mix is placed where one
-    of its takes is, and its other takes' starts are exact; the notes matched by frame and key, all or an error"""
+def marked(path: str, own: dict) -> None:
+    """a corpus loop's label with each note's cents and whether its start is placed as its own take's label says, from the
+    mix's own: stapes finds a note's pitch track by its key and start alone, another player's where two hold the key, and
+    a mix is placed where one of its takes is; the notes matched by frame and key, two of one by their end and family
+    too, all or an error"""
     with open(path) as f:
         lab = json.load(f)
-    want, n = {}, 0
-    for e in own["events"]:
-        if e["drum"] < 0 and e.get("midi", 0) > 0:
-            want.setdefault((e["frame"], e["midi"]), []).append(bool(e.get("placed")))
-    for e in lab["events"]:
-        if e["drum"] < 0 and e.get("midi", 0) > 0:
-            got = want.get((e["frame"], e["midi"]))
-            if not got:
-                raise SystemExit(f"{path}: a note at frame {e['frame']}, key {e['midi']}, is none of the mix's own")
-            e["placed"] = got.pop(0) if len(got) > 1 else got[0]
-            n += e["placed"]
+    pitched = lambda e: e["drum"] < 0 and e.get("midi", 0) > 0
+    want = {}
+    for e in filter(pitched, own["events"]):
+        want.setdefault((e["frame"], e["midi"]), []).append(e)
+    for e in filter(pitched, lab["events"]):
+        got = want.get((e["frame"], e["midi"]))
+        if not got:
+            raise SystemExit(f"{path}: a note at frame {e['frame']}, key {e['midi']}, is none of the mix's own")
+        mine = got.pop(next((i for i, o in enumerate(got) if (o["end"], o.get("family")) == (e["end"], e.get("family"))), 0))
+        if mine.get("cents"):
+            e["cents"] = mine["cents"][:max(e["end"] - e["frame"], 1)]
+        else:
+            e.pop("cents", None)
+        e["placed"] = bool(mine.get("placed"))
     with open(path, "w") as f:
         json.dump(lab, f)
-    return n
 
 
 CSV_HEAD = "audio_filename,midi_filename,family,velocity,starts,beats,pitch"

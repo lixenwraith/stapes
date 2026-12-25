@@ -34,6 +34,7 @@ import ripmodels
 import table
 import train
 
+os.environ.pop("RIP_CHECK", None)  # a shell's own check knows none of the lists and corpora made up here, and would turn them away
 # a corpus of the frames the models hear: its manifest states their layout, and its labels hold every note
 MANIFEST = {"layout": ripmodels.LAYOUT, "voice_genes": ripmodels.VOICE_GENES}
 PLACED_STARTS = ("stretch", "starts", "pitchstretch", "pitchstarts", "pitchsung")  # the targets only a placed start sets
@@ -1575,6 +1576,18 @@ class TheBatches(unittest.TestCase):
             with self.subTest(builders=builders):
                 self.assertTrue(same(handed(*self.flags, "--builders", builders, steps=6), one))
 
+    def test_the_builders_fork_before_a_window_of_the_validation_is_made(self):
+        """No window held out or validated on is made before a run's builders fork, so a builder holds none of them, though
+        the run reads them before a step; a window's sound is made once and kept, its targets anew at every reading, alike."""
+        made, forked, real = [], [], train.sample
+        with mock.patch.object(train, "sample", lambda *a, **kw: (made.append(1), real(*a, **kw))[1]), mock.patch.object(train.gc, "freeze", lambda: forked.append(len(made))):
+            run(*self.flags, "--holdout", "2", "--validate", os.path.join(self.dir.name, "drums"), "--carry", "--every", "1", steps=2)
+        self.assertEqual((forked, len(made)), ([0], 4 * 3))  # four recordings of three windows, each scored before a step and after each
+        frs, tgs, _ = train.validation(train.load_corpus(os.path.join(self.dir.name, "loops"))[1], 32, 4)
+        self.assertIs(frs[4], frs[4])
+        self.assertIsNot(tgs[4], tgs[4])
+        self.assertTrue(same([(frs[4], tgs[4])], [(frs[4], tgs[4])]))
+
     def test_a_run_resumed_at_step_k_is_handed_the_batches_the_unbroken_run_was(self):
         """A run stopped at step 3 and resumed from its checkpoint trains steps 4 to 6 on the batches the run that
         never stopped trained them on, not on its first three again."""
@@ -2522,6 +2535,29 @@ class TheDatacheck(unittest.TestCase):
         self.assertRegex(lines[1], r"^script +2 +2 +0 +0 +0 +0\.0% +0\.0% \|")
 
 
+class TheJudge(unittest.TestCase):
+    def test_a_judge_is_one_file_whatever_threads_its_shell_gives(self):
+        """judge.py run twice on the same rows writes one file, one thread given or twelve, as its fit takes THREADS of its own."""
+        rng, n, size = np.random.default_rng(3), 5000, 64
+        x = rng.normal(size=(n, size)).astype("<f4")
+        right = x @ rng.normal(size=size) + rng.normal(size=n) > 0
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "rows.json"), "w") as f:
+                json.dump({"version": 2, "row_version": 1, "row_size": size, "notes_digest": "0a", "frame_digest": "0b"}, f)
+            with open(os.path.join(d, "a.json"), "w") as f:
+                json.dump({"condition": "a", "given": n, "unanswered": 0, "strikes": [{"reported": k % 2 == 0, "right": bool(r), "kept": True} for k, r in enumerate(right)]}, f)
+            with open(os.path.join(d, "a.rows"), "wb") as f:
+                f.write(struct.pack("<II", n, size) + x.tobytes())
+            files = []
+            for threads in ("1", "12"):
+                out = os.path.join(d, threads + ".bin")
+                subprocess.run([sys.executable, judge.__file__, "--rows", d, "--out", out, "--device", "cpu"], check=True, capture_output=True,
+                               env=dict(os.environ, OMP_NUM_THREADS=threads, MKL_NUM_THREADS=threads))
+                with open(out, "rb") as f:
+                    files.append(f.read())
+        self.assertEqual(files[0], files[1])
+
+
 class TheRoundsTable(unittest.TestCase):
     def test_a_set_under_which_a_kind_fell_is_said_before_the_rows(self):
         """A read-back's log gives a row a kind, what is struck beside its lines' hits, a minute where none plays, as the
@@ -3132,30 +3168,41 @@ class TheMixes(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.lists("crossed", 8, sound=[f"pickup={d}/crossed.tsv"])
 
-    def test_a_mixs_label_marks_each_note_whose_takes_starts_are_placed(self):
-        """A note of a take whose starts are placed is marked so in a mix's label, and the other takes' notes, struck
-        where they stand, are not: in a list's labels, and in each corpus loop's label, every note marked one or the
-        other, its manifest stating the placed takes' reach."""
+    def test_a_mixs_note_keeps_its_own_takes_marks(self):
+        """A note of a take whose starts are placed is marked so in a mix's label, but one its take says was struck, and the
+        other takes' notes, struck where they stand, are not: in a list's labels, and in each corpus loop's label, every
+        note marked one or the other, its manifest stating the placed takes' reach. A loop's note lists its own take's
+        cents, those over a semitone off its key too, or none where its take has none, though another player hold its key."""
         d = self.dir.name
         os.makedirs(f"{d}/placed", exist_ok=True)
         with open(f"{d}/placed/corpus.json", "w") as f:
             json.dump({"reach": 3}, f)
         with open(f"{d}/voice.tsv") as f, open(f"{d}/placed-voice.tsv", "w") as out:
             for wav, lab, *rest in (line.rstrip("\n").split("\t") for line in f if line.strip()):
-                placed = f"{d}/placed/{os.path.basename(lab)}"
+                placed, own = f"{d}/placed/{os.path.basename(lab)}", self.read(lab)
+                own["events"] = [{**e, "end": e["frame"] + 50, "midi": 60, "family": F["voice"], "cents": [-130.0 + 5 * i for i in range(55)]} for e in own["events"]]
+                own["events"][1]["placed"] = False  # held on the guitars' key, its marks past its end, and one of them struck
                 with open(placed, "w") as g:
-                    json.dump({**self.read(lab), "placed": True}, g)
+                    json.dump({**own, "placed": True}, g)
                 out.write("\t".join([wav, placed, *rest]) + "\n")
         out = self.run_main("lists", "placed-list", "--name", "a", "--voice", f"{d}/placed-voice.tsv", "--seed", "5")
         lab = self.read(os.path.join(out, "a", "a00-gkv.json"))
-        self.assertEqual({(e["instr"], e.get("placed")) for e in lab["events"] if e["midi"] > 0}, {("guitar", None), ("voice", True)})
+        self.assertEqual({(e["instr"], e.get("placed")) for e in lab["events"] if e["midi"] > 0}, {("guitar", None), ("voice", True), ("voice", False)})
         corpus = self.run_main("corpus", "placed-corpus", "--voice", f"{d}/placed-voice.tsv", "--mixes", "3", "--combos", "gkv", "--stapes", self.stapes(), "--seed", "3")
         self.assertEqual(self.read(os.path.join(corpus, "corpus.json"))["reach"], 3)
         for lab, own in self.loops(corpus):
-            sung = {(e["frame"], e["midi"]) for e in own["events"] if e["instr"] == "voice"}
+            notes, sung = ([e for e in x["events"] if e["midi"] > 0] for x in (lab, own)), [e for e in own["events"] if e["instr"] == "voice"]
+            got, want = (sorted((e["frame"], e["end"], e["family"], e.get("cents", [])[:e["end"] - e["frame"]], bool(e.get("placed"))) for e in x) for x in notes)
             with self.subTest(mix=lab["source"]):
-                self.assertTrue(lab["placed"] and sung)
-                self.assertEqual([e["placed"] for e in lab["events"] if e["midi"] > 0], [(e["frame"], e["midi"]) in sung for e in lab["events"] if e["midi"] > 0])
+                self.assertTrue(lab["placed"] and any(s["frame"] < e["frame"] < s["end"] for s in sung for e in own["events"] if e["instr"] == "guitar"))
+                self.assertEqual(got, want)
+                self.assertTrue(all("placed" in e and len(e.get("cents", [])) in (0, e["end"] - e["frame"]) for e in lab["events"] if e["midi"] > 0))
+        at = f"{d}/twins.json"  # a guitar's note and a singer's, struck on one frame at one key
+        twins = [{"frame": 5, "end": end, "drum": -1, "midi": 60, "family": F[who], **more} for end, who, more in ((30, "guitar", {}), (50, "voice", {"cents": [9.0] * 45, "placed": True}))]
+        with open(at, "w") as f:
+            json.dump({"events": [{k: v for k, v in e.items() if k not in ("cents", "placed")} for e in reversed(twins)]}, f)
+        mixes.marked(at, {"events": twins})
+        self.assertEqual(self.read(at)["events"], [twins[1], {**twins[0], "placed": False}])
 
     def test_another_player_and_a_bass_keep_each_notes_family(self):
         """Another player's notes and a bass's are each of the family its take's label gives, in the corpus stapes writes

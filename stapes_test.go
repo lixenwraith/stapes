@@ -4979,7 +4979,7 @@ func TestFitsGivenFitsEachVoiceOnItsOwnNotes(t *testing.T) {
 	defer teardown(t, s)
 	dir := t.TempDir()
 	corpus, given, ripped := filepath.Join(dir, "engine"), filepath.Join(dir, "given"), filepath.Join(dir, "ripped")
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s 2 2 gen\nfits %[2]s from %[1]s given\nfits %[3]s from %[1]s part 0/2\n! fits %[3]s from %[1]s given\n", corpus, given, ripped))
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s 2 2\nfits %[2]s from %[1]s given\nfits %[3]s from %[1]s part 0/2\n! fits %[3]s from %[1]s given\n", corpus, given, ripped))
 	var m fitsManifest
 	if data, err := os.ReadFile(filepath.Join(given, fitsFile)); err != nil || json.Unmarshal(data, &m) != nil || !m.Given || m.Weights != "" {
 		t.Errorf("fits.json of fits given reads %+v (%v)", m, err)
@@ -5474,13 +5474,94 @@ func TestCodecsKeepALoopInTime(t *testing.T) {
 	first := func(y []float64) int { return slices.IndexFunc(y, func(v float64) bool { return math.Abs(v) > 0.1 }) }
 	for _, c := range corpusCodecs {
 		for _, kbps := range c.kbps {
-			y, err := codecPass(x, audio.AudioSampleRate, c.name, c.ext, kbps)
+			y, err := codecPass(x, audio.AudioSampleRate, corpusCodec{c.name, kbps, c.ext})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if d := first(y) - first(x); len(y) != len(x) || d < -220 || d > 220 { // 5 ms, under half a frame
 				t.Errorf("%s at %d kbps: %d samples of %d, its sound %d samples off", c.name, kbps, len(y), len(x), d)
 			}
+		}
+	}
+}
+
+// TestALabelNamesTheCodecItsSoundWentThrough: of a coded corpus's recordings the one
+// whose label names a codec holds the frames of its sound through that codec at that
+// rate, the other the frames it has uncoded, and a labels pass writes both labels
+// again; a rendered loop's frames are the uncoded ones where its label names none.
+func TestALabelNamesTheCodecItsSoundWentThrough(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	dir := t.TempDir()
+	list := heardTakes(t, dir)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	at := func(c string) string { return filepath.Join(dir, c) }
+	const rendered = "\ncorpus %[2]s 4 1 nowav seed 4\ncorpus %[3]s 4 1 codec nowav seed 4\n"
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s from %[4]s codec"+rendered, at("heard"), at("plain"), at("coded"), list))
+	read := func(c string, i int, ext string) []byte {
+		data, err := os.ReadFile(filepath.Join(at(c), fmt.Sprintf("loop_%03d%s", i, ext)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	said := func(c string, i int) corpusLoop {
+		var l corpusLoop
+		if err := json.Unmarshal(read(c, i, ".json"), &l); err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	coded := map[string]int{}
+	for i := range 2 {
+		l := said("heard", i)
+		f, err := os.Open(filepath.Join(dir, l.Source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, rate, err := audio.ReadWAV(f)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.Codec != nil {
+			coded["heard"]++
+			for _, c := range corpusCodecs {
+				if c.name == l.Codec.Name {
+					l.Codec.ext = c.ext
+				}
+			}
+			if x, err = codecPass(x, rate, *l.Codec); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writeRows(filepath.Join(dir, "want"), audio.BandFrames(x, rate)); err != nil {
+			t.Fatal(err)
+		}
+		if want, _ := os.ReadFile(filepath.Join(dir, "want")); !bytes.Equal(read("heard", i, ".bands"), want) {
+			t.Errorf("%s: its frames are not its sound's through %+v", l.Source, l.Codec)
+		}
+	}
+	for i := range 4 {
+		l := said("coded", i)
+		if l.Codec != nil {
+			coded["rendered"]++
+		}
+		if same := bytes.Equal(read("coded", i, ".bands"), read("plain", i, ".bands")); same != (l.Codec == nil) {
+			t.Errorf("loop %d names the codec %+v, its frames the uncoded ones: %v", i, l.Codec, same)
+		}
+	}
+	if coded["heard"] != 1 || coded["rendered"] == 0 || coded["rendered"] == 4 {
+		t.Fatalf("%v of 2 heard and 4 rendered loops coded: the test needs some of each", coded)
+	}
+	before := [][]byte{read("heard", 0, ".json"), read("heard", 1, ".json"), read("coded", 0, ".json"), read("coded", 1, ".json")}
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s from %s codec labels\ncorpus %s 4 1 codec nowav seed 4 labels\n", at("heard"), list, at("coded")))
+	for k, want := range before {
+		if got := read([]string{"heard", "coded"}[k/2], k%2, ".json"); !bytes.Equal(got, want) {
+			t.Errorf("a labels pass wrote\n%.300s\nwant\n%.300s", got, want)
 		}
 	}
 }
@@ -5496,9 +5577,9 @@ func TestACorpusGoesOnWhereItStopped(t *testing.T) {
 	defer teardown(t, s)
 	runOrFatal(t, s, &out, fmt.Sprintf(`
 builtin pattern
-corpus %[1]s 5 1 aug gen nowav
-corpus %[2]s 5 1 aug gen nowav part 0/2
-corpus %[2]s 5 1 aug gen nowav part 1/2
+corpus %[1]s 5 1 aug nowav
+corpus %[2]s 5 1 aug nowav part 0/2
+corpus %[2]s 5 1 aug nowav part 1/2
 `, one, parts))
 	if _, err := os.Stat(filepath.Join(parts, "corpus.json")); err == nil {
 		t.Error("a part wrote corpus.json")
@@ -5510,7 +5591,7 @@ corpus %[2]s 5 1 aug gen nowav part 1/2
 	if err := os.Remove(filepath.Join(parts, "loop_003.json")); err != nil { // stopped before its label
 		t.Fatal(err)
 	}
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 5 1 aug gen nowav\n", parts))
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 5 1 aug nowav\n", parts))
 	files, err := os.ReadDir(one)
 	if err != nil {
 		t.Fatal(err)
@@ -5538,7 +5619,7 @@ func TestLabelsWritesWhatTheExportWrote(t *testing.T) {
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	at := func(name string) string { return filepath.Join(dir, name) }
-	line := fmt.Sprintf("corpus %s 6 2 aug gen meters overlaps glide nowav seed 2", dir)
+	line := fmt.Sprintf("corpus %s 6 2 aug meters overlaps glide nowav seed 2", dir)
 	runOrFatal(t, s, &out, line+"\n")
 	if !strings.Contains(out.String(), "the softer raised") {
 		t.Fatalf("no loop of two sections raised: %s", out.String())
@@ -6771,6 +6852,58 @@ func redrawsOfEach(t *testing.T, perWave int) []redrawn {
 		}
 	}
 	return out
+}
+
+// TestALabelsPassDrawsTheVoicesItsExportPlayed: a loop not rendered registers
+// none of its redrawn voices, where a rendered one registers each before it draws
+// the next, and both draw the same voices, families and stream after them: a part
+// under a string's lowest key, drawn after a string redrawn on another wave
+func TestALabelsPassDrawsTheVoicesItsExportPlayed(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	focusVoices(t, s)
+	registered := audio.RegisteredVoices()
+	var strung, low []audio.InstrumentType // by family both are given keys under stringLowest
+	for _, v := range registered {
+		i, _ := audio.InstrumentByName(v.Name)
+		if voiceKeys(v.Name, nil)[0] >= stringLowest {
+			continue
+		}
+		if v.Wave == "string" {
+			strung = append(strung, i)
+		} else {
+			low = append(low, i)
+		}
+	}
+	if len(strung) == 0 || len(low) == 0 {
+		t.Fatalf("%d string(s) and %d other voice(s) of a low family", len(strung), len(low))
+	}
+	crossed := 0
+	for k := range 60 {
+		a, b := strung[k%len(strung)], low[k%len(low)]
+		spans := map[audio.InstrumentType]span{a: {40, 52, 0}, b: {stringLowest - 1, stringLowest + 11, 0}}
+		draw := func(render bool) (map[string]*audio.VoiceDef, map[string]int, uint64) {
+			rng := rand.New(rand.NewPCG(uint64(k), 1))
+			voices, families, restore := s.loopVoices([]audio.InstrumentType{a, b}, spans, true, rng, nil, render)
+			restore()
+			return voices, families, rng.Uint64()
+		}
+		voices, families, next := draw(true)
+		labeled, named, then := draw(false)
+		if next != then || !maps.Equal(families, named) || !reflect.DeepEqual(voices, labeled) {
+			t.Errorf("seed %d: %s then %s, drawn otherwise where none is rendered", k, audio.InstrumentName(a), audio.InstrumentName(b))
+		}
+		if voices[audio.InstrumentName(a)].Wave != "string" {
+			crossed++
+		}
+		if !slices.Equal(registered, audio.RegisteredVoices()) {
+			t.Fatalf("seed %d left a voice redrawn", k)
+		}
+	}
+	if crossed == 0 {
+		t.Error("no string was redrawn on another wave")
+	}
 }
 
 // played is v's note alone at key, vel and dur, its rise held to dur as a loop
@@ -9312,8 +9445,8 @@ func recordedInstr(set *sampleSet, name string) (*sampleInstr, bool) {
 // TestEachWordDrawsWhatItNamesAlone: meters changes only the loops it puts in
 // another meter or starts part-way, overlaps only those it gives single notes,
 // glide only a moving note's cents and a scoop's pitch, aug only the voices,
-// sampled only the instruments and kits only the drums; gen says nothing, a
-// line's labels the same with the word, and corpus refuses a word it has not
+// sampled only the instruments and kits only the drums; and corpus refuses a
+// word it has not, by name
 func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeNSynth(dir, "keyboard_acoustic_000", 0.5, 21, 108, 2); err != nil {
@@ -9397,19 +9530,9 @@ func TestEachWordDrawsWhatItNamesAlone(t *testing.T) {
 			t.Errorf("%s changed no loop", w.word)
 		}
 	}
-	for _, word := range []string{"dense", "midi"} {
-		if err := Execute(s, fmt.Sprintf("corpus %s 4 1 gen %s", dir, word)); err == nil || !strings.Contains(err.Error(), word) {
+	for _, word := range []string{"dense", "midi", "gen"} {
+		if err := Execute(s, fmt.Sprintf("corpus %s 4 1 aug %s", dir, word)); err == nil || !strings.Contains(err.Error(), word) {
 			t.Errorf("corpus took %q: %v", word, err)
-		}
-	}
-	with, without := filepath.Join(dir, "with"), filepath.Join(dir, "without")
-	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s 4 1 gen labels\ncorpus %s 4 1 labels\n", with, without))
-	for i := range 4 {
-		name := fmt.Sprintf("loop_%03d.json", i)
-		a, errA := os.ReadFile(filepath.Join(with, name))
-		b, errB := os.ReadFile(filepath.Join(without, name))
-		if errA != nil || errB != nil || !bytes.Equal(a, b) {
-			t.Errorf("%s under gen is not the label without it: %v, %v", name, errA, errB)
 		}
 	}
 }

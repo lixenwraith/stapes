@@ -10,7 +10,6 @@ LOOPS=${LOOPS:-20000}                # loops to render; a smoke test is 200
 PARTS=${PARTS:-1}                    # exports at once, each rendering every PARTS-th loop: a core each
 BARS=${BARS:-4}                      # bars a loop
 AUG=${AUG-aug}                       # aug: a room, a mix, random voices, saturation, a tuning off A440; empty for clean
-GEN=${GEN-gen}                       # gen: music arranged over the whole keyboard in place of the bank's loops; empty for the bank alone
 METERS=${METERS-meters}              # meters: the arranged loops in seven meters, some starting part-way into a bar; empty for 4/4 alone
 OVERLAPS=${OVERLAPS-overlaps}        # overlaps: a quarter of the loops single notes overlapping in no meter, or overlaps <share>; empty for none
 GLIDE=${GLIDE:-}                     # glide: a share of the notes bend, scoop or sway, each labeled with its cents; empty for none
@@ -99,7 +98,7 @@ scratch() {
 corpus_slab() {
 	local w words=()
 	[ -z "$FOCUS" ] || printf 'run %s\n' "$(realpath -m "$FOCUS")"
-	for w in "$(realpath -m "$CORPUS")" "$LOOPS" "$BARS" "$AUG" "$GEN" "$METERS" "$OVERLAPS" "$GLIDE" "$WAV" "$CODEC" \
+	for w in "$(realpath -m "$CORPUS")" "$LOOPS" "$BARS" "$AUG" "$METERS" "$OVERLAPS" "$GLIDE" "$WAV" "$CODEC" \
 		"${TEMPOS:+tempos $TEMPOS}" "${SAMPLED:+sampled $(realpath -m "$SAMPLED")}" "${SEED:+seed $SEED}" "${1:-}"; do
 		[ -z "$w" ] || words+=("$w")
 	done

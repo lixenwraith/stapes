@@ -27,10 +27,6 @@ proves wrong or that a document now states, and link the document instead.
   heard through the builds' `go.work`, `GOWORK=` on the `unittest` command, and
   a commit whose trainer writes a layout a later commit of the dependency
   changes is heard against that commit's tree (`git archive`), not the branch.
-- `RIP_CHECK`, where the shell sets one, reaches the trainer's tests too, whose
-  lists and corpora are made up: a check that reads a corpus's files turns them
-  away, and every test that draws a mix or trains on one errors. Unset it for
-  `make test-py`.
 - Build the binary from `./cmd/stapes`: `go build -o bin/stapes .` writes the
   library's archive under that name, which then refuses to run.
 - A script fed as `-s /dev/stdin` reads its relative paths from `/dev`: write
@@ -415,9 +411,9 @@ proves wrong or that a document now states, and link the document instead.
   cap its recall. `tune ... truth` and `rows` leave the second kind out
   themselves (`matchHeard`, by `Rip.Range`, under the transposition the match
   finds). `truth` still lists such a note as only given
-  ([todo](todo.md#train-the-pianos-pitches)). A doubled note's name is right
-  when it is any family sounding there, and its names are printed apart ([Rip
-  training §5](rip-training.md#5-the-targets)).
+  ([todo](todo.md#say-what-truth-does-with-a-note-outside-the-rips-pitches)).
+  A doubled note's name is right when it is any family sounding there, and its
+  names are printed apart ([Rip training §5](rip-training.md#5-the-targets)).
 - A scorer is code nobody trained: a new scorer gets a test or a count made
   apart before a figure from it is used. A table is one decode's: when audio
   moves, rebuild the reading tools between rounds and read the baseline again.
@@ -674,12 +670,20 @@ proves wrong or that a document now states, and link the document instead.
   `Weights`, whose digests `ripmodels.New` sets from the models, so a front end
   built in a test names them as one loaded from files does.
 - **The trainer's judge and audio's are held together by their odds.**
-  `judge.py` repeats byte for byte on CPU, a directory's fits writing one file,
-  and on audio's own rows of left-out loops the two sides' odds differ by
-  rounding alone, with no verdict apart. A scratch program rips a WAV under the
-  root's judge with `Ripper.Strikes` and `Rows` and dumps each strike's stage,
-  odds and row; the file's layers applied to those rows in NumPy give the other
-  side. Redo it after any change to the file, the row or either forward pass.
+  `judge.py` repeats byte for byte on CPU, a directory's fits writing one file
+  on the four threads it takes, and on audio's own rows of left-out loops the two
+  sides' odds differ by rounding alone, with no verdict apart. A scratch program
+  rips a WAV under the root's judge with `Ripper.Strikes` and `Rows` and dumps
+  each strike's stage, odds and row; the file's layers applied to those rows in
+  NumPy give the other side. Redo it after any change to the file, the row or
+  either forward pass.
+- **PyTorch takes its threads from `MKL_NUM_THREADS` before `OMP_NUM_THREADS`.**
+  A shell that sets both and then `OMP_NUM_THREADS=1` alone still runs on the
+  first's: `torch.get_num_threads()` says what a process took. Products shared
+  among another number of threads round apart in their last digits, and a fit
+  carries them on: the same rows on 1, 4 and 12 threads gave three judges, each
+  the same file again on its own number, however few cores it ran on. Hence
+  `judge.py` fixes its own.
 - **A count from rows is near `truth`'s decode, not it.** The installed scores
   weigh the candidates that stand in time order, and the read lists the
   strongest strike of a pitch within `strike_gap`, which carries the verdict of
@@ -731,11 +735,14 @@ proves wrong or that a document now states, and link the document instead.
 - `corpus ... labels` plays nothing, so nothing a label holds may wait on the
   mixer: `DefineVoice` queues a command and fails once 256 wait unplayed. The
   pass checks a voice with `ValidateVoice` and registers none, so the registered
-  voices stay as they are and need no restoring. A label takes nothing from the
-  render: its length is counted from the loop's samples (`loopFrames`), which a
-  render checks against the frames it heard, and a `.bands` header of another
-  width (`bandsLength`) counts as no frames on disk. A field a label gains must
-  be drawn before the render, or the pass cannot write it.
+  voices stay as they are and need no restoring. A render registers each redrawn
+  voice before it draws the loop's next, so a draw asks of the voices as they were
+  read before the first (`voiceKeys`), never of the registry: one that asked it
+  gave 1 loop in 120 another tuning and other families in the pass. A label takes
+  nothing from the render: its length is counted from the loop's samples
+  (`loopFrames`), which a render checks against the frames it heard, and a
+  `.bands` header of another width (`bandsLength`) counts as no frames on disk. A
+  field a label gains must be drawn before the render, or the pass cannot write it.
 - A disk that compresses only what looks worth it writes a `.bands` as it is:
   three of a value's four bytes are noise, and a btrfs mounted `compress=zstd`
   takes the file for that. Made to (`compress-force`, or `btrfs filesystem
@@ -758,12 +765,13 @@ proves wrong or that a document now states, and link the document instead.
   finite keeps its label with every note at -1, which the run's last line
   counts by reason: a recording's labels are never lost to its measure.
 - **A labels pass over a corpus `mixes.py` drew drops each note's `placed`
-  mark.** `corpus <dir> from <list> labels` writes a label from its list's row,
-  where `placed` is the loop's word, and `mixes.py` marks the notes after
-  (`marked`): over 50 mixes the pass wrote every field as drawn but those,
-  12,182 marks gone, and the trainer then places by the loop's word alone
-  (`Label.laid`). Run none over such a corpus until the marks can be laid again
-  ([todo](todo.md#keep-a-mixs-placed-marks-through-a-labels-pass)).
+  mark and gives a note another player's cents.** `corpus <dir> from <list>
+  labels` writes a label from its list's row, where `placed` is the loop's word
+  and a note's pitch track is found by its key and start alone (`trackOf`), and
+  `mixes.py` lays each note's own after (`marked`): over 50 mixes the pass
+  dropped 12,182 marks, and the trainer then places by the loop's word alone
+  (`Label.laid`). Run none over such a corpus until they can be laid again
+  ([todo](todo.md#keep-a-mixs-marks-through-a-labels-pass)).
 - A pitch track at 44.1 kHz and a hop of 256 has two samples a frame, one on
   the frame's own time, so a missing sample lies a whole step from its
   neighbors. A reach of a step read a neighbor's pitch there by a rounding's
@@ -910,8 +918,9 @@ proves wrong or that a document now states, and link the document instead.
   channel, one struck on its frame a tick after it, and a contour is written over its
   note's own frames: the guitar's labels in use hold cents past their notes' ends.
 - A JAMS track places a MIDI note by its pitch sounding at the note's onset alone
-  (`trackOf`), whatever its channel or program: in a mix, a piano's note struck while a
-  guitar or a singer sounds its key takes that part's cents.
+  (`trackOf`), whatever its channel or program: a piano's note struck while a guitar or
+  a singer sounds its key takes that part's cents, and a note's cents a semitone or more
+  off its key are dropped. In a mix `marked` lays the note's own over them.
 - Every part's cut but a singer's begins on a frame none of its take's notes sounds
   across and no hit of it was struck within `STRUCK` frames before (`Take.starts`): a
   note or a hit rung into a cut's first frame unlabeled teaches a model to hold back
@@ -1038,7 +1047,8 @@ proves wrong or that a document now states, and link the document instead.
   one part's shortest notes leaves that part to the engine's voice and still
   plays the next part, so a left hand can sound on another instrument than its
   chords. A singer's held tones are such a recording: put into `theLabels`' set,
-  they failed `TestChordsSound` and `TestOverlaps`, so a band's sung line is
+  they failed `TestChordsSoundAsHandsAndStringsPlayThem` and
+  `TestOverlapsStrikeSingleNotesInNoMeter`, so a band's sung line is
   tested on a corpus of its own (`TestASungLineIsHeldUntilItsSingerSpeaks`). A
   band's parts play their family alone, so a set a test gives them holds a
   guitar, keys and a singer, or its lines fall to the engine's voices.
@@ -1077,7 +1087,7 @@ proves wrong or that a document now states, and link the document instead.
   down.
 - A change that must not move the corpus or the bench is read before and after
   with an empty `XDG_CONFIG_HOME` and one root holding the models: the hash of
-  `corpus <dir> 24 4 aug gen meters overlaps nowav`'s files, `bench 12 4` and
+  `corpus <dir> 24 4 aug meters overlaps nowav`'s files, `bench 12 4` and
   `bench 24 16 meters`.
 - A corpus is its architecture's as well as its commit's: rendered on arm64
   (`qemu-aarch64-static` runs one in a container, 15 s a loop) its bands and the
@@ -1093,7 +1103,7 @@ proves wrong or that a document now states, and link the document instead.
   voice's of it.
 - A redraw sets its level by two notes of 0.06 s it renders (`loudness`), and a
   labels pass draws every loop's voices: the 2,000 loops of `corpus <dir> 2000 4
-  gen meters overlaps aug glide labels` take 3.6 s, half of it those notes.
+  meters overlaps aug glide labels` take 3.6 s, half of it those notes.
 - `onPitch` reads A0 played 70 ms as two periods through the damper, its share
   moving from 0.88 to 0.98 as its window's start moves 20 ms. The lowest of
   thousands of redraws scattered around five voices falls under the lowest of
@@ -1283,7 +1293,11 @@ proves wrong or that a document now states, and link the document instead.
   the arrays' data still shared. A full collection would copy every object's
   page, so the run freezes the collector while they fork. Read a builder by
   `Private_Clean` and `Private_Dirty` in `/proc/<pid>/smaps_rollup`, its worst
-  case by touching every loop in it and collecting.
+  case by touching every loop in it and collecting. Where memory is short the two
+  part without a write: a page swapped out while both held it comes back for the
+  one that reads it and stays in swap for the other, so whatever the run alone
+  reads is made after the fork, and `SwapPss` beside `Swap` says how much the two
+  still share.
 - A run's noise differs by set, so a difference on one set is read against that
   set's own spread. Two runs that differ in anything else are not a repeat.
 - `--validate` picks a notes model by its strike head's peaks at the decoder's
@@ -1336,7 +1350,7 @@ proves wrong or that a document now states, and link the document instead.
   for its kind, and read a searched file on recordings its list left out.
 - **A search writes back what it moved by chance unless each gene is put back.**
   A near pool moves one gene in four, and a score sees only some of the genes it
-  is given: a model without the two heads reads no `beat_comb`, heard beats no
+  is given: a model without the two heads reads no `beat_comb_2`, heard beats no
   `bar_beat` or `bar_move`, a loop under six bars no margin of how a reading
   repeats. `search` puts each moved gene of its best back alone and keeps it
   back unless the score falls (`settled`); a new gene needs no rule of its own.
@@ -1378,7 +1392,7 @@ proves wrong or that a document now states, and link the document instead.
 - A tool that names its corpus in its source dies with the corpus: take the
   corpus, the checkpoint and the first loop as arguments.
 - **A judge's whole path runs in ninety minutes on four cores**, nearly all of
-  it the notes model: `corpus fit 360 4 aug gen` and `corpus held 40 4 aug gen
+  it the notes model: `corpus fit 360 4 aug` and `corpus held 40 4 aug
   seed 2`, both with their audio; a frame model of width 64, two layers, 2000
   steps; a notes model (`--pitchnet`), 2500 steps; `rows` of the 400 loops; the
   fit; `rip` and `truth ... timed` over the 40 left out, against their labels

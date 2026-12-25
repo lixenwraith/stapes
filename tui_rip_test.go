@@ -2447,3 +2447,47 @@ func TestTwoScoresOfOneNameAreToldApart(t *testing.T) {
 		t.Errorf("the first's rip %v stands over the second's patterns:\n%s", first, logOf(a))
 	}
 }
+
+// TestTheFilesAskOverAnUnsavedRecord: a document opened from the files asks first where a
+// rip in hand is ahead of its record and the load takes it out of hand, and not where the
+// document is its own and only its voices are unsaved.
+func TestTheFilesAskOverAnUnsavedRecord(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, other := filepath.Join(dir, "music.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	asked := func(file string) bool {
+		t.Helper()
+		press(a, terminal.KeyCtrlO, 0)
+		a.files.dir = dir
+		a.files.reload()
+		a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == file })
+		press(a, terminal.KeyEnter, 0)
+		asks := strings.Contains(rowOf(a, lineRow), "the unsaved record of take gives way to "+file+" · enter loads it · esc keeps it")
+		if asks != (a.mode == modeAsk) {
+			t.Fatalf("over %s:\n%s", file, screenOf(a))
+		}
+		if asks {
+			press(a, terminal.KeyEscape, 0)
+			press(a, terminal.KeyEscape, 0)
+		}
+		return asks
+	}
+	runs(t, a, "new voice take_melody_voice")
+	rp.voices = "fitted"
+	if !asked("other.toml") || asked("music.toml") {
+		t.Error("the fit: another document asks, its own does not")
+	}
+	if a.s.rips["take"] != rp {
+		t.Errorf("its own document over itself takes the fitted rip away:\n%s", logOf(a))
+	}
+	rp.rip.BPM++ // a correction that moved no note
+	if !asked("music.toml") {
+		t.Error("its own document over a correction asks nothing")
+	}
+	if a.exec("load pattern " + music); a.s.rips["take"] != nil {
+		t.Error("the document loaded over itself keeps what was not saved")
+	}
+}

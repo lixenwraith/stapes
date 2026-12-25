@@ -447,11 +447,22 @@ func (a *tuiApp) noteDocs() {
 	}
 }
 
+// owedOver are the rips whose record is owed and which the patterns of path, loaded, take
+// out of hand (letGo)
+func (a *tuiApp) owedOver(path string) []string {
+	at, _ := filepath.Abs(path)
+	return slices.DeleteFunc(a.recordsOwed(), func(name string) bool {
+		rp := a.s.rips[name]
+		rec, _, err := a.s.ripRecordOf(name)
+		return err == nil && a.made.docs[rp] == at && rec.ripAs(rp) && rec.passed(rp)
+	})
+}
+
 // letGo gives up, once a load changed the patterns in hand, each rip in hand before it
 // whose name they have for another, or for another state of it, as its record says, or
-// where none is theirs the patterns. One ahead of its own document's record alone, by a
-// fit or a pass, stays as that comes back, but for a pass where the document was here, in
-// hand, and is loaded over itself. Undo of the load gives it back. It returns their names.
+// where none is theirs the patterns. One ahead of its own document's record alone stays as
+// that comes back, and by its voices and song alone where the document was in hand and is
+// loaded over itself. Undo of the load gives it back. It returns their names.
 func (a *tuiApp) letGo(before ripsBefore) (gone []string) {
 	for name, rp := range a.s.rips {
 		if before.rips[name] != rp || len(rp.wrote) == 0 || !a.s.ripHere(name) {
@@ -464,7 +475,7 @@ func (a *tuiApp) letGo(before ripsBefore) (gone []string) {
 		case err != nil && (own || 2*a.s.asWrote(name, rp) > len(rp.wrote)):
 			continue
 		case err != nil:
-		case rec.isOf(rp), own && rec.wrote(name, rp) && (rp.compress || !rec.Compress) && (!before.here[name] || rec.passed(rp)):
+		case rec.isOf(rp), own && rec.wrote(name, rp) && (rp.compress || !rec.Compress) && (!before.here[name] || rec.ripAs(rp) && rec.passed(rp)):
 			continue
 		}
 		if h := &a.s.hist; len(h.edits) > 0 {

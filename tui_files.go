@@ -234,15 +234,17 @@ func (a *tuiApp) filesEnter(merge bool) {
 			}
 			a.listCursor[a.kind] = 0
 		}
-		lost := a.s.patsModified()
+		lost, owed := a.s.patsModified(), a.owedOver(path)
 		if kind == "sound" {
-			lost = a.s.soundsModified()
+			lost, owed = a.s.soundsModified(), nil
 		}
 		switch {
 		case merge:
 			read("merge")
 		case lost: // the load's document is no longer theirs, and a quit after it asks nothing
 			a.ask("unsaved "+kind+"s give way to "+row.name+" · enter loads it · esc keeps them", func() { read("load") }, nil)
+		case len(owed) > 0:
+			a.ask("the unsaved record of "+listOf(owed, 2)+" gives way to "+row.name+" · enter loads it · esc keeps it", func() { read("load") }, nil)
 		default:
 			read("load")
 		}

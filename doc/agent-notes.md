@@ -1283,7 +1283,11 @@ proves wrong or that a document now states, and link the document instead.
   the arrays' data still shared. A full collection would copy every object's
   page, so the run freezes the collector while they fork. Read a builder by
   `Private_Clean` and `Private_Dirty` in `/proc/<pid>/smaps_rollup`, its worst
-  case by touching every loop in it and collecting.
+  case by touching every loop in it and collecting. Where memory is short the two
+  part without a write: a page swapped out while both held it comes back for the
+  one that reads it and stays in swap for the other, so whatever the run alone
+  reads is made after the fork, and `SwapPss` beside `Swap` says how much the two
+  still share.
 - A run's noise differs by set, so a difference on one set is read against that
   set's own spread. Two runs that differ in anything else are not a repeat.
 - `--validate` picks a notes model by its strike head's peaks at the decoder's

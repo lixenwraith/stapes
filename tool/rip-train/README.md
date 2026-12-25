@@ -709,7 +709,8 @@ the cosine and `--wide` making a pass swing wide ([Rip training
 streams while `--seed` keeps the starting weights; `average.py --pt next.pt --out
 next.bin [--trim 0.1] a.pt b.pt ...` is the merge. A builder holds memory of its own
 and, once it has drawn from every loop, a copy of the run's objects its reads
-write to, so each builder adds to a run's memory with the corpus's loops. The
+write to, so each builder adds to a run's memory with the corpus's loops; it
+forks before a window of the validation is made and holds none. The
 defaults are `ripmodels.FrameSpec`:
 two planes of 316 inputs, the fine plane's 315 bands in dB over the plane's
 mean and the mean itself, then the sharp plane's (`ripmodels.features`, derived

@@ -1575,6 +1575,18 @@ class TheBatches(unittest.TestCase):
             with self.subTest(builders=builders):
                 self.assertTrue(same(handed(*self.flags, "--builders", builders, steps=6), one))
 
+    def test_the_builders_fork_before_a_window_of_the_validation_is_made(self):
+        """No window held out or validated on is made before a run's builders fork, so a builder holds none of them, though
+        the run reads them before a step; a window's sound is made once and kept, its targets anew at every reading, alike."""
+        made, forked, real = [], [], train.sample
+        with mock.patch.object(train, "sample", lambda *a, **kw: (made.append(1), real(*a, **kw))[1]), mock.patch.object(train.gc, "freeze", lambda: forked.append(len(made))):
+            run(*self.flags, "--holdout", "2", "--validate", os.path.join(self.dir.name, "drums"), "--carry", "--every", "1", steps=2)
+        self.assertEqual((forked, len(made)), ([0], 4 * 3))  # four recordings of three windows, each scored before a step and after each
+        frs, tgs, _ = train.validation(train.load_corpus(os.path.join(self.dir.name, "loops"))[1], 32, 4)
+        self.assertIs(frs[4], frs[4])
+        self.assertIsNot(tgs[4], tgs[4])
+        self.assertTrue(same([(frs[4], tgs[4])], [(frs[4], tgs[4])]))
+
     def test_a_run_resumed_at_step_k_is_handed_the_batches_the_unbroken_run_was(self):
         """A run stopped at step 3 and resumed from its checkpoint trains steps 4 to 6 on the batches the run that
         never stopped trained them on, not on its first three again."""

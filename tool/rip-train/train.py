@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import array
 import copy
+import functools
 import gc
 import json
 import math
@@ -15,6 +16,7 @@ import os
 import random
 import struct
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, replace
 from itertools import accumulate
 
@@ -582,10 +584,15 @@ def ringing(e, rng):
     e += out[:, None] * ripmodels.sine_response(hz)
 
 
+def asks(tgs) -> dict:
+    """windows' targets as a model is asked them, stacked, the yes-or-no ones floats"""
+    out = {k: torch.from_numpy(np.stack([t[k] for t in tgs])) for k in tgs[0]}
+    return {k: v if v.dtype in (torch.int8, torch.int32, torch.int64) else v.float() for k, v in out.items()}
+
+
 def stack(samples):
     frs, tgs = zip(*samples)
-    out = {k: torch.from_numpy(np.stack([t[k] for t in tgs])) for k in tgs[0]}
-    return torch.from_numpy(np.stack(frs)), {k: v if v.dtype in (torch.int8, torch.int32, torch.int64) else v.float() for k, v in out.items()}
+    return torch.from_numpy(np.stack(frs)), asks(tgs)
 
 
 def batch(draw, window: int, size: int, rng: random.Random, planes: int, channel=None, share: float = 0.0, pick=None, shuffle: float = 0.0):
@@ -617,22 +624,39 @@ class Batches:
         return self.build(stream(self.seed, self.shard, k))
 
 
+class Windows(Sequence):
+    """what make gives of each of a validation's windows, made as it is read"""
+
+    def __init__(self, make, at: list):
+        self.make, self.at = make, at
+
+    def __len__(self) -> int:
+        return len(self.at)
+
+    def __getitem__(self, k):
+        return [self.make(*x) for x in self.at[k]] if isinstance(k, slice) else self.make(*self.at[k])
+
+
 def validation(loops, window: int, planes: int):
     """every held-out loop cut into windows of `window` frames, fixed, so the held-out loss is comparable step to step,
     each window naming its loop and its placed starts' reach; and their notes, a column a note in the windows' `note`:
-    its name, its wave and its voice's row, -1 where its label says none"""
-    frs, tgs, notes, first = [], [], [np.zeros((3, 0), np.int64)], 0
+    its name, its wave and its voice's row, -1 where its label says none. A window's sound is worked out at its first
+    reading and kept, its targets at every one, as they take as many bytes and a tenth of the time"""
+    at, notes, first = [], [np.zeros((3, 0), np.int64)], 0
     for i, (fr, lab) in enumerate(loops):
-        for start in range(0, max(len(fr) - 1, 1), window):
-            m, tg = stack([sample(fr, lab, start, window, planes)])
-            tg["note"] = torch.where(tg["note"] >= 0, tg["note"] + first, tg["note"])
-            tg["loop"] = torch.tensor([i])  # a reading's noise counts a loop's windows as one draw (apart)
-            tg["reach"] = torch.tensor([lab.reach])
-            frs.append(m)
-            tgs.append(tg)
+        at += [(i, start, first) for start in range(0, max(len(fr) - 1, 1), window)]
         notes.append(np.stack([lab.name, lab.wave, lab.voice]).astype(np.int64))
         first += len(lab.t)
-    return frs, tgs, torch.from_numpy(np.concatenate(notes, 1))
+
+    def asked(i, start, first):
+        fr, lab = loops[i]
+        tg = asks([targets(fr, lab, start, window)])
+        tg["note"] = torch.where(tg["note"] >= 0, tg["note"] + first, tg["note"])
+        tg["loop"] = torch.tensor([i])  # a reading's noise counts a loop's windows as one draw (apart)
+        tg["reach"] = torch.tensor([lab.reach])
+        return tg
+    heard = functools.cache(lambda i, start, first: stack([sample(*loops[i], start, window, planes)])[0])
+    return Windows(heard, at), Windows(asked, at), torch.from_numpy(np.concatenate(notes, 1))
 
 
 # A notes model's strikes as the decoder reads them: a peak over the bar a strike starts a note at, the higher bar
@@ -1770,6 +1794,14 @@ def main() -> None:
     build = lambda rng: batch(draw, args.window, args.batch, rng, planes, channel, channel_share, pick, args.shuffle)
     if narrower:
         begin()
+    # Processes, since a batch is Python holding the interpreter's lock; forked, they share the corpora's pages until a
+    # write copies one, and the collector, frozen while they fork, writes to no header of theirs. They fork before a
+    # window of the validation is read, whose sound, gigabytes, the run alone then holds
+    loader = torch.utils.data.DataLoader(Batches(build, args.seed, args.shard_seed), batch_size=None, sampler=range(step, args.stop_at or args.steps),
+                                         num_workers=args.builders, prefetch_factor=2, multiprocessing_context="fork")
+    gc.freeze()
+    batches = iter(loader)
+    gc.unfreeze()
     if rate and step == 0:  # the start read on this pass's held-out loops, which every reading after is judged against
         score()
     teacher = None
@@ -1783,13 +1815,6 @@ def main() -> None:
         if inner:
             mine, theirs = ripmodels.fed(model), ripmodels.fed(teacher)
             at = {k: v.to(args.device) for k, v in ripmodels.kept_at(tutor.wide, kept["kept"]).items()}
-    # Processes, since a batch is Python holding the interpreter's lock; forked, they share the corpora's pages until a
-    # write copies one, and the collector, frozen while they fork, writes to no header of theirs
-    loader = torch.utils.data.DataLoader(Batches(build, args.seed, args.shard_seed), batch_size=None, sampler=range(step, args.stop_at or args.steps),
-                                         num_workers=args.builders, prefetch_factor=2, multiprocessing_context="fork")
-    gc.freeze()
-    batches = iter(loader)
-    gc.unfreeze()
     for fr, t in batches:  # in index order, batch k at step k
         fr, t = fr.to(args.device), {k: v.to(args.device) for k, v in t.items()}
         lr = rate.at(step) if rate else args.lr * 0.5 * (1 + math.cos(math.pi * step / args.steps))  # the readings' rate, or a cosine to zero

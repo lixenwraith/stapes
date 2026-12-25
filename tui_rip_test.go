@@ -3074,4 +3074,12 @@ func TestAScriptsWorkOnTheRipInHandStands(t *testing.T) {
 	if a.s.rips["take"] != rp || !a.s.songMade("take") {
 		t.Errorf("in hand %v, with its song %v:\n%s", a.s.rips["take"] == rp, a.s.songMade("take"), logOf(a))
 	}
+	ripAgain(t, a, "take", beatless(playedRip(3, 1))) // a correction, whose patterns are a part of those the script opens
+	a.s.closeEdit(true)
+	writeFile(t, script, "load pattern "+music+"\ncompress take\nsave pattern\n")
+	line(a, "run "+script)
+	settle(t, a)
+	if owed := a.recordsOwed(); a.s.rips["take"] != nil || len(owed) > 0 {
+		t.Errorf("the correction in hand over the first's patterns %v, owed %v:\n%s", a.s.rips["take"] != nil, owed, logOf(a))
+	}
 }

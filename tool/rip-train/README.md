@@ -305,7 +305,7 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   letter (`p`, `d`) in its conditions in the guitar's place (`p`, `pk`); a
   corpus hears a mix's guitar as its own recording or one of its sounds, drawn
   from a stream of its own. A part's label names its `sound` and keeps what its
-  take's label says it was heard through (`drive`, `room`).
+  take's label says it was heard through (`drive`, `room`, `codec`).
 - **The table's rows.** `MIXES=<list.tsv> pipeline.sh readback table` reads it
   and puts its rows first: a guitar's notes found, false notes a minute and
   ends right, alone, under a kit and under a kit and a singer, the same notes

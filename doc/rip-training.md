@@ -94,6 +94,9 @@ A label is UTF-8 JSON, with no whitespace as stapes writes it. The loop's fields
   none (a hit that draws no sound, below). Absent where none is.
 - `drive`, `room`: in a recording heard through either, what was drawn (a recording's
   drive and room, below). Absent otherwise.
+- `codec`: in a loop of a coded corpus that went through a codec and back, as a third
+  of them do, which one, by its name in ffmpeg, and its rate: `{"name":"libopus",
+  "kbps":80}`, `libmp3lame` an MP3 and `aac` an AAC. Absent otherwise.
 - `beats`, `downbeats`: its beats and bar lines, in frames. A rendered loop's are where
   the render puts them, each beat on the sample audio's `BeatStarts` gives it under
   its bars' tempos and rounded as an event's frame is, from the loop's first frame to
@@ -1026,9 +1029,10 @@ so a list heard twice at one seed is heard alike, take by take:
   after the drive; then `codec`, drawn by the loop's number alone.
 
 Its label says what was drawn: `drive` (`gain` in dB, `tight` and `speaker` in Hz,
-`bias`, `tone` in Hz and dB) and `room` (`gain`, `swell`, `low`, `bands`, `clip`,
-`squeeze`, `reverb`, `noise`, a part not drawn at 0, the clip at 1), which a labels
-pass writes again without hearing the recording. Under either word the sound heard
+`bias`, `tone` in Hz and dB), `room` (`gain`, `swell`, `low`, `bands`, `clip`,
+`squeeze`, `reverb`, `noise`, a part not drawn at 0, the clip at 1) and `codec` (`name`,
+`kbps`), which a labels pass writes again without hearing the recording. Under `drive` or
+`aug` the sound heard
 is written as the loop's WAV unless `nowav`, so a driven take can be laid in a mix
 (`mixes.py --sound`); a recording at another rate than 44.1 kHz is refused under
 them. Without them a loop's frames and label are what they were, byte for byte.

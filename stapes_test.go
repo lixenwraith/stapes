@@ -5474,13 +5474,94 @@ func TestCodecsKeepALoopInTime(t *testing.T) {
 	first := func(y []float64) int { return slices.IndexFunc(y, func(v float64) bool { return math.Abs(v) > 0.1 }) }
 	for _, c := range corpusCodecs {
 		for _, kbps := range c.kbps {
-			y, err := codecPass(x, audio.AudioSampleRate, c.name, c.ext, kbps)
+			y, err := codecPass(x, audio.AudioSampleRate, corpusCodec{c.name, kbps, c.ext})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if d := first(y) - first(x); len(y) != len(x) || d < -220 || d > 220 { // 5 ms, under half a frame
 				t.Errorf("%s at %d kbps: %d samples of %d, its sound %d samples off", c.name, kbps, len(y), len(x), d)
 			}
+		}
+	}
+}
+
+// TestALabelNamesTheCodecItsSoundWentThrough: of a coded corpus's recordings the one
+// whose label names a codec holds the frames of its sound through that codec at that
+// rate, the other the frames it has uncoded, and a labels pass writes both labels
+// again; a rendered loop's frames are the uncoded ones where its label names none.
+func TestALabelNamesTheCodecItsSoundWentThrough(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	dir := t.TempDir()
+	list := heardTakes(t, dir)
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	at := func(c string) string { return filepath.Join(dir, c) }
+	const rendered = "\ncorpus %[2]s 4 1 nowav seed 4\ncorpus %[3]s 4 1 codec nowav seed 4\n"
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %[1]s from %[4]s codec"+rendered, at("heard"), at("plain"), at("coded"), list))
+	read := func(c string, i int, ext string) []byte {
+		data, err := os.ReadFile(filepath.Join(at(c), fmt.Sprintf("loop_%03d%s", i, ext)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	said := func(c string, i int) corpusLoop {
+		var l corpusLoop
+		if err := json.Unmarshal(read(c, i, ".json"), &l); err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	coded := map[string]int{}
+	for i := range 2 {
+		l := said("heard", i)
+		f, err := os.Open(filepath.Join(dir, l.Source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		x, rate, err := audio.ReadWAV(f)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if l.Codec != nil {
+			coded["heard"]++
+			for _, c := range corpusCodecs {
+				if c.name == l.Codec.Name {
+					l.Codec.ext = c.ext
+				}
+			}
+			if x, err = codecPass(x, rate, *l.Codec); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := writeRows(filepath.Join(dir, "want"), audio.BandFrames(x, rate)); err != nil {
+			t.Fatal(err)
+		}
+		if want, _ := os.ReadFile(filepath.Join(dir, "want")); !bytes.Equal(read("heard", i, ".bands"), want) {
+			t.Errorf("%s: its frames are not its sound's through %+v", l.Source, l.Codec)
+		}
+	}
+	for i := range 4 {
+		l := said("coded", i)
+		if l.Codec != nil {
+			coded["rendered"]++
+		}
+		if same := bytes.Equal(read("coded", i, ".bands"), read("plain", i, ".bands")); same != (l.Codec == nil) {
+			t.Errorf("loop %d names the codec %+v, its frames the uncoded ones: %v", i, l.Codec, same)
+		}
+	}
+	if coded["heard"] != 1 || coded["rendered"] == 0 || coded["rendered"] == 4 {
+		t.Fatalf("%v of 2 heard and 4 rendered loops coded: the test needs some of each", coded)
+	}
+	before := [][]byte{read("heard", 0, ".json"), read("heard", 1, ".json"), read("coded", 0, ".json"), read("coded", 1, ".json")}
+	runOrFatal(t, s, &out, fmt.Sprintf("corpus %s from %s codec labels\ncorpus %s 4 1 codec nowav seed 4 labels\n", at("heard"), list, at("coded")))
+	for k, want := range before {
+		if got := read([]string{"heard", "coded"}[k/2], k%2, ".json"); !bytes.Equal(got, want) {
+			t.Errorf("a labels pass wrote\n%.300s\nwant\n%.300s", got, want)
 		}
 	}
 }

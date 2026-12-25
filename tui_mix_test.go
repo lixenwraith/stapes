@@ -183,3 +183,22 @@ func TestTheMixsCursorStaysOnItsSlot(t *testing.T) {
 	ticks(t, a, "slot 2 was never cleared", func() bool { return len(a.mixRows()) == 7 })
 	at("slot 2 empty", mixRow{2, -1})
 }
+
+// TestADeletionLeavesTheMixWhereItIs: the frame that shows the list without its last
+// pattern, just deleted in its grid, shows the mix from the slot of the one before it.
+func TestADeletionLeavesTheMixWhereItIs(t *testing.T) {
+	a := newApp(t, 79, 20)
+	for slot, n := range []string{"pa", "pb", "pc", "pd"} {
+		runs(t, a, "new pattern "+n, "add "+n+".track", "set "+n+".track.1.instr kick", "apply "+n, fmt.Sprintf("slot %d %s", slot, n))
+	}
+	runs(t, a, "new pattern last", "del last.track.0")
+	ticks(t, a, "the slots were never taken up", func() bool { return len(a.mixRows()) == 12 })
+	a.openEditor("last", focusGrid)
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	was := screenOf(a)
+	press(a, terminal.KeyNone, 0)
+	if now := screenOf(a); a.selName() != "pd" || !strings.Contains(was, "slot 3 bass") || now != was {
+		t.Errorf("on %q the frame of the deletion:\n%s\nand the next:\n%s", a.selName(), was, now)
+	}
+}

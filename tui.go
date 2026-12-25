@@ -533,11 +533,12 @@ var keepVerbs = map[string]bool{"save": true, "load": true, "merge": true, "buil
 // edit marked, and an edit undone leaves nothing to save
 func (a *tuiApp) noteKept(verb string) {
 	for i := range a.kept {
-		now, src := a.s.docText(i), a.s.pats.src
+		now, src, edited := a.s.docText(i), a.s.pats.src, a.s.patsModified()
 		if i == kindSound {
-			src = a.s.sounds.src
+			src, edited = a.s.sounds.src, a.s.soundsModified()
 		}
-		held := now == a.kept[i] || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin"
+		held := now == a.kept[i] || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" ||
+			verb == "save" && !edited // whose file holds an entry that will not load too
 		if held {
 			a.kept[i] = now
 		}

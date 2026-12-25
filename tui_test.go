@@ -695,6 +695,23 @@ func TestADocumentIsUnsavedWhileItsFileHoldsAnother(t *testing.T) {
 	unsaved("a score in the patterns' place", "patterns")
 }
 
+// TestASaveOfWhatWillNotLoadIsASave: an entry that does not validate is saved as any
+// other, and what differs from the file since is unsaved, though it is as seeded.
+func TestASaveOfWhatWillNotLoadIsASave(t *testing.T) {
+	a := newApp(t, 100, 30)
+	inFolder(t, a)
+	a.seed()
+	a.exec("add kick.bus")
+	a.exec("save sound")
+	if got := a.unsaved(); len(got) != 0 {
+		t.Errorf("saved, and %v unsaved:\n%s", got, logOf(a))
+	}
+	a.exec("undo")
+	if got := strings.Join(a.unsaved(), " "); got != "sounds" {
+		t.Errorf("the edit undone, %q unsaved of a file that holds it", got)
+	}
+}
+
 // TestTheVoiceInHandIsMarkedAndInView: the keyboard's row of voices marks the one in
 // hand by more than its color and shows it, and the velocity, however many there are.
 func TestTheVoiceInHandIsMarkedAndInView(t *testing.T) {

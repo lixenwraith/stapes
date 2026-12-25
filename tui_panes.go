@@ -628,6 +628,7 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 		r.Text(x, 0, tab, fg, th.Bg, attr)
 		x += tui.RuneLen(tab)
 	}
+	a.listCursor[a.kind] = min(max(a.listCursor[a.kind], 0), max(len(a.listRows())-1, 0)) // which the mix goes by
 	rest := r.Sub(0, 1, r.W, r.H-1)
 	if docs := a.unsaved(); len(docs) > 0 {
 		var last tui.Region
@@ -695,8 +696,7 @@ func (a *tuiApp) renderList(r tui.Region) {
 	for i, row := range rows {
 		items[i] = a.listItem(row, nameW, cols)
 	}
-	c := min(max(a.listCursor[a.kind], 0), len(items)-1)
-	a.listCursor[a.kind] = c
+	c := a.listCursor[a.kind]
 	a.listPageH = list.H
 	a.listScroll[a.kind] = tui.AdjustScroll(c, a.listScroll[a.kind], list.H, len(items))
 	if a.focus == focusMix { // which has the one cursor

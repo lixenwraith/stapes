@@ -2537,7 +2537,7 @@ class TheDatacheck(unittest.TestCase):
 
 class TheJudge(unittest.TestCase):
     def test_a_judge_is_one_file_whatever_threads_its_shell_gives(self):
-        """judge.py run twice on the same rows writes one file, one thread given or four, as its fit takes one of its own."""
+        """judge.py run twice on the same rows writes one file, one thread given or twelve, as its fit takes THREADS of its own."""
         rng, n, size = np.random.default_rng(3), 5000, 64
         x = rng.normal(size=(n, size)).astype("<f4")
         right = x @ rng.normal(size=size) + rng.normal(size=n) > 0
@@ -2549,7 +2549,7 @@ class TheJudge(unittest.TestCase):
             with open(os.path.join(d, "a.rows"), "wb") as f:
                 f.write(struct.pack("<II", n, size) + x.tobytes())
             files = []
-            for threads in ("1", "4"):
+            for threads in ("1", "12"):
                 out = os.path.join(d, threads + ".bin")
                 subprocess.run([sys.executable, judge.__file__, "--rows", d, "--out", out, "--device", "cpu"], check=True, capture_output=True,
                                env=dict(os.environ, OMP_NUM_THREADS=threads, MKL_NUM_THREADS=threads))

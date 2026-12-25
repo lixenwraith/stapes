@@ -36,6 +36,9 @@ BATCH = 2048
 PASSES = 12
 LR, PEAK, DECAY = 1e-3, 2e-3, 1e-4  # AdamW's rate, the one-cycle schedule's peak, the weight decay
 SEED = 0
+# PyTorch's threads, whatever the shell gives: another number sums a product in another order, and the passes carry its
+# last digit into the file. Eight are no faster
+THREADS = 4
 STAGES = ("reported", "dropped")  # the file's order
 
 
@@ -209,7 +212,7 @@ def main() -> None:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     torch.manual_seed(SEED)
-    torch.set_num_threads(1)  # a product shared among threads is summed in another order each run, and twelve passes carry its last digit into the file
+    torch.set_num_threads(THREADS)
     rows = load(args.rows)
     for name in args.leave_out:
         if name not in rows.conds:

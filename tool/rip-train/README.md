@@ -964,7 +964,7 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   cross-entropy against `right`; AdamW at 1e-3 with weight decay 1e-4 under
   PyTorch's `OneCycleLR` to a peak of 2e-3, which sets the rate at every step
   (from a twenty-fifth of the peak up, then down); batches of 2048, twelve
-  passes, seed 0, on one thread whatever the shell gives, so the same rows give
+  passes, seed 0, on four threads whatever the shell gives, so the same rows give
   the same file. The held notes are left out of the reported stage.
 - **Left out.** `--leave-out <condition>...` keeps conditions out of the fit
   and counts each by pitch and onset, as `truth`'s `notes` row counts, under

@@ -671,7 +671,7 @@ proves wrong or that a document now states, and link the document instead.
   built in a test names them as one loaded from files does.
 - **The trainer's judge and audio's are held together by their odds.**
   `judge.py` repeats byte for byte on CPU, a directory's fits writing one file
-  on the one thread it takes, and on audio's own rows of left-out loops the two
+  on the four threads it takes, and on audio's own rows of left-out loops the two
   sides' odds differ by rounding alone, with no verdict apart. A scratch program
   rips a WAV under the root's judge with `Ripper.Strikes` and `Rows` and dumps
   each strike's stage, odds and row; the file's layers applied to those rows in
@@ -682,7 +682,8 @@ proves wrong or that a document now states, and link the document instead.
   first's: `torch.get_num_threads()` says what a process took. Products shared
   among another number of threads round apart in their last digits, and a fit
   carries them on: the same rows on 1, 4 and 12 threads gave three judges, each
-  the same file again on its own number.
+  the same file again on its own number, however few cores it ran on. Hence
+  `judge.py` fixes its own.
 - **A count from rows is near `truth`'s decode, not it.** The installed scores
   weigh the candidates that stand in time order, and the read lists the
   strongest strike of a pitch within `strike_gap`, which carries the verdict of

@@ -212,6 +212,7 @@ func TestTheMixGoesByWhatSoundsUnderASong(t *testing.T) {
 	ticks(t, a, "now must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == audio.PatternIDByName("now") })
 	a.s.song = playingSong("tune")
 	a.s.slots[0] = audio.PatternIDByName("next") // as conduct asks a bar ahead
+	a.s.song.bars[a.s.song.next-1] = a.s.slots
 	if a.slotOf("now") != 0 || a.slotOf("next") >= 0 || a.waits(0) {
 		t.Errorf("under a song now stands in slot %d, next in %d, waiting %v", a.slotOf("now"), a.slotOf("next"), a.waits(0))
 	}
@@ -316,5 +317,62 @@ func TestEnterTakesAPatternOutOfEverySlot(t *testing.T) {
 	press(a, terminal.KeyEnter, 0)
 	if a.slotOf("one") >= 0 {
 		t.Errorf("slot %d still holds it", a.slotOf("one"))
+	}
+}
+
+// TestASongStoppedLeavesWhatSounded: a song stopped inside a bar leaves its slots with
+// what sounded, in the list as in the mix, and nothing it asked for its next bar.
+func TestASongStoppedLeavesWhatSounded(t *testing.T) {
+	for _, stop := range []func(a *tuiApp){func(a *tuiApp) { a.hearSel() }, func(a *tuiApp) { a.stopMusic() }} {
+		a := newApp(t, 100, 30)
+		runs(t, a, "new pattern one", "apply one", "new pattern two", "apply two")
+		a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"two", "", "", ""}, {"one", "", "", ""}}}, true)
+		a.exec("song tune play")
+		settle(t, a)
+		one, two := audio.PatternIDByName("one"), audio.PatternIDByName("two")
+		ticks(t, a, "the song must ask its second bar", func() bool { return a.s.slots[0] == two && a.s.eng.SlotPattern(0) == one })
+		press(a, terminal.KeyEnd, 0)
+		stop(a)
+		a.render()
+		waitFor(t, func() bool { return !a.s.eng.IsMusicPlaying() }, "the song must stop")
+		if a.s.slots[0] != one || a.s.eng.SlotPattern(0) != one || a.slotOf("one") != 0 {
+			t.Errorf("slot 0 is asked for %s and holds %s", patName(a.s.slots[0]), patName(a.s.eng.SlotPattern(0)))
+		}
+	}
+}
+
+// TestAPatternAKeyPutInUnderASongIsInTheMix: a pattern put in a slot while a song plays is
+// in the mix from the key on, waiting for its bar line, and goes out by the same key.
+func TestAPatternAKeyPutInUnderASongIsInTheMix(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "new pattern mine", "apply mine")
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"one", "", "", ""}, {"one", "", "", ""}}}, true)
+	a.exec("song tune play")
+	settle(t, a)
+	ticks(t, a, "the song must play", func() bool { return a.sig.running && a.s.song != nil && a.s.song.begun })
+	a.cursorTo("mine")
+	press(a, terminal.KeyRune, '2')
+	if !a.inMix("mine") || a.slotOf("mine") != 2 || strings.Contains(rowOf(a, lineRow), "in place of mine") {
+		t.Errorf("slot %d, the line %q", a.slotOf("mine"), rowOf(a, lineRow))
+	}
+	press(a, terminal.KeyRune, '2')
+	if a.inMix("mine") {
+		t.Errorf("still in slot %d", a.slotOf("mine"))
+	}
+}
+
+// TestADeletionOfWhatWaitsKeepsWhatPlays: del del on a pattern that waits in another's
+// place leaves the other playing on.
+func TestADeletionOfWhatWaitsKeepsWhatPlays(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "bpm 60", "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "music start")
+	one := audio.PatternIDByName("one")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == one })
+	runs(t, a, "slot 0 two 250 q")
+	a.cursorTo("two")
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if a.s.pats.has("two") || a.s.slots[0] != one || !a.s.eng.IsMusicPlaying() {
+		t.Errorf("two there %v, slot 0 asked for %s, playing %v", a.s.pats.has("two"), patName(a.s.slots[0]), a.s.eng.IsMusicPlaying())
 	}
 }

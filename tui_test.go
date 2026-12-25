@@ -1105,3 +1105,22 @@ func TestAScriptThatSeedsOrRunsALoadAsksFirst(t *testing.T) {
 		shows(t, a, "a script that loads, typed", saidRow, "^Z brings back what was not saved")
 	}
 }
+
+// TestALoadOfOneDocumentSaysNothingOfTheOther: a load of patterns over unsaved sounds took
+// nothing unsaved, and does not say so; one over both kinds that also clears a slot does.
+func TestALoadOfOneDocumentSaysNothingOfTheOther(t *testing.T) {
+	a := newApp(t, 120, 30)
+	file := filepath.Join(inFolder(t, a), "one.toml")
+	runs(t, a, "new pattern one", "apply one", "write one "+file, "save pattern "+file, "new sound zap")
+	a.exec("del one")
+	a.exec("save pattern")
+	runs(t, a, "new pattern other", "save pattern "+file)
+	a.exec("load pattern " + file)
+	if said, _, _ := a.log.newest(); strings.Contains(said, "brings back") {
+		t.Errorf("over unsaved sounds: %q", said)
+	}
+	runs(t, a, "new pattern mine", "apply mine", "slot 0 mine")
+	a.exec("load pattern " + file)
+	a.render()
+	shows(t, a, "over an unsaved pattern in the mix", saidRow, "mine out of the mix", "^Z brings back what was not saved")
+}

@@ -923,12 +923,12 @@ func TestARenameSaysWhatNamesTheOldName(t *testing.T) {
 	runs(t, a, "builtin pattern", "builtin voice")
 	a.exec("mv beat_basic groove")
 	a.render()
-	shows(t, a, "a song's pattern renamed", saidRow, "tune plays it still by the name beat_basic, and will not play so · ^Z takes the rename back")
+	shows(t, a, "a song's pattern renamed", saidRow, "tune still names beat_basic, which a rename does not reach · ^Z takes it back")
 	a.exec("mv pad air")
 	a.render()
-	shows(t, a, "a pattern's voice renamed", saidRow, "melody_gen plays it still by the name pad")
+	shows(t, a, "a pattern's voice renamed", saidRow, "melody_gen still names pad")
 	a.exec("mv groove beat")
-	if said, _, _ := a.log.newest(); strings.Contains(said, "still by the name") {
+	if said, _, _ := a.log.newest(); strings.Contains(said, "still name") {
 		t.Errorf("one nothing names: %q", said)
 	}
 }
@@ -1076,4 +1076,40 @@ func TestASlotALineEmptiedInATakeStaysEmpty(t *testing.T) {
 	if a.s.slots[0] != audio.PatternSilence {
 		t.Errorf("slot 0 holds %s after the take", patName(a.s.slots[0]))
 	}
+}
+
+// TestRenamesUndoneOneByOne: two renames of a pattern that plays are taken back each to
+// the name before it, in its slot; a pattern made under a name renamed away goes by ^Z
+// alone; and a mix that stands stopped stays so through a rename and its undo.
+func TestRenamesUndoneOneByOne(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern a1", "apply a1", "slot 0 a1", "music start")
+	name := func(want string, playing bool) {
+		t.Helper()
+		if patName(a.s.slots[0]) != want {
+			t.Errorf("slot 0 holds %s, want %s", patName(a.s.slots[0]), want)
+		}
+		if a.s.eng.IsMusicPlaying() != playing {
+			t.Errorf("under %s the mix plays %v", want, a.s.eng.IsMusicPlaying())
+		}
+	}
+	waitFor(t, a.s.eng.IsMusicPlaying, "the mix must run")
+	line(a, "mv a1 a2")
+	line(a, "mv a2 a3")
+	name("a3", true)
+	press(a, terminal.KeyCtrlZ, 0)
+	name("a2", true)
+	shows(t, a, "a rename taken back", saidRow, "undid mv: a2 back to 1 track, a3 removed")
+	press(a, terminal.KeyCtrlZ, 0)
+	name("a1", true)
+	line(a, "mv a1 a2")
+	line(a, "new pattern a1")
+	press(a, terminal.KeyCtrlZ, 0)
+	name("a2", true)
+	runs(t, a, "music stop")
+	waitFor(t, func() bool { return !a.s.eng.IsMusicPlaying() }, "the mix must stop")
+	line(a, "mv a2 a4")
+	name("a4", false)
+	press(a, terminal.KeyCtrlZ, 0)
+	name("a2", false)
 }

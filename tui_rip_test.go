@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
@@ -867,7 +868,7 @@ func TestARecordIsReopenedByItsRipsName(t *testing.T) {
 
 // TestARipComesBackThoughEachPatternWasEdited: a rip whose every pattern a hand edited is
 // that rip still: its record is kept so, and brings it back the next day; patterns of
-// other notes under the names are another's.
+// other notes under the names in another document are another's.
 func TestARipComesBackThoughEachPatternWasEdited(t *testing.T) {
 	for _, whole := range []bool{false, true} {
 		root, dir := t.TempDir(), t.TempDir()
@@ -898,6 +899,9 @@ func TestARipComesBackThoughEachPatternWasEdited(t *testing.T) {
 		b := rooted(t, 100, 30, root)
 		b.exec("load pattern " + music)
 		edit(b)
+		if whole {
+			b.s.pats.src = filepath.Join(dir, "other.toml")
+		}
 		if err := b.exec("reopen take"); (err != nil) != whole {
 			t.Errorf("other notes %v: reopen says %v", whole, err)
 		}
@@ -1070,5 +1074,90 @@ func TestAHandsEditStaysAHandsThroughOtherVerbs(t *testing.T) {
 	settle(t, a)
 	if got := edited(); got != "one_melody_1 one_melody_voice" {
 		t.Errorf("after its own compress: %q", got)
+	}
+}
+
+// TestASaveGoesOverItsOwnRecordAlone: the record of a rip in a document is written over by
+// that document's next save, wherever it stands, and a moved document's by no other's.
+func TestASaveGoesOverItsOwnRecordAlone(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	wav := filepath.Join(dir, "take.wav")
+	writeWAV(t, wav, slices.Repeat([]float64{0.1}, 44100*6))
+	day := func(doc string, r *audio.Rip) *tuiApp {
+		a := rooted(t, 100, 30, root)
+		madeUp(t, a, "take", wav, r)
+		a.exec("save pattern " + filepath.Join(dir, doc))
+		return a
+	}
+	day("one.toml", playedRip(3, 1))
+	b := day("two.toml", playedRip(4, 1))
+	os.Rename(filepath.Join(dir, "one.toml"), filepath.Join(dir, "moved.toml"))
+	b.exec("pass take player 2 2 " + b.s.rips["take"].rip.Lines[0].Name)
+	settle(t, b)
+	b.exec("save pattern")
+	if n, owed := len(b.s.ripRecordFiles("take")), b.s.recordsOwed(); n != 2 || len(owed) > 0 {
+		t.Fatalf("%d records, owed %v:\n%s", n, owed, logOf(b))
+	}
+	for doc, bars := range map[string]int{"moved.toml": 3, "two.toml": 4} {
+		c := rooted(t, 100, 30, root)
+		c.exec("load pattern " + filepath.Join(dir, doc))
+		if err := c.exec("reopen take"); err != nil || len(c.s.rips["take"].rip.Bars) != bars || len(c.s.rips["take"].passes) != bars-3 {
+			t.Errorf("%s: %v, the rip %v", doc, err, c.s.rips["take"])
+		}
+	}
+}
+
+// TestARefusedRecordIsOfferedOnceItsFileIsAnother: a rip its record did not bring back, its
+// recording changed, is offered again when the recording is, and said so by one screen.
+func TestARefusedRecordIsOfferedOnceItsFileIsAnother(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	writeWAV(t, wav, slices.Repeat([]float64{0.1}, 44100*6))
+	was := fileText(t, wav)
+	a := rooted(t, 100, 30, root)
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("save pattern " + music)
+	writeWAV(t, wav, slices.Repeat([]float64{0.2}, 44100*6))
+	b := rooted(t, 100, 30, root)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	if b.s.rips["take"] != nil || b.bringsBack("take") {
+		t.Fatalf("a changed recording's rip is offered: %s", logOf(b))
+	}
+	os.WriteFile(wav, []byte(was), 0o644)
+	os.Chtimes(wav, time.Now(), time.Now().Add(time.Second))
+	if !b.bringsBack("take") {
+		t.Error("the recording is back, and the rip not offered")
+	}
+}
+
+// TestTheYouRowTakesBackItsOwnPassAlone: the row of passes offers ^Z while a pass is the
+// last edit, from the pass on, and not once another edit is.
+func TestTheYouRowTakesBackItsOwnPassAlone(t *testing.T) {
+	a := newApp(t, 160, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.openRip("take")
+	a.rv.open = false
+	a.exec("pass take player 2 2 " + a.s.rips["take"].rip.Lines[0].Name)
+	settle(t, a)
+	a.rv.row = rowYou
+	press(a, terminal.KeyNone, 0)
+	shows(t, a, "a pass just given", lineRow, "^Z takes the last back")
+	press(a, terminal.KeyNone, 0)
+	line(a, "new pattern other")
+	a.rv.row = rowYou
+	a.render()
+	if row := rowOf(a, lineRow); strings.Contains(row, "^Z") {
+		t.Errorf("after another edit: %q", row)
+	}
+}
+
+// TestARipComesBackAtNoTempoUnderWhatSounds: a rip brought back while a pattern is heard
+// alone leaves the tempo and key, at which the mix waits for it.
+func TestARipComesBackAtNoTempoUnderWhatSounds(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "play one")
+	if a.setTransport(playedRip(3)) || a.s.bpm != audio.DefaultBPM {
+		t.Errorf("the tempo is %d under a pattern heard alone", a.s.bpm)
 	}
 }

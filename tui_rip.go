@@ -732,10 +732,10 @@ func (a *tuiApp) openRip(name string) {
 	if a.s.rips[name] == nil && a.s.hasRipRecord(name) {
 		if err := a.exec("reopen " + name); err != nil { // it opens as an earlier session's
 			if a.refused == nil {
-				a.refused = map[string]bool{}
+				a.refused = map[string]diskState{}
 			}
-			a.refused[name] = true
-			if !strings.Contains(err.Error(), name) { // a reader's own words name neither
+			a.refused[name] = diskOf(a.ripRecording(name)) // until the file there is another
+			if !strings.Contains(err.Error(), name) {      // a reader's own words name neither
 				fmt.Fprintf(a.log, "error: the recording of %s does not read: %v · it is %s\n", name, err, a.ripRecording(name))
 			}
 		} else {
@@ -756,7 +756,7 @@ func (a *tuiApp) openRip(name string) {
 // are written in that key. False where the session stands at others.
 func (a *tuiApp) setTransport(r *audio.Rip) bool {
 	s := a.s
-	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || len(s.prog) > 0 || s.eng.Tuning() != 0 || s.eng.IsMusicPlaying() {
+	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || len(s.prog) > 0 || s.eng.Tuning() != 0 || s.eng.IsMusicPlaying() || s.alone != nil {
 		return s.bpm == r.BPM && s.root == r.Root && s.scale == r.Scale
 	}
 	a.playAs(r)
@@ -1155,21 +1155,41 @@ func (a *tuiApp) ripWayBack() string {
 // ripRecording is the file an earlier session's rip was made of, as its song says or
 // its record; "" where neither does
 func (a *tuiApp) ripRecording(name string) string {
-	if file := a.s.ripFrom(name); file != "" {
-		return file
+	file, known := a.recordOf["of "+name]
+	if !known {
+		if file = a.s.ripFrom(name); file == "" {
+			if rec, _, err := a.s.ripRecordOf(name); err == nil {
+				file = rec.File
+			}
+		}
+		if a.recordOf == nil {
+			a.recordOf = map[string]string{}
+		}
+		a.recordOf["of "+name] = file
 	}
-	if rec, _, err := a.s.ripRecordOf(name); err == nil {
-		return rec.File
+	return file
+}
+
+// lastEdit is the verbs of the edit undo would take back, the one in the making among
+// them
+func (s *Session) lastEdit() []string {
+	switch h := &s.hist; {
+	case h.open && len(h.verbs) > 0:
+		return h.verbs
+	case len(h.edits) > 0:
+		return h.edits[len(h.edits)-1].verbs
 	}
-	return ""
+	return nil
 }
 
 // bringsBack is whether Enter on an earlier session's rip brings it back from its
 // record: one is kept, and has not refused since
 func (a *tuiApp) bringsBack(name string) bool {
 	files := a.s.ripRecordFiles(name)
-	if len(files) != 1 || a.refused[name] {
-		return len(files) > 0 && !a.refused[name]
+	at, refused := a.refused[name]
+	refused = refused && diskOf(at.path) == at
+	if len(files) != 1 || refused {
+		return len(files) > 0 && !refused
 	}
 	file, known := a.recordOf[files[0]]
 	if !known {
@@ -2296,7 +2316,7 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	row := &rv.rows[rv.rowAt()]
 	bar := rv.barAt(rp.rip)
 	says := row.name + ": " + ripStageSays[row.name]
-	if h := a.s.hist.edits; row.name == rowYou && a.passesHere(rp) && len(h) > 0 && slices.Contains(h[len(h)-1].verbs, "pass") {
+	if row.name == rowYou && a.passesHere(rp) && slices.Contains(a.s.lastEdit(), "pass") {
 		says += " · ^Z takes the last back"
 	}
 	d, unsure := doubtAt(row.doubts, bar)

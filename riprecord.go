@@ -271,17 +271,32 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	if s.pats.src != "" {
 		rec.Doc, _ = filepath.Abs(s.pats.src)
 	}
-	path := s.ripRecordPath(name)
-	beside := func(mark string) string { return strings.TrimSuffix(path, "json") + mark[:8] + ".json" }
-	was, err := readRipRecord(path)
-	switch {
-	case err == nil && was.Sum != rec.Sum && (was.Sum != "" || was.File != rec.File) || err != nil && !errors.Is(err, fs.ErrNotExist):
-		path = beside(rec.Sum)
-	case err == nil && was.Doc != rec.Doc && was.Doc != "" && fileThere(was.Doc) && !maps.Equal(was.Made, rec.Made): // another rip, which its document holds
-		sum := sha256.Sum256([]byte(rec.Sum + rec.Doc))
-		path = beside(hex.EncodeToString(sum[:]))
+	return writeRipRecord(s.recordPlace(name, &rec), &rec)
+}
+
+// recordPlace is the file a record of the rip name goes into: over the one of the same
+// recording and document, else the name's own where that is free or of the same rip, else
+// one beside it, so that no save takes another rip's
+func (s *Session) recordPlace(name string, rec *ripRecord) string {
+	own := s.ripRecordPath(name)
+	same := func(was *ripRecord) bool { return was.Sum == rec.Sum || was.Sum == "" && was.File == rec.File }
+	for _, f := range s.ripRecordFiles(name) {
+		if was, err := readRipRecord(f); err == nil && same(was) && was.Doc == rec.Doc {
+			return f
+		}
 	}
-	return writeRipRecord(path, &rec)
+	beside := func(mark string) string { return strings.TrimSuffix(own, "json") + mark[:8] + ".json" }
+	was, err := readRipRecord(own)
+	switch {
+	case errors.Is(err, fs.ErrNotExist), err == nil && same(was) && (was.Doc == "" || maps.Equal(was.Made, rec.Made)):
+		return own
+	case err != nil || !same(was):
+		if at := beside(rec.Sum); !fileThere(at) {
+			return at
+		}
+	}
+	sum := sha256.Sum256([]byte(rec.Sum + rec.Doc))
+	return beside(hex.EncodeToString(sum[:]))
 }
 
 // onVoicesOf is a pattern of the rip name with the voices of was on the tracks that
@@ -387,6 +402,7 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	var path string
 	var refused error
 	most := -1
+	slices.SortStableFunc(files, func(x, y string) int { return modTime(y).Compare(modTime(x)) }) // of equals the newest
 	for _, f := range files {
 		rec, err := readRipRecord(f)
 		if err != nil {
@@ -402,7 +418,7 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 		if n == 0 && rec.File == s.ripFrom(name) {
 			n = 1
 		}
-		if doc, err := filepath.Abs(s.pats.src); n > 0 && s.pats.src != "" && err == nil && rec.Doc == doc { // saved with this very document
+		if doc, err := filepath.Abs(s.pats.src); s.pats.src != "" && err == nil && rec.Doc == doc && len(s.ripWrote(name)) > 0 { // saved with this very document, however it was edited since
 			n += 1 << 20
 		}
 		if n > most {
@@ -595,6 +611,13 @@ func (s *Session) delRecords(dir string, names []string) error {
 		fmt.Fprintf(s.out, "removed the record %s\n", names[i])
 	}
 	return nil
+}
+
+func modTime(file string) time.Time {
+	if info, err := os.Stat(file); err == nil {
+		return info.ModTime()
+	}
+	return time.Time{}
 }
 
 // recordsOwed are the rips of this session the documents hold entries of whose record

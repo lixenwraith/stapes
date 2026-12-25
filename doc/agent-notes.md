@@ -271,9 +271,11 @@ proves wrong or that a document now states, and link the document instead.
   song plays before its render or play. The engine keeps one drum's takes for
   offline renders, so a render on a kit other than the transport's renders both
   kits' takes again.
-- The terminal package's reader sends one `EventError` when its read fails, a
-  hung-up terminal's EOF among them, and stops: a TUI that only logs it ticks
-  on with no input forever, so `RunTUI` closes on it as on `EventClosed`.
+- The terminal package sends one `EventError` when its read or a write fails, a
+  hung-up terminal's EOF among them, and `EventClosed` at every poll after:
+  `RunTUI` closes on either. It takes SIGTERM and SIGHUP itself too, a second
+  one unread ending the program with no word, unless `SetSignalMode(false)` says
+  they are the program's, as `cmd/stapes` does, which says what one cut short.
   `PostEvent` drops what finds its 16-slot queue full of ticks, so `cmd/stapes`
   posts a signal's `EventClosed` until the loop ends.
 - A test of the rip view rips for real only where the rip is the rule: a rip of

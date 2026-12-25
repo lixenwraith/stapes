@@ -93,7 +93,7 @@ func (s *Session) ripRecordFiles(name string) []string {
 	files, _ := os.ReadDir(filepath.Dir(own))
 	stem := strings.TrimSuffix(filepath.Base(own), "json")
 	for _, f := range files {
-		if n := f.Name(); n == filepath.Base(own) || strings.HasPrefix(n, stem) && ripRecordName(n) == name {
+		if n := f.Name(); (n == filepath.Base(own) || strings.HasPrefix(n, stem)) && ripRecordName(n) == name {
 			out = append(out, filepath.Join(filepath.Dir(own), n))
 		}
 	}
@@ -390,6 +390,8 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	switch {
 	case best == nil:
 		return nil, "", refused
+	case most == 0 && len(files) > 1:
+		return nil, "", fmt.Errorf("%s names %d rips, of %s among them: load the patterns of the one meant first", name, len(files), best.File)
 	case most == 0 && len(s.ripEntries(name)) > 0:
 		return nil, "", fmt.Errorf("the record of %s is of another rip, of %s: none of the documents' entries named of %s is that rip's", name, best.File, name)
 	}
@@ -556,6 +558,7 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 func (s *Session) delRecords(dir string, names []string) error {
 	files, _ := os.ReadDir(dir)
 	var paths []string
+	names = slices.Compact(slices.Sorted(slices.Values(names)))
 	for _, n := range names {
 		at := slices.IndexFunc(files, func(f os.DirEntry) bool { return ripRecordName(f.Name()) != "" && recordTitle(f.Name()) == n })
 		if at < 0 {

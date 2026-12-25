@@ -815,3 +815,46 @@ func TestAnAgreeingPassSettlesItsDoubtAtOnce(t *testing.T) {
 		t.Errorf("after the answer:\n%s\n%s", scr, logOf(a))
 	}
 }
+
+// TestAPatternOfOnesOwnIsAskedAboutBeforeTheSongTakesIt: c asks over a pattern a hand
+// named as the song's are, which compress would remove, and Esc keeps it.
+func TestAPatternOfOnesOwnIsAskedAboutBeforeTheSongTakesIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	runs(t, a, "new pattern take_melody_z")
+	a.openRip("take")
+	press(a, terminal.KeyRune, 'c')
+	shows(t, a, "c over a pattern of one's own", lineRow, "take_melody_z is a pattern of your own, and the song's take its place")
+	press(a, terminal.KeyEscape, 0)
+	if !a.s.pats.has("take_melody_z") || a.busy != "" {
+		t.Errorf("esc kept it %v, busy %q", a.s.pats.has("take_melody_z"), a.busy)
+	}
+}
+
+// TestARecordIsReopenedByItsRipsName: a record that stands beside another of the name is
+// no rip's name, and the name of two brings back neither while the documents hold none.
+func TestARecordIsReopenedByItsRipsName(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	for i, n := range []string{"one", "two"} {
+		a := rooted(t, 100, 30, root)
+		wav := filepath.Join(dir, n+".wav")
+		writeWAV(t, wav, slices.Repeat([]float64{0.1 * float64(i+1)}, 44100*6))
+		madeUp(t, a, "tune", wav, playedRip(3+i, 1))
+		a.exec("save pattern " + filepath.Join(dir, n+".toml"))
+	}
+	b := rooted(t, 100, 30, root)
+	files := b.s.ripRecordFiles("tune")
+	if len(files) != 2 {
+		t.Fatalf("records: %v", files)
+	}
+	beside := recordTitle(filepath.Base(slices.MaxFunc(files, func(x, y string) int { return len(x) - len(y) })))
+	if err := b.exec("reopen " + beside); err == nil || b.s.rips[beside] != nil {
+		t.Errorf("reopen %s: %v", beside, err)
+	}
+	if err := b.exec("reopen tune"); err == nil || !strings.Contains(err.Error(), "tune names 2 rips") {
+		t.Errorf("reopen of a name of two: %v", err)
+	}
+	if err := b.exec("records del " + beside + " " + beside); err != nil || len(b.s.ripRecordFiles("tune")) != 1 {
+		t.Errorf("del of one named twice: %v, left %v", err, b.s.ripRecordFiles("tune"))
+	}
+}

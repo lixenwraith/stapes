@@ -376,7 +376,7 @@ var (
 		{"enter", "open the row into its lanes, the keys in them: the sound's level, what a stage did, the lines, the bars' notes and hits; on patterns the cursor's bar's pattern in Synth, on song the song in Synth's list"},
 		{"t", "turn every row between what it holds of the whole rip and at the cursor"},
 		{"?", "a row that ends in ? and its bars is a span the rip is unsure of: lines, who plays some notes; grid, where the beat falls"},
-		{"^Z ^Y", "undo the last edit made in either place, a pass or a rip again among them, the rip then as it was with the patterns it wrote; make it again. Undo starts anew where a rip is brought back"},
+		{"^Z ^Y", "undo the last edit made in either place, a pass or a rip again among them, the rip then as it was with the patterns it wrote; make it again. Of a rip brought back, undo holds nothing from before"},
 		{"y", "help the cursor's row's ?, the recording heard from the bar before: on the lines, name on the line who plays the notes of no sure player; on the grid, b taps each beat, space plays it again, enter gives the taps to pass, esc drops them"},
 		{"= -", "zoom in, out: a cell a step, a beat or a bar"},
 		{"G", "while live hears a rip, follow its newest frozen bar again, or in the sound's row the sound heard last; any other move leaves the cursor where it is put"},

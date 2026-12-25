@@ -752,7 +752,7 @@ func (a *tuiApp) openRip(name string) {
 // are written in that key. False where the session stands at others.
 func (a *tuiApp) setTransport(r *audio.Rip) bool {
 	s := a.s
-	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || s.eng.IsMusicPlaying() {
+	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || len(s.prog) > 0 || s.eng.Tuning() != 0 || s.eng.IsMusicPlaying() {
 		return s.bpm == r.BPM && s.root == r.Root && s.scale == r.Scale
 	}
 	if r.Meter != s.meter {
@@ -975,6 +975,12 @@ func (a *tuiApp) compressRip() {
 	if edited := a.byHand(song); len(edited) > 0 {
 		a.overLost(edited, "it was made", "makes the song anew over the edits", run, nil)
 		return
+	}
+	for _, n := range song { // named as the song's are, and of no song: those are in the group of its name
+		if d, ok := a.s.pats.get(n); ok && !slices.Contains(d.Groups, name) {
+			a.ask(n+" is a pattern of your own, and the song's take its place · enter makes the song · esc keeps it", run, nil)
+			return
+		}
 	}
 	a.overLost(a.s.ripEdited(name), "the rip", "makes the song of what was ripped, without the edits", run, nil)
 }

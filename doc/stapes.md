@@ -539,10 +539,12 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   back and no more, so the TUI reads whose a song is and how a rip's voices
   stand from what the documents then hold (`madeState`, tui_made.go), and puts a
   transport that stood at the rip taken back at the one that stands again
-  (`followRips`). A load whose patterns are another state of a rip in hand, as
-  its record says, gives that rip up (`letGo`), and undo of the load gives it
-  back (`undoGives`). A song is made on the fitted voices the sounds' document
-  still holds (`voicesThere`).
+  (`followRips`). A load or a merge whose patterns are another rip's of the name
+  in hand, or another state of it, as its record says, gives that one up
+  (`letGo`), and undo gives it back (`undoGives`), as it takes back the one its
+  record brought (`ofItsLoad`). A rip ahead of its own document's record, by a
+  fit or a pass that moved no note, stays. A song is made on the fitted voices
+  the sounds' document still holds (`voicesThere`).
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -596,27 +598,28 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   view says the transcript and recording went with the session, and `0` asks the
   line for the recording `compress` named in the song's `desc` (`ripDesc`,
   `ripFrom`).
-- `pass` gives a rip of this session a listener's pass over a span of its
-  bars (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its
-  patterns written again as `rip ... again` writes them (`takeRip`) and the
-  pass kept on the rip (`ripped.passes`), the line that gave it among it, so a
-  script replays it after the rip. A rip again under other words is given
-  the passes of the rip in its place (`passAgain`), each over the new rip's
-  bars that hold the seconds it acted at, its taps or the notes it moved: a
-  beat's whose taps fall a quarter or more off the new rip's beats there, or
-  a player's with no note of no sure player left, is said and dropped. `beat` rips the recording's samples again (`hearSamples`) on the beats
-  given (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`:
-  a tap each, a gap of a beat and a half or more filled in evenly, each bar's
-  taps put on the line that fits them best, since the library reads a bar's
-  beats from its bar lines alone), and the rip's own around them, each given
+- `pass` gives a rip of this session a listener's pass over a span of its bars
+  (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its patterns
+  written again as `rip ... again` writes them (`takeRip`) and the pass kept on
+  the rip (`ripped.passes`), the line that gave it among it, so a script replays
+  it after the rip. A rip again under other words is given the passes of the rip
+  in its place (`passAgain`), each over the new rip's bars that hold the seconds
+  it acted at, its taps, each of the beat it is nearest to, or the notes it
+  moved: a beat's whose taps fall a quarter or more off the new rip's beats
+  there, or a player's with no note of no sure player left, is said and dropped.
+  `beat` rips the recording's samples again (`hearSamples`) on the beats given
+  (`Ripper.Grid`, `RipGrid.Beats`): the span's as tapped (`tappedBeats`: a tap
+  each, a gap of a beat and a half or more filled in evenly, each bar's taps put
+  on the line that fits them best, since the library reads a bar's beats from
+  its bar lines alone), and the rip's own around them, each given
   `ripOnsetLeadSec` later, as the library gives a grid's beats back that much
-  before the sound it read them from. `player` (`passPlayer`) gives the notes
-  of no sure player the span holds to the line named, in a copy of the rip:
-  each note's line in the transcript, and its step on the bars where they
-  kept it, found at its start's step and its pitch, moved to that line's.
-  The rip's lines are its players where the front end names families, the
-  lead picking only which is first over the whole rip (audio's `players`), so
-  which line leads is no pass: `rip ... lead` sets it.
+  before the sound it read them from. `player` (`passPlayer`) gives the notes of
+  no sure player the span holds to the line named, in a copy of the rip: each
+  note's line in the transcript, and its step on the bars where they kept it,
+  found at its start's step and its pitch, moved to that line's. The rip's lines
+  are its players where the front end names families, the lead picking only
+  which is first over the whole rip (audio's `players`), so which line leads is
+  no pass: `rip ... lead` sets it.
 
 ### Hosts
 

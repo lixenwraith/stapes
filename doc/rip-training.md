@@ -1478,7 +1478,9 @@ about twenty at A0 and one at the top, so a low note's rise counts once.
 **`--strike-weight w`** is a strike's weight against a frame without one, 20 by default.
 **`--again-weight a`** weighs a strike of a pitch still sounding a times more, a placed start's
 rise too (§8). **`--sung-weight w`** weighs a singer's placed start's rise w times another's in
-the strike's loss: 3 as a struck note's mark, which marks three frames, 1 by default.
+the strike's loss: 3 as a struck note's mark, which marks three frames, 1 by default. **`--name-weight
+family:w`** weighs that family's cells w times another's in the loss of what plays each pitch,
+the notes model's, as `winds:3`; every family alike by default.
 
 Draws from `--over`, `--mix`, `--extra` and `--sung` are by length, since E-GMD's
 recordings run from seconds to minutes: drawn by recording, the short ones would take

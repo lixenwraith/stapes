@@ -46,6 +46,7 @@ type ripView struct {
 	pageW  int      // the cells the last frame showed, a screen for PgUp and PgDn
 	follow bool     // the cursor on the sound heard last, of a live rip, until it is moved
 	armed  string   // a correction pressed once over hand edits, which the same key again runs
+	ask    string   // its question, on the screen until another key
 	tap    *tapPass // a beat's pass while its taps are given, nil otherwise
 	// the lanes of the rip they were laid out from, laid out again for another
 	lanesOf      *audio.Rip
@@ -852,11 +853,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	case r == 'x':
 		a.promptExport()
 		return
-	case ev.Key == terminal.KeyCtrlZ:
-		a.exec("undo")
-		return
-	case ev.Key == terminal.KeyCtrlY:
-		a.exec("redo")
+	case a.undoes(ev):
 		return
 	}
 	if rp == nil {
@@ -1033,26 +1030,27 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 	run := func(o ripOpts) {
 		line := lineOf(o)
 		if edited := a.s.ripEdited(name); len(edited) > 0 && armed != line {
-			a.rv.armed = line
+			a.rv.armed, a.rv.ask = line, fmt.Sprintf("%c again rips over the edits · %s was edited since the rip · any other key keeps them", key, edited[0])
 			fmt.Fprintf(a.log, "%s was edited since %s was ripped: %c again rips over the edits\n", edited[0], name, key)
 			return
 		}
 		a.exec(line)
 	}
 	// a word asked for is read as rip reads it; over hand edits, enter is asked again
-	ask := func(label, prefill string, read func(string) error) {
-		a.openPrompt(label, prefill, func(v string) {
+	var ask func(takes, text string, read func(string) error)
+	ask = func(takes, text string, read func(string) error) {
+		a.openPrompt("rip "+tui.TruncateMiddle(name, 20)+" again at: ", text, func(v string) {
+			back := func() { ask(takes, v, read) }
 			if err := read(v); err != nil {
 				fmt.Fprintf(a.log, "error: %v; the rip stands\n", err)
+				back()
+				a.promptHint = "" // the refusal is said over the line, open again on what was typed
 				return
 			}
 			line := lineOf(o)
-			if edited := a.s.ripEdited(name); len(edited) > 0 {
-				a.openPrompt(edited[0]+" was edited since the rip: enter rips over the edits, esc keeps them: ", v, func(string) { a.exec(line) })
-				return
-			}
-			a.exec(line)
+			a.overEdits(name, "rips", func() { a.exec(line) }, back)
 		})
+		a.promptHint = takes
 	}
 	switch key {
 	case '1':
@@ -1068,14 +1066,14 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		}
 		o.bpm = bpm * 2
 	case '3':
-		ask(fmt.Sprintf("rip %s again at a tempo, %d to %d: ", name, audio.MinBPM, audio.MaxBPM), strconv.Itoa(bpm), func(v string) error {
+		ask(fmt.Sprintf("a tempo, %d to %d", audio.MinBPM, audio.MaxBPM), strconv.Itoa(bpm), func(v string) error {
 			n, err := ripBPM(v)
 			o.bpm = n
 			return err
 		})
 		return
 	case '4':
-		ask(fmt.Sprintf("rip %s again in a meter, as 3/4 or 6/8: ", name), rp.rip.Meter.String(), func(v string) error {
+		ask("a meter, as 3/4 or 6/8", rp.rip.Meter.String(), func(v string) error {
 			m, err := audio.ParseMeter(v)
 			if err != nil {
 				return err
@@ -1088,7 +1086,7 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		})
 		return
 	case '5':
-		ask(fmt.Sprintf("rip %s again with the lead, sung busy high low loud soft long or short: ", name), cmp.Or(o.lead, &a.s.lead).String(), func(v string) error {
+		ask("a lead: sung busy high low loud soft long short", cmp.Or(o.lead, &a.s.lead).String(), func(v string) error {
 			rule, err := ripLead(v)
 			o.lead = &rule
 			return err
@@ -1098,6 +1096,17 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		o.nodrums = !o.nodrums
 	}
 	run(o)
+}
+
+// overEdits runs what would write name's patterns again, at once where they stand
+// as the rip wrote them, and asked for first where one was edited since: does says
+// what it does to the edits, and back is where Esc goes, nil for the place
+func (a *tuiApp) overEdits(name, does string, run, back func()) {
+	if edited := a.s.ripEdited(name); len(edited) > 0 {
+		a.ask(edited[0]+" was edited since the rip · enter "+does+" over the edits · esc keeps them", run, back)
+		return
+	}
+	run()
 }
 
 // ripEdited is the patterns a rip of this session wrote that differ now from
@@ -1169,8 +1178,15 @@ func (a *tuiApp) promptExport() {
 		}
 		verb, what = "notes "+name, "notes"
 	}
+	label := "export " + name + "'s " + what + " to: "
 	var commit func(string)
 	commit = func(file string) {
+		file = homePath(file)
+		if of := a.s.rippedFrom(file); of != "" { // the one file no export may write over
+			fmt.Fprintf(a.log, "error: %s is what %s was ripped from: name the export otherwise\n", filepath.Base(file), of)
+			a.openPrompt(label, file, commit)
+			return
+		}
 		switch ext := strings.ToLower(filepath.Ext(file)); {
 		case what == "notes" && !isMIDI(file):
 			fmt.Fprintf(a.log, "%s: the notes export as a .mid; as a .wav on recorded notes, :notes %s <file.wav> sampled <dir>\n", file, name)
@@ -1179,19 +1195,47 @@ func (a *tuiApp) promptExport() {
 			fmt.Fprintf(a.log, "%s: the song exports as a .mid or a .wav\n", file)
 			return
 		}
-		if _, err := os.Stat(a.s.path(file)); err == nil {
-			a.openPrompt(filepath.Base(file)+" is there: enter writes over it, esc keeps it: ", file, func(f string) {
-				if f != file {
-					commit(f) // another name, asked about in its turn
-					return
-				}
-				a.exec(verb + " " + quotePath(file))
-			})
-			return
-		}
-		a.exec(verb + " " + quotePath(file))
+		a.overFile(file, func() { a.exec(verb + " " + quotePath(file)) }, func() { a.openPrompt(label, file, commit) })
 	}
-	a.openPrompt("export "+name+"'s "+what+" to: ", filepath.Join(dir, name+".mid"), commit)
+	offer := filepath.Join(dir, name+".mid")
+	if a.s.rippedFrom(offer) != "" { // a score's own
+		offer = filepath.Join(dir, name+"_"+what+".mid")
+	}
+	a.openPrompt(label, offer, commit)
+}
+
+// rippedFrom is the rip of this session, or the song, whose recording or score a
+// file is; "" for none
+func (s *Session) rippedFrom(file string) string {
+	at, err := os.Stat(s.path(file))
+	if err != nil {
+		return ""
+	}
+	same := func(f string) bool {
+		fi, err := os.Stat(f)
+		return f != "" && err == nil && os.SameFile(at, fi)
+	}
+	for _, n := range slices.Sorted(maps.Keys(s.rips)) {
+		if same(s.path(s.rips[n].file)) {
+			return n
+		}
+	}
+	for _, n := range s.songs.order {
+		if same(s.ripFrom(n)) {
+			return n
+		}
+	}
+	return ""
+}
+
+// overFile writes a file at once where none is there, and where one is asks first,
+// Esc going back to the line its name was typed on
+func (a *tuiApp) overFile(file string, write, back func()) {
+	if _, err := os.Stat(a.s.path(file)); err != nil {
+		write()
+		return
+	}
+	a.ask(filepath.Base(file)+" is there · enter writes over it · esc keeps it", write, back)
 }
 
 // renderRip lays Rip out in the body: the row of rips, and under it the rip the
@@ -1839,7 +1883,7 @@ func (a *tuiApp) renderRipNew(r tui.Region) {
 // name standing until it ends, and the keys that stop it and show the log
 func (a *tuiApp) renderRipBusy(r tui.Region) {
 	th := &a.theme
-	f := splitArgs(a.busy)
+	f := a.busyArgs
 	name, how, say := a.rv.name, "being ripped from ", "what it hears comes up here when it ends, and its patterns in Synth's list"
 	if f[0] == "live" {
 		how, say = "live from ", "its rows fill here as it is heard, a bar at a time, and its patterns go to Synth's list when it ends"
@@ -2039,7 +2083,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 		return []keyHelp{{"0", "rip it again"}, {"p", "play the song"}, {"x", "export"}}
 	}
 	if a.rv.tap != nil {
-		return []keyHelp{{"b", "tap"}, {"space", "again"}, {"enter", "keep"}, {"esc", "drop"}}
+		return []keyHelp{{"b", "tap"}, {"space", "again"}, {"enter", "keep"}}
 	}
 	// the stack's keys: Enter where the cursor's row opens, and t, which turns
 	// every row between the whole rip and the cursor
@@ -2108,7 +2152,7 @@ func (a *tuiApp) promptRip(file, text, againOf string) {
 	case costs != "":
 		hint += " · " + costs
 	}
-	a.askRip(label+" as: ", file, cmp.Or(text, a.s.freeRipName(wordOf(file))), againOf)
+	a.askRip(label+" as: ", hint, file, cmp.Or(text, a.s.freeRipName(wordOf(file))), againOf)
 	a.promptHint = hint
 }
 
@@ -2116,7 +2160,7 @@ func (a *tuiApp) promptRip(file, text, againOf string) {
 // it hears: a file gone since closes it, what else it refuses is said with the
 // line open again on what was typed, and in the place of patterns edited by
 // hand, or of no rip of this session, enter is asked once more.
-func (a *tuiApp) askRip(label, file, text, againOf string) {
+func (a *tuiApp) askRip(label, hint, file, text, againOf string) {
 	a.openPrompt(label, text, func(typed string) {
 		if _, _, err := a.s.ripAbout(file); err != nil {
 			fmt.Fprintf(a.log, "error: %v\n", err)
@@ -2125,21 +2169,22 @@ func (a *tuiApp) askRip(label, file, text, againOf string) {
 		line, over, err := a.s.ripLineOf(file, typed, againOf)
 		if err != nil {
 			fmt.Fprintf(a.log, "error: %v\n", err)
-			a.askRip(label, file, typed, againOf)
+			a.askRip(label, hint, file, typed, againOf)
 			return
 		}
-		run := func(string) {
+		run := func() {
 			a.files.open = false
 			a.exec(line)
 		}
-		switch edited := a.s.ripEdited(over); {
-		case len(edited) > 0:
-			a.openPrompt(edited[0]+" was edited since the rip: enter rips over the edits, esc keeps them: ", typed, run)
-		case over != "" && a.s.rips[over] == nil && len(a.s.ripWrote(over)) > 0:
-			a.openPrompt(over+"'s patterns are of no rip of this session: enter rips in their place, esc keeps them: ", typed, run)
-		default:
-			run(typed)
+		back := func() {
+			a.askRip(label, hint, file, typed, againOf)
+			a.promptHint = hint
 		}
+		if over != "" && a.s.rips[over] == nil && len(a.s.ripWrote(over)) > 0 {
+			a.ask(over+"'s patterns are of no rip of this session · enter rips in their place · esc keeps them", run, back)
+			return
+		}
+		a.overEdits(over, "rips", run, back)
 	})
 }
 

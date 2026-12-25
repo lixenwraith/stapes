@@ -45,7 +45,7 @@ func (a *tuiApp) openEditor(n string, tab focusArea) {
 	if !ok {
 		return
 	}
-	if d.Steps <= 0 || d.Steps > audio.MaxPatternLen {
+	if !gridSteps(d) {
 		fmt.Fprintf(a.log, "%q: steps %d — set %s.steps first\n", n, d.Steps, n)
 		return
 	}
@@ -63,6 +63,9 @@ func (a *tuiApp) closeEditor() {
 	if a.keys.rec {
 		a.finishRecording()
 	}
+	if d, ok := a.s.pats.get(a.ed.name); ok && !gridSteps(d) { // closed on it by a line
+		fmt.Fprintf(a.log, "%q: steps %d — set %s.steps to 1 to %d to open it\n", d.Name, d.Steps, d.Name, audio.MaxPatternLen)
+	}
 	a.view, a.focus, a.ed, a.fresh = viewList, focusMain, nil, ""
 }
 
@@ -70,14 +73,12 @@ func (a *tuiApp) closeEditor() {
 // its slot
 func (a *tuiApp) editDelete() {
 	ed := a.ed
-	if !a.armDelete("pattern:"+ed.name, fmt.Sprintf("delete %q? del again deletes it, out of its slot too", ed.name)) {
+	if !a.armDelete("pattern:"+ed.name, ed.name, "the pattern, out of its slot too, ^Z brings it back") {
 		return
 	}
-	if id := audio.PatternIDByName(ed.name); id != audio.PatternSilence {
-		if slot := a.slotOf(id); slot >= 0 {
-			a.exec(fmt.Sprintf("slot %d -", slot))
-			a.stopIfClear(slot)
-		}
+	if slot := a.slotOf(ed.name); slot >= 0 {
+		a.exec(fmt.Sprintf("slot %d -", slot))
+		a.stopIfClear(slot)
 	}
 	a.keys.rec, a.keys.take = false, a.keys.take[:0] // a take goes with its pattern
 	a.exec("del " + ed.name)
@@ -87,18 +88,14 @@ func (a *tuiApp) editDelete() {
 // homeSlot is the slot the editor plays a pattern in: the one it plays in, its
 // role's, the first silent one, else slot 2, the free layer
 func (a *tuiApp) homeSlot(n string) int {
-	if id := audio.PatternIDByName(n); id != audio.PatternSilence {
-		if slot := a.slotOf(id); slot >= 0 {
-			return slot
-		}
+	if slot := a.slotOf(n); slot >= 0 {
+		return slot
 	}
 	if slot := a.roleSlot(n); slot >= 0 {
 		return slot
 	}
-	for i := range audio.MusicSlots {
-		if a.s.eng.SlotPattern(i) == audio.PatternSilence {
-			return i
-		}
+	if i := slices.Index(a.s.slots[:], audio.PatternSilence); i >= 0 {
+		return i
 	}
 	return 2
 }
@@ -166,21 +163,23 @@ func (a *tuiApp) editHear() {
 	}
 }
 
-// inMix says whether a slot plays the pattern named
-func (a *tuiApp) inMix(n string) bool {
-	id := audio.PatternIDByName(n)
-	return id != audio.PatternSilence && a.slotOf(id) >= 0
-}
+// inMix says whether a slot is asked to play the pattern named
+func (a *tuiApp) inMix(n string) bool { return a.slotOf(n) >= 0 }
 
 // edPat re-reads the document on every access: edits go through Execute, which
-// replaces what a held pointer would show. nil when the pattern was deleted.
+// replaces what a held pointer would show. nil when the pattern was deleted, or
+// left with steps no grid lays out, which openEditor refuses.
 func (a *tuiApp) edPat() *audio.PatternDef {
 	if a.ed == nil {
 		return nil
 	}
-	d, _ := a.s.pats.get(a.ed.name)
-	return d
+	if d, ok := a.s.pats.get(a.ed.name); ok && gridSteps(d) {
+		return d
+	}
+	return nil
 }
+
+func gridSteps(d *audio.PatternDef) bool { return d.Steps > 0 && d.Steps <= audio.MaxPatternLen }
 
 // eventAt finds the event index at (trk, step); -1 when the cell is empty.
 func eventAt(d *audio.PatternDef, trk, step int) int {
@@ -234,7 +233,7 @@ func (a *tuiApp) gridDelete(d *audio.PatternDef) {
 	default:
 		tr := &d.Track[b.trk]
 		if a.armDelete(fmt.Sprintf("track:%s.%d", b.name, b.trk),
-			fmt.Sprintf("delete track %d, %s with %s? del again deletes it", b.trk, tr.Instr, a.trackHolds(tr))) {
+			fmt.Sprintf("track %d, %s with %s", b.trk, tr.Instr, a.trackHolds(tr)), "^Z brings it back") {
 			a.exec(fmt.Sprintf("del %s.track.%d", b.name, b.trk))
 		}
 	}
@@ -414,10 +413,13 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 	case r == 's':
 		a.promptSteps(d)
 	case r == 'm' && len(d.Track) > 0:
-		if id := audio.PatternIDByName(b.name); id != audio.PatternSilence && a.slotOf(id) >= 0 {
-			a.toggleTrack(a.slotOf(id), b.trk, false)
-		} else {
+		switch slot := a.slotOf(b.name); {
+		case slot < 0:
 			fmt.Fprintf(a.log, "%s is not in the mix — enter on the list puts it in\n", b.name)
+		case !tracksAlike(d, audio.GetPattern(a.s.slots[slot])): // a track moved, came or went since
+			fmt.Fprintf(a.log, "the mix plays %s with its tracks as they were: space applies the edit, and then m mutes track %d\n", b.name, b.trk)
+		default:
+			a.toggleTrack(slot, b.trk, false)
 		}
 	case r == 'r':
 		if !b.roll && !a.tonalTrack(d) {
@@ -432,6 +434,12 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 		}
 	}
 	a.editClamp()
+}
+
+// tracksAlike is whether a registered pattern's tracks are the document's in their
+// order, a voice each, so that a track's number names the same one in both
+func tracksAlike(d *audio.PatternDef, p *audio.Pattern) bool {
+	return p != nil && slices.EqualFunc(d.Track, p.Tracks, func(t audio.TrackDef, q audio.Track) bool { return t.Instr == audio.InstrumentName(q.Instr) })
 }
 
 // editClamp keeps the cursor on the pattern after a key moved it or an edit
@@ -657,7 +665,7 @@ func (a *tuiApp) editPlay() {
 		return // an older registered copy must not play as this one; the log says why
 	}
 	slot := a.homeSlot(n)
-	if id := audio.PatternIDByName(n); a.s.eng.SlotPattern(slot) == id {
+	if a.slotOf(n) == slot {
 		if !a.s.eng.IsMusicPlaying() && !a.s.eng.IsMusicMuted() {
 			a.exec("music start")
 		}
@@ -789,9 +797,12 @@ func (a *tuiApp) editRule(r tui.Region, d *audio.PatternDef) {
 		parts = append(parts, d.Role)
 	}
 	parts = append(parts, lengthWord(d.Steps, d.Signature()))
-	if id := audio.PatternIDByName(d.Name); a.inMix(d.Name) {
-		where := fmt.Sprintf("in the mix, slot %d", a.slotOf(id))
-		if a.sig.muted[a.slotOf(id)] {
+	if slot := a.slotOf(d.Name); slot >= 0 {
+		where := fmt.Sprintf("in the mix, slot %d", slot)
+		if a.waits(slot) {
+			where += " from its bar line"
+		}
+		if a.sig.muted[slot] {
 			where += ", muted"
 		}
 		parts = append(parts, where)
@@ -823,7 +834,7 @@ func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit) {
 	b, th := a.ed, &a.theme
 	b.left = g.first
 	play := -1
-	if a.inMix(b.name) && a.sig.running {
+	if slot := a.slotOf(b.name); slot >= 0 && a.sig.running && !a.waits(slot) {
 		play = a.sig.step % d.Steps
 	}
 	if b.roll {
@@ -910,8 +921,8 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 	b.top = min(max(b.top, 0), max(len(d.Track)-vis, 0))
 	mid := rh / 2
 	var held trackMutes // of the slot the pattern plays in
-	if id := audio.PatternIDByName(b.name); id != audio.PatternSilence && a.slotOf(id) >= 0 {
-		held = a.sig.tracks[a.slotOf(id)]
+	if slot := a.slotOf(b.name); slot >= 0 && tracksAlike(d, audio.GetPattern(a.s.slots[slot])) {
+		held = a.sig.tracks[slot]
 	}
 	for row := 0; row < vis && b.top+row < len(d.Track); row++ {
 		ti := b.top + row
@@ -945,7 +956,7 @@ func (a *tuiApp) drawGrid(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 			if e.Pos >= 0 && e.Pos < d.Steps {
 				starts[e.Pos] = true
 			}
-			for s := e.Pos + 1; s < e.Pos+max(e.Dur, 1) && s < d.Steps; s++ {
+			for s := max(e.Pos+1, 0); s < e.Pos+max(e.Dur, 1) && s < d.Steps; s++ {
 				held[s]++
 			}
 		}

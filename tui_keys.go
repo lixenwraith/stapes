@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
@@ -38,6 +39,9 @@ var (
 	keyLengths  = []int{1, 2, 4, 8, 16} // note lengths in steps, [ and ] walk them
 	patternBars = []int{1, 2, 4}        // the lengths \ walks a pattern through
 )
+
+// keysSlot is the slot the engine sounds an auditioned note through, the melody's
+const keysSlot = 1
 
 func blackKey(semi int) bool {
 	switch semi % 12 {
@@ -125,6 +129,9 @@ func (a *tuiApp) keysRune(r rune) {
 		if !a.s.eng.IsMusicPlaying() && !a.s.eng.IsMusicMuted() {
 			a.exec("music start") // the voices sound through the sequencer
 		}
+		if a.s.eng.IsSlotMuted(keysSlot) {
+			fmt.Fprintf(a.log, "slot %d is muted, and the keys sound through it: m or s in the list lets it sound\n", keysSlot)
+		}
 		midi := audio.MIDINote(audio.NoteC, k.oct) + semi
 		a.execQ(fmt.Sprintf("note %d %.2f %d %s", midi, k.vel, k.dur, k.instr))
 		// lit for as long as it sounds, at the tick's resolution
@@ -163,6 +170,10 @@ func nextVoice(i audio.InstrumentType, d int) audio.InstrumentType {
 // any length
 func (a *tuiApp) cycleBars() {
 	d := a.edPat()
+	if a.keys.rec {
+		fmt.Fprintf(a.log, "the take runs over %s's %s: enter writes it, and then \\ changes the length\n", d.Name, lengthWord(d.Steps, d.Signature()))
+		return
+	}
 	bar := d.Signature().Steps()
 	at := slices.Index(patternBars, d.Steps/bar)
 	next := bar
@@ -187,8 +198,15 @@ func (a *tuiApp) cycleBars() {
 // the take lands where it is heard, or writes the take recorded
 func (a *tuiApp) toggleRecord(d *audio.PatternDef) {
 	k := &a.keys
-	if k.rec {
+	switch {
+	case k.rec:
 		a.finishRecording()
+		return
+	case len(d.Track) >= audio.MaxPatternTracks:
+		fmt.Fprintf(a.log, "%s holds %d tracks, the most a pattern does: a take has none to go to\n", d.Name, len(d.Track))
+		return
+	case a.s.eng.IsMusicMuted():
+		fmt.Fprintln(a.log, "music is muted, and a take is recorded against it — :mute none, and then enter records")
 		return
 	}
 	a.editPlay()
@@ -196,27 +214,39 @@ func (a *tuiApp) toggleRecord(d *audio.PatternDef) {
 	fmt.Fprintf(a.log, "recording into %s over its %s — notes land on the sixteenth; enter writes them in\n", d.Name, lengthWord(d.Steps, d.Signature()))
 }
 
-// captureNote places a played note at the pattern's step the transport is on
+// captureNote places a played note at the pattern's step the transport is on, or
+// stopped at where the note itself has just started it
 func (a *tuiApp) captureNote(midi int) {
 	_, step, running := a.s.eng.Transport()
 	d := a.edPat()
-	if !running || d == nil {
+	if d == nil || !running && time.Since(a.s.startAsked) >= startTakes {
 		fmt.Fprintln(a.log, "the transport is stopped — nothing to record against")
 		return
 	}
 	k := &a.keys
+	if deg, oct, acc := audio.PitchStep(a.s.root, a.s.scale, midi); audio.StepPitchBounds(deg, oct, acc) != nil {
+		fmt.Fprintf(a.log, "%s is not in the take: a step holds octaves %d to %d of %s\n", noteName(midi), audio.MinStepOctave, audio.MaxStepOctave, a.s.keyName())
+		return
+	}
 	k.take = append(k.take, takeNote{pos: step % d.Steps, midi: midi, vel: k.vel, dur: k.dur, instr: k.instr})
 }
 
 // finishRecording writes the take into the pattern, a track per voice played,
-// through take, and applies it so the loop plays it from its next pass
+// through take, and applies it so the loop plays it from its next pass. A line that
+// cut the pattern short meanwhile leaves the notes past its end out, and says so.
 func (a *tuiApp) finishRecording() {
 	k := &a.keys
 	k.rec = false
 	d := a.edPat()
+	if d != nil {
+		n := len(k.take)
+		if k.take = slices.DeleteFunc(k.take, func(t takeNote) bool { return t.pos >= d.Steps }); len(k.take) < n {
+			fmt.Fprintf(a.log, "%s past %s's end left out\n", plural(n-len(k.take), "note"), d.Name)
+		}
+	}
 	switch {
 	case d == nil:
-		fmt.Fprintln(a.log, "the pattern is gone — take dropped")
+		fmt.Fprintln(a.log, "the pattern is gone, or holds no steps — take dropped")
 	case len(k.take) == 0:
 		fmt.Fprintln(a.log, "take empty — nothing written")
 	default:
@@ -257,8 +287,8 @@ func cmpInts(pairs ...int) int {
 func (a *tuiApp) keysBar() []keyHelp {
 	keys := []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
 		{"[ ]", "length"}}
-	if a.keys.rec {
-		keys = append(keys, keyHelp{"del", "drop last note"})
+	if a.keys.rec { // the pattern waits for its take: neither its length nor undo is offered
+		return append(keys, keyHelp{"del", "drop last note"})
 	}
 	return append(keys, keyHelp{"\\", "bars"}, keyHelp{"^Z", "undo"})
 }
@@ -313,11 +343,10 @@ func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) int {
 func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	k := &a.keys
 	th := &a.theme
-	x := instrFamilyRow(c, instrFamily(k.instr), k.instr, th)
 	meter := velMeter(k.vel, 10)
-	if mx := c.W - tui.RuneLen(meter); mx > x {
-		c.Text(mx, 0, meter, th.HintFg, th.Bg, terminal.AttrNone)
-	}
+	mx := c.W - tui.RuneLen(meter)
+	instrFamilyRow(c.Sub(0, 0, mx-1, 1), instrFamily(k.instr), k.instr, th)
+	c.Text(mx, 0, meter, th.HintFg, th.Bg, terminal.AttrNone)
 	lo := audio.MIDINote(audio.NoteC, k.oct)
 	info := fmt.Sprintf("%s · %s–%s · note %s", a.s.keyName(), noteName(lo), noteName(lo+len(keyCaps)-1), stepsWord(k.dur))
 	c.Text(0, 1, fitParts(info, c.W), th.Fg, th.Bg, terminal.AttrNone)
@@ -492,18 +521,34 @@ func instrFamily(i audio.InstrumentType) []audio.InstrumentType {
 	return f
 }
 
-// instrFamilyRow writes a family across the region's first row with cur lit and
-// returns the column after it
-func instrFamilyRow(r tui.Region, fam []audio.InstrumentType, cur audio.InstrumentType, th *palette) int {
-	x := 0
+// instrFamilyRow writes a family across the region's first row, cur marked and lit,
+// from as late a voice as keeps cur whole on it
+func instrFamilyRow(r tui.Region, fam []audio.InstrumentType, cur audio.InstrumentType, th *palette) {
+	wide := func(i audio.InstrumentType) int { return tui.RuneLen(audio.InstrumentName(i)) + 3 }
+	first, used := 0, 0
 	for _, i := range fam {
-		name := " " + audio.InstrumentName(i) + " "
-		fg, bg, attr := th.HintFg, th.Bg, terminal.AttrNone
+		if used += wide(i); i == cur {
+			break
+		}
+	}
+	for ; fam[first] != cur && used+2 > r.W; first++ {
+		used -= wide(fam[first])
+	}
+	x := 0
+	if first > 0 {
+		r.Text(0, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
+		x = 1
+	}
+	for _, i := range fam[first:] {
+		if x+wide(i) > r.W+1 {
+			r.Text(min(x, r.W-1), 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
+			return
+		}
+		name, fg, bg, attr := " "+audio.InstrumentName(i)+" ", th.HintFg, th.Bg, terminal.AttrNone
 		if i == cur {
-			fg, bg, attr = th.Bg, th.Selected, terminal.AttrBold
+			name, fg, bg, attr = "›"+name[1:], th.Bg, th.Selected, terminal.AttrBold
 		}
 		r.Text(x, 0, name, fg, bg, attr)
-		x += tui.RuneLen(name) + 1
+		x += wide(i)
 	}
-	return x
 }

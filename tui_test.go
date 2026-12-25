@@ -1,0 +1,721 @@
+package stapes
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/lixenwraith/audio"
+	"github.com/lixenwraith/terminal"
+)
+
+// The rows under a place, from the screen's end
+const (
+	saidRow = -4 // what was said, or a question
+	lineRow = -3 // what Enter does, or a line being typed
+)
+
+// rowOf is a row of the last frame, from its end where y is negative
+func rowOf(a *tuiApp, y int) string {
+	rows := strings.Split(strings.TrimSuffix(screenOf(a), "\n"), "\n")
+	return rows[(y+len(rows))%len(rows)]
+}
+
+// line types a command line as a person does: :, the words, Enter, Esc
+func line(a *tuiApp, words string) {
+	typeIn(a, ":"+words)
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEscape, 0)
+}
+
+// TestAPatternInHandOutlivesWhatIsTypedOfIt: a note before the first step, which
+// the fields and set take, and steps no grid lays out, typed with the pattern in
+// hand as its grid or at the keyboard over a take, end no program: the grid draws
+// what it can, and a pattern of no steps closes to the list, which says why.
+func TestAPatternInHandOutlivesWhatIsTypedOfIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	for _, l := range []string{"new pattern p", "set p.track.0.event.0.pos -2", "set p.track.0.event.0.dur 4"} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.openEditor("p", focusGrid)
+	press(a, terminal.KeyRight, 0)
+	if !strings.Contains(screenOf(a), "› 0 kick") {
+		t.Fatalf("a note before the first step:\n%s", screenOf(a))
+	}
+	for _, c := range []struct {
+		at    focusArea
+		steps string
+	}{{focusGrid, "0"}, {focusGrid, "-4"}, {focusKeys, "0"}} {
+		if err := Execute(a.s, "set p.steps 16"); err != nil {
+			t.Fatal(err)
+		}
+		a.openEditor("p", c.at)
+		a.keys.rec, a.keys.take = c.at == focusKeys, nil
+		press(a, terminal.KeyNone, 0)
+		line(a, "set p.steps "+c.steps)
+		if a.view != viewList || a.keys.rec || !strings.Contains(logOf(a), `"p": steps `+c.steps+" — set p.steps to 1 to 64 to open it") {
+			t.Errorf("steps %s under view %d:\n%s", c.steps, a.view, logOf(a))
+		}
+	}
+}
+
+// TestAQuestionStaysUntilItIsAnswered: what a second ^Q or Delete would do stands
+// over the keys at every size, what it does first and whole, in a prompt and over
+// the command line too, until that press or any other key; and a quit typed again
+// on the command line quits as ^Q does.
+func TestAQuestionStaysUntilItIsAnswered(t *testing.T) {
+	for _, w := range []int{60, 80, 120} {
+		a := newApp(t, w, 24)
+		if err := Execute(a.s, "new pattern mine"); err != nil {
+			t.Fatal(err)
+		}
+		const ask = "unsaved patterns: ^Q again quits without them"
+		for _, open := range []string{"", "n", ":"} {
+			typeIn(a, open)
+			press(a, terminal.KeyCtrlQ, 0)
+			if a.quit || !strings.Contains(rowOf(a, saidRow), ask) {
+				t.Errorf("%d wide, ^Q after %q: quit %v\n%s", w, open, a.quit, screenOf(a))
+			}
+			press(a, terminal.KeyEscape, 0)
+			if a.quitArmed || strings.Contains(screenOf(a), ask) {
+				t.Errorf("%d wide, esc left the question:\n%s", w, screenOf(a))
+			}
+		}
+		press(a, terminal.KeyDelete, 0)
+		if !strings.Contains(rowOf(a, saidRow), "del again deletes bass_rolling") && !strings.Contains(rowOf(a, saidRow), "del again deletes mine") {
+			t.Errorf("%d wide, del asks:\n%s", w, screenOf(a))
+		}
+		typeIn(a, ":quit")
+		press(a, terminal.KeyEnter, 0)
+		typeIn(a, "stat")
+		press(a, terminal.KeyEnter, 0)
+		typeIn(a, "quit")
+		if press(a, terminal.KeyEnter, 0); a.quit {
+			t.Errorf("%d wide, a quit after another line quit over unsaved work", w)
+		}
+		typeIn(a, "quit")
+		if press(a, terminal.KeyEnter, 0); !a.quit {
+			t.Errorf("%d wide, quit typed twice did not quit:\n%s", w, logOf(a))
+		}
+	}
+}
+
+// TestAScriptOrAPrefixedVerbRunsBehindTheScreen: a script loaded as run runs one,
+// and a long verb under the - or the ! a script marks it with, go behind the screen
+// as the bare verb does, and a script loaded stops where run does.
+func TestAScriptOrAPrefixedVerbRunsBehindTheScreen(t *testing.T) {
+	slab := filepath.Join(t.TempDir(), "slow.slab")
+	writeFile(t, slab, "wait 200\nnew pattern after\n")
+	a := newApp(t, 100, 30)
+	for _, l := range []string{"load " + slab, "merge " + slab, "-run " + slab, "! run " + slab} {
+		a.exec(l)
+		if a.busy == "" {
+			t.Fatalf("%s held the screen", l)
+		}
+		press(a, terminal.KeyEscape, 0)
+		press(a, terminal.KeyEnter, 0)
+		settle(t, a)
+		if a.s.pats.has("after") {
+			t.Fatalf("%s stopped ran its last line:\n%s", l, logOf(a))
+		}
+	}
+}
+
+// TestAScreenTooSmallTakesNoKeyButQuitOverAVerb: under the smallest size Esc and
+// Enter, unseen, stop no running verb, the notice names it, and ^Q asks over it in
+// its own words.
+func TestAScreenTooSmallTakesNoKeyButQuitOverAVerb(t *testing.T) {
+	release := stopVerb(t)
+	a := newApp(t, 59, 15)
+	a.exec("hold")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyCtrlQ, 0)
+	scr := strings.Join(strings.Fields(screenOf(a)), " ")
+	if a.stopSent || a.quit || !strings.Contains(scr, "hold runs on meanwhile") || !strings.Contains(scr, "hold still runs: ^Q again cuts it short and quits") || strings.Contains(scr, "unsaved") {
+		t.Errorf("a verb under a small screen, stopped %v, quit %v:\n%s", a.stopSent, a.quit, screenOf(a))
+	}
+	press(a, terminal.KeyRune, 'x')
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit {
+		t.Error("a key between two ^Q left the first standing")
+	}
+	close(release)
+	settle(t, a)
+}
+
+// TestAResizeOverAVerbDrawsNoOldFrame: a screen of another width over a running
+// verb shows no frame laid out for the old one, though it holds as many cells, and
+// a live rip's rows go on filling under it.
+func TestAResizeOverAVerbDrawsNoOldFrame(t *testing.T) {
+	release := holdVerb(t)
+	a := newApp(t, 80, 24)
+	a.exec("hold")
+	a.handle(terminal.Event{Type: terminal.EventResize, Width: 96, Height: 20})
+	a.render()
+	if scr := screenOf(a); !strings.Contains(scr, "the screen is laid out for its new size when hold ends") || strings.Contains(scr, "the mix · stopped") {
+		t.Errorf("the frame at its new size:\n%s", scr)
+	}
+	release <- struct{}{}
+	settle(t, a)
+	a.busy, a.busyArgs, a.busyRip, a.rv.name, a.view, a.ripOpen = "live x take", []string{"live", "x", "take"}, "take", "take", viewRip, true
+	ls := &liveShow{name: "take", file: "x"}
+	ls.lay(stagedRip(4, []string{"melody"}), make([]float64, 900), 100, 0)
+	a.s.live.Store(ls)
+	a.render()
+	if scr := screenOf(a); !strings.Contains(scr, "4 bars frozen") {
+		t.Errorf("a live rip's rows after a resize:\n%s", scr)
+	}
+	a.busy, a.busyRip = "", ""
+	a.s.live.Store(nil)
+}
+
+// TestWhatIsNoFileIsNotOpened: enter on a pipe under a document's or a
+// recording's name, whose opening would wait for a writer for good, says what it is.
+func TestWhatIsNoFileIsNotOpened(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"pipe.toml", "pipe.wav"} {
+		if err := syscall.Mkfifo(filepath.Join(dir, n), 0o644); err != nil {
+			t.Skip("no pipe here: ", err)
+		}
+	}
+	a := newApp(t, 100, 30)
+	a.files.dir = dir
+	press(a, terminal.KeyCtrlO, 0)
+	for range a.files.rows {
+		press(a, terminal.KeyDown, 0)
+		if row, _ := a.files.selected(); !row.dir {
+			press(a, terminal.KeyEnter, 0)
+			if want := row.name + " is no regular file"; a.mode != modeNormal || !strings.Contains(logOf(a), want) || !strings.Contains(rowOf(a, lineRow), want) {
+				t.Errorf("enter on %s, want %q:\n%s", row.name, want, screenOf(a))
+			}
+		}
+	}
+}
+
+// retype puts text in the line being typed, in the place of what it offered
+func retype(a *tuiApp, text string) {
+	a.editField.SetValue("")
+	typeIn(a, text)
+}
+
+// inFolder gives an app folders of its own: a search path's documents land in the
+// folder returned, and its files open there
+func inFolder(t *testing.T, a *tuiApp) string {
+	dir := t.TempDir()
+	a.s.files.musicTarget, a.s.files.soundsTarget = filepath.Join(dir, musicFile), filepath.Join(dir, soundsFile)
+	a.files.dir = dir
+	return dir
+}
+
+func fileText(t *testing.T, file string) string {
+	t.Helper()
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// TestAPathTypedIsTheFileWritten: whatever a path holds, blanks, a '#' or a quote,
+// the first save, a save into the files' directory and a write of one entry write
+// that file and no other, under .toml where the name says no ending and in the home
+// a ~ names; another ending and vif's bank are refused, and a path refused stays on
+// its line.
+func TestAPathTypedIsTheFileWritten(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	t.Setenv("HOME", dir)
+	if err := os.Mkdir(filepath.Join(dir, `my "songs" #1`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Execute(a.s, "new pattern mine"); err != nil {
+		t.Fatal(err)
+	}
+	a.cursorTo("mine")
+	for _, c := range []struct {
+		key         func()
+		typed, file string
+	}{
+		{func() { press(a, terminal.KeyCtrlS, 0) }, filepath.Join(dir, `my "songs" #1`, "take 2"), filepath.Join(dir, `my "songs" #1`, "take 2.toml")},
+		{func() { typeIn(a, "w") }, "~/one #2.toml", filepath.Join(dir, "one #2.toml")},
+		{func() { press(a, terminal.KeyCtrlO, 0); typeIn(a, "s") }, "take #3", filepath.Join(dir, "take #3.toml")},
+	} {
+		c.key()
+		retype(a, c.typed)
+		press(a, terminal.KeyEnter, 0)
+		if text := fileText(t, c.file); a.mode != modeNormal || !strings.Contains(text, `name = "mine"`) {
+			t.Errorf("%q wrote no pattern to %s, mode %d:\n%s", c.typed, c.file, a.mode, logOf(a))
+		}
+	}
+	press(a, terminal.KeyCtrlO, 0)
+	take := filepath.Join(dir, "take.wav")
+	writeFile(t, take, "a recording")
+	a.s.files.bankDirs = []string{filepath.Join(dir, "bank")}
+	for _, c := range []struct{ typed, says string }{
+		{"take.wav", "error: take.wav: want a name ending in .toml"},
+		{"bank/music", "error: " + filepath.Join(dir, "bank") + " is vif's bank"},
+	} {
+		typeIn(a, "s")
+		retype(a, c.typed)
+		if press(a, terminal.KeyEnter, 0); a.mode != modePrompt || a.editField.Value() != c.typed || !strings.Contains(rowOf(a, saidRow), c.says[:40]) {
+			t.Errorf("s took %q, mode %d on %q:\n%s", c.typed, a.mode, a.editField.Value(), logOf(a))
+		}
+		press(a, terminal.KeyEscape, 0)
+	}
+	if fileText(t, take) != "a recording" {
+		t.Error("s wrote over a recording")
+	}
+	b := newApp(t, 100, 30)
+	inFolder(t, b)
+	if err := Execute(b.s, "new pattern mine"); err != nil {
+		t.Fatal(err)
+	}
+	press(b, terminal.KeyCtrlS, 0)
+	refused := filepath.Join(dir, "one #2.toml", "under a file.toml")
+	retype(b, refused)
+	press(b, terminal.KeyEnter, 0)
+	if b.mode != modePrompt || b.editField.Value() != refused || !strings.Contains(rowOf(b, saidRow), "error: ") {
+		t.Errorf("a first save refused left mode %d on %q:\n%s", b.mode, b.editField.Value(), screenOf(b))
+	}
+}
+
+// TestNoSaveOrLoadLosesWorkUnasked: a save onto a file that is not the document's,
+// one onto the document's file changed on disk since, one of a sound no load takes,
+// and a load in the place of unsaved work ask first, and Esc leaves everything as it
+// was; the document's own file is written unasked, and written again where it is
+// gone.
+func TestNoSaveOrLoadLosesWorkUnasked(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	other := filepath.Join(dir, "other.toml")
+	writeFile(t, other, "# another's\n[[pattern]]\nname = \"theirs\"\nsteps = 16\n")
+	for _, l := range []string{"new pattern mine", "new sound blip"} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.cursorTo("mine")
+	was := fileText(t, other)
+	asks := func(what, question string) {
+		t.Helper()
+		if !strings.Contains(rowOf(a, lineRow), question) {
+			t.Errorf("%s asked nothing of %q:\n%s", what, question, screenOf(a))
+		}
+		press(a, terminal.KeyEscape, 0)
+		if a.mode == modePrompt { // the line its name was typed on
+			press(a, terminal.KeyEscape, 0)
+		}
+	}
+	typeIn(a, "w")
+	retype(a, other)
+	press(a, terminal.KeyEnter, 0)
+	asks("w", "other.toml is there · enter writes over it · esc keeps it")
+	press(a, terminal.KeyCtrlO, 0)
+	typeIn(a, "s")
+	retype(a, "other")
+	press(a, terminal.KeyEnter, 0)
+	asks("s", "other.toml is there")
+	a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == "other.toml" })
+	press(a, terminal.KeyEnter, 0)
+	asks("a load", "unsaved patterns give way to other.toml · enter loads it · esc keeps them")
+	if fileText(t, other) != was || !a.s.pats.has("mine") || a.s.pats.has("theirs") {
+		t.Fatal("esc wrote over the file, or loaded it")
+	}
+
+	music, sounds := filepath.Join(dir, "a", musicFile), filepath.Join(dir, "a", soundsFile)
+	for _, l := range []string{"save pattern " + music, "save sound " + sounds} {
+		a.exec(l)
+	}
+	line(a, "set mine.desc one")
+	press(a, terminal.KeyCtrlS, 0)
+	if !strings.Contains(fileText(t, music), `desc = "one"`) || a.mode != modeNormal {
+		t.Fatalf("^S asked over the document's own file:\n%s", screenOf(a))
+	}
+	theirs := fileText(t, music) + "\n[[pattern]]\nname = \"by_hand\"\nsteps = 16\n"
+	writeFile(t, music, theirs)
+	line(a, "set mine.desc two")
+	press(a, terminal.KeyCtrlS, 0)
+	asks("^S", "music.toml changed on disk since it was read · enter writes over it · esc leaves it")
+	if fileText(t, music) != theirs {
+		t.Error("esc wrote over what changed on disk")
+	}
+	press(a, terminal.KeyCtrlS, 0)
+	press(a, terminal.KeyEnter, 0)
+	if !strings.Contains(fileText(t, music), `desc = "two"`) {
+		t.Errorf("enter saved nothing:\n%s", logOf(a))
+	}
+	os.Remove(music)
+	press(a, terminal.KeyCtrlS, 0)
+	if !strings.Contains(fileText(t, music), `desc = "two"`) {
+		t.Errorf("^S left a file gone unwritten:\n%s", logOf(a))
+	}
+	line(a, "set blip.duration 99")
+	press(a, terminal.KeyCtrlS, 0)
+	asks("^S over a sound no load takes", "blip does not validate, and a load leaves it out")
+}
+
+// TestAFailedSaveIsTheLastThingSaid: where the patterns' save fails and the sounds'
+// after it does not, the failure is what the screen says.
+func TestAFailedSaveIsTheLastThingSaid(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	for _, l := range []string{"new pattern mine", "new sound blip", "save pattern " + filepath.Join(dir, "d", musicFile), "save sound " + filepath.Join(dir, soundsFile), "set mine.desc x", "set blip.duration 0.3"} {
+		a.exec(l)
+	}
+	os.RemoveAll(filepath.Join(dir, "d"))
+	writeFile(t, filepath.Join(dir, "d"), "a file where the folder was")
+	press(a, terminal.KeyCtrlS, 0)
+	if !strings.Contains(rowOf(a, saidRow), "error: the patterns are not saved: ") || !strings.Contains(fileText(t, filepath.Join(dir, soundsFile)), "duration = 0.3") {
+		t.Errorf("both saved, the patterns refused:\n%s\n%s", screenOf(a), logOf(a))
+	}
+}
+
+// TestADocumentOfVoicesOrSongsAloneIsNotSeededOver: the TUI seeds the built-ins only
+// over a document that holds nothing, so an override of voices alone, or of songs
+// alone, keeps its entries and its file; and an override that does not load is said
+// over the seeding.
+func TestADocumentOfVoicesOrSongsAloneIsNotSeededOver(t *testing.T) {
+	dir := t.TempDir()
+	voices, songs := filepath.Join(dir, "v.toml"), filepath.Join(dir, "s.toml")
+	writeFile(t, voices, "[[voice]]\nname = \"mine\"\nwave = \"saw\"\nlevel = 0.5\n")
+	writeFile(t, songs, "[[song]]\nname = \"tune\"\nbpm = 120\nroot = 40\nscale = \"phrygian\"\nbars = [[\"\", \"\", \"\", \"\"]]\n")
+	a := newApp(t, 100, 30)
+	for _, l := range []string{"load sound " + voices, "load pattern " + songs} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.seed()
+	if !a.s.voices.has("mine") || a.s.sounds.src != voices || !a.s.songs.has("tune") || a.s.pats.src != songs {
+		t.Errorf("seeded over: voices %v of %q, songs %v of %q", a.s.voices.order, a.s.sounds.src, a.s.songs.order, a.s.pats.src)
+	}
+	b := newApp(t, 100, 30)
+	b.s.files.music = filepath.Join(dir, "broken.toml") // as adoptOverrides leaves one it refused
+	b.seed()
+	b.render()
+	if !b.s.pats.has("bass_rolling") || !strings.Contains(rowOf(b, saidRow), "error: "+b.s.files.music[:20]) {
+		t.Errorf("an override that does not load:\n%s", screenOf(b))
+	}
+}
+
+// TestAValueTypedInAFieldIsWhole: a '#', quotes and blanks in a row typed in a field
+// are its value's, and enter on a value as it stands leaves it.
+func TestAValueTypedInAFieldIsWhole(t *testing.T) {
+	a := newApp(t, 100, 30)
+	if err := Execute(a.s, "new pattern p"); err != nil {
+		t.Fatal(err)
+	}
+	const val = `take #2, the "good"  one`
+	desc := func() string { d, _ := a.s.pats.get("p"); return d.Desc }
+	a.cursorTo("p")
+	for range 2 {
+		typeIn(a, "f")
+		for i := range a.nodes {
+			if a.nodes[i].Key == "p.desc" {
+				a.tree.Cursor = i
+			}
+		}
+		press(a, terminal.KeyEnter, 0)
+		if a.editPath != "p.desc" {
+			t.Fatalf("enter on desc edits %q", a.editPath)
+		}
+		if desc() == "" {
+			typeIn(a, val)
+		}
+		press(a, terminal.KeyEnter, 0)
+		press(a, terminal.KeyEscape, 0)
+		if desc() != val {
+			t.Fatalf("desc is %q, want %q:\n%s", desc(), val, logOf(a))
+		}
+	}
+}
+
+// TestATakeOutlivesWhatIsPressedOverIt: over a take being recorded undo and a change
+// of length wait for it, ^Q asks, ^S and tab write it first, a pattern cut short
+// under it loses the notes past its end alone, and a pattern with no track left for
+// one records none.
+func TestATakeOutlivesWhatIsPressedOverIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	inFolder(t, a)
+	if err := Execute(a.s, "new pattern p"); err != nil {
+		t.Fatal(err)
+	}
+	take := func() {
+		a.openEditor("p", focusKeys)
+		a.keys.rec, a.keys.take = true, []takeNote{{pos: 0, midi: 52, dur: 2, vel: 0.8}, {pos: 12, midi: 55, dur: 2, vel: 0.8}}
+		for i := range a.keys.take {
+			a.keys.take[i].instr = audio.InstrPiano
+		}
+		a.render()
+	}
+	tracks := func() int { d, _ := a.s.pats.get("p"); return len(d.Track) }
+	take()
+	press(a, terminal.KeyCtrlZ, 0)
+	typeIn(a, `\`)
+	if !a.s.pats.has("p") || !a.keys.rec || len(a.keys.take) != 2 || strings.Contains(screenOf(a), "^Z undo") {
+		t.Fatalf("^Z and \\ over a take:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlS, 0)
+	press(a, terminal.KeyEscape, 0)
+	if a.keys.rec || tracks() != 2 {
+		t.Errorf("^S left the take unwritten, %d tracks:\n%s", tracks(), logOf(a))
+	}
+	a.exec("save pattern")
+	take()
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "2 notes of a take not written: ^Q again quits without them") {
+		t.Errorf("^Q over a take: quit %v\n%s", a.quit, screenOf(a))
+	}
+	press(a, terminal.KeyTab, 0)
+	if a.keys.rec || tracks() != 3 {
+		t.Errorf("tab left the take unwritten, %d tracks", tracks())
+	}
+	press(a, terminal.KeyTab, 0)
+	take()
+	line(a, "set p.steps 8")
+	press(a, terminal.KeyEnter, 0)
+	if d, _ := a.s.pats.get("p"); len(d.Track) != 4 || len(d.Track[3].Event) != 1 || !strings.Contains(logOf(a), "1 note past p's end left out") {
+		t.Errorf("a take over a pattern cut short: %d tracks\n%s", tracks(), logOf(a))
+	}
+	for tracks() < audio.MaxPatternTracks {
+		if err := Execute(a.s, "mix p.track.0 p"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	press(a, terminal.KeyEnter, 0)
+	if a.keys.rec || !strings.Contains(logOf(a), "p holds 32 tracks, the most a pattern does") {
+		t.Errorf("a take with no track to go to: recording %v", a.keys.rec)
+	}
+}
+
+// TestATakesNotesAreOnesItsPatternHolds: a note outside the octaves a step holds in
+// the key sounds and joins no take, and one that starts the transport joins it.
+func TestATakesNotesAreOnesItsPatternHolds(t *testing.T) {
+	a := newApp(t, 100, 30)
+	for _, l := range []string{"new pattern p", "key 60 major"} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.openEditor("p", focusKeys)
+	press(a, terminal.KeyEnter, 0)
+	waitFor(t, a.s.eng.IsMusicPlaying, "the take never started the transport")
+	a.exec("music stop")
+	waitFor(t, func() bool { return !a.s.eng.IsMusicPlaying() }, "the transport never stopped")
+	typeIn(a, "z")
+	if len(a.keys.take) != 1 || strings.Contains(logOf(a), "nothing to record against") {
+		t.Errorf("the note that starts the transport: %d in the take\n%s", len(a.keys.take), logOf(a))
+	}
+	a.keys.oct = 0
+	typeIn(a, "z")
+	if len(a.keys.take) != 1 || !strings.Contains(logOf(a), "C0 is not in the take: a step holds octaves -2 to 8 of C4 major") {
+		t.Errorf("a note no step holds: %d in the take\n%s", len(a.keys.take), logOf(a))
+	}
+}
+
+// TestTheMixGoesByWhatItIsAsked: a pattern put in while the transport runs is in the
+// mix at once, and says it waits for its bar line; one key takes it out before it
+// sounds, moves it to another slot with no gap or a second copy, and taking out the
+// one that sounds stops nothing that waits; and one no slot takes leaves the mix be.
+func TestTheMixGoesByWhatItIsAsked(t *testing.T) {
+	a := newApp(t, 100, 30)
+	for _, l := range []string{"builtin pattern", "bpm 40"} { // a bar of six seconds
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := func(n string) { a.cursorTo(n); a.render() }
+	asked := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, id := range a.s.slots {
+			got = append(got, patName(id))
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("the slots are asked %v, want %v:\n%s", got, want, logOf(a))
+		}
+	}
+	on("beat_basic")
+	press(a, terminal.KeyEnter, 0)
+	waitFor(t, func() bool {
+		press(a, terminal.KeyNone, 0)
+		return a.sig.running && patName(a.sig.slots[0]) == "beat_basic"
+	}, "the beat never started")
+	on("bass_rolling")
+	press(a, terminal.KeyEnter, 0)
+	asked("beat_basic", "-", "-", "bass_rolling")
+	lacks(t, a, "a bass that waits", "enter takes bass_rolling out of the mix, where it waits for its slot's bar line", "then bass_rolling, from its bar line")
+	on("beat_basic")
+	press(a, terminal.KeyEnter, 0)
+	asked("-", "-", "-", "bass_rolling")
+	if !a.s.eng.IsMusicPlaying() || strings.Contains(logOf(a), "every slot clear") {
+		t.Fatalf("taking the beat out stopped the bass that waits:\n%s", logOf(a))
+	}
+	on("bass_rolling")
+	typeIn(a, "12")
+	asked("-", "-", "bass_rolling", "-")
+	press(a, terminal.KeyEnter, 0)
+	asked("-", "-", "-", "-")
+	if !strings.Contains(logOf(a), "every slot clear") {
+		t.Errorf("the last pattern out left the transport running:\n%s", logOf(a))
+	}
+	for _, l := range []string{"new pattern broken", "set broken.track.0.event.0.vel 9"} {
+		if err := Execute(a.s, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on("broken")
+	press(a, terminal.KeyEnter, 0)
+	if asked("-", "-", "-", "-"); !strings.Contains(rowOf(a, saidRow), "error: ") {
+		t.Errorf("a pattern no slot takes:\n%s", screenOf(a))
+	}
+}
+
+// TestWhatIsGoneFromTheListIsGoneFromTheMix: a pattern deleted, and one an undo
+// takes back, go out of the slot they play in.
+func TestWhatIsGoneFromTheListIsGoneFromTheMix(t *testing.T) {
+	a := newApp(t, 100, 30)
+	if err := Execute(a.s, "builtin pattern"); err != nil {
+		t.Fatal(err)
+	}
+	typeIn(a, "n")
+	press(a, terminal.KeyEnter, 0)
+	if a.slotOf("new_1") < 0 {
+		t.Fatalf("n put new_1 in no slot:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if a.s.pats.has("new_1") || a.slotOf("new_1") >= 0 {
+		t.Errorf("^Z took new_1 from the list %v and left it in slot %d", !a.s.pats.has("new_1"), a.slotOf("new_1"))
+	}
+	a.cursorTo("beat_basic")
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if a.s.pats.has("beat_basic") || a.slotOf("beat_basic") >= 0 {
+		t.Errorf("del del took beat_basic from the list %v and left it in slot %d", !a.s.pats.has("beat_basic"), a.slotOf("beat_basic"))
+	}
+}
+
+// TestUndoMarksWhatTheRegistryHoldsOtherwise: an edit that applied what it wrote,
+// once undone, leaves its entries marked unapplied, so that the next play or export
+// takes the document's and not the one taken back.
+func TestUndoMarksWhatTheRegistryHoldsOtherwise(t *testing.T) {
+	a := newApp(t, 100, 30)
+	if err := Execute(a.s, "builtin pattern"); err != nil {
+		t.Fatal(err)
+	}
+	slab := filepath.Join(t.TempDir(), "edit.slab")
+	writeFile(t, slab, "set beat_basic.track.0.event.0.vel 0.1\napply beat_basic\n")
+	a.exec("run " + slab)
+	settle(t, a)
+	press(a, terminal.KeyCtrlZ, 0)
+	if d, _ := a.s.pats.get("beat_basic"); d.Track[0].Event[0].Vel == 0.1 || !a.s.pats.isDirty("beat_basic") {
+		t.Errorf("undone, beat_basic at %v is marked unapplied %v", d.Track[0].Event[0].Vel, a.s.pats.isDirty("beat_basic"))
+	}
+}
+
+// TestNoExportWritesOverARecording: x refuses the recording a rip or a song was
+// ripped from, the line open again, and offers a score's export another name than
+// the score's own.
+func TestNoExportWritesOverARecording(t *testing.T) {
+	dir := t.TempDir()
+	wav, mid := filepath.Join(dir, "take.wav"), filepath.Join(dir, "tune.mid")
+	writeWAV(t, wav, thumpLoop())
+	scoreFile(t, mid)
+	a := newApp(t, 100, 30)
+	was := fileText(t, wav)
+	a.s.songs.put(&audio.SongDef{Name: "take", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"beat_basic", "", "", ""}}}, true)
+	a.s.rips["take"] = &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: wav, compress: true}
+	a.openRip("take")
+	typeIn(a, "x")
+	retype(a, wav)
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEnter, 0)
+	if a.mode != modePrompt || fileText(t, wav) != was || !strings.Contains(rowOf(a, saidRow), "error: take.wav is what take was ripped from") {
+		t.Errorf("x over the recording, mode %d:\n%s", a.mode, screenOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	a.s.rips["tune"] = &ripped{rip: synthRip(2, []string{"melody"}), file: mid}
+	a.openRip("tune")
+	typeIn(a, "x")
+	if got := a.editField.Value(); got != filepath.Join(dir, "tune_notes.mid") {
+		t.Errorf("a score's export is offered %q", got)
+	}
+}
+
+// TestADocumentIsUnsavedWhileItsFileHoldsAnother: the voices a rip registers, an entry
+// reverted after a save, voices seeded into a document of a file and a score loaded
+// in the patterns' place count as unsaved, though no edit marked them, and ^S writes
+// them; an edit undone leaves nothing to save.
+func TestADocumentIsUnsavedWhileItsFileHoldsAnother(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	a.seed()
+	mid := filepath.Join(dir, "tune.mid")
+	scoreFile(t, mid)
+	unsaved := func(when, want string) {
+		t.Helper()
+		if got := strings.Join(a.unsaved(), " and "); got != want {
+			t.Errorf("%s: unsaved %q, want %q", when, got, want)
+		}
+	}
+	unsaved("seeded", "")
+	ripIn(t, a, mid, "tune")
+	unsaved("a rip that registers voices", "patterns and sounds")
+	press(a, terminal.KeyCtrlS, 0)
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEnter, 0)
+	if text := fileText(t, a.s.files.soundsTarget); !strings.Contains(text, `name = "tune_melody_voice"`) {
+		t.Errorf("^S wrote no voice of the rip's:\n%s", logOf(a))
+	}
+	unsaved("^S", "")
+	a.exec("set beat_basic.steps 32")
+	unsaved("an edit", "patterns")
+	a.exec("undo")
+	unsaved("the edit undone", "")
+	a.exec("set beat_basic.steps 32")
+	a.exec("save pattern")
+	a.exec("revert beat_basic")
+	unsaved("an entry reverted after a save", "patterns")
+	a.exec("save pattern")
+	a.exec("del tune_melody_voice")
+	a.exec("save sound")
+	unsaved("a voice deleted and saved", "")
+	a.exec("builtin voice")
+	unsaved("voices seeded into a file's document", "sounds")
+	a.exec("save sound")
+	a.exec("load " + mid)
+	unsaved("a score in the patterns' place", "patterns")
+}
+
+// TestTheVoiceInHandIsMarkedAndInView: the keyboard's row of voices marks the one in
+// hand by more than its color and shows it, and the velocity, however many there are.
+func TestTheVoiceInHandIsMarkedAndInView(t *testing.T) {
+	a := newApp(t, 60, 16)
+	if err := Execute(a.s, "new pattern p"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 8 {
+		n := fmt.Sprintf("evening_song_%d_voice", i)
+		for _, l := range []string{"new voice " + n, "apply " + n} {
+			if err := Execute(a.s, l); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	a.openEditor("p", focusKeys)
+	a.render()
+	for range len(audio.TonalInstruments()) {
+		if row, want := rowOf(a, 2), "›"+audio.InstrumentName(a.keys.instr); !strings.Contains(row, want) || !strings.Contains(row, "0.80") {
+			t.Errorf("the voices' row lacks %q or the velocity: %q", want, row)
+		}
+		press(a, terminal.KeyDown, 0)
+	}
+}

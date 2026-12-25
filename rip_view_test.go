@@ -395,9 +395,10 @@ func TestARipNameIsRefusedOnItsLineWithTheNextFreeOffered(t *testing.T) {
 }
 
 // TestNothingIsWrittenOverUnasked: x asks before it writes the song over a file,
-// and esc keeps the file; a rip again over a pattern edited since the rip asks
-// enter once more on the line, and a correction says so and waits for the same
-// key again, before either rips over the edit.
+// and esc keeps the file and goes back to the line its name was typed on; a rip
+// again over a pattern edited since the rip asks enter once more, and a
+// correction says so and waits for the same key again, before either rips over
+// the edit.
 func TestNothingIsWrittenOverUnasked(t *testing.T) {
 	dir := t.TempDir()
 	a := newApp(t, 100, 30)
@@ -417,14 +418,12 @@ func TestNothingIsWrittenOverUnasked(t *testing.T) {
 		t.Fatalf("x asked nothing, or offered %q", a.editField.Value())
 	}
 	press(a, terminal.KeyEnter, 0)
-	if a.mode != modePrompt || a.promptLabel != "loop.mid is there: enter writes over it, esc keeps it: " {
-		t.Fatalf("x over a file asked %q", a.promptLabel)
-	}
+	lacks(t, a, "x over a file", "loop.mid is there · enter writes over it · esc keeps it")
+	press(a, terminal.KeyRune, 'z') // no key but enter answers yes, and nothing is typed on it
 	press(a, terminal.KeyEscape, 0)
-	if data, _ := os.ReadFile(mid); string(data) != "mine" || a.busy != "" {
-		t.Fatalf("esc wrote over the file: %q", data)
+	if data, _ := os.ReadFile(mid); string(data) != "mine" || a.busy != "" || a.mode != modePrompt || a.editField.Value() != mid {
+		t.Fatalf("esc wrote over the file, or left no line to change its name on: %q, %q", data, a.editField.Value())
 	}
-	press(a, terminal.KeyRune, 'x')
 	press(a, terminal.KeyEnter, 0)
 	press(a, terminal.KeyEnter, 0)
 	settle(t, a)
@@ -437,14 +436,15 @@ func TestNothingIsWrittenOverUnasked(t *testing.T) {
 	sparseWAV(t, wav, 44100, 1, 5)
 	press(a, terminal.KeyRune, '0')
 	press(a, terminal.KeyEnter, 0)
-	if a.busy != "" || a.promptLabel != "loop_beat_1 was edited since the rip: enter rips over the edits, esc keeps them: " {
-		t.Fatalf("0 and enter over an edit: busy %q, asked %q", a.busy, a.promptLabel)
+	if lacks(t, a, "0 and enter over an edit", "loop_beat_1 was edited since the rip · enter rips over the edits · esc keeps them"); a.busy != "" {
+		t.Fatalf("0 and enter over an edit ran %q", a.busy)
 	}
+	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyEscape, 0)
 	os.Remove(wav)
 	press(a, terminal.KeyRune, '6')
-	if a.busy != "" || !strings.HasSuffix(logOf(a), "loop_beat_1 was edited since loop was ripped: 6 again rips over the edits") {
-		t.Fatalf("6 over an edit: busy %q, said:\n%s", a.busy, logOf(a))
+	if lacks(t, a, "6 over an edit", "6 again rips over the edits · loop_beat_1 was edited since the rip"); a.busy != "" {
+		t.Fatalf("6 over an edit ran %q", a.busy)
 	}
 	press(a, terminal.KeyRune, '6')
 	if a.busy != "rip "+wav+" loop nodrums again" {
@@ -565,7 +565,8 @@ func TestACorrectionKeepsTheRipUntilTheNewOneStands(t *testing.T) {
 
 // TestACorrectionOutOfRangeIsRefusedAndTheRipStands: half or double a tempo past
 // rip's range, or a tempo, meter or lead rule asked for that rip would refuse,
-// is refused in rip's words before anything runs, the rip as it was.
+// is refused in rip's words before anything runs, the rip as it was and the line
+// open again on what was typed.
 func TestACorrectionOutOfRangeIsRefusedAndTheRipStands(t *testing.T) {
 	a := newApp(t, 100, 30)
 	was := &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: "loop.wav"}
@@ -596,6 +597,12 @@ func TestACorrectionOutOfRangeIsRefusedAndTheRipStands(t *testing.T) {
 		}
 		if a.busy != "" || a.s.rips["loop"] != was || !strings.HasSuffix(logOf(a), c.said) {
 			t.Errorf("%c %q: busy %q, said:\n%s", c.key, c.v, a.busy, logOf(a))
+		}
+		if c.v != "" {
+			if a.mode != modePrompt || a.editField.Value() != c.v {
+				t.Errorf("%c %q refused left no line to mend it on", c.key, c.v)
+			}
+			press(a, terminal.KeyEscape, 0)
 		}
 	}
 }
@@ -974,7 +981,7 @@ func TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace(t *testing.T) {
 		t.Fatalf("0 after a restart asked %q on %q", b.promptLabel, b.editField.Value())
 	}
 	press(b, terminal.KeyEnter, 0)
-	if b.busy != "" || b.promptLabel != "loop's patterns are of no rip of this session: enter rips in their place, esc keeps them: " {
+	if b.busy != "" || !strings.Contains(rowOf(b, lineRow), "loop's patterns are of no rip of this session · enter rips in their place · esc keeps them") {
 		t.Fatalf("enter over an earlier session's patterns: busy %q, asked %q", b.busy, b.promptLabel)
 	}
 	press(b, terminal.KeyEnter, 0)

@@ -495,8 +495,11 @@ func (a *tuiApp) renderTooSmall(r tui.Region) {
 	}
 	add(fmt.Sprintf("stapes needs a terminal of at least %d×%d", minW, minH), a.theme.Warning)
 	add(fmt.Sprintf("this one is %d×%d", a.w, a.h), a.theme.Fg)
-	if a.quitArmed {
-		add("unsaved changes: ^Q again discards them", a.theme.Warning)
+	if a.busy != "" {
+		add(a.busyArgs[0]+" runs on meanwhile", a.theme.Fg)
+	}
+	if q := a.question(); q != "" {
+		add(q, a.theme.Warning)
 	} else {
 		add("enlarge it to go on, or ^Q to quit", a.theme.HintFg)
 	}
@@ -590,14 +593,7 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 		x += tui.RuneLen(tab)
 	}
 	rest := r.Sub(0, 1, r.W, r.H-1)
-	var docs []string
-	if a.s.patsModified() {
-		docs = append(docs, "patterns")
-	}
-	if a.s.soundsModified() {
-		docs = append(docs, "sounds")
-	}
-	if len(docs) > 0 {
+	if docs := a.unsaved(); len(docs) > 0 {
 		var last tui.Region
 		last, rest = tui.Dock(rest, tui.SideBottom, 1)
 		last.Text(1, 0, tui.Truncate("● unsaved "+strings.Join(docs, " and ")+" · ^S saves", last.W-2), th.Warning, th.Bg, terminal.AttrNone)
@@ -739,12 +735,10 @@ func (a *tuiApp) listItem(row listRow, nameW int, cols []column) tui.ListItem {
 		if dirty {
 			it.Icon, it.IconStyle = '*', tui.Style{Fg: th.Warning}
 		}
-		if id := audio.PatternIDByName(n); id != audio.PatternSilence {
-			if si := a.slotOf(id); si >= 0 {
-				it.Icon, it.IconStyle = rune('0'+si), tui.Style{Fg: th.Selected}
-				if dirty {
-					it.IconStyle.Fg = th.Warning
-				}
+		if si := a.slotOf(n); si >= 0 {
+			it.Icon, it.IconStyle = rune('0'+si), tui.Style{Fg: th.Selected}
+			if dirty {
+				it.IconStyle.Fg = th.Warning
 			}
 		}
 	}
@@ -897,9 +891,17 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 		if g.muted[row.slot] {
 			muted = " · muted"
 		}
+		waits := ""
+		if next := g.asked[row.slot]; a.waits(row.slot) {
+			waits = " · then " + patName(next) + ", from its bar line"
+			if next == audio.PatternSilence {
+				waits = " · out from its bar line"
+			}
+		}
 		if pat == nil || pat.Steps <= 0 {
 			put("-", th.Unselected, terminal.AttrNone)
 			put(muted, th.Warning, terminal.AttrBold)
+			put(waits, th.HintFg, terminal.AttrNone)
 			return
 		}
 		var tiers []string
@@ -919,7 +921,7 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 		}
 		put(tui.Truncate(pat.Name, r.W-x-tui.RuneLen(muted)), th.Fg, terminal.AttrNone)
 		put(muted, th.Warning, terminal.AttrBold)
-		put(info, th.HintFg, terminal.AttrNone)
+		put(waits+info, th.HintFg, terminal.AttrNone)
 		return
 	}
 	if pat == nil || pat.Steps <= 0 || row.trk >= len(pat.Tracks) {
@@ -997,8 +999,17 @@ func (a *tuiApp) renderConsole(r tui.Region) {
 	}
 }
 
-// renderMessage is the log's last line, on the frame's row for it
+// renderMessage is the frame's row for what was said: a question a second press of
+// its key answers, for as long as it is asked, else what a prompt takes, else the
+// log's last line
 func (a *tuiApp) renderMessage(r tui.Region) {
+	if q := a.question(); q != "" {
+		r.Text(1, 0, fitParts(q, r.W-2), a.theme.Warning, a.theme.Bg, terminal.AttrBold)
+		return
+	}
+	if a.mode == modeCommand {
+		return // the log itself is over the command line
+	}
 	if a.mode == modePrompt && a.promptHint != "" {
 		r.Text(1, 0, fitParts(a.promptHint, r.W-2), a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		return
@@ -1031,7 +1042,7 @@ const (
 // long it has run and the keys that work meanwhile
 func (a *tuiApp) drawBusy(w, h int) {
 	th := &a.theme
-	kept := len(a.busyFrame) == len(a.cells) // a screen that changed size is laid out again at the end
+	kept := a.busyW == w && len(a.busyFrame) == len(a.cells) // a screen that changed size is laid out again at the end
 	if kept {
 		copy(a.cells, a.busyFrame)
 	} else {
@@ -1049,10 +1060,10 @@ func (a *tuiApp) drawBusy(w, h int) {
 	if !kept {
 		header.Fill(th.HeaderBg)
 		header.Text(1, 0, "stapes", th.HeaderFg, th.HeaderBg, terminal.AttrBold)
-		say := "the screen is laid out for its new size when " + splitArgs(a.busy)[0] + " ends"
-		body.Text(1, 1, tui.Truncate(say, max(body.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
+		say := "the screen is laid out for its new size when " + a.busyArgs[0] + " ends"
+		body.Text(1, 0, tui.Truncate(say, max(body.W-2, 0)), th.HintFg, th.Bg, terminal.AttrNone)
 	}
-	if ls := a.liveShown(); ls != nil && kept && a.mode != modeCommand { // under the row of rips, which stays
+	if ls := a.liveShown(); ls != nil && a.mode != modeCommand { // under the row of rips, which stays
 		stack := body.Sub(0, 1, body.W, body.H-1)
 		stack.Fill(th.Bg)
 		a.renderRipLive(stack, ls)
@@ -1070,8 +1081,10 @@ func (a *tuiApp) drawBusy(w, h int) {
 // and a mark turning each tick, or Esc's question, and the keys
 func (a *tuiApp) renderBusyFoot(r tui.Region) {
 	th := &a.theme
-	verb := splitArgs(a.busy)[0]
-	if a.mode != modeCommand {
+	verb := a.busyArgs[0]
+	if q := a.question(); q != "" {
+		r.Text(1, 0, fitParts(q, r.W-2), th.Warning, th.Bg, terminal.AttrBold)
+	} else if a.mode != modeCommand {
 		if t := a.log.tail(1); len(t) > 0 {
 			r.Text(1, 0, tui.Truncate(t[0], r.W-2), a.logFg(t[0]), th.Bg, terminal.AttrNone)
 		}
@@ -1105,7 +1118,7 @@ func (a *tuiApp) busyBar(verb string) (keys, exits []keyHelp) {
 	switch {
 	case a.stopAsk:
 		return []keyHelp{{"enter", "stop " + verb}}, append([]keyHelp{{"esc", "let it run"}}, quit...)
-	case a.stopSent || !stopVerbs[verb]:
+	case a.stopSent || !canStop(a.busyArgs):
 		return []keyHelp{log}, quit
 	}
 	stop := keyHelp{"esc", "stop " + verb}
@@ -1166,9 +1179,7 @@ const footH = 4
 // place of the one that says what Enter does.
 func (a *tuiApp) renderFoot(r tui.Region) {
 	th := &a.theme
-	if a.mode != modeCommand { // the log itself is over the command line
-		a.renderMessage(r.Sub(0, 0, r.W, 1))
-	}
+	a.renderMessage(r.Sub(0, 0, r.W, 1))
 	line := r.Sub(0, 1, r.W, 1)
 	switch a.mode {
 	case modeCommand:
@@ -1177,7 +1188,11 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 		pre := tui.Truncate(a.editPath, r.W/2) + " = "
 		line.TextField(a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Theme: th.widgets()})
 	case modePrompt:
-		line.TextField(a.editField, tui.TextFieldOpts{Prefix: a.promptLabel, Focused: true, Theme: th.widgets()})
+		label := tui.TruncateMiddle(a.promptLabel, r.W/2) // the rest is the field's, whatever a name's length
+		line.TextField(a.editField, tui.TextFieldOpts{Prefix: label, Focused: true, Theme: th.widgets()})
+	case modeAsk:
+		line.Fill(th.FocusBg)
+		line.Text(1, 0, fitParts(a.asks, line.W-2), th.Warning, th.FocusBg, terminal.AttrBold)
 	default:
 		line.Fill(th.FocusBg)
 		s, fg := a.enterLine()
@@ -1285,14 +1300,17 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		keys, back, out = []keyHelp{{"enter", "run"}, {"↑↓", "earlier lines"}, {"PgUp/PgDn", "the log"}}, "close", out[2:]
 	case a.mode == modeEdit:
 		keys, back, out = []keyHelp{{"enter", "set"}}, "leave it", out[2:]
-	case a.mode == modePrompt:
+	case a.mode == modePrompt, a.mode == modeAsk:
 		keys, back, out = []keyHelp{{"enter", "go on"}}, "leave it", out[2:]
 	case a.inFiles():
 		keys = filesBar
 	case a.view == viewRip:
 		if keys = a.ripBar(); a.ripOpen {
 			back = "rips"
-			if a.rv.open && a.s.rips[a.rv.name] != nil {
+			switch rp := a.s.rips[a.rv.name]; {
+			case rp != nil && a.rv.tap != nil:
+				back = "drop"
+			case rp != nil && a.rv.open:
 				back = "rows"
 			}
 		}
@@ -1357,22 +1375,33 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 		if a.songOpen[n] {
 			fold = "folds its patterns away"
 		}
-		return fmt.Sprintf("enter %s · space plays %s, taking the slots · song of %s", fold, n, plural(len(d.Bars), "bar")), th.Fg
+		hear := "space plays " + n + ", taking the slots"
+		if a.s.song != nil && a.s.song.name == n {
+			hear = "space stops " + n
+		}
+		return fmt.Sprintf("enter %s · %s · song of %s", fold, hear, plural(len(d.Bars), "bar")), th.Fg
 	case a.kind == kindSound:
 		return "enter moves into the fields of " + n + " · space plays it", th.Fg
 	case a.kind == kindVoice:
 		return "enter moves into the fields of " + n + " · space plays middle C on it", th.Fg
 	}
+	hear := " · space hears it alone"
+	if al := a.s.alone; al != nil && al.name == n {
+		hear = " · space stops it"
+	}
 	slot := a.homeSlot(n)
-	id := audio.PatternIDByName(n)
-	if id != audio.PatternSilence && a.slotOf(id) >= 0 {
-		return "enter takes " + n + " out of the mix · space hears it alone", th.Fg
+	switch {
+	case a.slotOf(n) < 0:
+	case a.waits(slot):
+		return "enter takes " + n + " out of the mix, where it waits for its slot's bar line" + hear, th.Fg
+	default:
+		return "enter takes " + n + " out of the mix" + hear, th.Fg
 	}
 	s := fmt.Sprintf("enter puts %s in the mix, slot %d", n, slot)
-	if held := a.s.eng.SlotPattern(slot); held != audio.PatternSilence {
+	if held := a.s.slots[slot]; held != audio.PatternSilence {
 		s += ", in place of " + patName(held)
 	}
-	return s + " · space hears it alone", th.Fg
+	return s + hear, th.Fg
 }
 
 // renderHelp lays the key reference of where the keys are, then the keys that

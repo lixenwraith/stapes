@@ -23,6 +23,7 @@ type fileRow struct {
 	name  string
 	dir   bool
 	up    bool
+	odd   bool // no regular file: a pipe or a device, whose opening may wait for good
 	size  int64
 	mtime time.Time
 }
@@ -63,7 +64,7 @@ func (b *fileBrowser) load(dir string) {
 		if !fi.IsDir() && strings.HasPrefix(de.Name(), ".") {
 			continue
 		}
-		rows = append(rows, fileRow{name: de.Name(), dir: fi.IsDir(), size: fi.Size(), mtime: fi.ModTime()})
+		rows = append(rows, fileRow{name: de.Name(), dir: fi.IsDir(), odd: !fi.IsDir() && !fi.Mode().IsRegular(), size: fi.Size(), mtime: fi.ModTime()})
 	}
 	slices.SortFunc(rows, func(x, y fileRow) int {
 		if x.dir != y.dir {
@@ -163,6 +164,10 @@ func (a *tuiApp) filesEnter(merge bool) {
 		a.files.load(path)
 		return
 	}
+	if row.odd {
+		fmt.Fprintln(a.log, a.filesLine())
+		return
+	}
 	switch strings.ToLower(filepath.Ext(row.name)) {
 	case ".wav":
 		if merge {
@@ -182,19 +187,29 @@ func (a *tuiApp) filesEnter(merge bool) {
 			fmt.Fprintf(a.log, "%s: %v\n", row.name, err)
 			return
 		}
-		verb := "load"
-		if merge {
-			verb = "merge"
+		read := func(verb string) {
+			if a.exec(verb+" "+kind+" "+quotePath(path)) != nil {
+				return
+			}
+			a.files.open = false
+			a.kind = kindPattern
+			if kind == "sound" {
+				a.kind = kindSound
+			}
+			a.listCursor[a.kind] = 0
 		}
-		if a.exec(verb+" "+kind+" "+quotePath(path)) != nil {
-			return
-		}
-		a.files.open = false
-		a.kind = kindPattern
+		lost := a.s.patsModified()
 		if kind == "sound" {
-			a.kind = kindSound
+			lost = a.s.soundsModified()
 		}
-		a.listCursor[a.kind] = 0
+		switch {
+		case merge:
+			read("merge")
+		case lost: // the load's document is no longer theirs, and a quit after it asks nothing
+			a.ask("unsaved "+kind+"s give way to "+row.name+" · enter loads it · esc keeps them, ^S saves", func() { read("load") }, nil)
+		default:
+			read("load")
+		}
 	case ".slab":
 		if a.exec("run "+quotePath(path)) == nil { // runs behind the screen; its loads land in the list
 			a.files.open = false
@@ -233,11 +248,33 @@ func (a *tuiApp) promptSaveHere(kind string) {
 		name = filepath.Base(src)
 	}
 	dir := a.files.dir
-	a.openPrompt("save "+kind+" -> "+filepath.Base(dir)+string(filepath.Separator), name, func(name string) {
-		if a.exec("save "+kind+" "+quotePath(filepath.Join(dir, name))) == nil {
-			a.files.load(dir)
-		}
+	a.askInvalid(kind, func() {
+		a.promptSavePath("save "+kind+" -> "+filepath.Base(dir)+string(filepath.Separator), dir, name, src, docEnds, func(file string) {
+			if a.exec("save "+kind+" "+quotePath(file)) == nil {
+				a.files.load(dir)
+			}
+		})
 	})
+}
+
+// homePath is a path typed on a line with the ~ it opens with read as a shell reads
+// it, the home of whoever types; a command line's own ~ is a name like any other
+func homePath(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~"+string(filepath.Separator)) {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, p[1:])
+		}
+	}
+	return p
+}
+
+// quoteValue puts a value typed in a field in quotes where set would lose part of
+// it: a '#' opens a comment, a quote goes and blanks in a row are one
+func quoteValue(v string) string {
+	if strings.ContainsAny(v, "#\"\t") || strings.Contains(v, "  ") {
+		return quotePath(v)
+	}
+	return v
 }
 
 // quotePath puts a path in quotes where the command line would read it
@@ -264,6 +301,8 @@ func (a *tuiApp) filesLine() string {
 		return "enter goes up a directory"
 	case row.dir:
 		return "enter opens " + row.name + "/"
+	case row.odd:
+		return row.name + " is no regular file: a pipe or a device"
 	case ext == ".wav":
 		return "enter rips " + row.name + ", its name and words asked for first"
 	case ext == ".mid" || ext == ".midi":

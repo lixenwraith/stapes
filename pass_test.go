@@ -224,7 +224,7 @@ func TestYNamesThePlayerOfBarsInDoubt(t *testing.T) {
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyUp, 0)
 	press(a, terminal.KeyRune, 'y')
-	lacks(t, a, "y", "who plays the notes of no sure player in bars 2 to 3, piano or strings:")
+	lacks(t, a, "y", "who plays bars 2 to 3:", "piano or strings · the notes there of no sure player go to it")
 	typeIn(a, "strings")
 	press(a, terminal.KeyEnter, 0)
 	settle(t, a)

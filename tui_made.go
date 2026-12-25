@@ -295,7 +295,8 @@ func set[T any](m map[string]map[string]T, k, sum string, v T) {
 }
 
 // voicesStepped is whether undo or redo stepped just now over a change to a rip's voices
-// themselves, as a fit or a hand makes, and not over another sounds' document
+// themselves, as a fit or a hand makes, and not over another sounds' document, or over a
+// change of the rip, which comes back as it stood
 func (s *Session) voicesStepped(f []string, name string) bool {
 	edits := s.hist.redos // where undo puts what it takes back
 	switch f[0] {
@@ -306,12 +307,20 @@ func (s *Session) voicesStepped(f []string, name string) bool {
 		return false
 	}
 	n, _ := editCount(f[0], f[1:])
-	return slices.ContainsFunc(edits[max(0, len(edits)-n):], func(e edit) bool {
-		return slices.ContainsFunc(e.docs, func(u undoer) bool {
-			d, voices := u.(*docEdit[*audio.VoiceDef])
-			return voices && !d.srcSet && slices.ContainsFunc(d.names, func(v string) bool { return slices.Contains(ripVoices(name), v) })
-		})
-	})
+	stepped := false
+	for _, e := range edits[max(0, len(edits)-n):] {
+		for _, u := range e.docs {
+			switch d := u.(type) {
+			case *ripsEdit:
+				if _, changed := d.was[name]; changed {
+					return false
+				}
+			case *docEdit[*audio.VoiceDef]:
+				stepped = stepped || !d.srcSet && slices.ContainsFunc(d.names, func(v string) bool { return slices.Contains(ripVoices(name), v) })
+			}
+		}
+	}
+	return stepped
 }
 
 // noteVoices keeps how each rip stands with the voices of its name now in the document,

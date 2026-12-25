@@ -2719,6 +2719,17 @@ func TestAFitStandsWhicheverSoundsAreInHand(t *testing.T) {
 			t.Fatalf("voices %q, owed %v:\n%s", rp.voices, a.recordsOwed(), logOf(a))
 		}
 	}
+	a.exec("load sound " + other)
+	a.s.beginLine("rip") // a correction, which writes voices as heard
+	ripAgain(t, a, "take", playedRip(4, 1))
+	runs(t, a, "new voice take_melody_voice")
+	a.s.endLine()
+	a.s.closeEdit(true)
+	for range 2 {
+		if a.exec("undo"); a.s.rips["take"] != rp || rp.voices != "fitted" {
+			t.Errorf("the correction taken back: voices %q", rp.voices)
+		}
+	}
 	if press(a, terminal.KeyCtrlZ, 0); rp.voices != "" {
 		t.Errorf("the fit taken back: voices %q:\n%s", rp.voices, logOf(a))
 	}

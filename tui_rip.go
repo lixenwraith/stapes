@@ -742,11 +742,11 @@ func (a *tuiApp) openRip(name string) {
 			}
 		} else {
 			delete(a.refused, name)
-			as := "as it was left"
+			as := "is back, its undo starting here · as it was left"
 			if !a.setTransport(a.s.rips[name].rip) {
-				as = "the tempo and key stay the session's, not the rip's"
+				as = "is back · the tempo and key stay the session's · its undo starts here"
 			}
-			fmt.Fprintf(a.log, "%s is back, its undo starting here · %s\n", name, as)
+			fmt.Fprintf(a.log, "%s %s\n", name, as)
 		}
 	}
 	a.showRip(name)
@@ -1416,7 +1416,7 @@ func (a *tuiApp) promptExport() {
 	ask = func(offer string) {
 		a.openPrompt(label, offer, func(typed string) {
 			file, why := homePath(typed), ""
-			switch ext, of := strings.ToLower(filepath.Ext(file)), a.s.rippedFrom(file); {
+			switch ext, of := strings.ToLower(filepath.Ext(file)), a.rippedFrom(file); {
 			case of != "": // the one file no export may write over
 				why = fmt.Sprintf("%s is what %s was ripped from: name the export otherwise", filepath.Base(file), of)
 			case what == "notes" && !isMIDI(file):
@@ -1434,14 +1434,29 @@ func (a *tuiApp) promptExport() {
 		a.promptHint = takes
 	}
 	offer := filepath.Join(dir, name+".mid")
-	if a.s.rippedFrom(offer) != "" { // a score's own
+	if a.rippedFrom(offer) != "" { // a score's own
 		offer = filepath.Join(dir, name+"_"+what+".mid")
 	}
 	ask(offer)
 }
 
-// rippedFrom is the rip of this session, or the song, whose recording or score a
-// file is; "" for none
+// rippedFrom is the rip whose recording or score a file is, of this session or of an
+// earlier one; "" for none
+func (a *tuiApp) rippedFrom(file string) string {
+	if of := a.s.rippedFrom(file); of != "" {
+		return of
+	}
+	names, _ := a.ripSel()
+	for _, n := range names { // an earlier session's, whose record names it
+		if a.sameFile(file, a.ripRecording(n)) {
+			return n
+		}
+	}
+	return ""
+}
+
+// rippedFrom is the rip of this session, or the song of the documents, a file was
+// ripped as, "" for neither
 func (s *Session) rippedFrom(file string) string {
 	at, err := os.Stat(s.path(file))
 	if err != nil {

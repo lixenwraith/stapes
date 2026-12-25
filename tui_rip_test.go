@@ -197,7 +197,7 @@ func TestARipBroughtBackSoundsAsItWasMade(t *testing.T) {
 		}
 		b.cursorTo("take_melody_1")
 		press(b, terminal.KeyTab, 0)
-		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back, its undo starting here · as it was left", true: "take is back, its undo starting here · the tempo and key stay the session's"}[set])
+		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back, its undo starting here · as it was left", true: "take is back · the tempo and key stay the session's"}[set])
 		if at := b.s.bpm == rp.rip.BPM && b.s.root == rp.rip.Root && b.s.scale == rp.rip.Scale; at == set {
 			t.Errorf("a tempo set %v: at %d bpm, %s\n%s", set, b.s.bpm, b.s.keyName(), logOf(b))
 		}
@@ -1379,5 +1379,22 @@ func TestCAsksOverASoundOfOnesOwn(t *testing.T) {
 	settle(t, a)
 	if said, _, _ := a.log.newest(); strings.Contains(said, "stands all the same") {
 		t.Errorf("a compress refused at its words: %q", said)
+	}
+}
+
+// TestAHearStoppedLeavesSpaceWhatItHad: n stopped before it sounds leaves space on what
+// the rip was heard by last.
+func TestAHearStoppedLeavesSpaceWhatItHad(t *testing.T) {
+	a := newApp(t, 100, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.openRip("take")
+	a.rv.src = "recording"
+	hear := commands["hear"]
+	defer func() { commands["hear"] = hear }()
+	commands["hear"] = &command{hear.usage, "", hear.min, hear.max, func(*Session, []string) error { return errStopped }}
+	press(a, terminal.KeyRune, 'n')
+	settle(t, a)
+	if a.rv.src != "recording" {
+		t.Errorf("space plays %q", a.rv.src)
 	}
 }

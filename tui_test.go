@@ -1226,3 +1226,24 @@ func TestASaveWritesWhatHasAFileBeforeItAsks(t *testing.T) {
 		t.Errorf("sounds unsaved %v, patterns unsaved %v", a.s.soundsModified(), a.s.patsModified())
 	}
 }
+
+// TestAnEarlierSessionsScoreIsNotWrittenOver: the score a rip was read from on another day
+// is refused to w and to a typed write, by the record that names it, with no song.
+func TestAnEarlierSessionsScoreIsNotWrittenOver(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	score, doc := filepath.Join(dir, "tune.mid"), filepath.Join(dir, musicFile)
+	a := rooted(t, 100, 30, root)
+	runs(t, a, "builtin pattern", "write bass_rolling "+score, "rip "+score+" tune", "save pattern "+doc)
+	was := fileText(t, score)
+	b := rooted(t, 100, 30, root)
+	runs(t, b, "load pattern "+doc)
+	b.cursorTo("bass_rolling")
+	press(b, terminal.KeyRune, 'w')
+	answer(b, score)
+	if b.mode != modePrompt || !strings.Contains(rowOf(b, saidRow), "tune.mid is what tune was ripped from") {
+		t.Errorf("w: mode %d, said %q", b.mode, rowOf(b, saidRow))
+	}
+	if b.exec("write beat_basic "+score) == nil || fileText(t, score) != was {
+		t.Errorf("a typed write: the score changed %v", fileText(t, score) != was)
+	}
+}

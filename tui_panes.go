@@ -207,6 +207,8 @@ func (a *tuiApp) unnamable(row listRow) string {
 	switch {
 	case !addressable(n):
 		return fmt.Sprintf("%q takes no key: a name with a blank, a dot or a # · rename it in its file", n)
+	case !slices.Equal(splitArgs(n), []string{n}):
+		return n + " takes no key: a command's line reads the \" in it as its own · rename it in its file"
 	case n == "all" || n == "-":
 		return fmt.Sprintf("%q takes no key: to a command it is every entry, or none · rename it in its file", n)
 	case row.song:
@@ -1403,8 +1405,13 @@ func (a *tuiApp) editLine() string {
 			return fmt.Sprintf("%s holds %d tracks, as many as a pattern can: no take fits · the letters are notes until esc", d.Name, len(d.Track))
 		case a.sig.musicMuted:
 			return "the music is muted, and the notes with it: :mute none lets enter record a take · esc goes back"
+		case a.s.startErr != nil:
+			return "no audio device: a take has no mix to play to, and the letters no sound · esc goes back"
 		}
 		rec := "enter records a take into " + d.Name
+		if audio.PatternIDByName(d.Name) == audio.PatternMelodyGen {
+			return rec + ", which the sequencer writes over as it plays: n in the list makes one of your own · the letters are notes until esc"
+		}
 		if song := a.s.song; song != nil && a.sig.running {
 			rec += ", played against " + song.name
 		} else if slot := a.homeSlot(d.Name); !a.inMix(d.Name) { // where it is to play for the take

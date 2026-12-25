@@ -144,7 +144,7 @@ func (a *tuiApp) mixTakeOut(row mixRow) {
 	default:
 		n := patName(a.s.slots[row.slot])
 		if a.exec(fmt.Sprintf("slot %d -", row.slot)) == nil {
-			switch a.stopIfClear(row.slot); {
+			switch a.stopIfClear(); {
 			case now != audio.PatternSilence && patName(now) != n: // which sounded till its bar line
 				fmt.Fprintf(a.log, "%s is out of the mix, and %s, which waited for its bar line, with it\n", patName(now), n)
 			case a.s.pats.has(n):
@@ -213,6 +213,9 @@ func (a *tuiApp) mixBar() []keyHelp {
 	}
 	if (a.s.slots == [audio.MusicSlots]audio.PatternID{} || a.sig.musicMuted) && !a.sig.running {
 		drop += " space r"
+	}
+	if a.s.song != nil && a.sig.running { // which fills the slots itself
+		drop += " del"
 	}
 	if n := patName(a.mixPattern(row.slot)); n != "" && a.mixPattern(row.slot) != audio.PatternSilence && !a.s.pats.has(n) {
 		drop += " enter"

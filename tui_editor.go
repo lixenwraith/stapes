@@ -504,12 +504,18 @@ func (a *tuiApp) gridKey(ev terminal.Event, d *audio.PatternDef, r rune) {
 		}
 		b.roll = !b.roll
 		if b.roll {
-			b.pitch = a.rollStart(d)
-			lo, hi := a.pitchSpan(d)
-			b.top = hi + (a.gridRows(d)-(hi-lo+1))/2 // the notes in the middle
+			a.rollIn(d)
 		}
 	}
 	a.editClamp()
+}
+
+// rollIn turns the roll to its track's notes, those in the middle
+func (a *tuiApp) rollIn(d *audio.PatternDef) {
+	b := a.ed
+	b.pitch = a.rollStart(d)
+	lo, hi := a.pitchSpan(d)
+	b.top = hi + (a.gridRows(d)-(hi-lo+1))/2
 }
 
 // gridMix adds n tracks to the pattern through mix, which puts them last, the cursor
@@ -1067,7 +1073,11 @@ func (a *tuiApp) editRule(r tui.Region, d *audio.PatternDef) {
 		}
 		parts = append(parts, where)
 	} else {
-		parts = append(parts, "not in the mix")
+		where := "not in the mix"
+		if at := slices.Index(a.sig.slots[:], audio.PatternIDByName(d.Name)); a.sig.running && at >= 0 {
+			where = fmt.Sprintf("out of slot %d at its bar line", at)
+		}
+		parts = append(parts, where)
 	}
 	if len(d.Groups) > 0 {
 		parts = append(parts, strings.Join(d.Groups, "+"))

@@ -495,3 +495,82 @@ func TestATypedUndoIsTheKeys(t *testing.T) {
 		t.Errorf("after a load slot 0 is asked for %s", patName(b.s.slots[0]))
 	}
 }
+
+// TestWhatWaitedLeavesWhatSounds: a pattern that waits in another's place, taken back by
+// an undo or put in another slot, leaves what sounds there playing on.
+func TestWhatWaitedLeavesWhatSounds(t *testing.T) {
+	for _, undone := range []bool{true, false} {
+		a := newApp(t, 100, 30)
+		runs(t, a, "bpm 40", "new pattern one", "apply one", "slot 0 one", "music start")
+		one := audio.PatternIDByName("one")
+		ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == one })
+		a.s.closeEdit(true)
+		a.exec("new pattern two")
+		a.s.closeEdit(true)
+		a.cursorTo("two")
+		press(a, terminal.KeyRune, '0')
+		if a.s.slots[0] != audio.PatternIDByName("two") || a.sig.slots[0] != one {
+			t.Fatalf("two does not wait: %v, sounding %v", a.s.slots, a.sig.slots)
+		}
+		if undone {
+			for a.s.pats.has("two") {
+				press(a, terminal.KeyCtrlZ, 0)
+			}
+		} else {
+			press(a, terminal.KeyRune, '2')
+		}
+		if a.s.slots[0] != one || !a.s.eng.IsMusicPlaying() {
+			t.Errorf("undone %v: slot 0 is asked for %s, playing %v", undone, patName(a.s.slots[0]), a.s.eng.IsMusicPlaying())
+		}
+	}
+}
+
+// TestARenameIsFollowedInEverySlot: a pattern renamed plays on under its new name in both
+// slots a line put it in, and in the slot lent for a take, which gets it back.
+func TestARenameIsFollowedInEverySlot(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern was", "apply was", "slot 0 was", "slot 1 was", "music start", "new pattern p", "set p.role rhythm", "apply p")
+	was, p := audio.PatternIDByName("was"), audio.PatternIDByName("p")
+	ticks(t, a, "was must sound", func() bool { return a.s.eng.SlotPattern(0) == was })
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	ticks(t, a, "p must sound for the take", func() bool { return a.s.eng.SlotPattern(0) == p })
+	a.exec("mv was is")
+	is := audio.PatternIDByName("is")
+	if a.s.slots[1] != is {
+		t.Errorf("slot 1 is asked for %s", patName(a.s.slots[1]))
+	}
+	press(a, terminal.KeyRune, 'z')
+	press(a, terminal.KeyEnter, 0)
+	if a.s.slots[0] != is {
+		t.Errorf("the slot lent is asked for %s", patName(a.s.slots[0]))
+	}
+}
+
+// TestAPatternOnItsWayOutIsSaidToGo: the grid's title of a pattern that sounds on to its
+// bar line says when it goes, and the mix's keys offer no del where a song fills the slots.
+func TestAPatternOnItsWayOutIsSaidToGo(t *testing.T) {
+	a := newApp(t, 140, 30)
+	runs(t, a, "bpm 40", "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "slot 2 two", "music start")
+	one := audio.PatternIDByName("one")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.sig.slots[0] == one })
+	runs(t, a, "slot 0 - 250 q")
+	a.cursorTo("one")
+	press(a, terminal.KeyRune, 'e')
+	a.render()
+	if a.sig.slots[0] == one {
+		shows(t, a, "the title", 1, "out of slot 0 at its bar line")
+	}
+	press(a, terminal.KeyEscape, 0)
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"two", "", "", ""}, {"two", "", "", ""}}}, true)
+	onMix(t, a, mixRow{2, -1})
+	if bar := rowOf(a, -2) + rowOf(a, -1); !strings.Contains(bar, "del take out") {
+		t.Errorf("no del in the mix: %q", bar)
+	}
+	a.exec("song tune play")
+	settle(t, a)
+	ticks(t, a, "the song must play", func() bool { return a.sig.running && a.s.song != nil && a.s.song.begun })
+	onMix(t, a, mixRow{0, -1})
+	if bar := rowOf(a, -2) + rowOf(a, -1); strings.Contains(bar, "del take out") {
+		t.Errorf("del offered under a song: %q", bar)
+	}
+}

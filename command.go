@@ -292,7 +292,7 @@ var (
 		{"enter", "open the slot's pattern to edit, on the track the cursor is on; in an empty slot make a new one"},
 		{"m s", "mute the slot, or on a track's row the track, or let it sound / solo it, and back"},
 		{"r", "start over from bar 1"},
-		{"del", "take the pattern out of the slot, at once; it stays in the list"},
+		{"del", "take the pattern out of the slot, at once; it stays in the list; under a song, which fills the slots, space first"},
 		{"esc x", "back to the list, on the slot's pattern"},
 	}}
 	helpFields = helpSection{"fields", []keyHelp{
@@ -321,7 +321,7 @@ var (
 		{"slot", "one place in the mix, 0 to 3, named for the part it plays: rhythm, melody, fill, bass"},
 	}}
 	helpKeys = helpSection{"keyboard", []keyHelp{
-		{"enter", "record a take over the pattern's length, the pattern playing in its slot, lent for the take to one the mix does not play; again writes it in, a track a voice"},
+		{"enter", "record a take over the pattern's length, played in its slot, which is lent for the take where the mix does not play it, or against the song that plays; again writes it in, a track a voice"},
 		{"z s x … m", "play the first octave from C, q 2 w … u the second; a note starts the mix where it stands stopped, as it sounds through it"},
 		{"i 9 o 0 p", "the third's C to E; , l . ; / the second's again"},
 		{"• ●", "a note of the key, its root"},
@@ -385,7 +385,7 @@ var (
 		{"1 2", "rip it again at half, at double the tempo"},
 		{"3 4 5", "rip it again at a tempo, in a meter, under a lead rule asked for"},
 		{"6", "rip it again with the drums off, or on"},
-		{"0", "rip it again under the name and words on the line, its own there to change: " + ripSpec + "; after a restart, the recording its song names"},
+		{"0", "rip it again under the name and words on the line, its own there to change: " + ripSpec + "; after a restart, the recording its song or its record names"},
 		{"", "a correction rips in the rip's place, which stands until the new one does; over hand edits it asks first"},
 		{"c p", "compress the rip into a song / play the song from its start"},
 		{"f F", "fit the voices to the recording / refine the song"},

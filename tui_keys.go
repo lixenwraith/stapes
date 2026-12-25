@@ -305,6 +305,9 @@ func (a *tuiApp) finishRecording() {
 			}
 		}
 		a.ed.trk, a.ed.step = max(len(d.Track)-1, 0), k.take[len(k.take)-1].pos // the take in sight
+		if a.ed.roll {
+			a.rollIn(d)
+		}
 		a.exec("apply " + d.Name)
 	}
 	k.take = k.take[:0]

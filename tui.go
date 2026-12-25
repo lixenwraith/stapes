@@ -565,7 +565,7 @@ func (a *tuiApp) overKept(f []string) error {
 		return nil
 	}
 	for _, w := range f[1:] {
-		if of := a.s.rippedFrom(w); of != "" {
+		if of := a.rippedFrom(w); of != "" {
 			return fmt.Errorf("%s is what %s was ripped from: name another", filepath.Base(w), of)
 		}
 	}
@@ -667,14 +667,16 @@ func (a *tuiApp) settled(f []string, err error) {
 // with it
 func (a *tuiApp) renamed(from, to string) {
 	said, _, _ := a.log.newest()
-	slot := a.slotOf(from)
 	if a.ed != nil && a.ed.name == from {
 		a.ed.name = to
 	}
 	if a.fresh == from {
 		a.fresh = to
 	}
-	if slot < 0 {
+	if l := a.keys.lent; l != nil && l.held == from {
+		l.held = to
+	}
+	if a.slotOf(from) < 0 {
 		return
 	}
 	a.s.closeEdit(true) // undo names the rename, and no slot
@@ -682,7 +684,12 @@ func (a *tuiApp) renamed(from, to string) {
 	if a.s.eng.IsMusicPlaying() {
 		at = " 250 q"
 	}
-	a.exec(fmt.Sprintf("slot %d %s%s", slot, to, at))
+	id := audio.PatternIDByName(from)
+	for slot, held := range a.slots() { // a line may have put it in two
+		if held == id {
+			a.exec(fmt.Sprintf("slot %d %s%s", slot, to, at))
+		}
+	}
 	fmt.Fprintln(a.log, said) // what the line or the undo did is the last word
 }
 
@@ -1073,8 +1080,8 @@ func (a *tuiApp) promptSavePath(label, dir, path, own string, ends []string, sav
 		case a.inBank(file):
 			fmt.Fprintf(a.log, "error: %s is vif's bank, which no save lands in\n", filepath.Dir(file))
 			again(typed)
-		case a.s.rippedFrom(file) != "":
-			fmt.Fprintf(a.log, "error: %s is what %s was ripped from: name it otherwise\n", filepath.Base(file), a.s.rippedFrom(file))
+		case a.rippedFrom(file) != "":
+			fmt.Fprintf(a.log, "error: %s is what %s was ripped from: name it otherwise\n", filepath.Base(file), a.rippedFrom(file))
 			again(typed)
 		case !a.sameFile(file, own) && (a.sameFile(file, a.s.pats.src) || a.sameFile(file, a.s.sounds.src)): // one entry of it would be all it held
 			fmt.Fprintf(a.log, "error: %s is a document's own file, which ^S saves whole: name another\n", filepath.Base(file))
@@ -1504,8 +1511,7 @@ func (a *tuiApp) andSlots(undone bool, run func()) {
 				a.renamed(n, to)
 				continue
 			}
-			a.exec(fmt.Sprintf("slot %d -", slot))
-			a.stopIfClear(slot)
+			a.vacate(slot, "")
 			out = append(out, n)
 		}
 	}
@@ -1724,11 +1730,11 @@ func (a *tuiApp) finishBusy(err error) {
 		if tp := a.tapGiven; tp != nil && f[0] == "pass" { // the taps are there to give again
 			a.rv.tap = tp
 		}
-		if f[0] == "hear" { // which sounds nothing, so Space goes on with what it had
-			a.rv.src = a.srcWas
-		}
 	case asked:
 		fmt.Fprintf(a.log, "%s ended before the stop reached it: what it made stands\n", f[0])
+	}
+	if err != nil && f[0] == "hear" { // which sounds nothing, so Space goes on with what it had
+		a.rv.src = a.srcWas
 	}
 	a.tapGiven = nil
 	a.settled(f, err)
@@ -2177,13 +2183,8 @@ func (a *tuiApp) assignSlot(slot int) {
 // starts the transport; one the slot refuses leaves the mix as it was
 func (a *tuiApp) placeInSlot(slot int, n string) {
 	was := a.slotOf(n)
-	if was == slot && a.waits(slot) && a.sig.slots[slot] != audio.PatternSilence { // not taken up yet: what sounds there stays
-		a.exec(fmt.Sprintf("slot %d %s 250 q", slot, patName(a.sig.slots[slot])))
-		return
-	}
 	if was == slot {
-		a.exec(fmt.Sprintf("slot %d -", slot))
-		a.stopIfClear(slot)
+		a.vacate(slot, "")
 		return
 	}
 	at := "" // the bar line both slots change on
@@ -2197,7 +2198,7 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 		if p := audio.GetPattern(a.s.slots[was]); was == keysSlot && p != nil && p.Steps > a.s.meter.Steps() {
 			at = "" // the melody's slot changes as its pattern comes round, which would play it in both till then
 		}
-		a.exec(fmt.Sprintf("slot %d -%s", was, at))
+		a.vacate(was, at)
 	}
 	if slot == 2 && a.fillOn && !a.hintedFill {
 		a.hintedFill = true
@@ -2219,12 +2220,23 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 	}
 }
 
-// stopIfClear stops the transport once no slot but the one just cleared is asked to
-// play a pattern, so a bar count never runs on over silence; music reset zeroes it.
-// A pattern sounding alone then has no mix to give back.
-func (a *tuiApp) stopIfClear(cleared int) {
-	for i, id := range a.s.slots {
-		if i != cleared && id != audio.PatternSilence {
+// vacate takes a slot's pattern out, at once or, as at says, at its bar line; where it
+// only waited there for what sounds to end, that plays on
+func (a *tuiApp) vacate(slot int, at string) {
+	if now := a.sig.slots[slot]; a.waits(slot) && a.s.pats.has(patName(now)) {
+		a.exec(fmt.Sprintf("slot %d %s 250 q", slot, patName(now)))
+		return
+	}
+	a.exec(fmt.Sprintf("slot %d -%s", slot, at))
+	a.stopIfClear()
+}
+
+// stopIfClear stops the transport once no slot is asked to play a pattern, so a bar
+// count never runs on over silence; music reset zeroes it. A pattern sounding alone
+// then has no mix to give back.
+func (a *tuiApp) stopIfClear() {
+	for _, id := range a.s.slots {
+		if id != audio.PatternSilence {
 			return
 		}
 	}
@@ -2320,6 +2332,8 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 		a.fieldsEnter(m, full)
 	case r == 'a':
 		a.fieldsAdd(m)
+	case isDelete(ev) && m != nil && strings.HasSuffix(full, ".name") && strings.Count(full, ".") == 1:
+		fmt.Fprintf(a.log, ":mv %s <name> renames it · del deletes an entry of a list\n", strings.TrimSuffix(full, ".name"))
 	case isDelete(ev) && m != nil && !m.elem:
 		fmt.Fprintf(a.log, ":unset %s clears it · del deletes an entry of a list\n", full)
 	case isDelete(ev):
@@ -2617,6 +2631,7 @@ func (a *tuiApp) promptNewIn(slot int) {
 		if held := a.s.slots[slot]; held != audio.PatternSilence {
 			where = "in place of " + patName(held)
 		}
+		a.s.closeEdit(true) // undo names the pattern, and no slot
 		a.placeInSlot(slot, name)
 		fmt.Fprintf(a.log, "%s is new and empty, in slot %d %s · enter adds a track and places notes · del del deletes it\n", name, slot, where)
 		return nil

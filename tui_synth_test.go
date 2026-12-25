@@ -158,6 +158,15 @@ func TestTheFieldsMoveFoldAndSayWhatTheyHold(t *testing.T) {
 	press(a, terminal.KeyHome, 0)
 	press(a, terminal.KeyDelete, 0)
 	shows(t, a, "del on a value", saidRow, ":unset p.desc clears it · del deletes an entry of a list")
+	for range 40 {
+		if m, full := a.curMeta(); m != nil && full == "p.name" {
+			break
+		}
+		press(a, terminal.KeyDown, 0)
+	}
+	press(a, terminal.KeyDelete, 0)
+	shows(t, a, "del on the name", saidRow, ":mv p <name> renames it")
+	press(a, terminal.KeyHome, 0)
 	press(a, terminal.KeyEnter, 0)
 	press(a, terminal.KeyEnter, 0)
 	if a.s.pats.isDirty("p") {
@@ -1208,5 +1217,67 @@ func TestAPatternWithNoNoteSaysSo(t *testing.T) {
 		if a.s.alone != nil {
 			t.Errorf("%s is said to play", name)
 		}
+	}
+}
+
+// TestATakeInTheRollIsInSight: a take written with the roll open turns the roll to the
+// notes just played.
+func TestATakeInTheRollIsInSight(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern p", "set p.track.0.instr piano", "set p.track.0.event.0.oct 3", "apply p")
+	press(a, terminal.KeyRune, 'r')
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	waitFor(t, a.s.eng.IsMusicPlaying, "the take must play")
+	press(a, terminal.KeyRune, 'z')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEscape, 0)
+	a.render()
+	d, _ := a.s.pats.get("p")
+	if a.ed.trk != 1 || len(d.Track[1].Event) == 0 {
+		t.Fatalf("on track %d:\n%s", a.ed.trk, screenOf(a))
+	}
+	if at := a.pitchOf(d.Track[1].Event[0]); a.ed.pitch != at || at > a.ed.top || at <= a.ed.top-a.gridRows(d) {
+		t.Errorf("the note is at %d, the cursor on %d, the page from %d down:\n%s", at, a.ed.pitch, a.ed.top, screenOf(a))
+	}
+}
+
+// TestTheKeyboardSaysWhereATakeIsLost: over the generated melody, which the sequencer
+// writes, and with no audio device the line does not promise a take.
+func TestTheKeyboardSaysWhereATakeIsLost(t *testing.T) {
+	a := newApp(t, 140, 30)
+	runs(t, a, "builtin pattern")
+	a.cursorTo("melody_gen")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'i')
+	shows(t, a, "the generated melody", lineRow, "which the sequencer writes over as it plays")
+	a.s.startErr = errors.New("none here")
+	defer func() { a.s.startErr = nil }()
+	a.render()
+	shows(t, a, "no device", lineRow, "no audio device: a take has no mix to play to")
+}
+
+// TestANewPatternUndoesAsItself: ^Z after n names what it takes back, and no slot.
+func TestANewPatternUndoesAsItself(t *testing.T) {
+	a := newApp(t, 100, 30)
+	press(a, terminal.KeyRune, 'n')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyCtrlZ, 0)
+	if said := rowOf(a, saidRow); a.s.pats.has("new_1") || !strings.Contains(said, "undid new, del: new_1 removed") {
+		t.Errorf("new_1 there %v, said %q", a.s.pats.has("new_1"), said)
+	}
+}
+
+// TestAQuotedNameTakesNoKey: an entry of a file whose name opens with a quote, which a
+// line reads as another's, takes no key and says so.
+func TestAQuotedNameTakesNoKey(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(t.TempDir(), "q.toml")
+	writeFile(t, file, "[[pattern]]\nname = \"\\\"ab\\\"\"\nsteps = 16\n[[pattern]]\nname = \"ab\"\nsteps = 16\n")
+	runs(t, a, "load pattern "+file)
+	a.cursorTo(`"ab"`)
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if !a.s.pats.has("ab") || !strings.Contains(rowOf(a, lineRow), `"ab" takes no key: a command's line reads the " in it as its own`) {
+		t.Errorf("ab there %v, the line %q", a.s.pats.has("ab"), rowOf(a, lineRow))
 	}
 }

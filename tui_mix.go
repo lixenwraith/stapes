@@ -83,7 +83,7 @@ func (a *tuiApp) mixKey(ev terminal.Event, r rune) {
 func (a *tuiApp) mixPlay() {
 	switch {
 	case a.s.eng.IsMusicPlaying():
-		a.exec("music stop")
+		a.stopMusic()
 	case a.s.slots == [audio.MusicSlots]audio.PatternID{}:
 		fmt.Fprintln(a.log, "every slot is empty: enter on one makes a pattern in it")
 	default:
@@ -167,8 +167,11 @@ func (a *tuiApp) mixLine() (string, color.RGB) {
 	case row.trk >= 0:
 		enter = fmt.Sprintf("enter opens %s on track %d", n, row.trk)
 	}
-	if a.sig.running {
+	switch {
+	case a.sig.running:
 		return enter + " · space stops the mix", th.Fg
+	case a.s.slots == [audio.MusicSlots]audio.PatternID{}:
+		return enter, th.Fg
 	}
 	return enter + " · space starts the mix", th.Fg
 }
@@ -193,6 +196,9 @@ func (a *tuiApp) mixBar() []keyHelp {
 		drop = "m s del"
 	case row.trk >= 0:
 		keys[3].what, keys[4].what, drop = "mute track", "solo track", "del"
+	}
+	if a.s.slots == [audio.MusicSlots]audio.PatternID{} && !a.sig.running {
+		drop += " space r"
 	}
 	return slices.DeleteFunc(keys, func(k keyHelp) bool { return slices.Contains(strings.Fields(drop), k.keys) })
 }

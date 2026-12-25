@@ -86,13 +86,13 @@ func TestANameTakesTheColumnsItsRunesDo(t *testing.T) {
 			}
 			b.WriteRune(c.Rune)
 		}
-		for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe.toml", "plain.toml", "turn.toml"} {
+		for _, n := range []string{"録音一.toml", "録音二.toml", "Café.toml", "plain.toml", "turn.toml"} {
 			if strings.Contains(b.String(), n+" ") {
 				cols[n] = at
 			}
 		}
 	}
-	if len(cols) != 5 || cols["録音一.toml"] != cols["plain.toml"] || cols["Cafe.toml"] != cols["plain.toml"] || cols["turn.toml"] != cols["plain.toml"] {
+	if len(cols) != 5 || cols["録音一.toml"] != cols["plain.toml"] || cols["Café.toml"] != cols["plain.toml"] || cols["turn.toml"] != cols["plain.toml"] {
 		t.Errorf("the names and where their sizes stand: %v\n%s", cols, screenOf(a))
 	}
 	press(a, terminal.KeyRune, '/')
@@ -299,4 +299,29 @@ func TestALineSaidShowsWhatOfAFile(t *testing.T) {
 	fmt.Fprintln(a.log, "bar 1/2 of 3/4 in /tmp/x.toml")
 	press(a, terminal.KeyNone, 0)
 	shows(t, a, "a line that fits", saidRow, "bar 1/2 of 3/4 in /tmp/x.toml")
+}
+
+// TestANameWrittenApartReadsAsOne: accents, voicing marks and the parts of a Hangul
+// syllable written after their letter, as a file system may hold them, are drawn as the
+// letters they make, in the columns those take.
+func TestANameWrittenApartReadsAsOne(t *testing.T) {
+	for apart, whole := range map[string]string{"cafe\u0301 u\u0308ber": "café über", "\u306f\u3099\u306f\u309a": "ばぱ", "\u1112\u1161\u11ab\u1100\u116e\u11a8": "한국", "x\u0301y": "xy"} {
+		row := make([]terminal.Cell, 24)
+		for i := range row {
+			row[i].Rune = ' '
+		}
+		for i, r := range []rune(apart) {
+			row[i].Rune = r
+		}
+		widen(row)
+		got := ""
+		for _, c := range row {
+			if c.Attrs&terminal.AttrSpacer == 0 {
+				got += string(c.Rune)
+			}
+		}
+		if got = strings.TrimRight(got, " "); got != whole || columns(apart) != columns(whole) {
+			t.Errorf("%q is drawn %q in %d columns, want %q in %d", apart, got, columns(apart), whole, columns(whole))
+		}
+	}
 }

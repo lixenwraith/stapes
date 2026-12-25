@@ -307,7 +307,7 @@ func TestTheGridsLineAndKeysAreOfWhatTheCursorIsOn(t *testing.T) {
 // draws and edits its notes, says the voice is lacking, and t gives it one that is not.
 func TestATrackOfAVoiceTheSessionLacksIsOfNotes(t *testing.T) {
 	a := inGrid(t, 120, 30, "new pattern p", "set p.track.0.instr gone_voice", "set p.track.0.event.0.oct 2")
-	if scr := screenOf(a); !strings.Contains(scr, "a voice this session lacks") || !strings.Contains(scr, "enter removes E4") {
+	if scr := screenOf(a); !strings.Contains(scr, "silent: this session lacks its voice") || !strings.Contains(scr, "enter removes E4") {
 		t.Errorf("a track of a voice the session lacks:\n%s", scr)
 	}
 	typeIn(a, "t")
@@ -652,10 +652,7 @@ func TestATakeGivesTheSlotBack(t *testing.T) {
 		if a.s.tracks[0].muted != 1<<1 {
 			t.Errorf("slot 0 came back with %b of its tracks muted", a.s.tracks[0].muted)
 		}
-		time.Sleep(60 * time.Millisecond) // the engine takes a stop a buffer later
-		if e.IsMusicPlaying() != playing {
-			t.Errorf("the mix played %v before the take and %v after it", playing, e.IsMusicPlaying())
-		}
+		waitFor(t, func() bool { return e.IsMusicPlaying() == playing }, fmt.Sprintf("the mix played %v before the take, and has to after it", playing))
 		if press(a, terminal.KeyCtrlZ, 0); !strings.Contains(rowOf(a, saidRow), "undid take, apply: p back to 1 track") {
 			t.Errorf("^Z said %q", rowOf(a, saidRow))
 		}
@@ -859,4 +856,41 @@ func TestTheKeyboardOffersATakeWhereOneFits(t *testing.T) {
 	press(b, terminal.KeyRune, 'i')
 	ticks(t, b, "the music must be muted", func() bool { return b.sig.musicMuted })
 	shows(t, b, "muted", lineRow, "the music is muted, and the notes with it: :mute none")
+}
+
+// TestTheRollHasNoRowPastItsNotes: opened on the highest note a step takes and on the
+// lowest, the roll's rows are of the notes there are, each named once.
+func TestTheRollHasNoRowPastItsNotes(t *testing.T) {
+	for _, key := range []terminal.Key{terminal.KeyPageUp, terminal.KeyPageDown} {
+		a := inGrid(t, 100, 40, "new pattern p", "set p.track.0.instr piano")
+		press(a, terminal.KeyRune, 'r')
+		for range 20 {
+			press(a, key, 0)
+		}
+		seen, lo, hi := map[string]bool{}, false, false
+		for _, l := range strings.Split(screenOf(a), "\n")[3:] {
+			m := regexp.MustCompile(`^.{1,3}([A-G]#?-?\d) `).FindStringSubmatch(l)
+			if m == nil {
+				continue
+			}
+			if seen[m[1]] {
+				t.Errorf("two rows named %s:\n%s", m[1], screenOf(a))
+			}
+			seen[m[1]] = true
+			lo, hi = lo || m[1] == a.pitchName(false), hi || m[1] == a.pitchName(true)
+		}
+		if len(seen) < 8 || key == terminal.KeyPageUp && !hi || key == terminal.KeyPageDown && !lo {
+			t.Errorf("rows %v, the lowest %v, the highest %v:\n%s", seen, lo, hi, screenOf(a))
+		}
+	}
+}
+
+// pitchName names the highest, or the lowest, pitch of the roll in hand
+func (a *tuiApp) pitchName(high bool) string {
+	p, hi := a.pitchEnds(false)
+	if high {
+		p = hi
+	}
+	oct, deg := a.splitPitch(p)
+	return noteName(a.s.pitch(deg, oct))
 }

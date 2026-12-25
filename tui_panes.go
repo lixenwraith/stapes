@@ -1120,7 +1120,7 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 		return
 	}
 	line, at, ok := a.log.newest()
-	if !ok {
+	if !ok || line == a.asked { // asked no longer
 		return
 	}
 	until := at.Add(noteShows)
@@ -1440,6 +1440,8 @@ func (a *tuiApp) hearWords(n string) string {
 	switch playing := a.s.eng.IsMusicPlaying(); {
 	case !a.inMix(n) && al != nil && al.name == n:
 		return "space stops it"
+	case !a.inMix(n) && a.unapplied(n) && a.registered(n):
+		return "space applies the edit and hears " + n + " alone"
 	case !a.inMix(n):
 		return "space hears " + n + " alone"
 	case playing && a.s.pats.isDirty(n):
@@ -1468,8 +1470,16 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		keys, back, out = []keyHelp{{"enter", "run"}, {"↑↓", "earlier lines"}, {"PgUp/PgDn", "the log"}}, "close", out[2:]
 	case a.mode == modeEdit:
 		keys, back, out = []keyHelp{{"enter", "set"}}, "leave it", out[2:]
-	case a.mode == modePrompt, a.mode == modeAsk:
+	case a.mode == modePrompt:
 		keys, back, out = []keyHelp{{"enter", "go on"}}, "leave it", out[2:]
+	case a.mode == modeAsk: // as the question says, whose end a narrow row cuts
+		does := map[string]string{"enter": "go on", "esc": "leave it"}
+		for _, p := range strings.Split(a.asks, " · ") {
+			if k, what, _ := strings.Cut(p, " "); does[k] != "" && what != "" {
+				does[k], _, _ = strings.Cut(what, ",")
+			}
+		}
+		keys, back, out = []keyHelp{{"enter", does["enter"]}}, does["esc"], out[2:]
 	case a.inFiles():
 		keys = filesBar
 	case a.view == viewRip:
@@ -1630,6 +1640,8 @@ func (a *tuiApp) listLine() (string, color.RGB) {
 	slot := a.homeSlot(n)
 	switch {
 	case a.slotOf(n) < 0:
+	case a.waits(slot) && a.sig.slots[slot] != audio.PatternSilence:
+		return "enter has " + patName(a.sig.slots[slot]) + " play on, where " + n + " waits for its bar line" + hear, th.Fg
 	case a.waits(slot):
 		return "enter takes " + n + " out of the mix, where it waits for its slot's bar line" + hear, th.Fg
 	default:

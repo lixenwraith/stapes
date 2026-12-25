@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -195,7 +196,7 @@ func TestARipBroughtBackSoundsAsItWasMade(t *testing.T) {
 		}
 		b.cursorTo("take_melody_1")
 		press(b, terminal.KeyTab, 0)
-		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back as it was left · undo starts from here", true: "take is back · undo starts from here · the tempo and key stay the session's"}[set])
+		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back, its undo starting here · as it was left", true: "take is back, its undo starting here · the tempo and key stay the session's"}[set])
 		if at := b.s.bpm == rp.rip.BPM && b.s.root == rp.rip.Root && b.s.scale == rp.rip.Scale; at == set {
 			t.Errorf("a tempo set %v: at %d bpm, %s\n%s", set, b.s.bpm, b.s.keyName(), logOf(b))
 		}
@@ -741,5 +742,76 @@ func TestARipThatHeardNothingOffersNothingOfIt(t *testing.T) {
 	}
 	if bar := rowOf(a, -2) + rowOf(a, -1); strings.Contains(bar, "compress") || strings.Contains(bar, "fit") || strings.Contains(bar, "export") {
 		t.Errorf("offered: %q", bar)
+	}
+}
+
+// TestTwoDocumentsOfOneRecordingKeepTheirOwnRips: a rip saved with one document and made
+// again under other words for another has a record of each, and each document brings back
+// the rip it was saved with; records lists both, by a name del takes.
+func TestTwoDocumentsOfOneRecordingKeepTheirOwnRips(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 100, 30, root)
+	wav, one, two := filepath.Join(dir, "take.wav"), filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	madeUp(t, a, "band/take", wav, playedRip(3, 1))
+	a.exec("save pattern " + one)
+	delete(a.s.rips, "band/take")
+	for _, n := range a.s.ripEntries("band/take") {
+		runs(t, a, "del "+n)
+	}
+	madeUp(t, a, "band/take", wav, playedRip(4))
+	a.exec("save pattern " + two)
+	for doc, bars := range map[string]int{one: 3, two: 4} {
+		b := rooted(t, 100, 30, root)
+		runs(t, b, "load pattern "+doc)
+		b.openRip("band/take")
+		if rp := b.s.rips["band/take"]; rp == nil || len(rp.rip.Bars) != bars {
+			t.Errorf("%s brought back %v:\n%s", filepath.Base(doc), rp, logOf(b))
+		}
+	}
+	a.exec("records")
+	names := regexp.MustCompile(`(?m)^(band/take\S*)  `).FindAllStringSubmatch(logOf(a), -1)
+	if len(names) != 2 {
+		t.Fatalf("records lists %v:\n%s", names, logOf(a))
+	}
+	for _, n := range names {
+		if err := a.exec("records del " + n[1]); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// TestARipBroughtBackNamesItsFileAsTyped: a recording typed by a path from the working
+// folder is so named again by a rip brought back there, and by its whole path elsewhere.
+func TestARipBroughtBackNamesItsFileAsTyped(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	t.Chdir(dir)
+	a := rooted(t, 100, 30, root)
+	madeUp(t, a, "take", "take.wav", playedRip(3, 1))
+	a.exec("save pattern music.toml")
+	for where, want := range map[string]string{dir: "take.wav", root: filepath.Join(dir, "take.wav")} {
+		t.Chdir(where)
+		b := rooted(t, 100, 30, root)
+		runs(t, b, "load pattern "+filepath.Join(dir, "music.toml"), "reopen take")
+		if got := b.s.rips["take"].file; got != want {
+			t.Errorf("from %s the file is %q, want %q", where, got, want)
+		}
+	}
+}
+
+// TestAnAgreeingPassSettlesItsDoubtAtOnce: a player's answer that is the rip's own leaves
+// the rip as it was, and the lines row shows its doubt settled without leaving the rip.
+func TestAnAgreeingPassSettlesItsDoubtAtOnce(t *testing.T) {
+	a := newApp(t, 100, 30)
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.openRip("take")
+	a.rv.open = false
+	a.render()
+	if !strings.Contains(screenOf(a), "? player, bar 2") {
+		t.Fatalf("no doubt to settle:\n%s", screenOf(a))
+	}
+	a.exec("pass take player 2 2 " + a.s.rips["take"].rip.Lines[0].Name)
+	settle(t, a)
+	if scr := screenOf(a); strings.Contains(scr, "? player, bar 2") || !strings.Contains(scr, "you ") {
+		t.Errorf("after the answer:\n%s\n%s", scr, logOf(a))
 	}
 }

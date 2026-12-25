@@ -594,7 +594,8 @@ func instrFamily(i audio.InstrumentType) []audio.InstrumentType {
 // instrFamilyRow writes a family across the region's first row, cur marked and lit,
 // from as late a voice as keeps cur whole on it
 func instrFamilyRow(r tui.Region, fam []audio.InstrumentType, cur audio.InstrumentType, th *palette) {
-	wide := func(i audio.InstrumentType) int { return tui.RuneLen(audio.InstrumentName(i)) + 3 }
+	name := func(i audio.InstrumentType) string { return fitName(audio.InstrumentName(i), max(r.W-4, 1)) }
+	wide := func(i audio.InstrumentType) int { return tui.RuneLen(name(i)) + 3 }
 	first, used := 0, 0
 	for _, i := range fam {
 		if used += wide(i); i == cur {
@@ -614,11 +615,11 @@ func instrFamilyRow(r tui.Region, fam []audio.InstrumentType, cur audio.Instrume
 			r.Text(min(x, r.W-1), 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
 			return
 		}
-		name, fg, bg, attr := " "+audio.InstrumentName(i)+" ", th.HintFg, th.Bg, terminal.AttrNone
+		word, fg, bg, attr := " "+name(i)+" ", th.HintFg, th.Bg, terminal.AttrNone
 		if i == cur {
-			name, fg, bg, attr = "›"+name[1:], th.Bg, th.Selected, terminal.AttrBold
+			word, fg, bg, attr = "›"+word[1:], th.Bg, th.Selected, terminal.AttrBold
 		}
-		r.Text(x, 0, name, fg, bg, attr)
+		r.Text(x, 0, word, fg, bg, attr)
 		x += wide(i)
 	}
 }

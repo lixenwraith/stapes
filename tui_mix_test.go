@@ -244,3 +244,47 @@ func TestRStartsTheMixOver(t *testing.T) {
 		t.Errorf("r ran:\n%s", logOf(a))
 	}
 }
+
+// TestAStoppedMixShowsWhatItWillPlay: a change that waited for its bar line as the mix was
+// stopped is taken then, so that the list, the mix and the next start agree.
+func TestAStoppedMixShowsWhatItWillPlay(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "music start")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == audio.PatternIDByName("one") })
+	runs(t, a, "slot 0 two 250 q")
+	onMix(t, a, mixRow{0, -1})
+	press(a, terminal.KeyRune, ' ')
+	ticks(t, a, "slot 0 must take two", func() bool {
+		return !a.s.eng.IsMusicPlaying() && a.s.eng.SlotPattern(0) == audio.PatternIDByName("two")
+	})
+}
+
+// TestUndoOfADeletionNamesWhatItGivesBack: a pattern deleted out of its slot comes back to
+// the list, and undo says so of it alone, as the slot stays empty.
+func TestUndoOfADeletionNamesWhatItGivesBack(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "slot 0 one", "music start")
+	a.cursorTo("one")
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyCtrlZ, 0)
+	if got := strings.TrimSpace(rowOf(a, saidRow)); got != "undid del: one back to 1 track" || !a.s.pats.has("one") {
+		t.Errorf("undo said %q", got)
+	}
+}
+
+// TestEnterOnAPatternThatWaitsKeepsWhatPlays: a pattern put in another's place and taken
+// back before the bar line leaves the other playing on, as the line says.
+func TestEnterOnAPatternThatWaitsKeepsWhatPlays(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "music start")
+	one := audio.PatternIDByName("one")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == one })
+	runs(t, a, "slot 0 two 250 q")
+	a.cursorTo("two")
+	shows(t, a, "a pattern that waits", lineRow, "enter has one play on, where two waits for its bar line")
+	press(a, terminal.KeyEnter, 0)
+	if a.s.slots[0] != one || !a.s.eng.IsMusicPlaying() || a.s.eng.SlotPattern(0) != one {
+		t.Errorf("slot 0 is asked for %s, sounds %s, playing %v", patName(a.s.slots[0]), patName(a.s.eng.SlotPattern(0)), a.s.eng.IsMusicPlaying())
+	}
+}

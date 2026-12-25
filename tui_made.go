@@ -96,7 +96,8 @@ func (a *tuiApp) songStands(name string) {
 		return
 	}
 	rp.compress = true
-	fmt.Fprintf(a.log, "the song %s stands all the same, with no score\n", name)
+	why, _, _ := a.log.newest() // the error, which this row would else cover
+	fmt.Fprintf(a.log, "%s · the song %s stands all the same, with no score\n", why, name)
 }
 
 // scriptRips gives the rips a script made of files it names from its own folder their
@@ -205,7 +206,7 @@ func (a *tuiApp) noteReopened(name string) {
 func (a *tuiApp) byHand(entries []string) []string {
 	var out []string
 	for _, n := range entries {
-		if wrote := a.made.wrote[n]; len(wrote) > 0 && !wrote[a.s.entrySum(n)] {
+		if wrote, now := a.made.wrote[n], a.s.entrySum(n); len(wrote) > 0 && now != "" && !wrote[now] { // one gone is not edited
 			out = append(out, n)
 		}
 	}

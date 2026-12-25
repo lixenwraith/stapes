@@ -154,12 +154,16 @@ func feltBeats(m audio.Meter) int {
 	return per / m.Beat()
 }
 
+// tapEarly is how far before the recording a beat may lie and still be heard as it
+// starts, and tapped
+const tapEarly = 0.05
+
 // tapsWanted is how many taps bars from to to take, to exclusive: a felt beat each,
 // but for those of a pickup that lie before the recording
 func tapsWanted(r *audio.Rip, from, to int) int {
 	n, felt := 0, feltBeats(r.Meter)
 	for i := from * r.Meter.Steps() / r.Meter.Beat(); i < min(to*r.Meter.Steps()/r.Meter.Beat(), len(r.Beats)); i += felt {
-		if r.Beats[i] >= 0 {
+		if r.Beats[i] >= -tapEarly {
 			n++
 		}
 	}
@@ -211,7 +215,7 @@ func tappedBeats(beats []float64, bpb, felt, from, to int, taps []float64) (span
 	}
 	for _, k := range []int{1, felt} { // as the rip counts its beats, and as they are felt
 		early := 0
-		for i := i0; i < i1 && beats[i] < 0; i += k {
+		for i := i0; i < i1 && beats[i] < -tapEarly; i += k {
 			early++
 		}
 		if len(all) == want || len(all)+early != want/k {
@@ -320,7 +324,7 @@ func passPlayer(_ *Session, name string, rp *ripped, from, to int, words []strin
 	}
 	switch {
 	case len(at)+len(there) == 0:
-		return nil, ripPass{}, fmt.Errorf("%s holds no note of no sure player", ripDoubt{from: from, to: to}.span())
+		return nil, ripPass{}, fmt.Errorf("%s holds no note of no sure player off %s's line", ripDoubt{from: from, to: to}.span(), names[line])
 	case len(at) == 0:
 		next.compress = rp.compress
 		return &next, ripPass{says: fmt.Sprintf("%s of no sure player left with %s", plural(len(there), "note"), names[line]), at: there}, nil

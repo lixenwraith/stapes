@@ -781,3 +781,72 @@ func TestATooSmallScreenOffersWhatWorksThere(t *testing.T) {
 		t.Errorf("^Q on a screen too small:\n%s", screenOf(a))
 	}
 }
+
+// TestAQuestionWithdrawnLeavesTheScreen: what ^Q and del ask a second press of is off the
+// row with the first other key, though the log keeps it.
+func TestAQuestionWithdrawnLeavesTheScreen(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern mine")
+	for _, k := range []terminal.Key{terminal.KeyCtrlQ, terminal.KeyDelete} {
+		press(a, k, 0)
+		if !strings.Contains(rowOf(a, saidRow), "again") {
+			t.Errorf("asked: %q", rowOf(a, saidRow))
+		}
+		press(a, terminal.KeyRune, 'k')
+		if got := rowOf(a, saidRow); strings.Contains(got, "again") || strings.Contains(got, "unsaved") {
+			t.Errorf("withdrawn, the row still says %q", got)
+		}
+	}
+	if !strings.Contains(logOf(a), "quit again to discard") {
+		t.Error("the log lost it")
+	}
+}
+
+// TestAQuitOffersOnlyWhatWorks: over a line being typed ^Q's question names no ^S, which
+// the line keeps from it, and a document whose file went from the disk is asked about.
+func TestAQuitOffersOnlyWhatWorks(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	runs(t, a, "new pattern mine")
+	press(a, terminal.KeyRune, '/')
+	if press(a, terminal.KeyCtrlQ, 0); strings.Contains(rowOf(a, saidRow), "^S") {
+		t.Errorf("over a line: %q", rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyEscape, 0)
+	file := filepath.Join(dir, "gone.toml")
+	runs(t, a, "save pattern "+file)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if press(a, terminal.KeyCtrlQ, 0); a.quit || !strings.Contains(rowOf(a, saidRow), "gone.toml is on no disk now: ^Q again quits without it") {
+		t.Errorf("quit %v, said %q", a.quit, rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyCtrlS, 0)
+	if press(a, terminal.KeyCtrlQ, 0); !a.quit || !fileThere(file) {
+		t.Errorf("after ^S quit %v, the file there %v", a.quit, fileThere(file))
+	}
+}
+
+// TestAQuestionsKeysSayWhatTheyDo: the row of keys under a question has what Enter and
+// Esc would do, which a narrow row cuts off the question.
+func TestAQuestionsKeysSayWhatTheyDo(t *testing.T) {
+	a := newApp(t, 60, 16)
+	a.ask("take_melody_a was edited since it was made · enter makes the song anew over the edits · esc keeps them, ^S saves", func() {}, nil)
+	press(a, terminal.KeyNone, 0)
+	if bar := rowOf(a, -2) + rowOf(a, -1); !strings.Contains(bar, "enter makes the song anew over the edits") || !strings.Contains(bar, "esc keeps them ") {
+		t.Errorf("the keys: %q", bar)
+	}
+}
+
+// TestAFolderTypedIsNoFilesName: a path that ends in a slash is refused on its line, and
+// no file without a name is written in it.
+func TestAFolderTypedIsNoFilesName(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	runs(t, a, "new pattern mine")
+	press(a, terminal.KeyCtrlS, 0)
+	answer(a, dir+"/")
+	if files, _ := os.ReadDir(dir); a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), "is a folder: type the file's name after it") || slices.ContainsFunc(files, func(f os.DirEntry) bool { return f.Name() == ".toml" }) {
+		t.Errorf("mode %d, said %q, %v", a.mode, rowOf(a, saidRow), files)
+	}
+}

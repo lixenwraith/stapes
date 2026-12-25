@@ -4,6 +4,7 @@ package stapes
 // columns it takes, and what a color alone would mark marked without one.
 
 import (
+	"slices"
 	"unicode"
 
 	"github.com/lixenwraith/terminal"
@@ -33,14 +34,50 @@ func (a *tuiApp) unlit(none bool) {
 	}
 }
 
-// unseen is whether a rune takes no column: a mark that joins the letter before it, or
-// one that says how others are laid out
-func unseen(r rune) bool { return unicode.In(r, unicode.M, unicode.Cf) }
+// unseen is whether a rune takes no column: a mark or a syllable's part that joins the
+// letter before it, or one that says how others are laid out
+func unseen(r rune) bool { return unicode.In(r, unicode.M, unicode.Cf) || r >= 0x1160 && r < 0x1200 }
+
+// joined are the letters a mark written after them makes one rune with, and that rune:
+// a file system may hold a name's accents apart
+var joined = map[rune][2]string{
+	0x300:  {"AEIOUaeiou", "ÀÈÌÒÙàèìòù"},
+	0x301:  {"AEIOUYaeiouyCcNnRrSsZz", "ÁÉÍÓÚÝáéíóúýĆćŃńŔŕŚśŹź"},
+	0x302:  {"AEIOUaeiouCcGgSsWwYy", "ÂÊÎÔÛâêîôûĈĉĜĝŜŝŴŵŶŷ"},
+	0x303:  {"ANOanoIiUu", "ÃÑÕãñõĨĩŨũ"},
+	0x304:  {"AaEeIiOoUu", "ĀāĒēĪīŌōŪū"},
+	0x306:  {"AaEeGgIiOoUuиИ", "ĂăĔĕĞğĬĭŎŏŬŭйЙ"},
+	0x307:  {"CcEeGgIZz", "ĊċĖėĠġİŻż"},
+	0x308:  {"AEIOUaeiouyYеЕіІ", "ÄËÏÖÜäëïöüÿŸёЁїЇ"},
+	0x30a:  {"AaUu", "ÅåŮů"},
+	0x30b:  {"OoUu", "ŐőŰű"},
+	0x30c:  {"CcDdEeLlNnRrSsTtZz", "ČčĎďĚěĽľŇňŘřŠšŤťŽž"},
+	0x327:  {"CcGgSsTt", "ÇçĢģŞşŢţ"},
+	0x328:  {"AaEeIiUu", "ĄąĘęĮįŲų"},
+	0x3099: {"かきくけこさしすせそたちつてとはひふへほうカキクケコサシスセソタチツテトハヒフヘホウ", "がぎぐげござじずぜぞだぢづでどばびぶべぼゔガギグゲゴザジズゼゾダヂヅデドバビブベボヴ"},
+	0x309a: {"はひふへほハヒフヘホ", "ぱぴぷぺぽパピプペポ"},
+}
+
+// join is the one rune a letter and what is written after it are, a mark or the next
+// part of a Hangul syllable; 0 for none
+func join(a, b rune) rune {
+	const lead, vowel, tail, whole = 0x1100, 0x1161, 0x11a7, 0xac00
+	set := joined[b]
+	switch at := slices.Index([]rune(set[0]), a); {
+	case at >= 0:
+		return []rune(set[1])[at]
+	case a >= lead && a < lead+19 && b >= vowel && b < vowel+21:
+		return whole + ((a-lead)*21+b-vowel)*28
+	case a >= whole && a < whole+19*21*28 && (a-whole)%28 == 0 && b > tail && b < tail+28:
+		return a + b - tail
+	}
+	return 0
+}
 
 // widen lays a row in the columns its runes take: a wide one in two cells, one unseen
-// left out, and a control character, which a file's name can hold, a blank. What
-// follows, up to the next run of blanks, moves over them, so a column after a padded
-// name stays where it is.
+// joined to the letter before it or left out, and a control character, which a file's
+// name can hold, a blank. What follows, up to the next run of blanks, moves over them,
+// so a column after a padded name stays where it is.
 func widen(row []terminal.Cell) {
 	for x := 0; x < len(row); x++ {
 		r := row[x].Rune
@@ -60,6 +97,14 @@ func widen(row []terminal.Cell) {
 		}
 		switch {
 		case !wide:
+			if p := x - 1; p >= 0 {
+				if row[p].Attrs&terminal.AttrSpacer != 0 {
+					p--
+				}
+				if one := join(row[p].Rune, r); one != 0 {
+					row[p].Rune = one
+				}
+			}
 			blank := row[x]
 			blank.Rune = ' '
 			copy(row[x:], row[x+1:end])

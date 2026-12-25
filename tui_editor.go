@@ -81,6 +81,7 @@ func (a *tuiApp) editDelete() {
 	if slot := a.slotOf(ed.name); slot >= 0 {
 		a.exec(fmt.Sprintf("slot %d -", slot))
 		a.stopIfClear(slot)
+		a.s.closeEdit(true) // undo gives the pattern back, and no slot
 	}
 	a.keys.rec, a.keys.take = false, a.keys.take[:0] // a take goes with its pattern
 	a.exec("del " + ed.name)
@@ -165,7 +166,7 @@ func (a *tuiApp) editHear() {
 	case !playing:
 		a.startMusic()
 	case !edited:
-		a.exec("music stop")
+		a.stopMusic()
 	}
 }
 
@@ -926,7 +927,7 @@ func (a *tuiApp) gridLab(d *audio.PatternDef, w int) int {
 	b := a.ed
 	lab := gridLabW
 	for i := range d.Track {
-		if !b.roll {
+		if !b.roll || i == b.trk { // the roll names its own alone
 			lab = max(lab, tui.RuneLen(a.trackLabel(d, i))+3)
 		}
 	}
@@ -1364,7 +1365,9 @@ func (a *tuiApp) drawRoll(r tui.Region, d *audio.PatternDef, g gridFit, labW, pl
 	if b.pitch <= b.top-r.H {
 		b.top = b.pitch + r.H - 1
 	}
-	for row := range r.H {
+	lo, hi := a.pitchEnds(tr.FollowChord)
+	b.top = min(max(b.top, lo+r.H-1), hi) // no row past the pitches a note takes
+	for row := range min(r.H, b.top-lo+1) {
 		p := b.top - row
 		oct, deg := a.splitPitch(p)
 		lab := fmt.Sprintf("  %d·%d", oct, deg) // the chord sets a following track's pitch
@@ -1446,8 +1449,8 @@ func (a *tuiApp) drawCursorLine(r tui.Region, d *audio.PatternDef) {
 		return
 	}
 	parts := []string{trackName(b.trk, tr), fmt.Sprintf("step %d/%d (%s)", b.step+1, d.Steps, transportPos(int64(b.step/m.Steps()), b.step, m))}
-	if _, ok := audio.InstrumentByName(tr.Instr); !ok {
-		parts[0] += ", a voice this session lacks"
+	if _, ok := audio.InstrumentByName(tr.Instr); !ok { // which a narrow row keeps
+		parts = append(parts, "silent: this session lacks its voice")
 	}
 	idx := a.targets(d)
 	switch held, at := a.heldAt(d), a.elsewhere(d); {

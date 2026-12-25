@@ -731,13 +731,16 @@ func (a *tuiApp) openRip(name string) {
 				a.refused = map[string]bool{}
 			}
 			a.refused[name] = true
+			if !strings.Contains(err.Error(), name) { // a reader's own words name neither
+				fmt.Fprintf(a.log, "error: the recording of %s does not read: %v · it is %s\n", name, err, a.ripRecording(name))
+			}
 		} else {
 			delete(a.refused, name)
-			if a.setTransport(a.s.rips[name].rip) {
-				fmt.Fprintf(a.log, "%s is back as it was left · undo starts from here, and takes nothing of an earlier session back\n", name)
-			} else {
-				fmt.Fprintf(a.log, "%s is back · undo starts from here · the tempo and key stay the session's, not the rip's\n", name)
+			as := "as it was left"
+			if !a.setTransport(a.s.rips[name].rip) {
+				as = "the tempo and key stay the session's, not the rip's"
 			}
+			fmt.Fprintf(a.log, "%s is back, its undo starting here · %s\n", name, as)
 		}
 	}
 	a.showRip(name)
@@ -1169,7 +1172,7 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		line := lineOf(o)
 		if edited := a.lost(name); len(edited) > 0 && armed != line {
 			a.rv.armed, a.rv.ask = line, fmt.Sprintf("%c again rips over the edits · %s was edited since the rip · any other key keeps them", key, edited[0])
-			fmt.Fprintf(a.log, "%s was edited since %s was ripped: %c again rips over the edits\n", edited[0], name, key)
+			a.logAsk("%s was edited since %s was ripped: %c again rips over the edits", edited[0], name, key)
 			return
 		}
 		a.exec(line)
@@ -1662,7 +1665,7 @@ func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs int) string {
 		}
 		parts = append(parts, plural(notes, "note"), plural(hits, "hit"))
 	case rowPatterns:
-		parts = ripPatternsAt(rp, rv.name, bar)
+		parts = slices.DeleteFunc(ripPatternsAt(rp, rv.name, bar), func(n string) bool { return !a.s.pats.has(n) })
 	}
 	for _, l := range row.did {
 		var names []string
@@ -2226,7 +2229,7 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	row := &rv.rows[rv.rowAt()]
 	bar := rv.barAt(rp.rip)
 	says := row.name + ": " + ripStageSays[row.name]
-	if row.name == rowYou && a.passesHere(rp) {
+	if h := a.s.hist.edits; row.name == rowYou && a.passesHere(rp) && len(h) > 0 && slices.Contains(h[len(h)-1].verbs, "pass") {
 		says += " · ^Z takes the last back"
 	}
 	d, unsure := doubtAt(row.doubts, bar)
@@ -2480,7 +2483,7 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 	}
 	if len(name) > maxRipName {
 		if utf8.RuneCountInString(name) < len(name) { // counted in bytes, which a reader does not see
-			return "", "", fmt.Errorf("%q takes %d bytes, a letter past a to z two or more: at most %d, so the names of its voices fit", name, len(name), maxRipName)
+			return "", "", fmt.Errorf("a name is %d bytes at most, and a letter past a to z takes two or more: %q takes %d", maxRipName, name, len(name))
 		}
 		return "", "", fmt.Errorf("%q: at most %d characters, so the names of its voices fit", name, maxRipName)
 	}
@@ -2540,25 +2543,31 @@ var maxRipName = func() int {
 // minutes; the rest is left unheard
 const ripMostSeconds = 20 * 60
 
-// wavHead reads what a WAV's header says without its samples: its rate and its
-// seconds, refused where ReadWAV would refuse the header
+// wavHead is a WAV's rate and its seconds, as wavForm reads them
 func wavHead(path string) (rate int, seconds float64, err error) {
+	rate, _, seconds, err = wavForm(path)
+	return rate, seconds, err
+}
+
+// wavForm reads what a WAV's header says without its samples: its rate, its channels
+// and its seconds, refused where ReadWAV would refuse the header
+func wavForm(path string) (rate, channels int, seconds float64, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	size := info.Size()
 	var head [12]byte
 	if _, err := f.ReadAt(head[:], 0); err != nil || string(head[0:4]) != "RIFF" || string(head[8:12]) != "WAVE" {
-		return 0, 0, errors.New("wav: not a RIFF WAVE stream")
+		return 0, 0, 0, errors.New("wav: not a RIFF WAVE stream")
 	}
 	le16 := func(b []byte) int { return int(b[0]) | int(b[1])<<8 }
-	format, channels, bits, data := 0, 0, 0, int64(-1)
+	format, bits, data := 0, 0, int64(-1)
 	for off := int64(12); off+8 <= size; {
 		var ch [8]byte
 		if _, err := f.ReadAt(ch[:], off); err != nil {
@@ -2569,11 +2578,11 @@ func wavHead(path string) (rate int, seconds float64, err error) {
 		switch string(ch[:4]) {
 		case "fmt ":
 			if n < 16 {
-				return 0, 0, errors.New("wav: short fmt chunk")
+				return 0, 0, 0, errors.New("wav: short fmt chunk")
 			}
 			b := make([]byte, min(n, 26))
 			if _, err := f.ReadAt(b, off+8); err != nil {
-				return 0, 0, err
+				return 0, 0, 0, err
 			}
 			format, channels = le16(b), le16(b[2:])
 			rate, bits = le16(b[4:])|le16(b[6:])<<16, le16(b[14:])
@@ -2586,12 +2595,12 @@ func wavHead(path string) (rate int, seconds float64, err error) {
 		off += 8 + n + n&1
 	}
 	if data < 0 || channels < 1 || channels > 32 || rate < 8000 || rate > 192000 {
-		return 0, 0, fmt.Errorf("wav: no data, %d channels or %d Hz", channels, rate)
+		return 0, 0, 0, fmt.Errorf("wav: no data, %d channels or %d Hz", channels, rate)
 	}
 	if !(format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32) || format == 3 && (bits == 32 || bits == 64)) {
-		return 0, 0, fmt.Errorf("wav: format %d at %d bits is not PCM or float", format, bits)
+		return 0, 0, 0, fmt.Errorf("wav: format %d at %d bits is not PCM or float", format, bits)
 	}
-	return rate, float64(data/int64(bits/8*channels)) / float64(rate), nil
+	return rate, channels, float64(data/int64(bits/8*channels)) / float64(rate), nil
 }
 
 // youLine is the row of the listener's passes: how many, and each in its span

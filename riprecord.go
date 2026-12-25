@@ -37,7 +37,9 @@ const ripRecordDir = "rips"
 // ripRecord is a rip as its record holds it
 type ripRecord struct {
 	Version  int
-	File     string
+	File     string // the whole path, and As what was typed where that is another
+	As       string `json:",omitempty"`
+	Doc      string `json:",omitempty"` // the document it was saved with
 	Sum      string // the file's checksum, hex; "" in a score's of version 1
 	Rate     int
 	Channels int
@@ -221,14 +223,18 @@ func (s *Session) keepRipRecords() error {
 	return nil
 }
 
-// keepRipRecord writes a rip's record, in the place of the one of its name, or
-// beside it where that is of another recording
+// keepRipRecord writes a rip's record, in the place of the one of its name, or beside
+// it where that is of another recording, or of the rip as another document holds it
 func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	file, err := filepath.Abs(s.path(rp.file))
 	if err != nil {
 		return err
 	}
-	rec := ripRecord{Version: ripRecordVersion, File: file, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind, Made: map[string]string{},
+	as := rp.file
+	if as == file {
+		as = ""
+	}
+	rec := ripRecord{Version: ripRecordVersion, File: file, As: as, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind, Made: map[string]string{},
 		Words: splitArgs(strings.Join(rp.opts.words(), " ")), Voices: rp.voices, Compress: rp.compress, Heard: rp.heard, Rip: rp.rip}
 	switch {
 	case rp.x == nil:
@@ -262,10 +268,18 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 			rec.Made[n] = patternSum(d)
 		}
 	}
+	if s.pats.src != "" {
+		rec.Doc, _ = filepath.Abs(s.pats.src)
+	}
 	path := s.ripRecordPath(name)
+	beside := func(mark string) string { return strings.TrimSuffix(path, "json") + mark[:8] + ".json" }
 	was, err := readRipRecord(path)
-	if err == nil && was.Sum != rec.Sum && (was.Sum != "" || was.File != rec.File) || err != nil && !errors.Is(err, fs.ErrNotExist) {
-		path = strings.TrimSuffix(path, "json") + rec.Sum[:8] + ".json"
+	switch {
+	case err == nil && was.Sum != rec.Sum && (was.Sum != "" || was.File != rec.File) || err != nil && !errors.Is(err, fs.ErrNotExist):
+		path = beside(rec.Sum)
+	case err == nil && was.Doc != rec.Doc && was.Doc != "" && fileThere(was.Doc) && !maps.Equal(was.Made, rec.Made): // another rip, which its document holds
+		sum := sha256.Sum256([]byte(rec.Sum + rec.Doc))
+		path = beside(hex.EncodeToString(sum[:]))
 	}
 	return writeRipRecord(path, &rec)
 }
@@ -366,6 +380,9 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 		if n == 0 && rec.File == s.ripFrom(name) {
 			n = 1
 		}
+		if doc, err := filepath.Abs(s.pats.src); n > 0 && s.pats.src != "" && err == nil && rec.Doc == doc { // saved with this very document
+			n += 1 << 20
+		}
 		if n > most {
 			best, path, most = rec, f, n
 		}
@@ -423,6 +440,9 @@ func cmdReopen(s *Session, a []string) error {
 	}
 	rp := &ripped{rip: rec.Rip, file: rec.File, rate: rec.Rate, channels: rec.Channels, kind: rec.Kind, opts: o,
 		voices: rec.Voices, compress: rec.Compress, heard: rec.Heard}
+	if at, err := filepath.Abs(s.path(rec.As)); rec.As != "" && err == nil && at == rec.File { // as typed, where that still finds it
+		rp.file = rec.As
+	}
 	changed := fmt.Errorf("%s changed since %s was ripped: rip it again", rec.File, name)
 	if isMIDI(rec.File) {
 		data, err := os.ReadFile(s.path(rec.File))
@@ -456,6 +476,17 @@ func cmdReopen(s *Session, a []string) error {
 	return nil
 }
 
+// recordTitle is a record as records lists it: its rip's name, and where another of the
+// name stands beside it, the mark that parts them
+func recordTitle(file string) string {
+	stem := strings.TrimSuffix(file, ".json")
+	title, err := url.PathUnescape(stem)
+	if err != nil {
+		return stem
+	}
+	return title
+}
+
 // cmdRecords lists the root's records of rips, and with del removes those named: the
 // one thing that does, as a save replaces a rip's own and no other
 func cmdRecords(s *Session, a []string) error {
@@ -484,7 +515,7 @@ func cmdRecords(s *Session, a []string) error {
 		if !here {
 			gone++
 		}
-		fmt.Fprintf(s.out, "%s  %s\n", strings.TrimSuffix(f.Name(), ".json"), word)
+		fmt.Fprintf(s.out, "%s  %s\n", recordTitle(f.Name()), word)
 	}
 	fmt.Fprintf(s.out, "%s in %s, %d of rips the documents in hand hold nothing of: records del <name> ... removes the ones named\n", plural(n, "record"), dir, gone)
 	return nil
@@ -523,13 +554,14 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 // delRecords removes the records named, as the list names them, all of them there or
 // none removed
 func (s *Session) delRecords(dir string, names []string) error {
+	files, _ := os.ReadDir(dir)
 	var paths []string
 	for _, n := range names {
-		path := filepath.Join(dir, n+".json")
-		if n == "" || n != filepath.Base(n) || !fileThere(path) {
+		at := slices.IndexFunc(files, func(f os.DirEntry) bool { return ripRecordName(f.Name()) != "" && recordTitle(f.Name()) == n })
+		if at < 0 {
 			return fmt.Errorf("no record %s in %s: nothing removed", n, dir)
 		}
-		paths = append(paths, path)
+		paths = append(paths, filepath.Join(dir, files[at].Name()))
 	}
 	for i, p := range paths {
 		if err := os.Remove(p); err != nil {

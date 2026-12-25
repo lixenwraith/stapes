@@ -2147,3 +2147,27 @@ func TestAnEditedPatternDeletedTheNextDayIsAskedAbout(t *testing.T) {
 		t.Errorf("a hand's: %v\n%s", got, logOf(b))
 	}
 }
+
+// TestAMergeOfNothingOfARipLeavesItInHand: a rip whose correction no save has kept stands
+// as a document that holds nothing of it is merged onto its own.
+func TestAMergeOfNothingOfARipLeavesItInHand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	friend, sounds := filepath.Join(dir, "friend.toml"), filepath.Join(dir, "sounds.toml")
+	runs(t, a, "new pattern beat", "save pattern "+friend, "new sound zap", "save sound "+sounds)
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("save pattern " + music)
+	was := a.s.rips["take"]
+	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: playedRip(4, 1)}
+	rp.opts.again = true
+	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
+		t.Fatal(err)
+	}
+	runs(t, a, "set beat.steps 32", "set zap.duration 0.3")
+	for _, l := range []string{"merge pattern " + friend, "merge sound " + sounds} {
+		if line(a, l); a.s.rips["take"] != rp {
+			t.Fatalf("%s: the corrected rip is out of hand:\n%s", l, logOf(a))
+		}
+	}
+}

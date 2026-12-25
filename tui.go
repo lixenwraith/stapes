@@ -541,6 +541,9 @@ func (a *tuiApp) execQ(line string) error {
 			if f[0] == "redo" {
 				from, to = to, from
 			}
+			if a.forVoice == nil {
+				a.forVoice = map[string]bool{}
+			}
 			for range min(k, len(*from)) { // the marks as each load found or left them
 				*to = append(*to, a.forVoice)
 				a.forVoice, *from = maps.Clone((*from)[len(*from)-1]), (*from)[:len(*from)-1]
@@ -560,11 +563,16 @@ func (a *tuiApp) execQ(line string) error {
 		for _, n := range a.names() {
 			was[n] = a.s.entrySum(n)
 		}
-		if err = Execute(a.s, line); err == nil {
-			a.s.closeEdit(true) // whose undo gives back a rip it takes the place of
+		err = Execute(a.s, line)
+		came := slices.DeleteFunc(a.names(), func(n string) bool { sum, had := was[n]; return had && sum == a.s.entrySum(n) })
+		over := slices.DeleteFunc(slices.Clone(came), func(n string) bool { _, had := was[n]; return !had })
+		if err == nil {
+			a.s.closeEdit(true)                                       // whose undo gives back a rip it takes the place of
+			maps.DeleteFunc(rips, func(name string, _ *ripped) bool { // one it brings nothing of stands
+				return !slices.ContainsFunc(came, func(n string) bool { return (a.s.pats.has(n) || a.s.songs.has(n)) && (n == name || ripsOwn(name, n)) })
+			})
 			a.letGo(rips)
 		}
-		over := slices.DeleteFunc(a.names(), func(n string) bool { sum, had := was[n]; return !had || sum == a.s.entrySum(n) })
 		if said, _, _ := a.log.newest(); err == nil && len(over) > 0 {
 			fmt.Fprintf(a.log, "%s · in the place of your %s, which ^Z brings back\n", said, listOf(over, 2))
 		}
@@ -736,8 +744,9 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.noteEdited(len(f) < 2 || f[1] != kindWords[kindSound]) // the patterns' save keeps the records
 	}
 	a.noteDocs()
-	maps.DeleteFunc(a.forVoice, func(n string, _ bool) bool { return !a.s.pats.isDirty(n) }) // applied since
-	a.recordOf = nil                                                                         // a line may write a record, or what one is known by
+	// one applied since is marked no more
+	maps.DeleteFunc(a.forVoice, func(n string, _ bool) bool { return !a.s.pats.isDirty(n) })
+	a.recordOf = nil // a line may write a record, or what one is known by
 	maps.DeleteFunc(a.away, func(n string, _ bool) bool { return a.s.has(n) })
 	if keepVerbs[f[0]] || f[0] == "run" || f[0] == "records" { // which may leave a record what it was refused for
 		clear(a.refused)
@@ -1654,8 +1663,9 @@ func (a *tuiApp) refit(on string, before []string) {
 // another now stands for, as the registry holds it but for the name
 func (a *tuiApp) noteRenames(before []string) {
 	for _, n := range before {
-		p := audio.GetPattern(audio.PatternIDByName(n))
-		if p == nil || a.s.has(n) {
+		id := audio.PatternIDByName(n)
+		p := audio.GetPattern(id)
+		if id == audio.PatternSilence || p == nil || a.s.has(n) {
 			continue
 		}
 		d := clonePatternDef(p.Def())

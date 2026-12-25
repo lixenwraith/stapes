@@ -270,23 +270,31 @@ var (
 	helpList = helpSection{"list", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends; / or ^F finds the next name containing a term"},
 		{"← →", "the list before, after: patterns, sounds, voices, files"},
-		{"space", "hear the row, and change nothing: a pattern alone, once through, while the mix waits for it; a sound; middle C on a voice; a song, which takes the slots. Again stops it"},
+		{"space", "hear the row: a pattern alone, once through, while the mix waits for it; a song, which takes the slots, the tempo and the key; again stops either. A sound; middle C on a voice. An edit not applied yet is applied first"},
 		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; into a sound's or a voice's fields, which stand beside the list; a song's patterns, shown under it or folded away"},
-		{"0-3", "put the pattern in that slot, or take it out"},
+		{"0-3", "put the pattern in that slot, from the next bar line where the mix plays, which starts where it does not; or take it out, at once"},
 		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back"},
 		{"e", "write: a pattern as its grid, in the list's place; a sound in its fields"},
 		{"n", "new: a pattern opens as its grid, empty, in the mix in a free slot; a sound in its fields"},
-		{"f", "into the row's fields, beside the list: ↑ ↓ move, ← → fold, H L all, enter edit, a add, del delete, a track or a layer on a second press, esc back"},
-		{"a v r", "apply, validate, revert"},
+		{"f", "into the row's fields, beside the list; esc back"},
+		{"*, a v r", "an edit not applied: in the document, and not in what sounds. Apply it / validate it / revert it to what was applied last"},
 		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},
-		{"^D w", "duplicate under a name asked for, the next free one offered / write one to a file"},
+		{"^D w", "duplicate under a name asked for, the next free one offered, the keys then in the copy's fields / write one to a file"},
 		{"+ / del del", "mix into another / delete, on the second press"},
 		{"p", "a new pattern of the tracks yanked in the grid"},
 	}}
+	helpFields = helpSection{"fields", []keyHelp{
+		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},
+		{"← →", "fold, unfold; H L all"},
+		{"enter", "edit the value on the line; fold or unfold a table or a list; add the first to an empty list"},
+		{"a", "add one to the list the cursor is on or in"},
+		{"del", "delete the list's entry the cursor is on, a track or a layer on the second press; :unset clears a value"},
+		{"space", "hear the entry, an edit applied first"},
+		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},
+		{"esc", "back to the list"},
+	}}
 	helpEditor = helpSection{"pattern", []keyHelp{
-		{"enter", "place a note or a hit at the cursor, or remove the one there; the line above the keys says which"},
 		{"space", "hear it, and change no note: in the mix, with the mix, an edit applied first, and again stops the mix; out of it, alone"},
-		{"i", "the keyboard, where the letters are notes and enter records a take; esc puts it away"},
 		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},
 		{"esc", "back a level, the keyboard to the grid and the grid to the list; the pattern stays, ^S saves it"},
 	}}
@@ -301,41 +309,46 @@ var (
 		{"slot", "one place in the mix, 0 to 3, named for the part it plays: rhythm, melody, fill, bass"},
 	}}
 	helpKeys = helpSection{"keyboard", []keyHelp{
-		{"enter", "record a take over the pattern's length; again writes it in, a track a voice"},
-		{"z s x … m", "play the first octave from C, q 2 w … u the second"},
+		{"enter", "record a take over the pattern's length, the pattern playing in its slot; again writes it in, a track a voice"},
+		{"z s x … m", "play the first octave from C, q 2 w … u the second; a note starts the mix where it stands stopped, as it sounds through it"},
 		{"i 9 o 0 p", "the third's C to E; , l . ; / the second's again"},
 		{"• ●", "a note of the key, its root"},
 		{"↑ ↓", "previous, next voice"},
 		{"← → { }", "octave"},
-		{"- =", "velocity"},
+		{"- = +", "velocity"},
 		{"[ ]", "note length"},
 		{"\\", "the pattern's length: 1, 2 or 4 bars"},
 		{"del", "drop the take's last note while one is recorded; Backspace does the same"},
 	}}
 	helpGrid = helpSection{"grid", []keyHelp{
+		{"enter", "place a note or a hit at the cursor, or remove what starts there, a chord whole; the line above the keys says which"},
 		{"← →", "step; H L a beat, PgUp PgDn a bar, Home End the ends; ← on the first step goes to the track's name, → back"},
 		{"↑ ↓", "track; in the roll, pitch (PgUp PgDn an octave)"},
-		{"del", "remove the note or the hit at the cursor. On the track's name, or a step with none, delete the track, and in a pattern with no track the pattern, out of its slot too, each on the second press; Backspace does the same"},
+		{"i", "the keyboard, where the letters are notes and enter records a take; esc puts it away"},
+		{"del", "remove the note or the hit at the cursor, one held through it too. On the track's name, or a step with none, delete the track, and in a pattern with no track the pattern, out of its slot too, each on the second press; Backspace does the same"},
 		{"E4 C# c", "a note's name: whole, without its octave, or a sharp as its letter small, as its room allows; a track that follows the chord shows degrees"},
+		{"E4+ * ~ ×", "a chord, its lowest note named; a note with no room for its name; a track that follows the chord; one that is silent, muted or another soloed"},
 		{"- = 1-9 0", "velocity: nudge it; .1 to 1"},
 		{"c", "chance: 1, .75, .5, .25"},
 		{"[ ] , . { }", "a note's length, its pitch a degree down or up, an octave"},
-		{"t T", "next voice of the family, the other family"},
+		{"t T", "the next voice of the family, drums or tonal; the other family's first: from a drum to a voice with notes, and back"},
 		{"f", "follow the chord"},
 		{"m", "mute the track in the slot the pattern plays in, or let it sound"},
 		{"a / ^D", "add a track of the voice in hand / duplicate the track, the cursor on the copy"},
 		{"J K", "move the track down, up, the cursor with it: a build-up brings the tracks in in this order"},
 		{"y Y / p", "yank the track, add it to the yank or take it out / paste the yank into this pattern"},
-		{"s", "steps: the pattern's length"},
-		{"r", "piano roll of a tonal track, and back"},
+		{"s", "steps: the pattern's length; a shorter one deletes the notes past its end"},
+		{"r", "piano roll of a tonal track, and back; # and b mark a note off the key's own pitch"},
 	}}
 	helpGlobal = helpSection{"everywhere", []keyHelp{
 		{"tab", "the other place: Synth, where patterns, sounds and voices are written and mixed, and Rip, where a recording becomes patterns"},
-		{"esc", "back a level; while a verb runs, asks to stop it, and enter stops it at its next step"},
-		{"< >", "tempo down, up by 5 bpm"},
+		{"esc", "back a level; while a verb runs, asks to stop it where it can stop, and enter stops it at its next step"},
+		{"< >", "tempo down, up by 5 bpm; :bpm 96 sets one"},
 		{":", "the command line, the log over it; it stays open, line after line, until esc; help lists the commands; while a verb runs, the log alone, until : again"},
-		{"^O", "the files, Synth's last list: load or merge a document or a MIDI file, rip a recording or a score, save a document into a directory"},
-		{"? / ^S / ^Q", "these keys / save / quit, as ^C does"},
+		{"^O", "the files, Synth's last list: load or merge a document, merge a MIDI file, rip a recording or a score, run a script, save a document into a directory"},
+		{"? / ^Q", "these keys, ↑ ↓ PgUp PgDn moving through them / quit, as ^C does"},
+		{"^S", "save what is unsaved, the patterns and the sounds; the tempo and what the slots play are not kept, and a script run brings them back"},
+		{"on a line", "enter takes it, esc leaves it; ^U clears it, Home End and ← → move in it"},
 		{"h j k l g G", "the arrows, Home and End, wherever those move; backspace is del, wherever that deletes"},
 	}}
 	helpRips = helpSection{"rips", []keyHelp{
@@ -351,17 +364,17 @@ var (
 		{"enter", "open the row into its lanes, the keys in them: the sound's level, what a stage did, the lines, the bars' notes and hits; on patterns the cursor's bar's pattern in Synth, on song the song in Synth's list"},
 		{"t", "turn every row between what it holds of the whole rip and at the cursor"},
 		{"?", "a row that ends in ? and its bars is a span the rip is unsure of: lines, who plays some notes; grid, where the beat falls"},
-		{"^Z ^Y", "take back the last pass or rip again, the rip as it was with the patterns it wrote; make it again"},
+		{"^Z ^Y", "undo the last edit made in either place, a pass or a rip again among them, the rip then as it was with the patterns it wrote; make it again. Undo starts anew where a rip is brought back"},
 		{"y", "help the cursor's row's ?, the recording heard from the bar before: on the lines, name on the line who plays the notes of no sure player; on the grid, b taps each beat, space plays it again, enter gives the taps to pass, esc drops them"},
 		{"= -", "zoom in, out: a cell a step, a beat or a bar"},
 		{"G", "while live hears a rip, follow its newest frozen bar again, or in the sound's row the sound heard last; any other move leaves the cursor where it is put"},
-		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the border says which"},
+		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the right end of the rip's title says which"},
 		{"r s n", "hear from the cursor, and have space play it after: the recording, the song from the bar that holds it, the notes on the root's recorded notes; each stops what sounds first"},
 		{"1 2", "rip it again at half, at double the tempo"},
 		{"3 4 5", "rip it again at a tempo, in a meter, under a lead rule asked for"},
 		{"6", "rip it again with the drums off, or on"},
 		{"0", "rip it again under the name and words on the line, its own there to change: " + ripSpec + "; after a restart, the recording its song names"},
-		{"", "a correction rips in the rip's place, which stands until the new one does; over hand edits the same key again"},
+		{"", "a correction rips in the rip's place, which stands until the new one does; over hand edits it asks first"},
 		{"c p", "compress the rip into a song / play the song from its start"},
 		{"f F", "fit the voices to the recording / refine the song"},
 		{"x", "export the song, or the notes of a rip with none, to a file asked for"},
@@ -369,8 +382,8 @@ var (
 	}}
 	helpFiles = helpSection{"files", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},
-		{"enter", "open the directory; load the document (sounds or patterns by its tables); on a recording or a MIDI file, ask on the line for its rip: " + ripSpec + ", a refusal said over the line, which stays open"},
-		{"bksp", "up a directory"},
+		{"enter", "open the directory; load the document (sounds or patterns by its tables); run a script; on a recording or a MIDI file, ask on the line for its rip: " + ripSpec + ", a refusal said over the line, which stays open"},
+		{"bksp / /", "up a directory / find the next name containing a term"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
 		{"s S", "save the patterns, the sounds into this directory under a name asked for"},
 		{"← →", "the list before, after: the voices, the patterns"},
@@ -388,17 +401,19 @@ func (a *tuiApp) helpFor() []helpSection {
 		return []helpSection{helpRips}
 	case a.view == viewRip:
 		return []helpSection{helpRip}
+	case a.focus == focusFields:
+		return []helpSection{helpFields}
 	case a.view != viewEdit || a.ed == nil:
 		return []helpSection{helpList}
 	case a.focus == focusKeys:
-		return []helpSection{helpEditor, helpNames, helpKeys}
+		return []helpSection{helpKeys, helpEditor, helpNames}
 	}
-	return []helpSection{helpEditor, helpNames, helpGrid}
+	return []helpSection{helpGrid, helpEditor, helpNames}
 }
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpList, helpEditor, helpKeys, helpGrid, helpNames, helpFiles, helpRips, helpRip, helpGlobal} {
+		for _, sec := range []helpSection{helpList, helpFields, helpGrid, helpEditor, helpKeys, helpNames, helpFiles, helpRips, helpRip, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)

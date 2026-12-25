@@ -40,7 +40,8 @@ var (
 	patternBars = []int{1, 2, 4}        // the lengths \ walks a pattern through
 )
 
-// keysSlot is the slot the engine sounds an auditioned note through, the melody's
+// keysSlot is the slot the engine sounds an auditioned note through, the melody's, and
+// the one the sequencer writes melody_gen in
 const keysSlot = 1
 
 func blackKey(semi int) bool {
@@ -133,7 +134,7 @@ func (a *tuiApp) keysRune(r rune) {
 			fmt.Fprintf(a.log, "slot %d is muted, and the keys sound through it: m or s in the list lets it sound\n", keysSlot)
 		}
 		midi := audio.MIDINote(audio.NoteC, k.oct) + semi
-		a.execQ(fmt.Sprintf("note %d %.2f %d %s", midi, k.vel, k.dur, k.instr))
+		a.execQ(fmt.Sprintf("note %d %.2f %d %s", midi, k.vel, k.dur, voiceArg(k.instr)))
 		// lit for as long as it sounds, at the tick's resolution
 		k.lit[midi] = max(k.dur*60000/(a.s.bpm*audio.StepsPerBeat)/int(tickEvery.Milliseconds())+1, 2)
 		if k.rec {
@@ -157,6 +158,9 @@ func (a *tuiApp) dropTakeNote() {
 		fmt.Fprintln(a.log, "no take is recorded: enter starts one · in the grid, esc away, del deletes a note or a track")
 	}
 }
+
+// voiceArg is a voice's name as a command's word, a document's own as the drums'
+func voiceArg(i audio.InstrumentType) string { return quotePath(audio.InstrumentName(i)) }
 
 // nextVoice steps through the tonal voices, the drums skipped
 func nextVoice(i audio.InstrumentType, d int) audio.InstrumentType {
@@ -195,21 +199,23 @@ func (a *tuiApp) cycleBars() {
 }
 
 // toggleRecord starts a take over the pattern's length, playing the pattern so
-// the take lands where it is heard, or writes the take recorded
+// the take lands where it is heard, or writes the take recorded. A pattern apply
+// refuses does not play, and no take starts over it.
 func (a *tuiApp) toggleRecord(d *audio.PatternDef) {
 	k := &a.keys
 	switch {
 	case k.rec:
 		a.finishRecording()
 		return
-	case len(d.Track) >= audio.MaxPatternTracks:
-		fmt.Fprintf(a.log, "%s holds %d tracks, the most a pattern does: a take has none to go to\n", d.Name, len(d.Track))
+	case a.fullOf(d, 1):
 		return
 	case a.s.eng.IsMusicMuted():
 		fmt.Fprintln(a.log, "music is muted, and a take is recorded against it — :mute none, and then enter records")
 		return
 	}
-	a.editPlay()
+	if !a.editPlay() {
+		return
+	}
 	k.rec, k.take = true, k.take[:0]
 	fmt.Fprintf(a.log, "recording into %s over its %s — notes land on the sixteenth; enter writes them in\n", d.Name, lengthWord(d.Steps, d.Signature()))
 }
@@ -219,7 +225,11 @@ func (a *tuiApp) toggleRecord(d *audio.PatternDef) {
 func (a *tuiApp) captureNote(midi int) {
 	_, step, running := a.s.eng.Transport()
 	d := a.edPat()
-	if d == nil || !running && time.Since(a.s.startAsked) >= startTakes {
+	switch {
+	case a.s.eng.IsMusicMuted():
+		fmt.Fprintln(a.log, "the music is muted, and the transport stands: :mute none, and then the take goes on")
+		return
+	case d == nil || !running && time.Since(a.s.startAsked) >= startTakes:
 		fmt.Fprintln(a.log, "the transport is stopped — nothing to record against")
 		return
 	}
@@ -228,7 +238,22 @@ func (a *tuiApp) captureNote(midi int) {
 		fmt.Fprintf(a.log, "%s is not in the take: a step holds octaves %d to %d of %s\n", noteName(midi), audio.MinStepOctave, audio.MaxStepOctave, a.s.keyName())
 		return
 	}
-	k.take = append(k.take, takeNote{pos: step % d.Steps, midi: midi, vel: k.vel, dur: k.dur, instr: k.instr})
+	n := takeNote{pos: step % d.Steps, midi: midi, vel: k.vel, dur: k.dur, instr: k.instr}
+	if v := takeVoices(append(slices.Clone(k.take), n)); a.fullOf(d, len(v)) { // a track a voice
+		return
+	}
+	k.take = append(k.take, n)
+}
+
+// takeVoices are the voices a take plays, in the order they first do
+func takeVoices(take []takeNote) []audio.InstrumentType {
+	var voices []audio.InstrumentType
+	for _, n := range take {
+		if !slices.Contains(voices, n.instr) {
+			voices = append(voices, n.instr)
+		}
+	}
+	return voices
 }
 
 // finishRecording writes the take into the pattern, a track per voice played,
@@ -250,20 +275,14 @@ func (a *tuiApp) finishRecording() {
 	case len(k.take) == 0:
 		fmt.Fprintln(a.log, "take empty — nothing written")
 	default:
-		var voices []audio.InstrumentType
-		for _, n := range k.take {
-			if !slices.Contains(voices, n.instr) {
-				voices = append(voices, n.instr)
-			}
-		}
-		for _, v := range voices {
-			line := fmt.Sprintf("take %s %s", d.Name, v)
+		for _, v := range takeVoices(k.take) {
+			line := fmt.Sprintf("take %s %s", d.Name, voiceArg(v))
 			for _, n := range k.take {
 				if n.instr == v {
 					line += fmt.Sprintf(" %d:%d:%d:%s", n.pos, n.midi, n.dur, fmtF(n.vel))
 				}
 			}
-			if a.execQ(line) != nil {
+			if a.exec(line) != nil {
 				return
 			}
 		}
@@ -288,6 +307,7 @@ func (a *tuiApp) keysBar() []keyHelp {
 	keys := []keyHelp{{"z…p", "notes"}, {"enter", "record"}, {"space", "hear"}, {"←→", "octave"}, {"↑↓", "voice"}, {"- =", "velocity"},
 		{"[ ]", "length"}}
 	if a.keys.rec { // the pattern waits for its take: neither its length nor undo is offered
+		keys[1].what = "write it"
 		return append(keys, keyHelp{"del", "drop last note"})
 	}
 	return append(keys, keyHelp{"\\", "bars"}, keyHelp{"^Z", "undo"})
@@ -304,11 +324,11 @@ var whiteKeys = func() int {
 	return n
 }()
 
-// keysLayout sizes the keyboard to the width w: white keys
-// three to seven cells wide, each two rows taller than it is wide
-func keysLayout(w int) (kw, kh int) {
+// keysLayout sizes the keyboard to w by h cells: white keys three to seven cells
+// wide, each two rows taller than it is wide where h has them, and four at least
+func keysLayout(w, h int) (kw, kh int) {
 	kw = min(max(w/whiteKeys, 3), 7)
-	return kw, kw + 2
+	return kw, max(min(kw+2, h), 4)
 }
 
 // takeLayout lays a take of bars of bar steps out across w: the widest steps
@@ -329,17 +349,22 @@ func takeLayout(w, bars, bar int) (cw, perRow, rows int) {
 
 const takeLabel = "take "
 
-// keysViewH is the height the keyboard wants at width w: two rows of settings
-// and a gap, the keyboard with its names, a gap and the take
+// keysSetH is the rows of settings over the keyboard: the voice and velocity, and
+// the key, the range and the length
+const keysSetH = 2
+
+// keysViewH is the height the keyboard wants at width w: its settings and a gap,
+// the keys with their names, a gap and the take
 func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) int {
-	_, kh := keysLayout(w)
+	_, kh := keysLayout(w, w)
 	bar := d.Signature().Steps()
 	_, _, rows := takeLayout(w, barsOf(d.Steps, bar), bar)
-	return 3 + kh + 1 + 1 + rows
+	return keysSetH + 1 + kh + 1 + 1 + rows
 }
 
 // renderKeys draws the keyboard: the voice and velocity, the key, the range and
-// the take being recorded, the keyboard, and the take over the pattern's length
+// the take being recorded, the keyboard, and the take over the pattern's length. A
+// short screen has shorter keys, and then no gaps, so that no row covers another.
 func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 	k := &a.keys
 	th := &a.theme
@@ -357,14 +382,16 @@ func (a *tuiApp) renderKeys(c tui.Region, d *audio.PatternDef) {
 		}
 	}
 
-	kw, kh := keysLayout(c.W)
-	x0 := max((c.W-whiteKeys*kw)/2, 0)
-	a.drawKeyboard(c.Sub(x0, 3, whiteKeys*kw, kh+1), lo, kw, kh)
 	m := d.Signature()
 	tcw, perRow, rows := takeLayout(c.W, barsOf(d.Steps, m.Steps()), m.Steps())
 	tw := tui.RuneLen(takeLabel) + perRow*(1+m.Steps()*tcw)
-	ty := min(5+kh, c.H-rows)
-	a.drawTake(c.Sub(max((c.W-tw)/2, 0), ty, tw, rows), d.Steps, m, tcw, perRow)
+	kw, kh := keysLayout(c.W, c.H-keysSetH-1-rows)
+	spare := c.H - keysSetH - kh - 1 - rows
+	y := keysSetH + min(max(spare, 0), 1)
+	x0 := max((c.W-whiteKeys*kw)/2, 0)
+	a.drawKeyboard(c.Sub(x0, y, whiteKeys*kw, kh+1), lo, kw, kh)
+	y += kh + 1 + min(max(spare-1, 0), 1)
+	a.drawTake(c.Sub(max((c.W-tw)/2, 0), y, tw, rows), d.Steps, m, tcw, perRow)
 }
 
 // barsOf is the bars of bar steps that steps run over, the last one partly
@@ -409,7 +436,7 @@ func (a *tuiApp) drawKeyboard(r tui.Region, lo, kw, kh int) {
 		m, root := mark(semi)
 		mfg := th.KeyLine
 		if root {
-			mfg = th.Warning
+			mfg = th.Root
 		}
 		r.Cell(cx, kh-2, m, mfg, bg, terminal.AttrNone)
 		r.Cell(cx, kh-1, keyCaps[semi], th.Ebony, bg, terminal.AttrBold)

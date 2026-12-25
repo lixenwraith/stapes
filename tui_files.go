@@ -6,12 +6,15 @@ package stapes
 // a path with a space quoted.
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
@@ -41,8 +44,8 @@ type fileBrowser struct {
 }
 
 // load reads dir: the parent first, then directories, then files, each group
-// most recently modified first, the file just written being the one wanted;
-// hidden files stay hidden, hidden directories show
+// most recently modified first, the file just written being the one wanted, and
+// those of one time by name; hidden files stay hidden, hidden directories show
 func (b *fileBrowser) load(dir string) {
 	if abs, err := filepath.Abs(dir); err == nil {
 		dir = abs
@@ -73,9 +76,23 @@ func (b *fileBrowser) load(dir string) {
 			}
 			return 1
 		}
-		return y.mtime.Compare(x.mtime)
+		return cmp.Or(y.mtime.Compare(x.mtime), strings.Compare(x.name, y.name))
 	})
 	b.rows = append(b.rows, rows...)
+}
+
+// reload reads the directory again, the cursor on the entry it was on
+func (b *fileBrowser) reload() {
+	on, _ := b.selected()
+	scroll := b.scroll
+	b.load(b.dir)
+	b.goTo(on.name)
+	b.scroll = scroll
+}
+
+// goTo puts the cursor on an entry by its name, where there is one
+func (b *fileBrowser) goTo(name string) {
+	b.cur = max(slices.IndexFunc(b.rows, func(r fileRow) bool { return r.name == name }), 0)
 }
 
 func (b *fileBrowser) selected() (fileRow, bool) {
@@ -144,6 +161,19 @@ func (a *tuiApp) filesKey(ev terminal.Event) {
 		a.promptSaveHere("pattern")
 	case r == 'S':
 		a.promptSaveHere("sound")
+	case r == '/' || ev.Key == terminal.KeyCtrlF:
+		a.openPrompt("find: ", a.search, func(term string) {
+			a.search = term
+			names := make([]string, len(b.rows))
+			for i, row := range b.rows {
+				names[i] = row.name
+			}
+			if at := findNext(names, b.cur, term); at >= 0 {
+				b.cur = at
+			} else {
+				fmt.Fprintf(a.log, "no name here contains %q\n", term)
+			}
+		})
 	}
 	b.cur = min(max(b.cur, 0), max(len(b.rows)-1, 0))
 }
@@ -168,6 +198,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 		fmt.Fprintln(a.log, a.filesLine())
 		return
 	}
+	refuse := func(err error) { fmt.Fprintf(a.log, "error: %s: %v\n", row.name, err) }
 	switch strings.ToLower(filepath.Ext(row.name)) {
 	case ".wav":
 		if merge {
@@ -184,11 +215,12 @@ func (a *tuiApp) filesEnter(merge bool) {
 	case ".toml":
 		kind, err := sniffDocument(path)
 		if err != nil {
-			fmt.Fprintf(a.log, "%s: %v\n", row.name, err)
+			refuse(err)
 			return
 		}
 		read := func(verb string) {
-			if a.exec(verb+" "+kind+" "+quotePath(path)) != nil {
+			var err error
+			if a.andSlots(func() { err = a.exec(verb + " " + kind + " " + quotePath(path)) }); err != nil {
 				return
 			}
 			a.files.open = false
@@ -211,19 +243,31 @@ func (a *tuiApp) filesEnter(merge bool) {
 			read("load")
 		}
 	case ".slab":
-		if a.exec("run "+quotePath(path)) == nil { // runs behind the screen; its loads land in the list
-			a.files.open = false
+		if merge {
+			fmt.Fprintln(a.log, "a script is run, not merged — enter runs it")
+			return
 		}
+		a.exec("run " + quotePath(path)) // behind the screen, the files left where it made something
 	default:
-		fmt.Fprintf(a.log, "%s: not a .toml document, a .wav recording, a .mid score or a .slab script\n", row.name)
+		refuse(errors.New("not a .toml document, a .wav recording, a .mid score or a .slab script"))
 	}
 }
 
 // promptMergeMIDI asks the name a MIDI file's patterns and song join the
 // document under, the file's own offered, and lands the list on them
 func (a *tuiApp) promptMergeMIDI(path string) {
-	a.openPrompt("merge "+filepath.Base(path)+" as: ", wordOf(path), func(name string) {
+	a.askMergeMIDI(path, ripWordOf(path))
+}
+
+func (a *tuiApp) askMergeMIDI(path, offer string) {
+	a.openPrompt("merge "+filepath.Base(path)+" as: ", offer, func(name string) {
+		if err := badName(name); err != nil {
+			fmt.Fprintf(a.log, "error: %v\n", err)
+			a.askMergeMIDI(path, name)
+			return
+		}
 		if a.exec("merge "+quotePath(path)+" "+name) != nil {
+			a.askMergeMIDI(path, name)
 			return
 		}
 		a.files.open = false
@@ -234,6 +278,22 @@ func (a *tuiApp) promptMergeMIDI(path string) {
 			}
 		}
 	})
+}
+
+// ripWordOf is a file's name as a rip's is offered after it: its letters, small, and
+// digits, of any script, and a _ for what else it holds; rip where nothing is left
+func ripWordOf(path string) string {
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	name := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			return unicode.ToLower(r)
+		case unicode.Is(unicode.M, r): // an accent written after its letter
+			return -1
+		}
+		return '_'
+	}, base)
+	return cmp.Or(strings.Trim(name, "_"), "rip")
 }
 
 // promptSaveHere asks for the name a document, the patterns or the sounds, is
@@ -248,6 +308,10 @@ func (a *tuiApp) promptSaveHere(kind string) {
 		name = filepath.Base(src)
 	}
 	dir := a.files.dir
+	if kind == "sound" && len(a.s.sounds.include) > 0 && filepath.Dir(src) != dir { // read from beside the document
+		fmt.Fprintf(a.log, "error: the sounds include %s, which stand beside %s: a copy saved here could not be read\n", listOf(a.s.sounds.include, 2), src)
+		return
+	}
 	a.askInvalid(kind, func() {
 		a.promptSavePath("save "+kind+" -> "+filepath.Base(dir)+string(filepath.Separator), dir, name, src, docEnds, func(file string) {
 			if a.exec("save "+kind+" "+quotePath(file)) == nil {
@@ -289,30 +353,37 @@ func quotePath(p string) string {
 
 // filesBar is the files' keys as the frame shows them
 var filesBar = []keyHelp{{"↑↓", "move"}, {"enter", "open"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
-	{"←→", "lists"}, {"^S", "save"}, {"^Z", "undo"}}
+	{"←→", "lists"}, {"^S", "save"}, {"/", "find"}, {"^Z", "undo"}}
 
-// filesLine says what Enter does to the entry the files' cursor is on
+// filesLine says what Enter does to the entry the files' cursor is on, whose name is
+// cut in its middle where the row has no room for what is done to it
 func (a *tuiApp) filesLine() string {
 	row, ok := a.files.selected()
+	does := func(verb, then string) string {
+		first, _, _ := strings.Cut(then, " · ")
+		return verb + fitName(row.name, max(a.w-2-tui.RuneLen(verb+first), 16)) + then
+	}
 	switch ext := strings.ToLower(filepath.Ext(row.name)); {
 	case !ok:
 		return "nothing here · bksp goes up a directory"
 	case row.up:
 		return "enter goes up a directory"
 	case row.dir:
-		return "enter opens " + row.name + "/"
+		return does("enter opens ", "/")
 	case row.odd:
-		return row.name + " is no regular file: a pipe or a device"
+		return does("", " is no regular file: a pipe or a device")
+	case ext == ".wav" && a.s.ripRefusal() != nil:
+		return does("", " is a recording: no model here rips it")
 	case ext == ".wav":
-		return "enter rips " + row.name + ", its name and words asked for first"
+		return does("enter rips ", " · its name and words asked for first")
 	case ext == ".mid" || ext == ".midi":
-		return "enter rips " + row.name + " · m merges its patterns and song in"
+		return does("enter rips ", " · m merges its patterns and song in")
 	case ext == ".toml":
-		return "enter loads " + row.name + " in the document's place · m merges it in"
+		return does("enter loads ", " in the document's place · m merges it in")
 	case ext == ".slab":
-		return "enter runs " + row.name
+		return does("enter runs ", "")
 	}
-	return row.name + " is not a document, a recording, a score or a script"
+	return does("", " is not a document, a recording, a score or a script")
 }
 
 // renderFiles lays the directory out where Synth's lists stand, the width its
@@ -356,12 +427,16 @@ func (a *tuiApp) renderFiles(r tui.Region) {
 		if row.dir {
 			name, fg, attr = name+"/", th.HintFg, terminal.AttrBold
 		}
-		c.Text(markW, y, tui.Truncate(name, nameW), fg, bg, attr)
+		c.Text(markW, y, tui.PadRight(fitName(name, nameW), nameW), fg, bg, attr)
 		if !row.dir {
 			c.Text(markW+nameW+1, y, tui.PadLeft(humanSize(row.size), sizeW), th.Fg, bg, terminal.AttrNone)
 		}
 		if !row.up {
-			c.Text(markW+nameW+sizeW+2, y, row.mtime.Format("2006-01-02 15:04"), th.Unselected, bg, terminal.AttrDim)
+			at := th.Unselected
+			if i == b.cur { // lit, as the cursor's row is
+				at = th.HintFg
+			}
+			c.Text(markW+nameW+sizeW+2, y, row.mtime.Format("2006-01-02 15:04"), at, bg, terminal.AttrNone)
 		}
 	}
 }

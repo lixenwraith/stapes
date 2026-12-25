@@ -294,7 +294,7 @@ func TestAnyPathRipsQuoted(t *testing.T) {
 	sparseWAV(t, wav, 44100, 1, 5)
 	a := newApp(t, 100, 30)
 	a.promptRip(wav, "", "")
-	if line, _, err := a.s.ripLineOf(wav, a.editField.Value(), ""); err != nil || !slices.Equal(splitArgs(line), []string{"rip", wav, "t_st_take__b"}) {
+	if line, _, err := a.s.ripLineOf(wav, a.editField.Value(), ""); err != nil || !slices.Equal(splitArgs(line), []string{"rip", wav, "tëst_take__b"}) {
 		t.Errorf("the line for %s, asked as %q: %q (%v)", wav, a.editField.Value(), line, err)
 	}
 }
@@ -309,7 +309,7 @@ func TestAScoreIsOfferedOnlyWhatAScoreCanDo(t *testing.T) {
 	a := newApp(t, 100, 30)
 	a.promptRip(mid, "", "")
 	a.render()
-	if scr := screenOf(a); a.promptLabel != "rip score.mid as: " || !strings.Contains(scr, "name [bars] [nodrums] · a score's tempo, meter and lead are its own") {
+	if scr := screenOf(a); a.promptLabel != "rip score.mid as: " || !strings.Contains(scr, "a score's tempo, meter and lead are its own · name [bars] [nodrums]") {
 		t.Fatalf("a score's line %q:\n%s", a.promptLabel, scr)
 	}
 	for _, w := range []string{"bpm 90", "meter 3/4", "lead high", "frames kept"} {
@@ -378,8 +378,8 @@ func TestARipNameIsRefusedOnItsLineWithTheNextFreeOffered(t *testing.T) {
 	}
 	a.editField.SetValue("  ")
 	press(a, terminal.KeyEnter, 0)
-	if _, _, err := a.s.ripLineOf(wav, "", ""); a.busy != "" || a.mode != modeNormal || err == nil || err.Error() != "a rip needs a name: its patterns are <name>_beat_1 and on" {
-		t.Errorf("enter on an empty line: busy %q, mode %d; no name read as %v", a.busy, a.mode, err)
+	if a.busy != "" || a.mode != modePrompt || !strings.HasSuffix(logOf(a), "error: a rip needs a name: its patterns are <name>_beat_1 and on") {
+		t.Errorf("enter on an empty line: busy %q, mode %d:\n%s", a.busy, a.mode, logOf(a))
 	}
 	for _, c := range []struct{ line, says string }{
 		{"rip " + wav + " loop", `"loop": already exists, ripped this session (again rips in its place)`},
@@ -623,7 +623,7 @@ func TestASecondLongVerbWaitsForTheFirst(t *testing.T) {
 		t.Errorf("the frame while it runs:\n%s", scr)
 	}
 	press(a, terminal.KeyRune, 'c')
-	if !strings.HasSuffix(logOf(a), "hold is running, and other keys wait for it") {
+	if !strings.HasSuffix(logOf(a), "hold is running: only the keys below work until it ends") {
 		t.Errorf("a key while it runs:\n%s", logOf(a))
 	}
 	if err := a.execQ("hold"); err == nil || err.Error() != "hold waits: hold is running, and one runs at a time" {
@@ -823,7 +823,7 @@ func TestQuitAsksOnceOverARunningVerbOrUnsavedWork(t *testing.T) {
 	a := newApp(t, 100, 30)
 	a.exec("hold")
 	press(a, terminal.KeyCtrlQ, 0)
-	if a.quit || !strings.HasSuffix(logOf(a), "hold is still running: quit again cuts it short, nothing of it kept") {
+	if a.quit || !strings.HasSuffix(logOf(a), "hold is still running: quit again cuts it short where it is") {
 		t.Errorf("^Q over a running verb: quit %v\n%s", a.quit, logOf(a))
 	}
 	press(a, terminal.KeyCtrlQ, 0)
@@ -853,7 +853,7 @@ func TestQuitAsksOnceOverARunningVerbOrUnsavedWork(t *testing.T) {
 	}
 	c.exec("hold")
 	press(c, terminal.KeyCtrlQ, 0)
-	if c.quit || !strings.HasSuffix(logOf(c), "hold is still running: quit again cuts it short, nothing of it kept, and leaves unwritten the pattern document's changes, songs included") {
+	if c.quit || !strings.HasSuffix(logOf(c), "hold is still running: quit again cuts it short where it is, and leaves unwritten the pattern document's changes, songs included") {
 		t.Errorf("^Q over a running verb and unsaved work: quit %v\n%s", c.quit, logOf(c))
 	}
 	release <- struct{}{}
@@ -875,10 +875,11 @@ type hostTerm struct {
 	ev chan terminal.Event
 }
 
-func (hostTerm) Init() error                 { return nil }
-func (hostTerm) Fini()                       {}
-func (hostTerm) Size() (int, int)            { return 100, 30 }
-func (h hostTerm) PollEvent() terminal.Event { return <-h.ev }
+func (hostTerm) Init() error                   { return nil }
+func (hostTerm) Fini()                         {}
+func (hostTerm) Size() (int, int)              { return 100, 30 }
+func (hostTerm) ColorMode() terminal.ColorMode { return terminal.ColorModeTrueColor }
+func (h hostTerm) PollEvent() terminal.Event   { return <-h.ev }
 func (h hostTerm) PostEvent(e terminal.Event) {
 	select {
 	case h.ev <- e:
@@ -969,7 +970,8 @@ func TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace(t *testing.T) {
 		return b
 	}
 	b := reopen()
-	if scr := screenOf(b); b.view != viewRip || !strings.Contains(scr, "loop · ripped in an earlier session") || !strings.Contains(scr, "it was ripped from "+wav+": 0 rips it again in loop's place") {
+	if scr := screenOf(b); b.view != viewRip || !strings.Contains(scr, "loop · ripped in an earlier session") || !strings.Contains(scr, "0 rips it again in its place, and then its rows and the other keys are back") ||
+		!strings.Contains(scr, "it was ripped from "+wav) {
 		t.Fatalf("tab after a restart: view %d\n%s", b.view, scr)
 	}
 	press(b, terminal.KeyRune, 'r')
@@ -993,7 +995,7 @@ func TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace(t *testing.T) {
 		t.Fatalf("ripped again in place: view %d\n%s", b.view, logOf(b))
 	}
 	os.Remove(wav)
-	if scr := screenOf(reopen()); !strings.Contains(scr, "it was ripped from "+wav+", which is gone: ^O picks the recording, and enter rips it") {
+	if scr := screenOf(reopen()); !strings.Contains(scr, "it was ripped from "+wav+", which is gone: ^O picks the recording, and enter there rips it") {
 		t.Errorf("a recording gone since:\n%s", scr)
 	}
 }
@@ -1154,7 +1156,7 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 		t.Errorf("r from the cursor %s:\n%s", from, logOf(a))
 	}
 	press(a, terminal.KeyRune, 's')
-	if !strings.HasSuffix(logOf(a), `"loop": no song made of this rip (compress loop makes one)`) {
+	if !strings.HasSuffix(logOf(a), "loop has no song of its own yet: c compresses the rip into one, and then s plays it") || ripSource(a.s.rips["loop"], a.rv.src) != "recording" {
 		t.Errorf("s with no song:\n%s", logOf(a))
 	}
 	press(a, terminal.KeyRune, 'c')
@@ -1206,8 +1208,10 @@ func TestTheRipsAreARowOverTheRipItsCursorIsOn(t *testing.T) {
 	a := newApp(t, 60, 16)
 	a.s.rips["alpha"] = &ripped{rip: synthRip(2, []string{"melody"}), x: make([]float64, 500), rate: 100, channels: 1, file: "alpha.wav"}
 	a.s.rips["bravo"] = &ripped{rip: synthRip(1, nil), file: "bravo.mid"}
-	if err := Execute(a.s, "new pattern early_beat_1"); err != nil {
-		t.Fatal(err)
+	for _, part := range []string{"beat", "melody"} { // one part alone is a name a hand gives too
+		if err := Execute(a.s, "new pattern early_"+part+"_1"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	row := func() string { return strings.TrimRight(strings.Split(screenOf(a), "\n")[1], " ") }
 	press(a, terminal.KeyTab, 0)
@@ -1389,7 +1393,7 @@ func TestEnterOpensARowIntoItsLanes(t *testing.T) {
 	if scr := screenOf(a); a.rv.open || !a.ripOpen || strings.Contains(scr, "     melody ") {
 		t.Fatalf("esc in the bars' lanes: a row open %v, in the rip %v\n%s", a.rv.open, a.ripOpen, scr)
 	}
-	lacks(t, a, "esc in the bars' lanes", "enter draws bars · each line's notes and each drum's hits on their steps", "↑↓ rows  enter open", "esc rips")
+	lacks(t, a, "esc in the bars' lanes", "enter draws bars: each line's notes and each drum's hits on their steps", "↑↓ rows  enter open", "esc rips")
 	for range 3 {
 		press(a, terminal.KeyUp, 0)
 	}
@@ -1465,7 +1469,7 @@ func TestAnOpenedRowsLanesStayOnTheSmallestScreen(t *testing.T) {
 		t.Errorf("the sound's row stayed over the bars' lanes:\n%s", scr)
 	}
 	press(a, terminal.KeyEscape, 0)
-	lacks(t, a, "the bars closed", "bars: each line's notes and each drum's hits on their ste…", "enter open", "   song ")
+	lacks(t, a, "the bars closed", "enter draws bars: each line's notes and each drum's hits …", "enter open", "   song ")
 	for range 5 {
 		press(a, terminal.KeyUp, 0)
 	}
@@ -1487,8 +1491,8 @@ func TestALongRecordingSaysMinutesAndMemoryInWords(t *testing.T) {
 	sparseWAV(t, long, 8000, 2, 25*60)
 	a := newApp(t, 100, 30)
 	for _, c := range []struct{ file, label, hint string }{
-		{ten, "rip ten.wav (10:00) as: ", ripSpec + " · its rip takes minutes"},
-		{long, "rip long.wav (first 20:00 of 25:00) as: ", ripSpec + " · its rip takes minutes"},
+		{ten, "rip ten.wav (10:00) as: ", "its rip takes minutes · " + ripSpec},
+		{long, "rip long.wav (first 20:00 of 25:00) as: ", "its rip takes minutes · " + ripSpec},
 	} {
 		a.promptRip(c.file, "", "")
 		if a.promptLabel != c.label || a.promptHint != c.hint {

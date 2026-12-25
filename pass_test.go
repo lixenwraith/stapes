@@ -24,7 +24,7 @@ func TestTappedBeatsTakeTheSpansPlace(t *testing.T) {
 		beats = append(beats, 0.5+0.5*float64(b))
 	}
 	taps := []float64{2.55, 3.04, 3.56, 4.05}
-	got, filled, err := tappedBeats(beats, 4, 1, 2, taps)
+	got, filled, err := tappedBeats(beats, 4, 1, 1, 2, taps)
 	if err != nil || filled != 0 || len(got) != 4 {
 		t.Fatalf("bar 2 tapped: %v, %d filled, %v", got, filled, err)
 	}
@@ -33,7 +33,7 @@ func TestTappedBeatsTakeTheSpansPlace(t *testing.T) {
 			t.Errorf("bar 2's beat %d %.4f, the tap %.4f", i, got[i], taps[i])
 		}
 	}
-	got, filled, err = tappedBeats(beats, 4, 1, 2, []float64{4.05, 2.55, 3.55}) // out of order, one missed
+	got, filled, err = tappedBeats(beats, 4, 1, 1, 2, []float64{4.05, 2.55, 3.55}) // out of order, one missed
 	if err != nil || filled != 1 || len(got) != 4 || math.Abs(got[1]-3.05) > 0.01 {
 		t.Errorf("a missed tap: %v, %d filled, %v", got, filled, err)
 	}
@@ -44,7 +44,7 @@ func TestTappedBeatsTakeTheSpansPlace(t *testing.T) {
 		{2.5, 3.0, 3.5, 4.5},          // on the next bar's downbeat
 		{2.5},                         // one tap
 	} {
-		if got, _, err := tappedBeats(beats, 4, 1, 2, bad); err == nil {
+		if got, _, err := tappedBeats(beats, 4, 1, 1, 2, bad); err == nil {
 			t.Errorf("taps %v taken: %v", bad, got)
 		}
 	}
@@ -151,9 +151,10 @@ func TestYTapsTheBeatOfABarInDoubt(t *testing.T) {
 	if !strings.Contains(log, "> pass off beat 3 4 4.450 4.950 5.450 5.950 6.450 6.950 7.450 7.950") { // a mixer period, 50 ms, off each
 		t.Errorf("enter ran:\n%s", log)
 	}
-	if a.rv.tap != nil {
-		t.Error("the pass stayed open after enter")
+	if a.rv.tap == nil || len(a.rv.tap.taps) != 8 { // the made-up recording rips to nothing
+		t.Errorf("a refused pass left no tap to give again: %+v\n%s", a.rv.tap, log)
 	}
+	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyRune, 'y')
 	press(a, terminal.KeyRune, 'b')
 	press(a, terminal.KeyEscape, 0)
@@ -202,8 +203,13 @@ func TestAPassOfThePlayerGivesUnsureNotesToALine(t *testing.T) {
 	if d, ok := s.pats.get("take_melody_1"); !ok || len(d.Track) != 2 || len(d.Track[0].Event) != 8 || len(d.Track[1].Event) != 16 {
 		t.Errorf("take_melody_1 written again: %v %+v", ok, d)
 	}
+	out.Reset()
+	runOrFatal(t, s, &out, "pass take player 2 2 strings\n") // agreed with, which settles the bar as a change does
+	if !strings.Contains(out.String(), "of no sure player left with strings") || len(ripDoubts(s.rips["take"])) != 0 {
+		t.Errorf("an answer that agrees with the rip:\n%s", out.String())
+	}
 	before := s.rips["take"]
-	for _, bad := range []string{"pass take player 2 2 violin", "pass take player 1 1 strings", "pass take player 2 2 strings"} {
+	for _, bad := range []string{"pass take player 2 2 violin", "pass take player 1 1 strings"} {
 		if err := Execute(s, bad); err == nil {
 			t.Errorf("%q taken", bad)
 		}

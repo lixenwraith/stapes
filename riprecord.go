@@ -4,16 +4,19 @@ package stapes
 // when the patterns are saved, so a later session brings the rip back whole,
 // its stack, its passes and its keys, from the recording read again, with no
 // rip run. A record names the file and its checksum, and comes back only while
-// the file is the one ripped.
+// the file is the one ripped and the documents' patterns are that rip's.
 
 import (
 	"bytes"
+	"cmp"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,19 +25,19 @@ import (
 	"github.com/lixenwraith/audio"
 )
 
-// ripRecordVersion is the version a record is written in: a record of another
-// is refused by name, and its rip run again brings a new one
-const ripRecordVersion = 1
+// ripRecordVersion is the version a record is written in, and those before it are
+// read: a record of a later one is refused by name
+const ripRecordVersion = 2
 
 // ripRecordDir is the root's folder of rips' records, a JSON file a rip by its
-// name
+// name, and beside it <name>.<checksum>.json where two recordings gave one name
 const ripRecordDir = "rips"
 
 // ripRecord is a rip as its record holds it
 type ripRecord struct {
 	Version  int
 	File     string
-	Sum      string // the recording's checksum, hex; "" for a score
+	Sum      string // the file's checksum, hex; "" in a score's of version 1
 	Rate     int
 	Channels int
 	Kind     string
@@ -44,6 +47,9 @@ type ripRecord struct {
 	Heard    []*audio.VoiceDef
 	Passes   []ripPassRecord
 	Rip      *audio.Rip
+	// Made is each entry of the documents the rip, its song and its fit wrote, with
+	// the checksum of what they wrote, "" for one edited by hand since
+	Made map[string]string `json:",omitempty"`
 }
 
 // ripPassRecord is a pass as a record holds it
@@ -63,51 +69,299 @@ func (s *Session) ripRecordsDir() string {
 	return filepath.Join(filepath.Dir(s.files.ripTarget), ripRecordDir)
 }
 
-// ripRecordPath is the file the record of the rip name is kept in; "" with no
-// root
+// ripRecordPath is the file the record of the rip name is kept in, what no file is
+// named by written as in a URL; "" with no root
 func (s *Session) ripRecordPath(name string) string {
-	if d := s.ripRecordsDir(); d != "" {
-		return filepath.Join(d, name+".json")
+	d := s.ripRecordsDir()
+	if d == "" {
+		return ""
 	}
-	return ""
+	return filepath.Join(d, strings.NewReplacer("%", "%25", "/", "%2F", `\`, "%5C", ":", "%3A").Replace(name)+".json")
 }
 
-// keepRipRecords writes the record of each rip of this session to the root's
-// rips folder, as the patterns it wrote are saved; nothing with no root
-func (s *Session) keepRipRecords() error {
-	dir := s.ripRecordsDir()
-	if dir == "" || len(s.rips) == 0 {
+// ripRecordFiles are the files that hold a record of the rip name: its own, and
+// those of other recordings ripped under it
+func (s *Session) ripRecordFiles(name string) []string {
+	own := s.ripRecordPath(name)
+	if own == "" {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
-		rp := s.rips[name]
-		rec := ripRecord{Version: ripRecordVersion, File: rp.file, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind,
-			Words: rp.opts.words(), Voices: rp.voices, Compress: rp.compress, Heard: rp.heard, Rip: rp.rip}
-		if rp.x != nil {
-			rec.Sum = hex.EncodeToString(rp.sum[:])
-		}
-		for _, p := range rp.passes {
-			rec.Passes = append(rec.Passes, ripPassRecord{What: p.what, From: p.from, To: p.to, Line: p.line, Says: p.says, At: p.at})
-		}
-		data, err := json.Marshal(rec)
-		if err != nil {
-			return fmt.Errorf("the record of %s: %w", name, err)
-		}
-		if err := os.WriteFile(s.ripRecordPath(name), data, 0o644); err != nil {
-			return err
+	var out []string
+	files, _ := os.ReadDir(filepath.Dir(own))
+	stem := strings.TrimSuffix(filepath.Base(own), "json")
+	for _, f := range files {
+		if n := f.Name(); n == filepath.Base(own) || strings.HasPrefix(n, stem) && ripRecordName(n) == name {
+			out = append(out, filepath.Join(filepath.Dir(own), n))
 		}
 	}
-	fmt.Fprintf(s.out, "kept the record of %s in %s\n", listOf(slices.Sorted(maps.Keys(s.rips)), 3), dir)
-	return nil
+	return out
+}
+
+// ripRecordName is the rip a file of the records' folder is of, "" for one that is no
+// record: a rip's name holds no dot
+func ripRecordName(file string) string {
+	stem, ok := strings.CutSuffix(file, ".json")
+	if !ok {
+		return ""
+	}
+	stem, _, _ = strings.Cut(stem, ".")
+	name, err := url.PathUnescape(stem)
+	if err != nil {
+		return ""
+	}
+	return name
 }
 
 // hasRipRecord says whether the root keeps a record of the rip name
-func (s *Session) hasRipRecord(name string) bool {
-	p := s.ripRecordPath(name)
-	return p != "" && fileThere(p)
+func (s *Session) hasRipRecord(name string) bool { return len(s.ripRecordFiles(name)) > 0 }
+
+// readRipRecord reads a record, refusing one of a later version by it
+func readRipRecord(path string) (*ripRecord, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var v struct{ Version int }
+	if err := json.Unmarshal(data, &v); err != nil {
+		return nil, fmt.Errorf("%s: not a rip's record: %w", path, err)
+	}
+	if v.Version < 1 || v.Version > ripRecordVersion {
+		return nil, fmt.Errorf("%s: a record of version %d, this stapes reads %d: rip %s again", path, v.Version, ripRecordVersion, ripRecordName(filepath.Base(path)))
+	}
+	rec := new(ripRecord)
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(rec); err != nil {
+		return nil, fmt.Errorf("%s: not a rip's record: %w", path, err)
+	}
+	if rec.Rip == nil {
+		return nil, fmt.Errorf("%s: not a rip's record: it holds no rip", path)
+	}
+	if rec.Version == 1 { // its words are quoted as a line holds them
+		rec.Words = splitArgs(strings.Join(rec.Words, " "))
+	}
+	return rec, nil
+}
+
+// ripEntries are the documents' entries named as a rip under name, its song and its
+// fit name theirs: its patterns and voices, the song, its patterns and its drums
+func (s *Session) ripEntries(name string) []string {
+	out := s.ripWrote(name)
+	for _, n := range s.pats.order {
+		if dictionaryName(name, n) {
+			out = append(out, n)
+		}
+	}
+	for d := range audio.DrumCount {
+		if n := name + "_" + audio.InstrumentName(d); s.sounds.has(n) {
+			out = append(out, n)
+		}
+	}
+	if s.songs.has(name) {
+		out = append(out, name)
+	}
+	return out
+}
+
+// entrySum is the checksum of an entry as a document writes it, a song's before
+// another's of the name; "" for none
+func (s *Session) entrySum(n string) string {
+	var data []byte
+	var err error
+	if d, ok := s.songs.get(n); ok {
+		data, err = audio.MarshalPatternFile(&audio.PatternSpecFile{Song: []*audio.SongDef{d}})
+	} else if d, ok := s.pats.get(n); ok {
+		return patternSum(d)
+	} else if d, ok := s.sounds.get(n); ok {
+		data, err = audio.MarshalSounds([]*audio.SoundDef{d})
+	} else if d, ok := s.voices.get(n); ok {
+		data, err = audio.MarshalVoices([]*audio.VoiceDef{d})
+	} else {
+		return ""
+	}
+	return textSum(data, err)
+}
+
+func patternSum(d *audio.PatternDef) string {
+	return textSum(audio.MarshalPatternDefs([]*audio.PatternDef{d}))
+}
+
+func textSum(data []byte, err error) string {
+	if err != nil {
+		return "" // what no document holds
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:8])
+}
+
+// keepRipRecords writes the record of each rip of this session whose patterns or
+// song the documents hold to the root's rips folder, as the patterns are saved;
+// nothing with no root. One that cannot be kept is said, and fails neither the save
+// nor the others.
+func (s *Session) keepRipRecords() error {
+	dir := s.ripRecordsDir()
+	if dir == "" {
+		return nil
+	}
+	var kept []string
+	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
+		if len(s.ripEntries(name)) == 0 {
+			continue
+		}
+		if err := s.keepRipRecord(name, s.rips[name]); err != nil {
+			fmt.Fprintf(s.out, "the record of %s is not kept: %v\n", name, err)
+			continue
+		}
+		kept = append(kept, name)
+	}
+	if len(kept) > 0 {
+		fmt.Fprintf(s.out, "kept the record of %s in %s\n", listOf(kept, 3), dir)
+	}
+	return nil
+}
+
+// keepRipRecord writes a rip's record, in the place of the one of its name, or
+// beside it where that is of another recording
+func (s *Session) keepRipRecord(name string, rp *ripped) error {
+	file, err := filepath.Abs(s.path(rp.file))
+	if err != nil {
+		return err
+	}
+	rec := ripRecord{Version: ripRecordVersion, File: file, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind, Made: map[string]string{},
+		Words: splitArgs(strings.Join(rp.opts.words(), " ")), Voices: rp.voices, Compress: rp.compress, Heard: rp.heard, Rip: rp.rip}
+	switch {
+	case rp.x == nil:
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(data)
+		rec.Sum = hex.EncodeToString(sum[:])
+	case rp.sum == [sha256.Size]byte{}: // heard as a stream, which reads no whole file
+		x, _, channels, sum, err := s.readRecording(file)
+		if err != nil {
+			return err
+		}
+		if len(x) != len(rp.x) {
+			return fmt.Errorf("%s changed since it was heard", file)
+		}
+		rp.channels, rp.sum, rec.Channels = channels, sum, channels
+		rec.Sum = hex.EncodeToString(sum[:])
+	default:
+		rec.Sum = hex.EncodeToString(rp.sum[:])
+	}
+	for _, p := range rp.passes {
+		rec.Passes = append(rec.Passes, ripPassRecord{What: p.what, From: p.from, To: p.to, Line: p.line, Says: p.says, At: p.at})
+	}
+	for _, n := range s.ripEntries(name) {
+		rec.Made[n] = s.entrySum(n)
+	}
+	for n, d := range rp.wrote { // whatever was edited of it since
+		rec.Made[n] = patternSum(d)
+	}
+	path := s.ripRecordPath(name)
+	was, err := readRipRecord(path)
+	if err == nil && was.Sum != rec.Sum && (was.Sum != "" || was.File != rec.File) || err != nil && !errors.Is(err, fs.ErrNotExist) {
+		path = strings.TrimSuffix(path, "json") + rec.Sum[:8] + ".json"
+	}
+	return writeRipRecord(path, &rec)
+}
+
+// writeRipRecord writes a record whole or not at all, one in its place standing
+// until the new one is on the disk
+func writeRipRecord(path string, rec *ripRecord) error {
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".new"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// markEdited notes in a rip's record the entries of it edited by hand, which a later
+// session asks about before it writes over them
+func (s *Session) markEdited(name string, edited []string) error {
+	rec, path, err := s.ripRecordOf(name)
+	if err != nil {
+		return err
+	}
+	for _, n := range edited {
+		rec.Made[n] = ""
+	}
+	return writeRipRecord(path, rec)
+}
+
+// holds is how far the documents are the ones a record was kept of: two for an entry
+// they hold as it was made, one for an edited one that is there
+func (s *Session) holds(name string, rec *ripRecord, bars int) int {
+	made := rec.Made
+	if made == nil { // of version 1, which kept the rip alone
+		made = map[string]string{}
+		for _, d := range rec.Rip.Patterns(name, bars) {
+			made[d.Name] = patternSum(d)
+		}
+	}
+	n := 0
+	for e, sum := range made {
+		switch now := s.entrySum(e); {
+		case now == "":
+		case now == sum:
+			n += 2
+		case sum == "":
+			n++
+		}
+	}
+	return n
+}
+
+// ripRecordOf is the record of the rip name the documents' entries are of, and its
+// file: of several, the one they hold most of. It refuses where they hold entries of
+// the name and none is as any record's rip made it, unless the song names its file.
+func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
+	files := s.ripRecordFiles(name)
+	switch {
+	case s.ripRecordsDir() == "":
+		return nil, "", fmt.Errorf("no root to keep records in: %s can be ripped again", name)
+	case len(files) == 0:
+		return nil, "", fmt.Errorf("no record of %s in %s: a rip's record is kept as its patterns are saved", name, s.ripRecordsDir())
+	}
+	var best *ripRecord
+	var path string
+	var refused error
+	most := -1
+	for _, f := range files {
+		rec, err := readRipRecord(f)
+		if err != nil {
+			refused = cmp.Or(refused, err)
+			continue
+		}
+		o, err := readRipWords(rec.File, rec.Words)
+		if err != nil {
+			refused = cmp.Or(refused, fmt.Errorf("%s: %w", f, err))
+			continue
+		}
+		n := s.holds(name, rec, o.patternBars())
+		if n == 0 && rec.File == s.ripFrom(name) {
+			n = 1
+		}
+		if n > most {
+			best, path, most = rec, f, n
+		}
+	}
+	switch {
+	case best == nil:
+		return nil, "", refused
+	case most == 0 && len(s.ripEntries(name)) > 0:
+		return nil, "", fmt.Errorf("the record of %s is of another rip, of %s: none of the documents' entries named of %s is that rip's", name, best.File, name)
+	}
+	return best, path, nil
 }
 
 // cmdReopen brings back a rip of an earlier session from its record, the
@@ -117,53 +371,44 @@ func cmdReopen(s *Session, a []string) error {
 	if s.rips[name] != nil {
 		return fmt.Errorf("%s is ripped in this session already", name)
 	}
-	path := s.ripRecordPath(name)
-	if path == "" {
-		return fmt.Errorf("no root to keep records in: %s can be ripped again", name)
-	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("no record of %s in %s: a rip's record is kept as its patterns are saved", name, s.ripRecordsDir())
-	}
+	rec, path, err := s.ripRecordOf(name)
 	if err != nil {
 		return err
-	}
-	var rec ripRecord
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&rec); err != nil || rec.Rip == nil {
-		return fmt.Errorf("%s: not a rip's record: %v", path, err)
-	}
-	if rec.Version != ripRecordVersion {
-		return fmt.Errorf("%s: a record of version %d, this stapes reads %d: rip %s again", path, rec.Version, ripRecordVersion, name)
 	}
 	o, err := readRipWords(rec.File, rec.Words)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if !fileThere(s.path(rec.File)) {
-		return fmt.Errorf("%s, which %s was ripped from, is gone: rip a file again under its name", rec.File, name)
+		return fmt.Errorf("what %s was ripped from is gone: rip a file again under its name · it was %s", name, rec.File)
 	}
 	rp := &ripped{rip: rec.Rip, file: rec.File, rate: rec.Rate, channels: rec.Channels, kind: rec.Kind, opts: o,
 		voices: rec.Voices, compress: rec.Compress, heard: rec.Heard}
-	if rec.Sum != "" {
-		x, rate, channels, sum, err := s.readRecording(rec.File)
+	changed := fmt.Errorf("what %s was ripped from changed since %s was ripped: rip it again · it is %s", name, name, rec.File)
+	if isMIDI(rec.File) {
+		data, err := os.ReadFile(s.path(rec.File))
 		if err != nil {
 			return err
 		}
+		if sum := sha256.Sum256(data); rec.Sum != "" && hex.EncodeToString(sum[:]) != rec.Sum {
+			return changed
+		}
+	} else {
+		x, rate, channels, sum, err := s.readRecording(rec.File)
+		if err != nil {
+			return fmt.Errorf("what %s was ripped from does not read, %w · it is %s", name, err, rec.File)
+		}
 		if hex.EncodeToString(sum[:]) != rec.Sum {
-			return fmt.Errorf("%s changed since %s was ripped: rip it again", rec.File, name)
+			return changed
 		}
 		rp.x, rp.rate, rp.channels, rp.sum = x, rate, channels, sum
 	}
 	for _, p := range rec.Passes {
-		rp.passes = append(rp.passes, ripPass{what: p.What, from: p.From, to: p.To, line: p.Line, says: p.Says, at: p.At})
+		rp.passes = append(rp.passes, ripPass{what: p.What, from: p.From, to: p.To, line: p.Line, says: p.Says, at: p.At, of: rp.sum})
 	}
 	rp.wrote = map[string]*audio.PatternDef{}
-	for _, n := range s.ripWrote(name) {
-		if d, ok := s.pats.get(n); ok {
-			rp.wrote[n] = clonePatternDef(d)
-		}
+	for _, d := range rec.Rip.Patterns(name, o.patternBars()) {
+		rp.wrote[d.Name] = d
 	}
 	s.rips[name] = rp
 	held := ""
@@ -172,4 +417,23 @@ func cmdReopen(s *Session, a []string) error {
 	}
 	fmt.Fprintf(s.out, "%s is back from its record: %s of %s%s, its patterns as the documents hold them\n", name, plural(len(rp.rip.Bars), "bar"), rp.file, held)
 	return nil
+}
+
+// recordsOwed are the rips of this session the documents hold entries of whose record
+// is not kept, or not as they stand now: a fit, a song or a pass since
+func (s *Session) recordsOwed() []string {
+	if s.ripRecordsDir() == "" {
+		return nil
+	}
+	var owed []string
+	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
+		rp := s.rips[name]
+		if len(s.ripEntries(name)) == 0 {
+			continue
+		}
+		if rec, _, err := s.ripRecordOf(name); err != nil || rec.Voices != rp.voices || rec.Compress != rp.compress || len(rec.Passes) != len(rp.passes) {
+			owed = append(owed, name)
+		}
+	}
+	return owed
 }

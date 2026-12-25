@@ -23,6 +23,7 @@ type ripPass struct {
 	line     string
 	says     string    // what it changed, in a line
 	at       []float64 // where, in seconds of the recording: a tap each, or a note's start
+	of       [32]byte  // that recording's checksum, zero where none was taken
 }
 
 // passKind is a kind of pass: its words after the span, and what it does
@@ -65,7 +66,7 @@ func cmdPass(s *Session, a []string) error {
 		return fmt.Errorf("pass: %w; %s's rip stands", err, name)
 	}
 	next.opts, next.opts.again = rp.opts, true
-	pass.what, pass.from, pass.to, pass.line = what, from-1, to, line
+	pass.what, pass.from, pass.to, pass.line, pass.of = what, from-1, to, line, rp.sum
 	next.passes = append(slices.Clone(rp.passes), pass)
 	if err := s.takeRip(rp.file, name, next, next.opts.patternBars(), next.opts.nodrums); err != nil {
 		return fmt.Errorf("pass: %w; %s's rip stands", err, name)
@@ -114,7 +115,7 @@ func passBeat(s *Session, name string, rp *ripped, from, to int, words []string)
 	}
 	r := rp.rip
 	bpb := r.Meter.Steps() / r.Meter.Beat()
-	span, filled, err := tappedBeats(r.Beats, bpb, from, to, taps)
+	span, filled, err := tappedBeats(r.Beats, bpb, feltBeats(r.Meter), from, to, taps)
 	if err != nil {
 		return nil, ripPass{}, err
 	}
@@ -146,14 +147,34 @@ func passBeat(s *Session, name string, rp *ripped, from, to int, words []string)
 	return next, ripPass{says: says, at: slices.Sorted(slices.Values(taps))}, nil
 }
 
+// feltBeats is how many of a rip's beats a beat the bar is felt in holds: three of
+// 6/8's eighths, one of 4/4's quarters
+func feltBeats(m audio.Meter) int {
+	_, per := m.Felt()
+	return per / m.Beat()
+}
+
+// tapsWanted is how many taps bars from to to take, to exclusive: a felt beat each,
+// but for those of a pickup that lie before the recording
+func tapsWanted(r *audio.Rip, from, to int) int {
+	n, felt := 0, feltBeats(r.Meter)
+	for i := from * r.Meter.Steps() / r.Meter.Beat(); i < min(to*r.Meter.Steps()/r.Meter.Beat(), len(r.Beats)); i += felt {
+		if r.Beats[i] >= 0 {
+			n++
+		}
+	}
+	return n
+}
+
 // tappedBeats is the beats of bars from to to, to exclusive and bpb beats a
-// bar, as tapped: a tap each, from the first bar's downbeat to the last bar's
-// last beat, between the rip's beats around the span. A gap of one and a half
-// of the taps' beats or more is a tap or more missed, filled in evenly. A rip
+// bar, as tapped: a tap each, or one each felt beats of them, from the first bar's
+// downbeat to the last bar's last beat, between the rip's beats around the span. A
+// gap of one and a half of the taps' beats or more is a tap or more missed, filled
+// in evenly, and beats before the recording lead in at the taps' own pace. A rip
 // reads a bar's beats from its bar lines alone, so each bar's taps are read as
 // the line that fits them best, its downbeat where the line starts: one tap
 // early or late moves the bar line by a share of its error, not the whole.
-func tappedBeats(beats []float64, bpb, from, to int, taps []float64) (span []float64, filled int, err error) {
+func tappedBeats(beats []float64, bpb, felt, from, to int, taps []float64) (span []float64, filled int, err error) {
 	i0, i1 := from*bpb, to*bpb
 	if bpb < 1 || i1 >= len(beats) {
 		return nil, 0, fmt.Errorf("the rip's beats do not reach the span's end")
@@ -188,13 +209,41 @@ func tappedBeats(beats []float64, bpb, from, to int, taps []float64) (span []flo
 		}
 		all = append(all, taps[i+1])
 	}
+	for _, k := range []int{1, felt} { // as the rip counts its beats, and as they are felt
+		early := 0
+		for i := i0; i < i1 && beats[i] < 0; i += k {
+			early++
+		}
+		if len(all) == want || len(all)+early != want/k {
+			continue
+		}
+		for range early {
+			all = slices.Insert(all, 0, all[0]-beat)
+		}
+		all = splitBeats(all, beat, k)
+	}
 	if len(all) != want {
-		return nil, 0, fmt.Errorf("%s for %s, %d beats: tap each beat once", plural(len(all), "beat"), ripDoubt{from: from, to: to}.span(), want)
+		return nil, 0, fmt.Errorf("%s for %s, %d beats: tap each beat once", plural(len(all), "beat"), ripDoubt{from: from, to: to}.span(), want/felt)
 	}
 	for b := 0; b < want; b += bpb {
 		tapLineFit(all[b : b+bpb])
 	}
 	return all, filled, nil
+}
+
+// splitBeats parts each beat into k, evenly, the last as long as beat
+func splitBeats(beats []float64, beat float64, k int) []float64 {
+	out := make([]float64, 0, len(beats)*k)
+	for i, b := range beats {
+		next := b + beat
+		if i+1 < len(beats) {
+			next = beats[i+1]
+		}
+		for j := range k {
+			out = append(out, b+(next-b)*float64(j)/float64(k))
+		}
+	}
+	return out
 }
 
 // tapLineFit puts ys on the straight line through them, at 0, 1, ... in order, that
@@ -218,18 +267,20 @@ func tapLineFit(ys []float64) {
 
 // passPlayer gives the notes over the bass the span holds that the front end
 // named no player of surely to the line named, a player's or melody and under,
-// in the transcript and on the bars: the rest stay where the rip put them
-func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error) {
+// in the transcript and on the bars: the rest stay where the rip put them. Where
+// they all stand on that line the pass says so, and settles the span as another does.
+func passPlayer(_ *Session, name string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error) {
 	r := rp.rip
 	var names []string
 	for _, l := range r.Lines {
 		names = append(names, l.Name)
 	}
 	if len(words) != 1 || !slices.Contains(names, words[0]) {
-		return nil, ripPass{}, fmt.Errorf("a pass of the player names one line of %s: %s", r.Lines[0].Name, strings.Join(names, " or "))
+		return nil, ripPass{}, fmt.Errorf("a pass of the player names one line of %s: %s", name, strings.Join(names, " or "))
 	}
 	line := slices.Index(names, words[0])
 	next := *rp
+	next.compress = false // a song made before is of the notes as they were
 	nr := *r
 	nr.Notes = slices.Clone(r.Notes)
 	nr.Bars = slices.Clone(r.Bars)
@@ -240,10 +291,14 @@ func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) 
 		}
 	}
 	x, steps := axisOf(r), r.Meter.Steps()
-	var at []float64
+	var at, there []float64
 	for i, n := range nr.Notes {
 		b := ripBarOf(r, x, n.Start)
-		if b < from || b >= to || !unsurePlayer(n) || n.Line == line {
+		if b < from || b >= to || !unsurePlayer(n) {
+			continue
+		}
+		if n.Line == line {
+			there = append(there, n.Start)
 			continue
 		}
 		// its step on the bars, where they kept it: at its start's step, of its pitch
@@ -263,8 +318,12 @@ func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) 
 		nr.Notes[i].Line, nr.Notes[i].Second = line, line != 0
 		at = append(at, n.Start)
 	}
-	if len(at) == 0 {
-		return nil, ripPass{}, fmt.Errorf("%s holds no note of no sure player off %s's line", ripDoubt{from: from, to: to}.span(), names[line])
+	switch {
+	case len(at)+len(there) == 0:
+		return nil, ripPass{}, fmt.Errorf("%s holds no note of no sure player", ripDoubt{from: from, to: to}.span())
+	case len(at) == 0:
+		next.compress = rp.compress
+		return &next, ripPass{says: fmt.Sprintf("%s of no sure player left with %s", plural(len(there), "note"), names[line]), at: there}, nil
 	}
 	next.rip = &nr
 	return &next, ripPass{says: fmt.Sprintf("%s of no sure player given to %s", plural(len(at), "note"), names[line]), at: at}, nil
@@ -280,6 +339,10 @@ func (s *Session) passAgain(name string, passes []ripPass) {
 		rp := s.rips[name]
 		if rp == nil || rp.x == nil || len(p.at) == 0 {
 			return
+		}
+		if p.of != [32]byte{} && rp.sum != [32]byte{} && p.of != rp.sum {
+			fmt.Fprintf(s.out, "%s's pass over %s is not kept: it was given another recording\n", name, ripDoubt{from: p.from, to: p.to}.span())
+			continue
 		}
 		r := rp.rip
 		x := axisOf(r)
@@ -310,7 +373,8 @@ func (s *Session) passAgain(name string, passes []ripPass) {
 }
 
 // beatsAlike says whether taps fall about as far apart as the rip's beats of
-// bars from to to, to exclusive: within a quarter of them either way
+// bars from to to, to exclusive, or as those the bar is felt in: within a quarter of
+// them either way
 func beatsAlike(r *audio.Rip, taps []float64, from, to int) bool {
 	bpb := r.Meter.Steps() / r.Meter.Beat()
 	i0, i1 := from*bpb, min(to*bpb, len(r.Beats)-1)
@@ -320,5 +384,6 @@ func beatsAlike(r *audio.Rip, taps []float64, from, to int) bool {
 	t := slices.Sorted(slices.Values(taps))
 	tap := (t[len(t)-1] - t[0]) / float64(len(t)-1)
 	beat := (r.Beats[i1] - r.Beats[i0]) / float64(i1-i0)
-	return tap >= 0.75*beat && tap <= 1.25*beat
+	felt := beat * float64(feltBeats(r.Meter))
+	return tap >= 0.75*beat && tap <= 1.25*beat || tap >= 0.75*felt && tap <= 1.25*felt
 }

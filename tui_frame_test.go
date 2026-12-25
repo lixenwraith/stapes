@@ -1,0 +1,283 @@
+package stapes
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lixenwraith/terminal"
+)
+
+// TestTheKeysShownAreThoseInHand: ? opens on the keys of where the keys are, the
+// keyboard's, the grid's or the fields' first, and PgDn, End and Home move through them
+// where another key closes them.
+func TestTheKeysShownAreThoseInHand(t *testing.T) {
+	a := newApp(t, 100, 24)
+	runs(t, a, "new pattern p")
+	first := func(what, want string) {
+		t.Helper()
+		press(a, terminal.KeyRune, '?')
+		if got := strings.TrimSpace(rowOf(a, 1)); got != want {
+			t.Errorf("? %s opens on %q, want %q", what, got, want)
+		}
+		press(a, terminal.KeyEscape, 0)
+	}
+	first("in the list", "list")
+	press(a, terminal.KeyRune, 'f')
+	first("in the fields", "fields")
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyRune, 'e')
+	first("in the grid", "grid")
+	typeIn(a, "i")
+	first("at the keyboard", "keyboard")
+	press(a, terminal.KeyRune, '?')
+	press(a, terminal.KeyPageDown, 0)
+	if !a.help || a.helpTop < 5 {
+		t.Fatalf("PgDn: shown %v from row %d", a.help, a.helpTop)
+	}
+	press(a, terminal.KeyEnd, 0)
+	a.render()
+	if a.helpMore != 0 || !strings.Contains(screenOf(a), "h j k l g G") {
+		t.Errorf("End: %d rows more\n%s", a.helpMore, screenOf(a))
+	}
+	press(a, terminal.KeyHome, 0)
+	if !a.help || a.helpTop != 0 {
+		t.Errorf("Home: shown %v from row %d", a.help, a.helpTop)
+	}
+}
+
+// TestANameTakesTheColumnsItsRunesDo: names in a script of wide runes, or with accents
+// written apart, are laid out whole, a pair of cells a wide rune, and what stands after
+// them in their row's columns stays there.
+func TestANameTakesTheColumnsItsRunesDo(t *testing.T) {
+	a := newApp(t, 100, 24)
+	dir := t.TempDir()
+	for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe\u0301.toml", "plain.toml"} {
+		writeFile(t, filepath.Join(dir, n), "[[pattern]]\nname = \"x\"\nsteps = 16\n")
+	}
+	a.files.dir = dir
+	press(a, terminal.KeyCtrlO, 0)
+	cols := map[string]int{}
+	for y := range a.h {
+		row := a.cells[y*a.w : (y+1)*a.w]
+		var b strings.Builder
+		at := -1
+		for x, c := range row {
+			switch {
+			case c.Attrs&terminal.AttrSpacer != 0:
+				if x == 0 || row[x-1].Attrs&terminal.AttrWide == 0 {
+					t.Errorf("a spacer after no wide rune in %q", b.String())
+				}
+				continue
+			case terminal.RuneWidth(c.Rune) == 2 && c.Attrs&terminal.AttrWide == 0:
+				t.Errorf("a wide rune in one cell in %q", b.String())
+			}
+			if c.Rune == 'B' && at < 0 && x > 40 {
+				at = x
+			}
+			b.WriteRune(c.Rune)
+		}
+		for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe.toml", "plain.toml"} {
+			if strings.Contains(b.String(), n+" ") {
+				cols[n] = at
+			}
+		}
+	}
+	if len(cols) != 4 || cols["録音一.toml"] != cols["plain.toml"] || cols["Cafe.toml"] != cols["plain.toml"] {
+		t.Errorf("the names and where their sizes stand: %v\n%s", cols, screenOf(a))
+	}
+	press(a, terminal.KeyRune, '/')
+	typeIn(a, "録音")
+	row := a.cells[(a.h+lineRow)*a.w : (a.h+lineRow+1)*a.w]
+	if at := slices.IndexFunc(row, func(c terminal.Cell) bool { return c.Bg == a.theme.Fg }); at != len("find: ")+4 {
+		t.Errorf("after two wide letters the line's cursor is in column %d", at)
+	}
+}
+
+// TestTheCursorShowsWithoutColor: on a terminal of 16 colors or none the grid's, the
+// roll's and the fields' cursor is in reverse video, and a silent track has a mark.
+func TestTheCursorShowsWithoutColor(t *testing.T) {
+	for _, mode := range []terminal.ColorMode{terminal.ColorMode16, terminal.ColorModeNone} {
+		a := inGrid(t, 100, 30, "new pattern p", "set p.track.0.instr piano", "mix p.track.0 p", "slot 0 p", "music start")
+		a.colors = mode
+		waitFor(t, func() bool { a.render(); return !a.waits(0) && a.sig.slots[0] != 0 }, "p must play")
+		runs(t, a, "mute track 0 1 on")
+		lit := func() (n int) {
+			a.dirty = true
+			press(a, terminal.KeyNone, 0)
+			for _, c := range a.cells {
+				if c.Attrs&terminal.AttrReverse != 0 && c.Bg == a.theme.CursorBg {
+					n++
+				}
+			}
+			return n
+		}
+		if lit() == 0 || !strings.Contains(screenOf(a), " ×1 piano") {
+			t.Errorf("mode %d, the grid: %d cells\n%s", mode, lit(), screenOf(a))
+		}
+		typeIn(a, "r")
+		if lit() == 0 {
+			t.Errorf("mode %d, the roll shows no cursor", mode)
+		}
+		press(a, terminal.KeyEscape, 0)
+		press(a, terminal.KeyRune, 'f')
+		if lit() == 0 {
+			t.Errorf("mode %d, the fields show no cursor", mode)
+		}
+	}
+}
+
+// TestTheLogStaysWhereItIsScrolledTo: scrolled back, the log keeps its lines as more
+// are written; opened again it is at its end; and : on an empty line closes it.
+func TestTheLogStaysWhereItIsScrolledTo(t *testing.T) {
+	a := newApp(t, 100, 20)
+	a.log.max = 500
+	line(a, "help")
+	press(a, terminal.KeyRune, ':')
+	press(a, terminal.KeyPageUp, 0)
+	was := rowOf(a, 5)
+	for range 5 {
+		a.log.Write([]byte("a line more\n"))
+	}
+	a.dirty = true
+	press(a, terminal.KeyNone, 0)
+	if got := rowOf(a, 5); got != was {
+		t.Errorf("five lines later the log's row reads %q, not %q", got, was)
+	}
+	press(a, terminal.KeyRune, ':')
+	if a.mode != modeNormal {
+		t.Fatal(": on an empty line left the log open")
+	}
+	press(a, terminal.KeyRune, ':')
+	shows(t, a, "opened again", -5, "a line more")
+}
+
+// TestALongVerbsStageIsReadBeforeItsPath: under a running verb the row over the line
+// says its stage, the file's folder left to the line that names it.
+func TestALongVerbsStageIsReadBeforeItsPath(t *testing.T) {
+	a := newApp(t, 60, 16)
+	file := "/" + strings.Repeat("folder/", 12) + "take.wav"
+	a.busy, a.busyArgs, a.busySince = "rip "+file+" take", []string{"rip", file, "take"}, time.Now()
+	a.busyDone = make(chan error, 1)
+	a.log.Write([]byte("rip " + file + ": hearing 12.0s at 44100 Hz\n"))
+	shows(t, a, "a rip", saidRow, "rip take.wav: hearing 12.0s")
+	a.busyDone <- nil
+	settle(t, a)
+}
+
+// TestAnAnswerThatComesLateGoesNowhere: Enter to a question whether to stop a verb that
+// has just ended by itself does nothing in the place that is back.
+func TestAnAnswerThatComesLateGoesNowhere(t *testing.T) {
+	release := stopVerb(t)
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern p")
+	a.exec("hold")
+	press(a, terminal.KeyEscape, 0)
+	close(release)
+	settle(t, a)
+	press(a, terminal.KeyEnter, 0)
+	if a.slotOf("p") >= 0 {
+		t.Errorf("the late enter put p in the mix:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyEnter, 0)
+	if a.slotOf("p") < 0 {
+		t.Error("the next enter did nothing")
+	}
+}
+
+// TestTheFilesFindNameAndRefuse: / finds a file, those of one time stand by name, a
+// long name is told from its neighbor on the smallest screen, a refusal is an error, a
+// recording no model rips is said to be, a script is not merged, and sounds that
+// include files beside their document are saved nowhere else.
+func TestTheFilesFindNameAndRefuse(t *testing.T) {
+	a := newApp(t, 60, 16)
+	dir := t.TempDir()
+	long := "2026-05-12_band_rehearsal_at_the_old_mill_take_"
+	at := time.Unix(1700000000, 0)
+	for i := range 20 {
+		n := filepath.Join(dir, long+string(rune('a'+i))+".wav")
+		sparseWAV(t, n, 8000, 1, 5)
+		if err := os.Chtimes(n, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(dir, "zebra.slab"), "new pattern run\n")
+	writeFile(t, filepath.Join(dir, "broken.toml"), "[[pattern\n")
+	a.files.dir = dir
+	press(a, terminal.KeyCtrlO, 0)
+	var names []string
+	for _, r := range a.files.rows {
+		if strings.HasSuffix(r.name, ".wav") {
+			names = append(names, r.name)
+		}
+	}
+	for i, n := range names {
+		if n != long+string(rune('a'+i))+".wav" {
+			t.Fatalf("files of one time in the order %v", names)
+		}
+	}
+	press(a, terminal.KeyRune, '/')
+	answer(a, "_c.wav")
+	if row, _ := a.files.selected(); row.name != long+"c.wav" {
+		t.Fatalf("/ went to %q", row.name)
+	}
+	if scr := screenOf(a); !strings.Contains(scr, "take_c.wav") || !strings.Contains(scr, "take_d.wav") || !strings.Contains(rowOf(a, lineRow), "take_c.wav") {
+		t.Errorf("two takes read alike:\n%s", scr)
+	}
+	a.s.harness = nil
+	shows(t, a, "a recording and no model", lineRow, "is a recording: no model here rips it")
+	press(a, terminal.KeyRune, '/')
+	answer(a, "broken")
+	press(a, terminal.KeyEnter, 0)
+	shows(t, a, "a broken document", saidRow, "error: broken.toml: ")
+	press(a, terminal.KeyRune, '/')
+	answer(a, "zebra")
+	press(a, terminal.KeyRune, 'm')
+	if a.busy != "" || a.s.pats.has("run") {
+		t.Error("m ran a script")
+	}
+	a.s.sounds.include, a.s.sounds.src = []string{"parts.toml"}, "/elsewhere/sounds.toml"
+	press(a, terminal.KeyRune, 'S')
+	shows(t, a, "S with an include", saidRow, "error: the sounds include parts.toml")
+}
+
+// TestAScriptLeavesTheFilesWhereItMadeNothing: a script run from the files that makes
+// no entry gives the files back, its row under the cursor, and one that does the list.
+func TestAScriptLeavesTheFilesWhereItMadeNothing(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.files.dir = t.TempDir()
+	writeFile(t, filepath.Join(a.files.dir, "tempo.slab"), "bpm 90\n")
+	writeFile(t, filepath.Join(a.files.dir, "make.slab"), "new pattern made\n")
+	press(a, terminal.KeyCtrlO, 0)
+	for name, stays := range map[string]bool{"tempo": true, "make": false} {
+		press(a, terminal.KeyCtrlO, 0)
+		press(a, terminal.KeyRune, '/')
+		answer(a, name)
+		press(a, terminal.KeyEnter, 0)
+		settle(t, a)
+		if row, _ := a.files.selected(); a.files.open != stays || stays && row.name != name+".slab" {
+			t.Errorf("%s left the files open %v, on %q", name, a.files.open, row.name)
+		}
+	}
+}
+
+// TestASaveSaysWhatDidNotLoad: a save over a sound document that holds an entry no load
+// took asks first, as the entry would be gone from the file.
+func TestASaveSaysWhatDidNotLoad(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(inFolder(t, a), "s.toml")
+	runs(t, a, "builtin sound", "save sound "+file)
+	text := fileText(t, file)
+	writeFile(t, file, text+"\n[[sound]]\nname = \"gong\"\n[[sound.layer]]\nlength = 0.5\n[sound.layer.source]\nkind = \"osk\"\n")
+	Execute(a.s, "load sound "+file)
+	runs(t, a, "set kick.duration 0.4")
+	press(a, terminal.KeyCtrlS, 0)
+	shows(t, a, "^S over what did not load", lineRow, "s.toml holds what did not load, and a save drops it")
+	press(a, terminal.KeyEscape, 0)
+	if !strings.Contains(fileText(t, file), "gong") {
+		t.Error("the save went on unasked")
+	}
+}

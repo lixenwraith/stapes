@@ -490,7 +490,7 @@ func TestATakeOutlivesWhatIsPressedOverIt(t *testing.T) {
 		}
 	}
 	press(a, terminal.KeyEnter, 0)
-	if a.keys.rec || !strings.Contains(logOf(a), "p holds 32 tracks, the most a pattern does") {
+	if a.keys.rec || !strings.Contains(logOf(a), "p holds 32 tracks and a pattern at most 32") {
 		t.Errorf("a take with no track to go to: recording %v", a.keys.rec)
 	}
 }

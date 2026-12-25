@@ -38,10 +38,7 @@ type tapPass struct {
 }
 
 // want is the beats the span holds, a tap each
-func (tp *tapPass) want(rp *ripped) int {
-	m := rp.rip.Meter
-	return (tp.span.to - tp.span.from) * (m.Steps() / m.Beat())
-}
+func (tp *tapPass) want(rp *ripped) int { return tapsWanted(rp.rip, tp.span.from, tp.span.to) }
 
 // passOffer is y on the cursor's row: the pass its doubt asks for, the one
 // doubtAt names; nothing where the row doubts nothing
@@ -100,6 +97,7 @@ func (a *tuiApp) playerPass(rp *ripped, d ripDoubt) {
 			}
 			if a.s.sounding() {
 				a.execQ("hear stop")
+				a.s.hist.press++ // the pass undoes as itself
 			}
 			line := fmt.Sprintf("pass %s %s %d %d %s", name, doubtPlayer, d.from+1, d.to, v)
 			a.overEdits(name, "passes", func() { a.exec(line) }, back)
@@ -134,8 +132,8 @@ func (a *tuiApp) tapKey(ev terminal.Event, r rune, rp *ripped) {
 			a.execQ("hear stop")
 		}
 		fmt.Fprintf(a.log, "the beat's pass is dropped: %s stands as it was\n", rv.name)
-	case r == 'b':
-		tp.taps = append(tp.taps, tp.lead+(tuiNow().Sub(tp.start)-a.s.tapLate()).Seconds())
+	case r == 'b': // no earlier than the recording, whose first beat may sound as it starts
+		tp.taps = append(tp.taps, max(tp.lead+(tuiNow().Sub(tp.start)-a.s.tapLate()).Seconds(), 0))
 	case r == ' ':
 		a.tapPlay(rp)
 	case ev.Key == terminal.KeyEnter:
@@ -151,8 +149,12 @@ func (a *tuiApp) tapKey(ev terminal.Event, r rune, rp *ripped) {
 		rv.tap = nil
 		if a.s.sounding() {
 			a.execQ("hear stop")
+			a.s.hist.press++ // the pass undoes as itself
 		}
-		a.overEdits(rv.name, "passes", func() { a.exec(line) }, func() { rv.tap = tp })
+		a.overEdits(rv.name, "passes", func() {
+			a.tapGiven = tp // back in hand where the pass is refused
+			a.exec(line)
+		}, func() { rv.tap = tp })
 	default:
 		fmt.Fprintf(a.log, "b taps the beat · space hears %s again · enter keeps the taps · esc drops them\n", tp.span.span())
 	}

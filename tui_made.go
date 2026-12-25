@@ -1,0 +1,248 @@
+package stapes
+
+// What the documents hold of a rip, as Rip goes by it: whose an entry is, which the
+// verbs wrote and which a hand edited since, and how the rip's song and voices stand
+// once undo has stepped back over the verbs that made them.
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+
+	"github.com/lixenwraith/audio"
+)
+
+// ripNamed is the name a pattern's opens with before a part and a number, as a rip
+// names its patterns, or a part and letters, as its song does; "" for any other
+func ripNamed(n string) (name, part string, own bool) {
+	i := strings.LastIndexByte(n, '_')
+	if i <= 0 || i == len(n)-1 {
+		return "", "", false
+	}
+	own = strings.Trim(n[i+1:], "0123456789") == ""
+	if !own && strings.Trim(n[i+1:], "abcdefghijklmnopqrstuvwxyz") != "" {
+		return "", "", false
+	}
+	for _, part := range audio.RipPartNames {
+		if name, ok := strings.CutSuffix(n[:i], "_"+part); ok && name != "" {
+			return name, part, own
+		}
+	}
+	return "", "", false
+}
+
+// ripOf is the rip a document's entry is of: one of this session it is named of, else
+// one of an earlier session that a record, a song or the patterns speak for; "" for none
+func (s *Session) ripOf(n string) string {
+	best := ""
+	for name := range s.rips {
+		if len(name) > len(best) && (n == name || ripsOwn(name, n)) {
+			best = name
+		}
+	}
+	if best != "" {
+		return best
+	}
+	if s.ripFrom(n) != "" {
+		return n
+	}
+	if name, _, _ := ripNamed(n); name != "" && s.ripStood(name) {
+		return name
+	}
+	return ""
+}
+
+// ripsOwn is whether n is named as an entry of the rip under name is: a pattern of it
+// or of its song, a voice of its or a drum
+func ripsOwn(name, n string) bool {
+	rest, ok := strings.CutPrefix(n, name+"_")
+	if !ok {
+		return false
+	}
+	of, _, _ := ripNamed(n)
+	drum, is := audio.InstrumentByName(rest)
+	return of == name || slices.Contains(ripVoices(name), n) || is && drum.IsDrum()
+}
+
+// ripStood is whether an earlier session ripped a rip under name: a record of it is
+// kept, a song of the name says it was ripped from a file, or the patterns named of it
+// are of two parts or more, as one alone may be named so by hand
+func (s *Session) ripStood(name string) bool {
+	parts := map[string]bool{}
+	for _, n := range s.pats.order {
+		if of, part, own := ripNamed(n); of == name && own {
+			parts[part] = true
+		}
+	}
+	return len(parts) > 1 || s.ripFrom(name) != "" || s.hasRipRecord(name)
+}
+
+// madeState is what the verbs made of the session's rips, by the checksum of what
+// they wrote: undo gives an entry back as an earlier verb left it, and no flag
+type madeState struct {
+	wrote  map[string]map[string]bool       // of each entry, every text a verb gave it
+	songs  map[string]map[string]*audio.Rip // of each song, the rip each text was made of
+	voices map[string]map[string]string     // of each rip's voices, how each text of them stands
+	passes map[*ripped]int                  // the passes a rip brought back from its record came with
+}
+
+// makeVerbs write entries of a rip, which are then as a verb left them
+var makeVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "compress": true, "fit": true, "fits": true, "refine": true, "tune": true, "run": true, "reopen": true}
+
+// noteMade keeps what the documents hold of each rip after a verb as made, or after
+// undo or redo reads back from it how the rip's song and voices stand
+func (a *tuiApp) noteMade(verb string) {
+	m, s := &a.made, a.s
+	if m.wrote == nil {
+		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]string{}, map[*ripped]int{}}
+	}
+	for name, rp := range s.rips {
+		song, voices := "", s.voicesSum(name)
+		if s.songs.has(name) {
+			song = s.entrySum(name)
+		}
+		switch {
+		case verb == "undo" || verb == "redo":
+			if by, known := m.songs[name][song]; known || song == "" {
+				rp.compress = song != "" && by == rp.rip
+			}
+			if how, known := m.voices[name][voices]; known || voices == "" {
+				rp.voices = how
+			}
+		case makeVerbs[verb]:
+			for _, n := range s.ripEntries(name) {
+				if writes(verb, name, n) {
+					set(m.wrote, n, s.entrySum(n), true)
+				}
+			}
+			if rp.compress {
+				set(m.songs, name, song, rp.rip)
+			} else if _, known := m.songs[name][song]; !known {
+				set(m.songs, name, song, nil) // an earlier rip's
+			}
+			set(m.voices, name, voices, rp.voices)
+		}
+	}
+}
+
+// writes is whether a verb writes the entry n of the rip under name: a rip its patterns
+// and voices, a compress the song, a fit the voices, a refinement both, a script any
+func writes(verb, name, n string) bool {
+	_, _, own := ripNamed(n)
+	voice := slices.Contains(ripVoices(name), n)
+	switch verb {
+	case "run", "refine":
+		return !own || verb == "run"
+	case "fit", "fits":
+		return voice
+	case "compress":
+		return !own && !voice
+	case "reopen": // its record says what was edited
+		return false
+	}
+	return own || voice
+}
+
+func set[T any](m map[string]map[string]T, k, sum string, v T) {
+	if m[k] == nil {
+		m[k] = map[string]T{}
+	}
+	m[k][sum] = v
+}
+
+// voicesSum is the checksum of the voices named of a rip, "" where the document holds
+// none
+func (s *Session) voicesSum(name string) string {
+	var sums []string
+	for _, v := range ripVoices(name) {
+		if s.voices.has(v) {
+			sums = append(sums, v+s.entrySum(v))
+		}
+	}
+	if len(sums) == 0 {
+		return ""
+	}
+	return textSum([]byte(strings.Join(sums, " ")), nil)
+}
+
+// noteReopened keeps what a rip's record says the verbs made, and how many passes came
+// back with it, which no undo of this session takes back
+func (a *tuiApp) noteReopened(name string) {
+	rec, _, err := a.s.ripRecordOf(name)
+	if err != nil {
+		return
+	}
+	for n, sum := range rec.Made {
+		set(a.made.wrote, n, sum, true)
+	}
+	a.made.passes[a.s.rips[name]] = len(rec.Passes)
+}
+
+// byHand are those of a document's entries that differ from anything a verb left of
+// them; one no verb of this session or of a record speaks for is not known to
+func (a *tuiApp) byHand(entries []string) []string {
+	var out []string
+	for _, n := range entries {
+		if wrote := a.made.wrote[n]; len(wrote) > 0 && !wrote[a.s.entrySum(n)] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// ripEdited is the patterns named of a rip of this session that are not now as it
+// wrote them: edited, gone, or made beside them under a name of its
+func (s *Session) ripEdited(name string) []string {
+	rp := s.rips[name]
+	if rp == nil {
+		return nil
+	}
+	var out []string
+	for _, n := range slices.Sorted(maps.Keys(rp.wrote)) {
+		if d, ok := s.pats.get(n); !ok || !sameCanonical(audio.MarshalPatternDefs, d, rp.wrote[n]) {
+			out = append(out, n)
+		}
+	}
+	for _, n := range s.ripWrote(name) {
+		if s.pats.has(n) && rp.wrote[n] == nil {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// lost is what a rip under name in its place would write over that a hand made: its
+// patterns, and its voices
+func (a *tuiApp) lost(name string) []string {
+	return append(a.s.ripEdited(name), a.byHand(ripVoices(name))...)
+}
+
+// overLost runs what would write over the entries a hand edited, asked for first where
+// there are any: since says since what, does what Enter does, and back is where Esc
+// goes, nil for the place
+func (a *tuiApp) overLost(edited []string, since, does string, run, back func()) {
+	switch n := len(edited); n {
+	case 0:
+		run()
+	case 1:
+		a.ask(edited[0]+" was edited since "+since+" · enter "+does+" · esc keeps them", run, back)
+	default:
+		a.ask(fmt.Sprintf("%s and %d more were edited since %s · enter %s · esc keeps them", edited[0], n-1, since, does), run, back)
+	}
+}
+
+// noteEdited marks in the records just kept what of each rip's song and voices a hand
+// edited, and says of a record that could not be kept that the next save tries again
+func (a *tuiApp) noteEdited() {
+	for name := range a.s.rips {
+		if edited := a.byHand(a.s.ripEntries(name)); len(edited) > 0 && a.s.hasRipRecord(name) {
+			if err := a.s.markEdited(name, edited); err != nil {
+				fmt.Fprintf(a.log, "the record of %s does not say what was edited: %v\n", name, err)
+			}
+		}
+	}
+	if owed := a.s.recordsOwed(); len(owed) > 0 && len(a.s.ripRecordsDir()) > 0 {
+		fmt.Fprintf(a.log, "error: the record of %s is not kept, and without it the next start has its patterns alone · ^S tries again\n", listOf(owed, 2))
+	}
+}

@@ -72,7 +72,7 @@ func TestARipComesBackFromItsRecord(t *testing.T) {
 	}
 	rec := filepath.Join(root, ripRecordDir, "take.json")
 	data, _ := os.ReadFile(rec)
-	if err := os.WriteFile(rec, bytes.Replace(data, []byte(`"Version":1`), []byte(`"Version":9`), 1), 0o644); err != nil {
+	if err := os.WriteFile(rec, bytes.Replace(data, []byte(`"Version":2`), []byte(`"Later":1,"Version":9`), 1), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := Execute(s, "reopen take"); err == nil || !strings.Contains(err.Error(), "a record of version 9") {

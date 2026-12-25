@@ -1885,7 +1885,7 @@ func TestTheBarsFirstKeysAreWhatAPlaceIsFor(t *testing.T) {
 		}
 	}
 	press(a, terminal.KeyRune, 'e')
-	for _, k := range []string{"enter place", "space hear", "i keyboard", "^Z undo", "esc list", "? keys", "^Q quit"} {
+	for _, k := range []string{"enter remove", "space hear", "i keyboard", "^Z undo", "esc list", "? keys", "^Q quit"} {
 		if got := bar(); !strings.Contains(got, k) {
 			t.Fatalf("a pattern's keys lack %q:\n%s", k, got)
 		}
@@ -1977,7 +1977,7 @@ func TestTheRowsUnderAPlaceSayWhatItsKeysDo(t *testing.T) {
 	}
 	press(a, terminal.KeyRune, '?')
 	if got, keys, quit := row(minH-3), row(minH-2), row(minH-1); !strings.HasPrefix(got, "the keys here, then the ones everywhere · ") ||
-		!strings.HasSuffix(got, " rows more") || keys != "↑↓ scroll  any other key closes" || quit != "^Q quit" || row(1) != "list" ||
+		!strings.HasSuffix(got, " rows more") || keys != "↑↓ scroll  PgUp PgDn a page  any other key closes" || quit != "^Q quit" || row(1) != "list" ||
 		strings.ContainsAny(screenOf(a), "╔║╚═") {
 		t.Fatalf("under the keys:\n%s", screenOf(a))
 	}
@@ -6524,11 +6524,11 @@ func TestFilesLoadRipAndSaveHere(t *testing.T) {
 		t.Fatalf("enter on a recording asked %q on %q", a.promptLabel, a.editField.Value())
 	}
 	key(terminal.KeyEnter, 0)
-	if a.files.open || a.mode != modeNormal || !strings.HasPrefix(a.busy, "rip "+filepath.Join(dir, "loop.wav")+" loop") {
-		t.Fatalf("the rip did not start behind the screen: files %v, mode %d, busy %q", a.files.open, a.mode, a.busy)
+	if a.view != viewRip || a.mode != modeNormal || !strings.HasPrefix(a.busy, "rip "+filepath.Join(dir, "loop.wav")+" loop") {
+		t.Fatalf("the rip did not start behind the screen: view %d, mode %d, busy %q", a.view, a.mode, a.busy)
 	}
 	waitFor(t, func() bool { key(terminal.KeyNone, 0); return a.busy == "" }, "the rip never ended")
-	if !s.pats.has("loop_beat_1") || a.view != viewRip || a.rv.name != "loop" || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {
+	if a.files.open || !s.pats.has("loop_beat_1") || a.view != viewRip || a.rv.name != "loop" || a.selName() != "loop_melody_1" && a.selName() != "loop_beat_1" {
 		t.Fatalf("the recording was not ripped, or the rip view and the list are not on it (view %d, %q):\n%s", a.view, a.selName(), out.String())
 	}
 	key(terminal.KeyTab, 0)
@@ -7776,7 +7776,7 @@ func TestLongVerbsRunBehindTheScreen(t *testing.T) {
 		return a.busy == ""
 	}, "the script never ended")
 	lines := strings.Join(lb.Lines(), "\n")
-	if !strings.Contains(lines, `created pattern "behind"`) || !strings.Contains(lines, "other keys wait") {
+	if !strings.Contains(lines, `created pattern "behind"`) || !strings.Contains(lines, "only the keys below work") {
 		t.Errorf("the log after:\n%s", lines)
 	}
 }

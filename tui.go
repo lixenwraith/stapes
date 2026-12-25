@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -61,17 +62,18 @@ type palette struct {
 	Selected, Unselected, Warning, Error          color.RGB
 	Border, HintFg                                color.RGB
 	Ivory, Ebony, KeyLine                         color.RGB
+	Root                                          color.RGB // the root's mark on a white key
 }
 
 var defaultPalette = palette{
 	Bg: color.RGB{R: 20, G: 20, B: 30}, Fg: color.RGB{R: 200, G: 200, B: 200},
-	FocusBg: color.RGB{R: 30, G: 35, B: 45}, CursorBg: color.RGB{R: 50, G: 50, B: 70},
-	HeaderBg: color.RGB{R: 40, G: 60, B: 90}, HeaderFg: color.RGB{R: 255, G: 255, B: 255},
-	Selected: color.RGB{R: 80, G: 200, B: 80}, Unselected: color.RGB{R: 100, G: 100, B: 100},
+	FocusBg: color.RGB{R: 30, G: 35, B: 45}, CursorBg: color.RGB{R: 66, G: 68, B: 84},
+	HeaderBg: color.RGB{R: 44, G: 54, B: 72}, HeaderFg: color.RGB{R: 255, G: 255, B: 255},
+	Selected: color.RGB{R: 80, G: 200, B: 80}, Unselected: color.RGB{R: 128, G: 128, B: 128},
 	Warning: color.RGB{R: 255, G: 180, B: 60}, Error: color.RGB{R: 255, G: 80, B: 80},
 	Border: color.RGB{R: 60, G: 80, B: 100}, HintFg: color.RGB{R: 100, G: 180, B: 200},
 	Ivory: color.RGB{R: 225, G: 222, B: 210}, Ebony: color.RGB{R: 34, G: 34, B: 40},
-	KeyLine: color.RGB{R: 120, G: 118, B: 110},
+	KeyLine: color.RGB{R: 120, G: 118, B: 110}, Root: color.RGB{R: 170, G: 40, B: 40},
 }
 
 // widgets is the palette as the theme the terminal module's widgets draw from
@@ -124,6 +126,7 @@ type tuiApp struct {
 	// last; a tick past it lays the frame out again without it
 	msgUntil time.Time
 	theme    palette
+	colors   terminal.ColorMode // what the terminal shows of the theme
 
 	w, h  int
 	quit  bool
@@ -153,9 +156,11 @@ type tuiApp struct {
 
 	editField *tui.TextFieldState
 	editPath  string
+	editWas   string // the value the field held as it opened
 
 	promptLabel  string
 	promptCommit func(string) // one-shot; consumed by promptKey
+	promptBare   bool         // it takes an empty line too, which closes any other
 	promptHint   string       // what the row over a prompt says it takes; "" leaves the row to the log
 
 	// asks is the question on the line, askYes what Enter does and askNo what Esc
@@ -164,6 +169,7 @@ type tuiApp struct {
 	askYes, askNo func()
 
 	logScroll int // lines the log is scrolled back by while the command line is open
+	logTotal  int // the lines it had as it was drawn last
 
 	keys  keysState
 	ed    *editState
@@ -194,19 +200,28 @@ type tuiApp struct {
 	// the keys were as it started, where a rip that keeps nothing goes back to
 	busyFrame []terminal.Cell
 	busyW     int
+	busyOn    string   // the entry the list was on
+	busyNames []string // the patterns, songs, sounds and voices there were
 	busyRip   string
 	ripBack   ripPlace
+	tapGiven  *tapPass // the taps a beat's pass was given, until it stands
 
-	quitArmed  bool         // one warning issued for unsaved-on-quit
-	quitAsk    string       // the question it asked, on the screen until another key
-	quitTyped  bool         // the command line's last line was a quit that asked: another quits
-	delArmed   string       // what Delete was pressed on once; a second press there deletes it
-	delAsk     string       // its question, as quitAsk is
-	yank       []yanked     // the tracks y and Y took in the pattern editor, which p pastes
-	hintedFill bool         // slot-2 auto-fill hint shown once
+	quitArmed  bool                   // one warning issued for unsaved-on-quit
+	quitAsk    string                 // the question it asked, on the screen until another key
+	quitTyped  bool                   // the command line's last line was a quit that asked: another quits
+	delArmed   string                 // what Delete was pressed on once; a second press there deletes it
+	delAsk     string                 // its question, as quitAsk is
+	yank       []yanked               // the tracks y and Y took in the pattern editor, which p pastes
+	hintedFill bool                   // slot-2 auto-fill hint shown once
+	fillOn     bool                   // auto-fill was turned on
+	soloed     int                    // the slot s left alone, from 1; 0 for none
+	muteWas    [audio.MusicSlots]bool // the slots muted before it did
+	aside      *aside                 // what plays while a long verb has the session
+	endedAt    time.Time              // when a verb ended by itself under the question whether to stop it
+	made       madeState
 	disk       [2]diskState // the patterns' file and the sounds', as last read or written
 	kept       [2]string    // what each document held as its file, or its seeding, last did
-	help       bool         // the keys are shown in the place's stead; any key but j/k takes them down
+	help       bool         // the keys are shown in the place's stead
 	helpTop    int          // their first row shown
 	helpMore   int          // their rows under the last one shown
 }
@@ -251,8 +266,9 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 		}
 	}()
 
+	lb.keep(logLines)
 	a := newTUIApp(s, lb)
-	a.term = term
+	a.term, a.colors = term, term.ColorMode()
 	a.w, a.h = term.Size()
 	s.ticked = true // the tick conducts a playing song, until leave
 	a.seed()
@@ -271,7 +287,7 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 		fmt.Fprintf(lb, "%s was running as the screen closed: a process that exits now cuts it short\n", a.busyArgs[0])
 	}
 	s.leave(a.busy, a.busyDone, a.busyUnkept)
-	if lost := s.Unkept(); lost != "" {
+	if lost := a.unkept(); lost != "" {
 		fmt.Fprintf(lb, "closed with %s unwritten\n", lost)
 	}
 	return nil
@@ -297,6 +313,10 @@ func (a *tuiApp) seed() {
 	}
 	a.noteDisk(nil)
 	a.kept = [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}
+	s.markUnapplied()
+	if n := len(s.pats.dirty) + len(s.sounds.dirty) + len(s.voices.dirty); n > 0 {
+		fmt.Fprintf(a.log, "error: %s, marked *, does not sound as its document holds it · v on its row says why\n", plural(n, "entry"))
+	}
 }
 
 // tooSmall is a terminal the views cannot be laid out in; it shows a notice alone
@@ -313,7 +333,7 @@ func (a *tuiApp) exec(line string) error {
 // run on a goroutine of their own, so the screen stays alive under the frame
 // they found, and keys wait for them but Esc, : and quit.
 var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": true, "fits": true, "compress": true, "refine": true, "tune": true,
-	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true}
+	"bench": true, "corpus": true, "render": true, "song": true, "run": true, "notes": true, "rows": true, "truth": true, "agree": true, "wait": true}
 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
@@ -324,6 +344,12 @@ type ripPlace struct {
 	view      view
 	rv        ripView
 	open, new bool
+	files     bool
+}
+
+// names are the entries of every document
+func (a *tuiApp) names() []string {
+	return slices.Concat(a.s.pats.order, a.s.songs.order, a.s.sounds.order, a.s.voices.order)
 }
 
 // lineArgs are a command line's words as Execute dispatches them: past the - that
@@ -365,10 +391,12 @@ func (a *tuiApp) execQ(line string) error {
 	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
-		a.busyUnkept = a.s.Unkept() // what a close says, the session the verb's from here
+		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
+		a.busyOn, a.busyNames = a.selName(), a.names()
+		a.setAside(f)
 		// Rip shows a rip being made, where it comes up when it ends
 		if (f[0] == "rip" || f[0] == "live") && len(f) > 2 {
-			a.ripBack, a.busyRip = ripPlace{a.view, a.rv, a.ripOpen, a.ripNew}, f[2]
+			a.ripBack, a.busyRip = ripPlace{a.view, a.rv, a.ripOpen, a.ripNew, a.files.open}, f[2]
 			a.showRip(f[2])
 			a.view, a.ripOpen = viewRip, false
 			if f[0] == "live" { // its rows fill as it is heard, the keys in them
@@ -413,12 +441,45 @@ func (a *tuiApp) execQ(line string) error {
 // what undo or redo gave back and the registry holds otherwise marked unapplied, how
 // the documents' files stand, and whether each holds its document
 func (a *tuiApp) settled(f []string) {
-	if f[0] == "undo" || f[0] == "redo" {
+	switch {
+	case f[0] == "undo" || f[0] == "redo":
 		a.s.markUnapplied()
+	case f[0] == "mv" && len(f) == 3 && !a.s.pats.has(f[1]) && a.s.pats.has(f[2]):
+		a.renamed(f[1], f[2])
+	case f[0] == "fill" && len(f) == 2:
+		a.fillOn = f[1] == "on"
+	}
+	if f[0] == "undo" || f[0] == "redo" || makeVerbs[f[0]] {
+		a.noteMade(f[0])
+	}
+	switch {
+	case f[0] == "reopen" && len(f) == 2 && a.s.rips[f[1]] != nil:
+		a.noteReopened(f[1])
+	case f[0] == "save":
+		a.noteEdited()
 	}
 	a.noteDisk(f)
 	if keepVerbs[f[0]] || isLong(f) {
 		a.noteKept(f[0])
+	}
+	if a.files.open { // which a line may have written into
+		a.files.reload()
+	}
+}
+
+// renamed keeps a pattern in the slot it plays in under its new name, where it would
+// play on under one no list holds, and the one in hand in hand, a take being recorded
+// with it
+func (a *tuiApp) renamed(from, to string) {
+	slot := a.slotOf(from)
+	if a.ed != nil && a.ed.name == from {
+		a.ed.name = to
+	}
+	if a.fresh == from {
+		a.fresh = to
+	}
+	if slot >= 0 {
+		a.placeInSlot(slot, to)
 	}
 }
 
@@ -519,7 +580,7 @@ func (a *tuiApp) requestQuit() {
 			a.quitAsk += " · unwritten: " + a.busyUnkept
 		}
 		a.quitAsk += " · any other key lets it run"
-		fmt.Fprintf(a.log, "%s is still running: quit again cuts it short, nothing of it kept%s\n", verb, lost)
+		fmt.Fprintf(a.log, "%s is still running: quit again cuts it short where it is%s\n", verb, lost)
 	case a.keys.rec && len(a.keys.take) > 0:
 		a.quitArmed, a.quitAsk = true, plural(len(a.keys.take), "note")+" of a take not written: ^Q again quits without them · enter writes them · any other key goes on"
 		fmt.Fprintf(a.log, "a take of %s is being recorded: enter writes it into %s; quit again to drop it\n", plural(len(a.keys.take), "note"), a.ed.name)
@@ -529,6 +590,22 @@ func (a *tuiApp) requestQuit() {
 	default:
 		a.quit = true
 	}
+}
+
+// unkept is what a close would leave unwritten, "" for nothing: as the session says
+// it, but for rips whose record is kept and brings them back
+func (a *tuiApp) unkept() string {
+	lost := a.s.Unkept()
+	i := strings.Index(lost, "what rip heard of ")
+	if i < 0 || len(a.s.recordsOwed()) > 0 {
+		return lost
+	}
+	for name := range a.s.rips {
+		if !a.s.hasRipRecord(name) {
+			return lost
+		}
+	}
+	return strings.TrimSuffix(lost[:i], "; ")
 }
 
 // unsaved names the documents that diverge from disk, as the lists do
@@ -603,7 +680,7 @@ func (a *tuiApp) savePending(kind string) bool {
 		return modified
 	}
 	_, err := os.Stat(src)
-	return errors.Is(err, fs.ErrNotExist)
+	return errors.Is(err, fs.ErrNotExist) || kind == "pattern" && len(a.s.recordsOwed()) > 0
 }
 
 // saveInTurn saves the first of kinds that is to be written and then the rest, a
@@ -657,6 +734,12 @@ func (a *tuiApp) saveInTurn(kinds ...string) {
 func (a *tuiApp) askInvalid(kind string, save func()) {
 	var bad []string
 	if kind == "sound" {
+		if src := a.s.sounds.src; src != "" { // which a load took what it could of
+			if f, err := audio.LoadSoundsFS(os.DirFS(filepath.Dir(src)), filepath.Base(src)); f != nil && err != nil {
+				a.ask(filepath.Base(src)+" holds what did not load, and a save drops it · enter saves all the same · esc goes back · "+err.Error(), save, nil)
+				return
+			}
+		}
 		for _, n := range slices.Concat(a.s.sounds.order, a.s.voices.order) {
 			if a.s.validateName(n) != nil {
 				bad = append(bad, n)
@@ -788,23 +871,70 @@ func (a *tuiApp) promptPasteNew() {
 	if !ok {
 		return
 	}
-	a.openPrompt(fmt.Sprintf("new pattern of %d yanked track(s): ", len(a.yank)), "", func(dst string) {
-		a.exec("cp " + src + " " + dst)
-		a.cursorTo(dst)
+	a.askName("new pattern of "+plural(len(a.yank), "yanked track")+": ", "", func(dst string) error {
+		err := a.exec("cp " + src + " " + dst)
+		if err == nil {
+			a.cursorTo(dst)
+		}
+		return err
+	})
+}
+
+// askName asks on the line for a new entry's name, and asks again on what was typed
+// where the command line cannot say it, another entry has it, or make fails
+func (a *tuiApp) askName(label, offer string, make func(name string) error) {
+	a.openPrompt(label, offer, func(name string) {
+		err := badName(name)
+		switch {
+		case err != nil:
+		case name == "all" || name == "-":
+			err = fmt.Errorf("%q names no entry: to a command it is every one, or none", name)
+		case a.s.has(name):
+			err = fmt.Errorf("%q: already exists", name)
+		default:
+			if make(name) != nil { // said by the command that failed
+				a.askName(label, name, make)
+			}
+			return
+		}
+		fmt.Fprintf(a.log, "error: %v\n", err)
+		a.askName(label, name, make)
 	})
 }
 
 // promptMix: '+' in the list — pull the selection's tracks/layers into a
-// named destination. cp's direction (selection = src) for consistency.
+// named destination. cp's direction (selection = src) for consistency. A pattern's
+// go track by track, as a paste's do, so that the two meet at one length.
 func (a *tuiApp) promptMix() {
 	src, ok := a.addressableSel()
 	if !ok {
 		return
 	}
-	a.openPrompt("mix "+src+" into: ", "", func(dst string) {
-		a.exec("mix " + src + " " + dst)
-		a.cursorTo(dst) // land on the combined entry
-	})
+	from := src
+	if d, ok := a.s.pats.get(src); ok && a.kind == kindPattern {
+		if len(d.Track) == 0 {
+			fmt.Fprintf(a.log, "%s has no track to mix into another\n", src)
+			return
+		}
+		paths := make([]string, len(d.Track))
+		for i := range d.Track {
+			paths[i] = fmt.Sprintf("%s.track.%d", src, i)
+		}
+		from = strings.Join(paths, " ")
+	}
+	var into func(offer string)
+	into = func(offer string) {
+		a.openPrompt("mix "+src+" into: ", offer, func(dst string) {
+			switch d, ok := a.s.pats.get(dst); {
+			case ok && a.kind == kindPattern && dst != src && a.fullOf(d, strings.Count(from, " ")+1):
+			case a.exec("mix "+from+" "+quotePath(dst)) == nil:
+				a.cursorTo(dst) // land on the combined entry
+				return
+			}
+			into(dst)
+		})
+	}
+	into("")
 }
 
 func (a *tuiApp) handle(ev terminal.Event) {
@@ -849,23 +979,21 @@ func (a *tuiApp) handle(ev terminal.Event) {
 	}
 	a.dirty = true
 	a.s.hist.press++ // the commands one key runs undo as one edit
-	if a.help {
-		switch {
-		case ev.Key == terminal.KeyDown || ev.Key == terminal.KeyRune && ev.Rune == 'j':
-			a.helpTop++
-		case ev.Key == terminal.KeyUp || ev.Key == terminal.KeyRune && ev.Rune == 'k':
-			a.helpTop = max(a.helpTop-1, 0)
-		default:
-			a.help, a.helpTop = false, 0
-		}
-		return
-	}
-
 	// Any other real key withdraws a pending confirm; Delete must survive this
 	// to be its own second press
 	a.quitArmed = false
 	if !isDelete(ev) {
 		a.delArmed = ""
+	}
+	if ended := a.endedAt; !ended.IsZero() {
+		a.endedAt = time.Time{}
+		if time.Since(ended) < answerLate && (ev.Key == terminal.KeyEnter || ev.Key == terminal.KeyEscape) {
+			return // the answer to a question its verb's end took away
+		}
+	}
+	if a.help {
+		a.helpKey(ev)
+		return
 	}
 
 	switch a.mode {
@@ -898,6 +1026,37 @@ func (a *tuiApp) handle(ev terminal.Event) {
 	}
 }
 
+// answerLate is how long after a verb ended by itself Enter or Esc still answers the
+// question whether to stop it, and not the place that is back
+const answerLate = time.Second
+
+// helpKey moves through the keys shown in the place's stead; a key that moves
+// nothing takes them down
+func (a *tuiApp) helpKey(ev terminal.Event) {
+	r := rune(0)
+	if ev.Key == terminal.KeyRune {
+		r = ev.Rune
+	}
+	page := max(a.h-footH-2, 1)
+	switch {
+	case ev.Key == terminal.KeyDown || r == 'j':
+		a.helpTop++
+	case ev.Key == terminal.KeyUp || r == 'k':
+		a.helpTop--
+	case ev.Key == terminal.KeyPageDown || r == ' ':
+		a.helpTop += page
+	case ev.Key == terminal.KeyPageUp:
+		a.helpTop -= page
+	case ev.Key == terminal.KeyHome || r == 'g':
+		a.helpTop = 0
+	case ev.Key == terminal.KeyEnd || r == 'G':
+		a.helpTop += a.helpMore
+	default:
+		a.help, a.helpTop = false, 0
+	}
+	a.helpTop = max(a.helpTop, 0) // held to its last row as it is drawn
+}
+
 // globalKey takes the keys that mean one thing in both places: Tab is the other
 // place, ? shows the keys, : opens the command line over the log, ^S saves, ^O
 // is the files, Synth's last list, and < > step the tempo
@@ -918,7 +1077,11 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 		if ev.Rune == '<' {
 			d = -5
 		}
-		a.exec(fmt.Sprintf("bpm %d", a.s.bpm+d))
+		if to := min(max(a.s.bpm+d, audio.MinBPM), audio.MaxBPM); to != a.s.bpm {
+			a.exec(fmt.Sprintf("bpm %d", to))
+		} else {
+			fmt.Fprintf(a.log, "%d bpm is as far as the transport goes: %d to %d\n", to, audio.MinBPM, audio.MaxBPM)
+		}
 	default:
 		return false
 	}
@@ -929,19 +1092,29 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 // the last one taken made again. The pattern in hand and the cursors are fitted
 // to what is left, which may lack what they stood on.
 func (a *tuiApp) undoKey(ev terminal.Event) bool {
-	on := a.selName()
+	on, was := a.selName(), a.edPat()
+	if was != nil {
+		was = clonePatternDef(was)
+	}
 	if !a.undoes(ev) {
 		return false
 	}
+	a.refit(on)
+	a.gridFollow(was)
+	return true
+}
+
+// refit brings the pattern in hand, the list's cursor and the fields into step with
+// what a line left of the documents, on being the entry the list was on before it.
+// The fields stay on their entry, which the list may have moved under the cursor,
+// and the keys leave the fields of one that is gone.
+func (a *tuiApp) refit(on string) {
 	a.editClamp()
 	c := &a.listCursor[a.kind]
 	*c = min(max(*c, 0), max(len(a.listRows())-1, 0))
-	// the fields stay on their entry, which the list may have moved under the
-	// cursor, and the keys leave the fields of one that is gone
 	if a.focus == focusFields && a.selName() != on && !a.cursorTo(on) {
 		a.focus, a.fresh = focusMain, ""
 	}
-	return true
 }
 
 // undoes runs undo for ^Z and redo for ^Y, in either place; false for any other
@@ -956,18 +1129,24 @@ func (a *tuiApp) undoes(ev terminal.Event) bool {
 		fmt.Fprintf(a.log, "a take is being recorded: del drops its last note, enter writes it, and %s is for after\n", verb)
 		return true
 	}
+	a.andSlots(func() { a.exec(verb) })
+	return true
+}
+
+// andSlots runs what may take patterns from the document and clears the slots of
+// those it does, as no row of the list would be left to take them out of the mix by
+func (a *tuiApp) andSlots(run func()) {
 	had := map[string]bool{}
 	for _, id := range a.s.slots {
 		had[patName(id)] = a.s.pats.has(patName(id))
 	}
-	a.exec(verb)
+	run()
 	for slot, id := range a.s.slots {
 		if n := patName(id); had[n] && !a.s.pats.has(n) {
 			a.exec(fmt.Sprintf("slot %d -", slot))
 			a.stopIfClear(slot)
 		}
 	}
-	return true
 }
 
 // isDelete: Delete, and Backspace as its equal, the key a laptop has in its place
@@ -1017,6 +1196,9 @@ func (a *tuiApp) tick() {
 		case err := <-a.busyDone:
 			a.finishBusy(err)
 		default:
+			if a.aside != nil {
+				a.aside.s.conduct()
+			}
 		}
 		a.dirty = true // the line counts the seconds
 		return
@@ -1049,8 +1231,8 @@ func (a *tuiApp) engineSig() engineSig {
 
 // busyKey takes a key while a verb runs, the session its: Esc asks to stop a
 // verb that can stop part way and Enter answers, Esc again letting it run on;
-// : shows the log over the body and hides it, PgUp and PgDn scroll it; any
-// other key says once that it waits
+// : shows the log over the body and hides it, PgUp and PgDn scroll it; of any
+// other key it is said once that it does nothing
 func (a *tuiApp) busyKey(ev terminal.Event) {
 	verb := a.busyArgs[0]
 	page := max(a.h-6, 1)
@@ -1078,7 +1260,40 @@ func (a *tuiApp) busyKey(ev terminal.Event) {
 		a.logScroll = max(a.logScroll-page, 0)
 	case !a.busyTold && !a.stopAsk && !esc:
 		a.busyTold = true
-		fmt.Fprintf(a.log, "%s is running, and other keys wait for it\n", verb)
+		fmt.Fprintf(a.log, "%s is running: only the keys below work until it ends\n", verb)
+	}
+}
+
+// aside is a song, or a pattern heard alone, that plays on while a long verb has the
+// session: conducted by the tick in a session of its own, over the one engine
+type aside struct {
+	s     *Session
+	song  *songPlay
+	alone *alonePlay
+}
+
+// setAside hands what plays to the tick for as long as f runs, unless f is one that
+// plays for itself
+func (a *tuiApp) setAside(f []string) {
+	s := a.s
+	if s.song == nil && s.alone == nil || slices.Contains([]string{"run", "song", "hear"}, f[0]) || loadsScript(f) {
+		return
+	}
+	a.aside = &aside{song: s.song, alone: s.alone,
+		s: &Session{eng: s.eng, out: a.log, ticked: true, song: s.song, alone: s.alone, slots: s.slots, tracks: s.tracks, bpm: s.bpm, meter: s.meter}}
+}
+
+// takeAside brings the session into step with what the tick conducted while a verb
+// had it, unless the verb played something else
+func (a *tuiApp) takeAside() {
+	s, o := a.s, a.aside
+	a.aside = nil
+	if o == nil || s.song != o.song || s.alone != o.alone {
+		return
+	}
+	s.song, s.alone, s.slots, s.tracks = o.s.song, o.s.alone, o.s.slots, o.s.tracks
+	if o.song != nil {
+		s.bpm, s.meter = o.s.bpm, o.s.meter
 	}
 }
 
@@ -1088,6 +1303,13 @@ func (a *tuiApp) busyKey(ev terminal.Event) {
 func (a *tuiApp) finishBusy(err error) {
 	f, asked, rip := a.busyArgs, a.stopSent, a.busyRip
 	a.busy, a.quitArmed = "", false // a quit armed over the verb weighed what its end changes
+	a.takeAside()
+	if a.stopAsk {
+		a.endedAt = time.Now()
+	}
+	if f[0] == "run" && !slices.Equal(a.busyNames, a.names()) { // a script's loads land in the list
+		a.files.open = false
+	}
 	a.stopAsk, a.stopSent, a.busyRip, a.busyFrame = false, false, "", nil
 	a.s.dropStop()
 	a.s.liveWanted, a.rv.follow = false, false
@@ -1099,27 +1321,38 @@ func (a *tuiApp) finishBusy(err error) {
 		fmt.Fprintln(a.log, err) // asked for: not an error
 	case err != nil:
 		fmt.Fprintf(a.log, "error: %v\n", err)
+		if tp := a.tapGiven; tp != nil && f[0] == "pass" { // the taps are there to give again
+			a.rv.tap = tp
+		}
 	case asked:
 		fmt.Fprintf(a.log, "%s ended before the stop reached it: what it made stands\n", f[0])
 	}
+	a.tapGiven = nil
 	a.settled(f)
+	a.refit(a.busyOn)
 	switch {
 	case rip != "" && err == nil && a.s.rips[rip] != nil:
-		a.kind = kindPattern
+		a.kind, a.files.open = kindPattern, false
+		if f[0] == "live" { // it comes up as any rip does, not where the sound ended
+			a.rv = ripView{name: rip, zoom: a.rv.zoom}
+		}
+		if a.focus == focusFields { // of the entry the list leaves for the rip's patterns
+			a.focus, a.fresh = focusMain, ""
+		}
 		if !a.cursorTo(rip + "_melody_1") {
 			a.cursorTo(rip + "_beat_1")
 		}
 		a.openRip(rip)
-		fmt.Fprintf(a.log, "%s: space plays it from the cursor, esc goes to its rows, 1 to 6 correct it, c compresses it; ^S saves its patterns\n", rip)
+		fmt.Fprintln(a.log, a.ripDone(rip, asked))
 	case rip != "":
 		b := a.ripBack
-		a.view, a.rv, a.ripOpen, a.ripNew = b.view, b.rv, b.open, b.new
+		a.view, a.rv, a.ripOpen, a.ripNew, a.files.open = b.view, b.rv, b.open, b.new, b.files
 	}
 }
 
-// openCommand opens the command line in either place, the log over the body
+// openCommand opens the command line in either place, the log's end over the body
 func (a *tuiApp) openCommand() {
-	a.mode = modeCommand
+	a.mode, a.logScroll = modeCommand, 0
 	a.cmdField.Clear()
 	a.histIdx = len(a.history)
 }
@@ -1245,18 +1478,22 @@ func (a *tuiApp) deleteSel() {
 	}
 	where := "it is unapplied and unsaved, ^Z brings it back"
 	row, _ := a.selRow()
-	switch {
+	if row.song && (a.s.pats.has(n) || a.s.sounds.has(n) || a.s.voices.has(n)) { // del takes a song last
+		fmt.Fprintf(a.log, "error: another entry is named %s too, and del would take that: rename it first, :mv %s <name>\n", n, n)
+		return
+	}
+	switch by := a.playedBy(n); {
 	case row.song:
 		where = "a song, its patterns stay in the list"
-	case (a.kind == kindSound && audio.SoundDefByName(n) != nil) ||
-		(a.kind == kindVoice && audio.VoiceDefByName(n) != nil) ||
-		(a.kind == kindPattern && audio.PatternIDByName(n) != audio.PatternSilence):
+	case len(by) > 0:
+		where = listOf(by, 2) + map[bool]string{true: " plays", false: " play"}[len(by) == 1] + " it, and will not without it"
+	case a.registered(n):
 		where = "from the document, the registry keeps the applied copy"
 	}
 	slot := -1
 	if a.kind == kindPattern && !row.song {
 		if slot = a.slotOf(n); slot >= 0 {
-			where = "out of its slot too, ^Z brings it back"
+			where += ", out of its slot too"
 		}
 	}
 	if a.armDelete("entry:"+n, n, where) {
@@ -1266,6 +1503,26 @@ func (a *tuiApp) deleteSel() {
 		}
 		a.exec("del " + n)
 	}
+}
+
+// playedBy are the entries that name an entry of the list to play it: the songs of a
+// pattern or of a drum's sound, the patterns of a voice
+func (a *tuiApp) playedBy(n string) []string {
+	var by []string
+	for _, song := range a.s.songs.all() {
+		if a.kind == kindPattern && slices.Contains(a.songPatterns(song.Name), n) ||
+			a.kind == kindSound && slices.Contains(slices.Collect(maps.Values(song.Kit)), n) {
+			by = append(by, song.Name)
+		}
+	}
+	if a.kind == kindVoice {
+		for _, d := range a.s.pats.all() {
+			if slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool { return t.Instr == n }) {
+				by = append(by, d.Name)
+			}
+		}
+	}
+	return by
 }
 
 // hearSel is Space, in the list and over an entry's fields: the selection sounds
@@ -1278,14 +1535,27 @@ func (a *tuiApp) hearSel() {
 		return
 	}
 	if row, _ := a.selRow(); row.song {
-		playing := a.s.song != nil && a.s.song.name == n
-		a.exec("hear stop")
-		if !playing {
-			a.exec("song " + n + " play")
+		if a.s.song != nil && a.s.song.name == n {
+			a.exec("hear stop")
+			return
 		}
+		a.playSongOf(n)
 		return
 	}
 	a.hearAlone(n)
+}
+
+// playSongOf plays a song from its start, what a key started before it stopped; one
+// that cannot play leaves what sounds sounding
+func (a *tuiApp) playSongOf(n string) {
+	if d, ok := a.s.songs.get(n); ok && a.s.sounding() {
+		if _, err := a.s.songTimeline(d); err != nil {
+			fmt.Fprintf(a.log, "error: %v\n", err)
+			return
+		}
+		a.exec("hear stop")
+	}
+	a.exec("song " + n + " play")
 }
 
 // hearAlone plays a sound, a voice's note or a pattern by itself; a pattern
@@ -1331,22 +1601,32 @@ func (a *tuiApp) muteSel() {
 }
 
 // soloSel is s: the selected pattern's slot sounds alone, the others muted, and
-// on a slot that already does, every slot sounds again
+// on a slot that already does, the others are as they were before it did
 func (a *tuiApp) soloSel() {
 	slot := a.mixSlot()
 	if slot < 0 {
 		return
 	}
-	alone := !a.s.eng.IsSlotMuted(slot)
-	for i := range audio.MusicSlots {
-		alone = alone && (i == slot || a.s.eng.IsSlotMuted(i))
+	var now, to [audio.MusicSlots]bool
+	alone := [audio.MusicSlots]bool{0: true, 1: true, 2: true, 3: true}
+	alone[slot] = false
+	for i := range now {
+		now[i] = a.s.eng.IsSlotMuted(i)
 	}
-	for i := range audio.MusicSlots {
-		mute := i != slot && !alone
-		if a.s.eng.IsSlotMuted(i) == mute {
-			continue
+	switch {
+	case now != alone:
+		if a.soloed == 0 {
+			a.muteWas = now
 		}
-		a.exec(fmt.Sprintf("mute slot %d %s", i, map[bool]string{true: "on", false: "off"}[mute]))
+		to, a.soloed = alone, slot+1
+	case a.soloed == slot+1:
+		to, a.soloed = a.muteWas, 0
+		to[slot] = false
+	}
+	for i := range now {
+		if now[i] != to[i] {
+			a.exec(fmt.Sprintf("mute slot %d %s", i, map[bool]string{true: "on", false: "off"}[to[i]]))
+		}
 	}
 }
 
@@ -1413,9 +1693,16 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 	if was >= 0 {
 		a.exec(fmt.Sprintf("slot %d -%s", was, at))
 	}
-	if slot == 2 && !a.hintedFill {
+	if slot == 2 && a.fillOn && !a.hintedFill {
 		a.hintedFill = true
 		fmt.Fprintln(a.log, "note: with :fill on, slot 2 auto-fill swaps once per phrase — :fill off to pin")
+	}
+	switch {
+	case a.s.startErr != nil:
+		fmt.Fprintf(a.log, "error: no audio device to play the mix on: %v\n", a.s.startErr)
+		return
+	case a.s.eng.IsSlotMuted(slot):
+		defer fmt.Fprintf(a.log, "slot %d is muted, and %s with it · m on its row lets it sound\n", slot, n)
 	}
 	if !a.s.eng.IsMusicPlaying() {
 		if a.s.eng.IsMusicMuted() {
@@ -1444,10 +1731,26 @@ func (a *tuiApp) stopIfClear(cleared int) {
 	}
 }
 
+// nameCmd runs a verb on the list's selection. A pattern's voices are applied before
+// it, as they are where the mix takes it, and an entry with no edit is not reverted,
+// since undo would count that as one.
 func (a *tuiApp) nameCmd(verb string) {
-	if n, ok := a.addressableSel(); ok {
-		a.exec(verb + " " + n)
+	n, ok := a.addressableSel()
+	if !ok {
+		return
 	}
+	if d, is := a.s.pats.get(n); is && a.kind == kindPattern && verb == "apply" {
+		for _, t := range d.Track {
+			if a.s.voices.has(t.Instr) && a.s.voices.isDirty(t.Instr) && a.exec("apply "+quoteValue(t.Instr)) != nil {
+				return
+			}
+		}
+	}
+	if verb == "revert" && a.registered(n) && !a.unapplied(n) {
+		fmt.Fprintf(a.log, "%s has no edit to revert: it sounds as the document holds it\n", n)
+		return
+	}
+	a.exec(verb + " " + n)
 }
 
 func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
@@ -1462,6 +1765,10 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 		a.tree.JumpStart()
 	case r == 'G' || ev.Key == terminal.KeyEnd:
 		a.tree.JumpEnd(total)
+	case ev.Key == terminal.KeyPageDown:
+		a.tree.MoveCursor(max(a.tree.Visible-1, 1), total)
+	case ev.Key == terminal.KeyPageUp:
+		a.tree.MoveCursor(-max(a.tree.Visible-1, 1), total)
 	case ev.Key == terminal.KeyRight || r == 'l':
 		if m != nil && a.curExpandable() {
 			a.exp.Expand(full)
@@ -1478,9 +1785,11 @@ func (a *tuiApp) fieldsKey(ev terminal.Event, r rune) {
 		a.fieldsEnter(m, full)
 	case r == 'a':
 		a.fieldsAdd(m)
+	case isDelete(ev) && m != nil && !m.elem:
+		fmt.Fprintf(a.log, "del deletes an entry of a list, and %s is none: :unset %s clears it\n", full, full)
 	case isDelete(ev):
 		// a track or a layer holds work and is asked for twice; what one holds goes at once
-		if m != nil && m.elem && (strings.Count(full, ".") > 2 ||
+		if m != nil && (strings.Count(full, ".") > 2 ||
 			a.armDelete("field:"+full, full, "^Z brings it back")) {
 			a.exec("del " + full)
 		}
@@ -1515,10 +1824,12 @@ func (a *tuiApp) expandAll() {
 	}
 }
 
+// collapseAll folds everything in the entry's fields, what a list folded by hand
+// hides with it
 func (a *tuiApp) collapseAll() {
-	for i := range a.nodes {
-		if a.nodes[i].Expandable {
-			a.exp.Collapse(a.nodes[i].Key)
+	for key := range a.exp.State {
+		if strings.HasPrefix(key, a.selName()+".") {
+			a.exp.Collapse(key)
 		}
 	}
 	a.tree.JumpStart()
@@ -1560,7 +1871,8 @@ func (a *tuiApp) fieldsAdd(m *nodeMeta) {
 func (a *tuiApp) startEdit(m *nodeMeta) {
 	name := a.selName()
 	a.editPath = name + "." + strings.Join(m.segs, ".")
-	a.editField.SetValue(a.leafPrefill(name, m.segs))
+	a.editWas = a.leafPrefill(name, m.segs)
+	a.editField.SetValue(a.editWas)
 	a.mode = modeEdit
 }
 
@@ -1586,6 +1898,10 @@ func (a *tuiApp) toggleTrack(slot, trk int, solo bool) {
 // closes it, and PgUp PgDn scroll the log
 func (a *tuiApp) commandKey(ev terminal.Event) {
 	page := max(a.h-6, 1)
+	if ev.Key == terminal.KeyRune && ev.Rune == ':' && a.cmdField.Value() == "" { // as : hides the log over a verb
+		a.mode, a.quitTyped = modeNormal, false
+		return
+	}
 	switch ev.Key {
 	case terminal.KeyEnter:
 		line := strings.TrimSpace(a.cmdField.Value())
@@ -1599,7 +1915,10 @@ func (a *tuiApp) commandKey(ev terminal.Event) {
 		a.histIdx = len(a.history)
 		a.cmdField.Clear()
 		a.quitArmed = a.quitTyped && line == "quit" // typed on the line after the one that asked
-		a.exec(line)
+		on := a.selName()
+		if a.exec(line); a.busy == "" {
+			a.refit(on)
+		}
 		a.quitTyped = a.quitArmed
 	case terminal.KeyEscape:
 		a.mode, a.quitTyped = modeNormal, false
@@ -1635,6 +1954,9 @@ func (a *tuiApp) editKey(ev terminal.Event) {
 			fmt.Fprintf(a.log, "empty value; clear a field with :unset %s\n", a.editPath)
 			return
 		}
+		if val == strings.TrimSpace(a.editWas) { // a set of the value it has would mark an edit
+			return
+		}
 		a.exec("set " + a.editPath + " " + quoteValue(val))
 	case terminal.KeyEscape:
 		a.mode = modeNormal
@@ -1647,7 +1969,7 @@ func (a *tuiApp) editKey(ev terminal.Event) {
 // invoked with the trimmed value on Enter. Reuses editField — prompt and
 // edit modes are mutually exclusive by construction.
 func (a *tuiApp) openPrompt(label, prefill string, commit func(string)) {
-	a.promptLabel, a.promptHint = label, ""
+	a.promptLabel, a.promptHint, a.promptBare = label, "", false
 	a.promptCommit = commit
 	a.editField.SetValue(prefill)
 	a.mode = modePrompt
@@ -1660,10 +1982,9 @@ func (a *tuiApp) promptKey(ev terminal.Event) {
 		commit := a.promptCommit
 		// Close before commit: a commit may open the next prompt (chained saves)
 		a.mode, a.promptCommit = modeNormal, nil
-		if val == "" || commit == nil {
-			return
+		if commit != nil && (val != "" || a.promptBare) {
+			commit(val)
 		}
-		commit(val)
 	case terminal.KeyEscape:
 		a.mode, a.promptCommit = modeNormal, nil
 	default:
@@ -1672,28 +1993,40 @@ func (a *tuiApp) promptKey(ev terminal.Event) {
 }
 
 // promptSearch: '/' in the list. The next row after the cursor whose name holds
-// the term, case-insensitive and wrapping, then a pattern under a song that is
-// folded away, which opens; the term stays prefilled, so / and Enter again walk
+// the term, case-insensitive and wrapping, those of a song that is folded away
+// among them, which opens; the term stays prefilled, so / and Enter again walk
 // the matches.
 func (a *tuiApp) promptSearch() {
 	a.openPrompt("find: ", a.search, func(term string) {
 		a.search = term
-		holds := func(n string) bool { return strings.Contains(strings.ToLower(n), strings.ToLower(term)) }
-		rows := a.listRows()
-		c := &a.listCursor[a.kind]
-		for i := 1; i <= len(rows); i++ {
-			if j := (*c + i) % len(rows); holds(rows[j].name) {
-				*c = j
-				return
-			}
+		rows := a.rowsOf(func(string) bool { return true })
+		on, _ := a.selRow()
+		names := make([]string, len(rows))
+		for i, r := range rows {
+			names[i] = r.name
 		}
-		for _, n := range a.kindNames() {
-			if holds(n) && a.cursorTo(n) {
-				return
-			}
+		at := findNext(names, slices.Index(rows, on), term)
+		if at < 0 {
+			fmt.Fprintf(a.log, "no name contains %q\n", term)
+			return
 		}
-		fmt.Fprintf(a.log, "no name contains %q\n", term)
+		if row := rows[at]; !row.song {
+			a.cursorTo(row.name)
+		} else {
+			a.listCursor[a.kind] = slices.Index(a.listRows(), row)
+		}
 	})
+}
+
+// findNext is the first of names after at that holds the term, whatever its case,
+// from the first again past the last, -1 where none does
+func findNext(names []string, at int, term string) int {
+	for i := 1; i <= len(names); i++ {
+		if j := (max(at, -1) + i) % len(names); strings.Contains(strings.ToLower(names[j]), strings.ToLower(term)) {
+			return j
+		}
+	}
+	return -1
 }
 
 // promptNew: n in the list, of the list's kind. A pattern opens in the editor's
@@ -1705,21 +2038,25 @@ func (a *tuiApp) promptNew() {
 	for i := 2; a.s.has(name); i++ {
 		name = fmt.Sprintf("new_%d", i)
 	}
-	a.openPrompt("new "+kind+" name: ", name, func(name string) {
-		if a.exec("new "+kind+" "+name) != nil {
-			return
+	a.askName("new "+kind+" name: ", name, func(name string) error {
+		if err := a.exec("new " + kind + " " + name); err != nil {
+			return err
 		}
 		a.cursorTo(name)
 		if kind != "pattern" {
 			a.focus, a.fresh = focusFields, name
-			return
+			return nil
 		}
 		a.exec(fmt.Sprintf("del %s.track.0", name)) // its seed hit; a new pattern starts empty
 		a.openEditor(name, focusGrid)
 		a.fresh = name
-		slot := a.homeSlot(name)
+		slot, where := a.homeSlot(name), "beside what plays"
+		if held := a.s.slots[slot]; held != audio.PatternSilence {
+			where = "in place of " + patName(held)
+		}
 		a.placeInSlot(slot, name)
-		fmt.Fprintf(a.log, "%s is new and empty, in slot %d beside what plays — enter adds a track and places notes, del del deletes it\n", name, slot)
+		fmt.Fprintf(a.log, "%s is new and empty, in slot %d %s · enter adds a track and places notes · del del deletes it\n", name, slot, where)
+		return nil
 	})
 }
 
@@ -1744,11 +2081,11 @@ func (a *tuiApp) promptClone() {
 	if !ok {
 		return
 	}
-	a.openPrompt("duplicate "+src+" as: ", a.s.freeName(src), func(dst string) {
-		a.exec("cp " + src + " " + dst)
-		if !a.cursorTo(dst) {
-			return // cp failed (exists / bad name); error already logged
+	a.askName("duplicate "+src+" as: ", a.s.freeName(src), func(dst string) error {
+		if err := a.exec("cp " + src + " " + dst); err != nil {
+			return err
 		}
+		a.cursorTo(dst)
 		a.focus = focusFields
 		switch a.kind {
 		case kindPattern:
@@ -1756,6 +2093,7 @@ func (a *tuiApp) promptClone() {
 		case kindSound:
 			a.exp.Expand(dst + ".layer")
 		}
+		return nil
 	})
 }
 

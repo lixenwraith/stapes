@@ -398,10 +398,11 @@ func (rec *ripRecord) written(name string, bars int) []*audio.PatternDef {
 }
 
 // isOf is whether a record is of the rip rp as it stands: of its recording, under its
-// words and with its passes
+// words, with its passes, its voices and its song
 func (rec *ripRecord) isOf(rp *ripped) bool {
 	return (rec.Sum == hex.EncodeToString(rp.sum[:]) || rp.x == nil && filepath.Base(rec.File) == filepath.Base(rp.file)) &&
 		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM &&
+		rec.Voices == rp.voices && rec.Compress == rp.compress &&
 		slices.EqualFunc(rec.Passes, rp.passes, func(p ripPassRecord, q ripPass) bool {
 			return p.What == q.what && p.From == q.from && p.To == q.to && p.Line == q.line && slices.Equal(p.At, q.at)
 		})

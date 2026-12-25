@@ -336,7 +336,7 @@ func (a *tuiApp) seed() {
 	}
 	a.noteDisk(nil)
 	a.keptNow()
-	s.markUnapplied()
+	s.markUnapplied(true)
 	a.sayLeftOut()
 	switch n := len(s.pats.dirty) + len(s.sounds.dirty) + len(s.voices.dirty); n {
 	case 0:
@@ -523,7 +523,7 @@ func (a *tuiApp) execQ(line string) error {
 		from := a.s.pats.src
 		a.andSlots(true, func() {
 			err = Execute(a.s, line)
-			a.s.markUnapplied() // so that a slot given what came back applies it
+			a.s.markUnapplied(false) // so that a slot given what came back applies it
 		})
 		a.comeBack(from)
 	} else {
@@ -627,7 +627,7 @@ func (s *Session) asItIs(f []string) (put func()) {
 func (a *tuiApp) settled(f []string, err error) {
 	switch {
 	case f[0] == "builtin" || f[0] == "merge":
-		a.s.markUnapplied()
+		a.s.markUnapplied(true)
 	case f[0] == "mv" && len(f) == 3 && !a.s.has(f[1]) && a.s.has(f[2]):
 		if a.renames = append(a.renames, [2]string{f[1], f[2]}); a.s.pats.has(f[2]) {
 			a.renamed(f[1], f[2])
@@ -646,7 +646,7 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
-		a.s.markUnapplied()
+		a.s.markUnapplied(true)
 	case f[0] == "pass" && err == nil && len(f) > 1:
 		a.passOf = f[1]
 	case (f[0] == "music" || f[0] == "hear") && len(f) > 1 && (f[1] == "stop" || f[1] == "reset"):
@@ -753,6 +753,9 @@ func (a *tuiApp) noteKept(verb string) {
 			src, edited = a.s.sounds.src, a.s.soundsModified()
 		}
 		was, seen := a.kept[i][src]
+		if verb == "undo" || verb == "redo" { // the file may have been written since
+			seen = seen && (src == "" || a.disks[src] == diskOf(src))
+		}
 		held := seen && now == was || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" && !a.wasUnsaved[i] ||
 			verb == "save" && !edited // whose file holds an entry that will not load too
 		if held {
@@ -805,8 +808,9 @@ func (s *Session) fileText(kind int, src string) string {
 }
 
 // markUnapplied marks each entry the registry holds otherwise than its document, which
-// an edit that applied what it wrote leaves so once it is undone, and no other
-func (s *Session) markUnapplied() {
+// an edit that applied what it wrote leaves so once it is undone, and no other; after a
+// load a pattern on a voice so marked too, which plays on the one applied
+func (s *Session) markUnapplied(loaded bool) {
 	mark := func(dirty map[string]bool, n string, same bool) {
 		if delete(dirty, n); !same {
 			dirty[n] = true
@@ -822,13 +826,6 @@ func (s *Session) markUnapplied() {
 		}
 		return d
 	}
-	for _, n := range s.pats.order {
-		id := audio.PatternIDByName(n)
-		p := audio.GetPattern(id)
-		if same := p != nil && sameCanonical(audio.MarshalPatternDefs, byHandOf(id, s.pats.byName[n]), byHandOf(id, p.Def())); !same || id != audio.PatternMelodyGen {
-			mark(s.pats.dirty, n, same)
-		}
-	}
 	for _, n := range s.sounds.order {
 		d := audio.SoundDefByName(n)
 		mark(s.sounds.dirty, n, d != nil && sameCanonical(audio.MarshalSounds, s.sounds.byName[n], d))
@@ -836,6 +833,17 @@ func (s *Session) markUnapplied() {
 	for _, n := range s.voices.order {
 		d := audio.VoiceDefByName(n)
 		mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d))
+	}
+	for _, n := range s.pats.order {
+		id := audio.PatternIDByName(n)
+		p := audio.GetPattern(id)
+		same := p != nil && sameCanonical(audio.MarshalPatternDefs, byHandOf(id, s.pats.byName[n]), byHandOf(id, p.Def()))
+		if loaded && slices.ContainsFunc(s.pats.byName[n].Track, func(t audio.TrackDef) bool { return s.voices.isDirty(t.Instr) }) {
+			same = false
+		}
+		if !same || id != audio.PatternMelodyGen {
+			mark(s.pats.dirty, n, same)
+		}
 	}
 }
 
@@ -1481,14 +1489,14 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 // the last one taken made again. The pattern in hand and the cursors are fitted
 // to what is left, which may lack what they stood on.
 func (a *tuiApp) undoKey(ev terminal.Event) bool {
-	on, was := a.selName(), a.edPat()
+	on, was, before := a.selName(), a.edPat(), a.names()
 	if was != nil {
 		was = clonePatternDef(was)
 	}
 	if !a.undoes(ev) {
 		return false
 	}
-	a.refit(on)
+	a.refit(on, before)
 	a.gridFollow(was)
 	return true
 }
@@ -1497,11 +1505,11 @@ func (a *tuiApp) undoKey(ev terminal.Event) bool {
 // what a line left of the documents, on being the entry the list was on before it.
 // The fields stay on their entry, which the list may have moved under the cursor,
 // and the keys leave the fields of one that is gone.
-func (a *tuiApp) refit(on string) {
+func (a *tuiApp) refit(on string, before []string) {
 	a.editClamp()
 	c := &a.listCursor[a.kind]
 	*c = min(max(*c, 0), max(len(a.listRows())-1, 0))
-	if a.focus == focusFields && a.selName() != on && !a.cursorTo(on) && !a.cursorTo(a.otherName(on, nil)) {
+	if a.focus == focusFields && a.selName() != on && !a.cursorTo(on) && !a.cursorTo(a.otherName(on, before)) {
 		a.focus, a.fresh = focusMain, ""
 	}
 }
@@ -1531,9 +1539,9 @@ func (a *tuiApp) undoes(ev terminal.Event) bool {
 		fmt.Fprintf(a.log, "a take is being recorded: del drops its last note, enter writes it, and %s is for after\n", verb)
 		return true
 	}
-	on := a.selName()
+	on, before := a.selName(), a.names()
 	a.exec(verb)
-	a.refit(on) // in Rip too, over which Synth keeps its place
+	a.refit(on, before) // in Rip too, over which Synth keeps its place
 	return true
 }
 
@@ -1811,7 +1819,7 @@ func (a *tuiApp) finishBusy(err error) {
 	}
 	a.tapGiven = nil
 	a.settled(f, err)
-	a.refit(a.busyOn)
+	a.refit(a.busyOn, a.busyNames)
 	if f[0] == "run" && len(f) > 1 && loadsOver(a.s.path(f[1]), 4) {
 		a.noteAway(a.busyNames)
 		a.letGo(a.busySrc)
@@ -2330,7 +2338,8 @@ func (a *tuiApp) stopIfClear() {
 		al.resume = false
 	}
 	if a.musicOn() {
-		a.stopMusic()
+		a.exec("music stop")
+		a.settleSlots(false) // empty, though a song had them
 		fmt.Fprintln(a.log, "every slot clear — transport stopped; :music reset zeroes the bar count")
 	}
 }
@@ -2553,9 +2562,9 @@ func (a *tuiApp) commandKey(ev terminal.Event) {
 		a.histIdx = len(a.history)
 		a.cmdField.Clear()
 		a.quitArmed = a.quitTyped && line == "quit" // typed on the line after the one that asked
-		on := a.selName()
+		on, before := a.selName(), a.names()
 		if a.exec(line); a.busy == "" {
-			a.refit(on)
+			a.refit(on, before)
 		}
 		a.quitTyped = a.quitArmed
 	case terminal.KeyEscape:

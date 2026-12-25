@@ -1262,7 +1262,7 @@ func TestAMeterWrittenOutIsNoEdit(t *testing.T) {
 	}
 	runs(t, a, "set signed.meter 3/4", "set signed.steps 12")
 	a.s.pats.dirty["signed"] = false
-	if a.s.markUnapplied(); !a.s.pats.isDirty("signed") {
+	if a.s.markUnapplied(false); !a.s.pats.isDirty("signed") {
 		t.Error("signed in 3/4 is not marked")
 	}
 }
@@ -1398,5 +1398,39 @@ func TestARefusedAnswerKeepsItsLineOpen(t *testing.T) {
 	answer(a, "/nowhere/mine.toml")
 	if a.mode != modePrompt || a.editField.Value() != "/nowhere/mine.toml" || !strings.Contains(rowOf(a, saidRow), "error: ") {
 		t.Errorf("w: mode %d, the line %q, said %q", a.mode, a.editField.Value(), rowOf(a, saidRow))
+	}
+}
+
+// TestAPatternOnAnotherDocumentsVoiceIsStarred: a load of the same pattern under a voice of
+// the same name and another sound stars both, for the one applied still plays.
+func TestAPatternOnAnotherDocumentsVoiceIsStarred(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	at := func(n string) string { return filepath.Join(dir, n) }
+	runs(t, a, "new voice reed", "set reed.wave saw", "new pattern tune", "set tune.track.0.instr reed", "save sound "+at("one.toml"), "save pattern "+at("tune.toml"),
+		"set reed.wave square", "save sound "+at("two.toml"), "set reed.wave saw", "apply all")
+	a.exec("load sound " + at("two.toml"))
+	a.exec("load pattern " + at("tune.toml"))
+	if !a.s.voices.isDirty("reed") || !a.s.pats.isDirty("tune") {
+		t.Errorf("reed is marked %v, tune %v", a.s.voices.isDirty("reed"), a.s.pats.isDirty("tune"))
+	}
+}
+
+// TestALoadUndoneOverAFileWrittenSinceIsUnsaved: ^Z of a load whose document's file was
+// written over meanwhile brings back work no file holds.
+func TestALoadUndoneOverAFileWrittenSinceIsUnsaved(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	one, two := filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	runs(t, a, "new pattern cc", "save pattern "+two, "del cc", "new pattern aa", "new pattern bb", "save pattern "+one)
+	a.exec("load pattern " + one)
+	a.exec("load pattern " + two)
+	a.exec("write cc " + one)
+	press(a, terminal.KeyCtrlZ, 0)
+	for a.s.pats.src != one {
+		press(a, terminal.KeyCtrlZ, 0)
+	}
+	if !a.s.patsModified() {
+		t.Errorf("%v in hand are said to be saved, and %s holds:\n%s", a.s.pats.order, one, fileText(t, one))
 	}
 }

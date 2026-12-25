@@ -742,9 +742,9 @@ func (a *tuiApp) openRip(name string) {
 			}
 		} else {
 			delete(a.refused, name)
-			as := "is back, its undo starting here · as it was left"
+			as := "is back as it was left · its earlier passes and corrections are past undo"
 			if !a.setTransport(a.s.rips[name].rip) {
-				as = "is back · the tempo and key stay the session's · its undo starts here"
+				as = "is back · the tempo and key stay the session's · its earlier passes and corrections are past undo"
 			}
 			fmt.Fprintf(a.log, "%s %s\n", name, as)
 		}
@@ -1203,8 +1203,11 @@ func (a *tuiApp) ripRecording(name string) string {
 // lastEdit is the verbs of the edit undo would take back, the one in the making among
 // them
 func (s *Session) lastEdit() []string {
+	edits := func(verb string) bool {
+		return !slices.Contains(strings.Fields("hear play song music slot mute solo apply"), verb)
+	}
 	switch h := &s.hist; {
-	case h.open && len(h.verbs) > 0:
+	case h.open && slices.ContainsFunc(h.verbs, edits):
 		return h.verbs
 	case len(h.edits) > 0:
 		return h.edits[len(h.edits)-1].verbs

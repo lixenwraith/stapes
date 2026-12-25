@@ -627,3 +627,28 @@ func TestAKeyTwiceInOneBufferActsTwice(t *testing.T) {
 		t.Errorf("space space: %q", rowOf(a, saidRow))
 	}
 }
+
+// TestASongsPatternsTakenOutStayOut: a load over a song that plays, and enter on the one
+// pattern it sounds, leave every slot empty, as the words say.
+func TestASongsPatternsTakenOutStayOut(t *testing.T) {
+	for _, load := range []bool{true, false} {
+		a := newApp(t, 140, 30)
+		other := filepath.Join(t.TempDir(), "other.toml")
+		runs(t, a, "new pattern alien", "save pattern "+other, "del alien", "new pattern one", "set one.role rhythm", "apply one")
+		a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"one", "", "", ""}}}, true)
+		a.exec("song tune play")
+		settle(t, a)
+		ticks(t, a, "the song must play", func() bool { return a.sig.running && a.s.song != nil && a.s.song.begun })
+		if load {
+			a.exec("load pattern " + other)
+		} else {
+			a.cursorTo("one")
+			press(a, terminal.KeyEnter, 0)
+		}
+		empty := [audio.MusicSlots]audio.PatternID{}
+		ticks(t, a, "the mix must stop", func() bool { return !a.sig.running })
+		if a.s.slots != empty || a.sig.slots != empty {
+			t.Errorf("load %v: the slots are asked for %v and hold %v", load, a.s.slots, a.sig.slots)
+		}
+	}
+}

@@ -1072,7 +1072,7 @@ func TestAnEntryThatDidNotRegisterIsMarkedAtTheStart(t *testing.T) {
 	d, _ := a.s.pats.get("bad")
 	d.Track[0].Event[0].Pos = 40
 	clear(a.s.pats.dirty)
-	a.s.markUnapplied()
+	a.s.markUnapplied(false)
 	if a.unapplied("mine") || !a.unapplied("bad") {
 		t.Errorf("mine marked %v, bad marked %v", a.unapplied("mine"), a.unapplied("bad"))
 	}
@@ -1253,7 +1253,7 @@ func TestTheKeyboardSaysWhereATakeIsLost(t *testing.T) {
 	a.cursorTo("melody_gen")
 	press(a, terminal.KeyRune, 'e')
 	press(a, terminal.KeyRune, 'i')
-	shows(t, a, "the generated melody", lineRow, "which the sequencer writes over as it plays")
+	shows(t, a, "the generated melody", lineRow, "enter records a take, which the sequencer writes over here")
 	a.s.startErr = errors.New("none here")
 	defer func() { a.s.startErr = nil }()
 	a.render()
@@ -1347,5 +1347,28 @@ func TestARenameInTheFieldsStaysInThem(t *testing.T) {
 		if a.focus != focusFields || a.selName() != "one" {
 			t.Errorf("its undo: the keys in %d on %s", a.focus, a.selName())
 		}
+		press(a, terminal.KeyCtrlY, 0)
+		press(a, terminal.KeyEscape, 0)
+		a.s.closeEdit(true)
+		a.exec("new " + kind + " one") // under the name another had
+		a.cursorTo("one")
+		press(a, terminal.KeyRune, 'f')
+		press(a, terminal.KeyCtrlZ, 0)
+		if a.focus != focusMain {
+			t.Errorf("^Z of a new %s: the keys in %d on %s", kind, a.focus, a.selName())
+		}
 	}
+}
+
+// TestATitleOfANameNeverAppliedNamesNoSlot: a pattern the registry has not is out of the
+// mix in its title, whatever slots are empty while the mix plays.
+func TestATitleOfANameNeverAppliedNamesNoSlot(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "slot 0 one", "music start", "new pattern raw_never_applied")
+	waitFor(t, a.s.eng.IsMusicPlaying, "the mix must play")
+	a.cursorTo("raw_never_applied")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyNone, 0)
+	a.render()
+	shows(t, a, "the title", 1, "not in the mix")
 }

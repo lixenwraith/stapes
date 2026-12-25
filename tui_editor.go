@@ -1078,8 +1078,8 @@ func (a *tuiApp) editRule(r tui.Region, d *audio.PatternDef) {
 		parts = append(parts, where)
 	} else {
 		where := "not in the mix"
-		if at := slices.Index(a.sig.slots[:], audio.PatternIDByName(d.Name)); a.sig.running && at >= 0 {
-			where = fmt.Sprintf("out of slot %d at its bar line", at)
+		if id := audio.PatternIDByName(d.Name); a.sig.running && id != audio.PatternSilence && slices.Contains(a.sig.slots[:], id) {
+			where = fmt.Sprintf("out of slot %d at its bar line", slices.Index(a.sig.slots[:], id))
 		}
 		parts = append(parts, where)
 	}

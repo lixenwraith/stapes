@@ -1419,7 +1419,7 @@ func (a *tuiApp) editLine() string {
 		}
 		rec := "enter records a take into " + d.Name
 		if audio.PatternIDByName(d.Name) == audio.PatternMelodyGen {
-			return rec + ", which the sequencer writes over as it plays: n in the list makes one of your own · the letters are notes until esc"
+			return "enter records a take, which the sequencer writes over here · n in the list makes a pattern of your own · the letters are notes until esc"
 		}
 		if song := a.s.song; song != nil && a.sig.running {
 			rec += ", played against " + song.name
@@ -1617,6 +1617,8 @@ func (a *tuiApp) fieldsLine() (string, color.RGB) {
 		return a.unnamableSel(), th.Warning
 	case m.ro:
 		return "the name is what the entry is registered under · :mv renames it", th.HintFg
+	case m.leaf && a.unapplied(a.selName()):
+		return at("enter edits ", " · esc, and then a applies what is edited"), th.Fg
 	case m.leaf:
 		return at("enter edits ", ""), th.Fg
 	case m.slice && !a.curExpandable():
@@ -1754,7 +1756,7 @@ func (a *tuiApp) renderFields(r tui.Region) {
 	case a.fresh == name:
 		what += " · new"
 	case a.unapplied(name):
-		what += " · edited, not applied · esc, and a applies it"
+		what += " · edited, not applied"
 	}
 	r.Text(7, 0, fitEnd(what, r.W-7), th.HintFg, th.Bg, terminal.AttrNone)
 	if name == "" {

@@ -198,7 +198,7 @@ func TestARipBroughtBackSoundsAsItWasMade(t *testing.T) {
 		}
 		b.cursorTo("take_melody_1")
 		press(b, terminal.KeyTab, 0)
-		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back, its undo starting here · as it was left", true: "take is back · the tempo and key stay the session's"}[set])
+		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back as it was left · its earlier passes and corrections are past undo", true: "take is back · the tempo and key stay the session's"}[set])
 		if at := b.s.bpm == rp.rip.BPM && b.s.root == rp.rip.Root && b.s.scale == rp.rip.Scale; at == set {
 			t.Errorf("a tempo set %v: at %d bpm, %s\n%s", set, b.s.bpm, b.s.keyName(), logOf(b))
 		}
@@ -1152,6 +1152,8 @@ func TestTheYouRowTakesBackItsOwnPassAlone(t *testing.T) {
 	a.rv.row = rowYou
 	press(a, terminal.KeyNone, 0)
 	shows(t, a, "a pass just given", lineRow, "^Z takes the last back")
+	press(a, terminal.KeyRune, ' ') // which only sounds
+	shows(t, a, "a pass heard", lineRow, "^Z takes the last back")
 	press(a, terminal.KeyNone, 0)
 	line(a, "new pattern other")
 	a.rv.row = rowYou
@@ -1607,5 +1609,27 @@ func TestRecordsKnowsWhichRecordingsPatternsStand(t *testing.T) {
 	}
 	if !strings.Contains(logOf(a), ", 1 of patterns the documents in hand do not hold") {
 		t.Errorf("records says:\n%s", logOf(a))
+	}
+}
+
+// TestEachDocumentKeepsItsRipsSongAndVoices: one rip saved in two documents, in the second
+// with its song: the first's in hand as the second is loaded leaves the second its own.
+func TestEachDocumentKeepsItsRipsSongAndVoices(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	one, two := filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	a := rooted(t, 140, 30, root)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + one)
+	a.s.songs.put(&audio.SongDef{Name: "take", BPM: 120, Root: 40, Scale: "major", Bars: [][]string{{"", "", "", ""}}}, true)
+	rp.compress = true
+	a.exec("save pattern " + two)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + one)
+	b.openRip("take")
+	b.exec("load pattern " + two)
+	b.exec("save pattern")
+	b.openRip("take")
+	if rp := b.s.rips["take"]; rp == nil || !rp.compress || !b.songMade("take") {
+		t.Errorf("the second's rip has not its song: %+v\n%s", rp != nil && rp.compress, logOf(b))
 	}
 }

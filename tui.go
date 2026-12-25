@@ -218,23 +218,23 @@ type tuiApp struct {
 	// busyFrame is the frame as the verb found it, busyW wide, which stays while it
 	// runs; busyRip the rip it makes, on the row of rips meanwhile, and ripBack where
 	// the keys were as it started, where a rip that keeps nothing goes back to
-	busyFrame   []terminal.Cell
-	busyW       int
-	busyOn      string    // the entry the list was on
-	busyNames   []string  // the patterns, songs, sounds and voices there were
-	busyText    [2]string // the documents a script found, by their kind
-	busyOwed    []string  // and the rips no record held as they stood
-	busyRips    map[string]*ripped
-	voicesBack  func()          // gives a rip's lines back the voices a compress went without
-	forVoice    map[string]bool // the patterns a load marked for the voice they play on
-	forVoiceWas map[string]bool // and those before that load
-	busySong    string          // the checksum of the song a compress found of its name
-	busyRip     string
-	ripBack     ripPlace
-	tapGiven    *tapPass             // the taps a beat's pass was given, until it stands
-	refused     map[string]diskState // the earlier session's rips whose record brought nothing back, and the recording it met
-	srcWas      string               // what Space played in Rip before the notes were asked for
-	asked       string               // the line logged of the last thing a second press was asked of
+	busyFrame           []terminal.Cell
+	busyW               int
+	busyOn              string    // the entry the list was on
+	busyNames           []string  // the patterns, songs, sounds and voices there were
+	busyText            [2]string // the documents a script found, by their kind
+	busyOwed            []string  // and the rips no record held as they stood
+	busyRips            map[string]*ripped
+	voicesBack          func()            // gives a rip's lines back the voices a compress went without
+	forVoice            map[string]bool   // the patterns a load marked for the voice they play on
+	marksWas, marksNext []map[string]bool // those before each load, and after each that undo took back
+	busySong            string            // the checksum of the song a compress found of its name
+	busyRip             string
+	ripBack             ripPlace
+	tapGiven            *tapPass             // the taps a beat's pass was given, until it stands
+	refused             map[string]diskState // the earlier session's rips whose record brought nothing back, and the recording it met
+	srcWas              string               // what Space played in Rip before the notes were asked for
+	asked               string               // the line logged of the last thing a second press was asked of
 
 	quitArmed  bool                   // one warning issued for unsaved-on-quit
 	quitAsk    string                 // the question it asked, on the screen until another key
@@ -532,10 +532,18 @@ func (a *tuiApp) execQ(line string) error {
 		}
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
 		was := map[string]string{}
-		if a.s.ofLoad(f[0]) {
-			a.forVoice, a.forVoiceWas = a.forVoiceWas, a.forVoice
+		n, _ := editCount(f[0], f[1:])
+		if k := a.s.stepsOver(f[0], n); k > 0 {
 			for _, n := range a.s.voices.order {
 				was[n] = a.s.entrySum(n)
+			}
+			from, to := &a.marksWas, &a.marksNext
+			if f[0] == "redo" {
+				from, to = to, from
+			}
+			for range min(k, len(*from)) { // the marks as each load found or left them
+				*to = append(*to, a.forVoice)
+				a.forVoice, *from = maps.Clone((*from)[len(*from)-1]), (*from)[:len(*from)-1]
 			}
 		}
 		a.andSlots(true, func() {
@@ -753,17 +761,25 @@ func (a *tuiApp) unstar() {
 	}
 }
 
-// ofLoad is whether undo or redo, as verb says, is about to take back or make again an
-// edit that brought entries in from a file or the built-ins
-func (s *Session) ofLoad(verb string) bool {
-	verbs := s.lastEdit()
-	if redos := s.hist.redos; verb == "redo" {
-		if len(redos) == 0 {
-			return false
-		}
-		verbs = redos[len(redos)-1].verbs
+// stepsOver is how many of the next n edits that undo or redo, as verb says, takes brought
+// entries in from a file or the built-ins
+func (s *Session) stepsOver(verb string, n int) (loads int) {
+	h, next := &s.hist, [][]string{}
+	edits := h.edits
+	if verb == "redo" {
+		edits = h.redos
+	} else if h.open && s.making() {
+		next = append(next, h.verbs)
 	}
-	return slices.ContainsFunc(verbs, func(v string) bool { return v == "load" || v == "merge" || v == "builtin" || v == "run" })
+	for _, e := range slices.Backward(edits) {
+		next = append(next, e.verbs)
+	}
+	for _, verbs := range next[:min(n, len(next))] {
+		if slices.ContainsFunc(verbs, func(v string) bool { return v == "load" || v == "merge" || v == "builtin" || v == "run" }) {
+			loads++
+		}
+	}
+	return loads
 }
 
 // onUnapplied is whether a pattern plays on a voice whose edit is not applied
@@ -937,7 +953,10 @@ func (a *tuiApp) markUnapplied(loaded bool) {
 		mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d))
 	}
 	if loaded {
-		a.forVoice, a.forVoiceWas = map[string]bool{}, a.forVoice
+		if a.forVoice != nil { // else the start's
+			a.marksWas, a.marksNext = append(a.marksWas, a.forVoice), nil
+		}
+		a.forVoice = map[string]bool{}
 	}
 	for _, n := range s.pats.order {
 		same, on := s.registryHolds(n), s.onUnapplied(n)
@@ -1631,6 +1650,24 @@ func (a *tuiApp) refit(on string, before []string) {
 	}
 }
 
+// noteRenames notes what a script renamed of the patterns named before it: one gone that
+// another now stands for, as the registry holds it but for the name
+func (a *tuiApp) noteRenames(before []string) {
+	for _, n := range before {
+		p := audio.GetPattern(audio.PatternIDByName(n))
+		if p == nil || a.s.has(n) {
+			continue
+		}
+		d := clonePatternDef(p.Def())
+		for _, to := range a.s.pats.order {
+			if d.Name = to; !slices.Contains(before, to) && sameCanonical(audio.MarshalPatternDefs, a.s.pats.byName[to], d) {
+				a.renames = append(a.renames, [2]string{n, to})
+				break
+			}
+		}
+	}
+}
+
 // otherName is what a rename, or one taken back or made again, left an entry that is gone
 // under, none of those there before; "" for none
 func (a *tuiApp) otherName(n string, before []string) string {
@@ -1685,17 +1722,9 @@ func (a *tuiApp) andSlots(undone bool, run func()) {
 // but where an undo or a redo gave one back under another
 func (a *tuiApp) outOfMix(names []string, undone bool) {
 	said, _, _ := a.log.newest()
-	other := func(n string) string { // the name a rename taken back or made again, or a script's, gave it, "" for none
+	other := func(n string) string { // the name a rename taken back, or made again, gave it, "" for none
 		if to := a.otherName(n, names); undone && a.s.pats.has(to) {
 			return to
-		}
-		if p := audio.GetPattern(audio.PatternIDByName(n)); p != nil && !a.s.pats.has(n) {
-			d := clonePatternDef(p.Def())
-			for _, to := range a.s.pats.order {
-				if d.Name = to; !slices.Contains(names, to) && sameCanonical(audio.MarshalPatternDefs, a.s.pats.byName[to], d) {
-					return to
-				}
-			}
 		}
 		return ""
 	}
@@ -1991,12 +2020,16 @@ func (a *tuiApp) finishBusy(err error) {
 		}
 	}
 	a.settled(f, err)
+	loads := over != [2]bool{}
 	if script {
-		a.outOfMix(a.busyNames, false)
+		if !loads {
+			a.noteRenames(a.busyNames)
+		}
+		a.outOfMix(a.busyNames, !loads)
 	}
 	a.refit(a.busyOn, a.busyNames)
 	if script {
-		if over != [2]bool{} {
+		if loads {
 			a.noteAway(a.busyNames)
 		}
 		lost := func(kind int) bool { return over[kind] && unsaved[kind] && a.busyText[kind] != now[kind] }

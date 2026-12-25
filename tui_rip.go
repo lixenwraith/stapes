@@ -1207,11 +1207,16 @@ func (a *tuiApp) ripRecording(name string) string {
 	return file
 }
 
+// making is whether the lines so far have changed a document since the last edit was closed
+func (s *Session) making() bool {
+	return s.pats.edit != nil || s.songs.edit != nil || s.sounds.edit != nil || s.voices.edit != nil
+}
+
 // lastEdit is the verbs of the edit undo would take back, the one in the making among
 // them
 func (s *Session) lastEdit() []string {
 	switch h := &s.hist; {
-	case h.open && (s.pats.edit != nil || s.songs.edit != nil || s.sounds.edit != nil || s.voices.edit != nil):
+	case h.open && s.making():
 		return h.verbs
 	case len(h.edits) > 0:
 		return h.edits[len(h.edits)-1].verbs

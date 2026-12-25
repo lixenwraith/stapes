@@ -2171,3 +2171,23 @@ func TestAMergeOfNothingOfARipLeavesItInHand(t *testing.T) {
 		}
 	}
 }
+
+// TestAFitPutAwayOwesNoRecord: a fit is owed to the rip's record while its voices are in
+// the sounds, and no more once the sounds saved before it are loaded over them.
+func TestAFitPutAwayOwesNoRecord(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	sounds := filepath.Join(dir, "sounds.toml")
+	runs(t, a, "new sound zap", "save sound "+sounds)
+	r := playedRip(3, 1)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	runs(t, a, "new voice take_"+r.Lines[0].Name+"_voice")
+	if rp.voices = "fitted"; !slices.Equal(a.recordsOwed(), []string{"take"}) {
+		t.Errorf("the fit in hand: owed %v", a.recordsOwed())
+	}
+	a.exec("load sound " + sounds)
+	if press(a, terminal.KeyCtrlQ, 0); !a.quit {
+		t.Errorf("the fit put away: ^Q asks %q", rowOf(a, saidRow))
+	}
+}

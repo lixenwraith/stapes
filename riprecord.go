@@ -816,7 +816,7 @@ func (s *Session) recordsOwed() []string {
 			continue
 		}
 		rec, _, err := s.ripRecordOf(name)
-		if err != nil || rec.Voices != rp.voices || rec.Compress != rp.compress || !rec.passed(rp) {
+		if err != nil || rec.Voices != rp.voices && s.voicesSum(name) != "" || rec.Compress != rp.compress || !rec.passed(rp) {
 			owed = append(owed, name)
 			continue
 		}

@@ -324,11 +324,6 @@ func (a *tuiApp) seed() {
 			fmt.Fprintf(a.log, "seed sounds: %v\n", err)
 		}
 	}
-	for _, f := range []struct{ file, target string }{{s.files.sounds, s.files.soundsTarget}, {s.files.music, s.files.musicTarget}} {
-		if f.file != "" && f.target == "" { // adoptOverrides leaves no target to one it refused
-			fmt.Fprintf(a.log, "error: %s does not load, so the built-ins stand in its place and no save writes over it; : shows why\n", f.file)
-		}
-	}
 	a.noteDisk(nil)
 	a.kept = [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}
 	s.markUnapplied()
@@ -339,6 +334,19 @@ func (a *tuiApp) seed() {
 		fmt.Fprintln(a.log, "error: 1 entry, marked *, does not sound as its document holds it · v on its row says why")
 	default:
 		fmt.Fprintf(a.log, "error: %d entries, marked *, do not sound as their documents hold them · v on a row says why\n", n)
+	}
+	var bad []string // said last, as the cause of what is marked
+	for _, f := range []struct{ file, target string }{{s.files.sounds, s.files.soundsTarget}, {s.files.music, s.files.musicTarget}} {
+		if f.file != "" && f.target == "" { // adoptOverrides leaves no target to one it refused
+			bad = append(bad, f.file)
+		}
+	}
+	switch len(bad) {
+	case 0:
+	case 1:
+		fmt.Fprintf(a.log, "error: %s does not load, so the built-ins stand in its place and no save writes over it; : shows why\n", bad[0])
+	default:
+		fmt.Fprintf(a.log, "error: %s do not load, so the built-ins stand in their place and no save writes over them; : shows why\n", strings.Join(bad, " and "))
 	}
 }
 
@@ -518,10 +526,10 @@ func (a *tuiApp) execQ(line string) error {
 	return err
 }
 
-// oddFile is the file a line reads that is a pipe or a device, "" for none: opening one
-// may wait for good, and no key ends that
+// oddFile is the file a line reads or writes that is a pipe or a device, "" for none:
+// opening one may wait for good, and no key ends that
 func (a *tuiApp) oddFile(f []string) string {
-	if len(f) < 2 || !slices.Contains([]string{"load", "merge", "run", "rip", "live", "play", "truth"}, f[0]) {
+	if len(f) < 2 || !slices.Contains([]string{"load", "merge", "run", "rip", "live", "play", "truth", "save", "write", "export", "render", "song", "notes"}, f[0]) {
 		return ""
 	}
 	for _, w := range f[1:] {

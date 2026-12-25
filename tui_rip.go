@@ -2578,8 +2578,9 @@ func (s *Session) ripLineOf(file, typed, againOf string) (line, over string, err
 		return "", "", errors.New("a rip needs a name: its patterns are <name>_beat_1 and on")
 	}
 	name := f[0]
+	open := strings.HasPrefix(typed, `"`) || strings.Contains(typed, ` "`) // one in a word is the word's
 	switch err := badName(name); {
-	case strings.Count(typed, `"`)%2 == 1:
+	case open && strings.Count(typed, `"`)%2 == 1:
 		return "", "", fmt.Errorf("%s: a quote opens and none closes it", typed)
 	case err != nil:
 		return "", "", err

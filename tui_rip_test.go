@@ -984,6 +984,9 @@ func TestAQuoteLeftOpenIsRefusedOnItsLine(t *testing.T) {
 	if a.mode != modePrompt || a.busy != "" || !strings.Contains(rowOf(a, saidRow), "a quote opens and none closes it") {
 		t.Errorf("mode %d, busy %q, said %q", a.mode, a.busy, rowOf(a, saidRow))
 	}
+	if line, _, err := a.s.ripLineOf(wav, `mix12"`, ""); err != nil || !strings.HasSuffix(line, ` mix12"`) {
+		t.Errorf("a quote in a word is the word's: %q, %v", line, err)
+	}
 }
 
 // TestTabAfterARipIsTheListWhereverTheKeysWere: a rip asked for with the keys in the mix

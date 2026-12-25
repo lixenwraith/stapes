@@ -403,6 +403,14 @@ func TestADocumentOfVoicesOrSongsAloneIsNotSeededOver(t *testing.T) {
 	if !b.s.pats.has("bass_rolling") || !strings.Contains(rowOf(b, saidRow), "/broken.toml does not load, so the built-ins stand in its place") {
 		t.Errorf("an override that does not load:\n%s", screenOf(b))
 	}
+	c := newApp(t, 100, 30) // its cause is the last word over the patterns that lack its voices
+	runs(t, c, "new pattern p", "set p.track.0.instr my_voice")
+	c.s.files.sounds = filepath.Join(dir, "broken.toml")
+	c.seed()
+	c.render()
+	if !c.unapplied("p") || !strings.Contains(rowOf(c, saidRow), "/broken.toml does not load") {
+		t.Errorf("over a pattern that lacks its voice:\n%s", screenOf(c))
+	}
 }
 
 // TestAValueTypedInAFieldIsWhole: a '#', quotes and blanks in a row typed in a field
@@ -757,15 +765,16 @@ func TestAnEditUndoneInRipLeavesThePatternInHandWhole(t *testing.T) {
 	}
 }
 
-// TestALineOnAPipeOpensNothing: load, merge and rip typed on a pipe are refused in words
-// where opening it would hold the screen for good.
+// TestALineOnAPipeOpensNothing: a line that would read a pipe or write one is refused in
+// words where opening it would hold the screen for good.
 func TestALineOnAPipeOpensNothing(t *testing.T) {
 	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern mine")
 	pipe := filepath.Join(t.TempDir(), "pipe.toml")
 	if err := syscall.Mkfifo(pipe, 0o644); err != nil {
 		t.Skip(err)
 	}
-	for _, l := range []string{"load pattern " + pipe, "merge " + pipe, "rip " + pipe + " take", "run " + pipe} {
+	for _, l := range []string{"load pattern " + pipe, "merge " + pipe, "rip " + pipe + " take", "run " + pipe, "save pattern " + pipe, "write mine " + pipe} {
 		if err := a.exec(l); err == nil || !strings.Contains(err.Error(), "is no regular file: a pipe or a device") || a.busy != "" {
 			t.Errorf("%s: %v, busy %q", l, err, a.busy)
 		}

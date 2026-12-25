@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/lixenwraith/terminal"
 )
@@ -51,11 +52,12 @@ func TestTheKeysShownAreThoseInHand(t *testing.T) {
 
 // TestANameTakesTheColumnsItsRunesDo: names in a script of wide runes, or with accents
 // written apart, are laid out whole, a pair of cells a wide rune, and what stands after
-// them in their row's columns stays there.
+// them in their row's columns stays there; a control character in a name reaches no
+// terminal, nor does one that turns the line round.
 func TestANameTakesTheColumnsItsRunesDo(t *testing.T) {
 	a := newApp(t, 100, 24)
 	dir := t.TempDir()
-	for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe\u0301.toml", "plain.toml"} {
+	for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe\u0301.toml", "plain.toml", "red\x1b[31m\n.toml", "tur\u202en.toml"} {
 		writeFile(t, filepath.Join(dir, n), "[[pattern]]\nname = \"x\"\nsteps = 16\n")
 	}
 	a.files.dir = dir
@@ -78,15 +80,18 @@ func TestANameTakesTheColumnsItsRunesDo(t *testing.T) {
 			if c.Rune == 'B' && at < 0 && x > 40 {
 				at = x
 			}
+			if c.Rune != 0 && (unicode.IsControl(c.Rune) || c.Rune == '\u202e') {
+				t.Errorf("%U on row %d", c.Rune, y)
+			}
 			b.WriteRune(c.Rune)
 		}
-		for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe.toml", "plain.toml"} {
+		for _, n := range []string{"録音一.toml", "録音二.toml", "Cafe.toml", "plain.toml", "turn.toml"} {
 			if strings.Contains(b.String(), n+" ") {
 				cols[n] = at
 			}
 		}
 	}
-	if len(cols) != 4 || cols["録音一.toml"] != cols["plain.toml"] || cols["Cafe.toml"] != cols["plain.toml"] {
+	if len(cols) != 5 || cols["録音一.toml"] != cols["plain.toml"] || cols["Cafe.toml"] != cols["plain.toml"] || cols["turn.toml"] != cols["plain.toml"] {
 		t.Errorf("the names and where their sizes stand: %v\n%s", cols, screenOf(a))
 	}
 	press(a, terminal.KeyRune, '/')

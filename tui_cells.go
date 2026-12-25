@@ -33,17 +33,25 @@ func (a *tuiApp) unlit(none bool) {
 	}
 }
 
-// widen lays a row in the columns its runes take: a wide one in two cells, and a mark
-// that joins the letter before it left out. What follows, up to the next run of
-// blanks, moves over them, so a column after a padded name stays where it is.
+// unseen is whether a rune takes no column: a mark that joins the letter before it, or
+// one that says how others are laid out
+func unseen(r rune) bool { return unicode.In(r, unicode.M, unicode.Cf) }
+
+// widen lays a row in the columns its runes take: a wide one in two cells, one unseen
+// left out, and a control character, which a file's name can hold, a blank. What
+// follows, up to the next run of blanks, moves over them, so a column after a padded
+// name stays where it is.
 func widen(row []terminal.Cell) {
 	for x := 0; x < len(row); x++ {
 		r := row[x].Rune
-		if r < 0x300 || row[x].Attrs&terminal.AttrWide != 0 {
+		if r != 0 && unicode.IsControl(r) {
+			row[x].Rune = ' '
+		}
+		if r < 0xa0 || row[x].Attrs&terminal.AttrWide != 0 {
 			continue
 		}
 		wide := terminal.RuneWidth(r) == 2
-		if !wide && !unicode.Is(unicode.M, r) {
+		if !wide && !unseen(r) {
 			continue
 		}
 		end := x + 1 // the blank a wide rune takes, or the end a mark leaves one at; a line's cursor is no blank
@@ -73,9 +81,9 @@ func columns(s string) int {
 	n := 0
 	for _, r := range s {
 		switch {
-		case r < 0x300:
+		case r < 0xa0:
 			n++
-		case !unicode.Is(unicode.M, r):
+		case !unseen(r):
 			n += max(terminal.RuneWidth(r), 1)
 		}
 	}

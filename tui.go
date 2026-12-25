@@ -676,9 +676,10 @@ func (a *tuiApp) question() string {
 }
 
 // ask puts a question on the line: Enter answers it with yes, Esc withdraws it and
-// goes back to no, the line it came from, and no other key answers it
+// goes back to no, the line it came from, and no other key answers it. What is asked
+// may quote an error of several lines.
 func (a *tuiApp) ask(question string, yes, no func()) {
-	a.mode, a.asks, a.askYes, a.askNo = modeAsk, question, yes, no
+	a.mode, a.asks, a.askYes, a.askNo = modeAsk, strings.ReplaceAll(question, "\n", " · "), yes, no
 }
 
 func (a *tuiApp) askKey(ev terminal.Event) {
@@ -928,6 +929,8 @@ func (a *tuiApp) askName(label, offer string, make func(name string) error) {
 		err := badName(name)
 		switch {
 		case err != nil:
+		case !slices.Equal(splitArgs(name), []string{name}):
+			err = fmt.Errorf("%s: a command's line reads the \" in it as its own", name)
 		case name == "all" || name == "-":
 			err = fmt.Errorf("%q names no entry: to a command it is every one, or none", name)
 		case a.s.has(name):

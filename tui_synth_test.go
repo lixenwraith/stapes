@@ -410,7 +410,8 @@ func TestWhatIsMadeIsNamedAsALineCanSay(t *testing.T) {
 		k terminal.Key
 		r rune
 	}{{terminal.KeyRune, 'n'}, {terminal.KeyCtrlD, 0}} {
-		for name, says := range map[string]string{"my beat": "reserved by the command grammar", "a#b": "reserved by the command grammar", "all": "names no entry", "-": "names no entry", "two": "already exists"} {
+		for name, says := range map[string]string{"my beat": "reserved by the command grammar", "a#b": "reserved by the command grammar", "all": "names no entry", "-": "names no entry",
+			"two": "already exists", `"quo`: `reads the " in it`} {
 			press(a, open.k, open.r)
 			answer(a, name)
 			if a.mode != modePrompt || a.editField.Value() != name || !strings.Contains(rowOf(a, saidRow), says) || len(a.s.pats.order) != 2 || a.s.eng.IsMusicPlaying() {

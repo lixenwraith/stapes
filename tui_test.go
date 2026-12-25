@@ -1019,3 +1019,26 @@ func TestAScriptLeavesTheKeysOnWhatItMade(t *testing.T) {
 		}
 	}
 }
+
+// TestNoTypedLineWritesADocumentOverARecording: a save or a write typed with a recording's
+// name, or a score's, is refused where that is there, and a pattern's notes still go into
+// a .mid of their own.
+func TestNoTypedLineWritesADocumentOverARecording(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	runs(t, a, "builtin pattern")
+	at := func(n string) string { return filepath.Join(dir, n) }
+	writeWAV(t, at("demo.wav"), make([]float64, 44100))
+	was := fileText(t, at("demo.wav"))
+	for line, ok := range map[string]bool{"save pattern " + at("demo.wav"): false, "write beat_basic " + at("demo.wav"): false, "write bass_rolling " + at("bass.mid"): true, "save pattern " + at("mine.toml"): true} {
+		if err := a.exec(line); (err == nil) != ok {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+	if err := a.exec("write bass_rolling " + at("bass.mid")); err != nil {
+		t.Errorf("its own .mid again: %v", err)
+	}
+	if a.exec("save pattern "+at("bass.mid")) == nil || fileText(t, at("demo.wav")) != was {
+		t.Error("a document is written over a score, or the recording")
+	}
+}

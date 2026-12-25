@@ -412,6 +412,11 @@ func (a *tuiApp) execQ(line string) error {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		return err
 	}
+	if over := a.overRecording(f); over != "" {
+		err := fmt.Errorf("%s is a recording or a score, and %s would write a document over it: name a .toml", over, f[0])
+		fmt.Fprintf(a.log, "error: %v\n", err)
+		return err
+	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
@@ -504,6 +509,21 @@ func (a *tuiApp) oddFile(f []string) string {
 		}
 	}
 	return ""
+}
+
+// overRecording is the recording or the score that is there under the name a save or a
+// write is given for its document, "" for none; a pattern's notes may go into a .mid no
+// rip was read from
+func (a *tuiApp) overRecording(f []string) string {
+	if len(f) < 3 || f[0] != "save" && f[0] != "write" {
+		return ""
+	}
+	file := f[len(f)-1]
+	wav := strings.EqualFold(filepath.Ext(file), ".wav")
+	if !fileThere(a.s.path(file)) || !wav && !isMIDI(file) || !wav && f[0] == "write" && a.s.rippedFrom(file) == "" {
+		return ""
+	}
+	return filepath.Base(file)
 }
 
 // asItIs puts the entry a set or an add is of back as it is now: one refused on its

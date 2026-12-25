@@ -284,15 +284,19 @@ func (s *Session) ofAnother(name string, rp *ripped) bool {
 }
 
 // madeMore is whether a record's rip made more of the patterns the documents hold of the
-// name than the rip in hand did
+// name than the rip in hand did, or as many, all it made, where some of that one's are gone
 func (s *Session) madeMore(rec *ripRecord, name string, rp *ripped) bool {
-	held := 0
+	held, all := 0, 0
 	for n, sum := range rec.Made {
-		if _, _, own := ripNamed(n); own && sum != "" && s.entrySum(n) == sum {
-			held++
+		if _, _, own := ripNamed(n); own {
+			if all++; sum != "" && s.entrySum(n) == sum {
+				held++
+			}
 		}
 	}
-	return held > s.asWrote(name, rp)
+	gone := slices.ContainsFunc(slices.Collect(maps.Keys(rp.wrote)), func(n string) bool { return !s.pats.has(n) })
+	as := s.asWrote(name, rp)
+	return held > as || held == as && held == all && gone
 }
 
 // asWrote is how many patterns of a rip the documents hold as it wrote them, but for the
@@ -406,7 +410,7 @@ func (s *Session) recordPlace(name string, rec *ripRecord) string {
 		}
 	case was.Doc == "":
 		if o, err := readRipWords(was.File, was.Words); err == nil {
-			if as, edited, _ := s.holds(name, was, o.patternBars()); as+edited > 0 {
+			if s.holds(name, was, o.patternBars()).any() {
 				return own
 			}
 		}
@@ -491,9 +495,14 @@ func ofSounds(name, entry string) bool {
 	return slices.Contains(ripVoices(name), entry) || is && drum.IsDrum()
 }
 
-// holds is how far the documents are the ones a record was kept of: how many entries they
-// hold as they were made, how many edited since, and how many they lack
-func (s *Session) holds(name string, rec *ripRecord, bars int) (as, edited, gone int) {
+// ripHeld is how far the documents are the ones a record was kept of: how many of the
+// rip's own patterns they hold as it made them, how many of all its entries, its song's
+// among them, how many edited since, and how many they lack
+type ripHeld struct{ own, as, edited, gone int }
+
+func (h ripHeld) any() bool { return h.as+h.edited > 0 }
+
+func (s *Session) holds(name string, rec *ripRecord, bars int) (h ripHeld) {
 	made := rec.Made
 	if made == nil { // of version 1, which kept the rip alone
 		made = map[string]string{}
@@ -505,22 +514,25 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) (as, edited, gone
 		switch now := s.entrySum(e); {
 		case ofSounds(name, e):
 		case !s.pats.has(e) && !s.songs.has(e):
-			gone++
+			h.gone++
 		case now == sum:
-			as++
+			h.as++
+			if _, _, own := ripNamed(e); own {
+				h.own++
+			}
 		case sum == "":
-			edited++
+			h.edited++
 		}
 	}
-	if as+edited > 0 {
-		return as, edited, gone
+	if h.any() {
+		return h
 	}
 	for _, d := range rec.written(name, bars) { // each edited since the record was kept
 		if now, ok := s.pats.get(d.Name); ok && mostly(now, d) {
-			edited++
+			h.edited++
 		}
 	}
-	return as, edited, gone
+	return h
 }
 
 // holdsAll is whether the documents hold every pattern of a record's rip, and its song,
@@ -603,11 +615,11 @@ func mostly(d, was *audio.PatternDef) bool {
 	return all > 0 && 4*held >= 3*all
 }
 
-// ripRecordOf is the record of the rip name the documents' entries are of, and its
-// file: of several, the one they hold most of, of equals the one saved with the document
-// in hand, then the one they lack least of, else the newest. It refuses where they hold
-// entries of the name and none is as any record's rip made it, unless the song names its
-// file.
+// ripRecordOf is the record of the rip name the documents' entries are of, and its file:
+// of several, the one whose rip's patterns they hold most of, then the one saved with the
+// document in hand, the one they hold most of in all, and lack least of, else the newest.
+// It refuses where they hold entries of the name and none is as any record's rip made it,
+// unless the song names its file.
 func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	files := s.ripRecordFiles(name)
 	switch {
@@ -632,18 +644,18 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 			refused = cmp.Or(refused, fmt.Errorf("%s: %w", f, err))
 			continue
 		}
-		as, edited, gone := s.holds(name, rec, o.patternBars())
-		if as+edited == 0 && rec.File == s.ripFrom(name) {
-			edited = 1
+		h := s.holds(name, rec, o.patternBars())
+		if !h.any() && rec.File == s.ripFrom(name) {
+			h.edited = 1
 		}
-		own, held := 0, 0
+		saved, held := 0, 0
 		if s.savedWith(name, rec) {
-			own = 1
+			saved = 1
 		}
-		if own+as+edited > 0 {
+		if saved > 0 || h.any() {
 			held = 1
 		}
-		if fit := []int{held, as, own, -gone, edited}; best == nil || slices.Compare(fit, most) > 0 {
+		if fit := []int{held, h.own, saved, h.as, -h.gone, h.edited}; best == nil || slices.Compare(fit, most) > 0 {
 			best, path, most = rec, f, fit
 		}
 	}
@@ -813,8 +825,7 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly)+with)
 	}
 	_, best, err := s.ripRecordOf(name) // of two of a name one, which reopen brings back
-	as, edited, _ := s.holds(name, rec, o.patternBars())
-	here := err == nil && best == path && (s.savedWith(name, rec) || as+edited > 0) || s.holdsAll(name, rec)
+	here := err == nil && best == path && (s.savedWith(name, rec) || s.holds(name, rec, o.patternBars()).any()) || s.holdsAll(name, rec)
 	if here {
 		parts = append(parts, "its patterns are in hand")
 	} else {

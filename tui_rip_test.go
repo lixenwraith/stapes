@@ -2619,7 +2619,11 @@ func TestARecordingIsHeldOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		was := a.s.rips["take"]
 		ripAgain(t, a, "take", playedRip(4+i, 1)).x = x // read anew, as rip ... again does
+		if a.noteDocs(); a.made.docs[was] != music {
+			t.Fatalf("the rip a correction replaced is forgotten as its edit is made: of %q", a.made.docs[was])
+		}
 		a.s.closeEdit(true)
 	}
 	a.exec("load pattern " + music)
@@ -2828,5 +2832,106 @@ func TestARipInNoDocumentInHandIsOwedNothing(t *testing.T) {
 	a.exec("load pattern " + other)
 	if owed := a.recordsOwed(); len(owed) > 0 {
 		t.Errorf("owed %v", owed)
+	}
+}
+
+// TestAScriptsSaveKeepsTheRipOfWhatItOpened: a rip corrected and not saved, and a script
+// that opens the document as it was, whose patterns are a part of the correction's, and
+// saves it: its record is of the rip that made it.
+func TestAScriptsSaveKeepsTheRipOfWhatItOpened(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "fix.slab")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), beatless(playedRip(3, 1))).opts.nodrums = true
+	a.exec("save pattern " + music)
+	ripAgain(t, a, "take", playedRip(3, 1))
+	a.s.closeEdit(true)
+	writeFile(t, script, "load pattern "+music+"\nnew pattern more\nsave pattern\n")
+	line(a, "run "+script)
+	settle(t, a)
+	rec, _, err := a.s.ripRecordOf("take")
+	if err != nil || a.s.rips["take"] != nil || slices.ContainsFunc(rec.Rip.Bars[0].Drums[:], func(hits []audio.Step) bool { return len(hits) > 0 }) {
+		t.Errorf("the record %v, the corrected rip in hand %v:\n%s", err, a.s.rips["take"] != nil, logOf(a))
+	}
+}
+
+// TestTheRipsOwnPatternsSayWhoseTheyAre: of two versions of a rip, the first with a song
+// that stands in both documents, the second's is gone by over the second's patterns.
+func TestTheRipsOwnPatternsSayWhoseTheyAre(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	two, moved := filepath.Join(dir, "two.toml"), filepath.Join(dir, "moved.toml")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("compress take")
+	settle(t, a)
+	a.exec("save pattern " + filepath.Join(dir, "one.toml"))
+	ripAgain(t, a, "take", playedRip(4, 1))
+	a.exec("save pattern " + two)
+	for _, f := range a.s.ripRecordFiles("take") { // the song's marked as edited by hand there, and put back since
+		rec, err := parseRipRecord(f)
+		if err != nil || rec.Doc != two {
+			continue
+		}
+		for n := range rec.Made {
+			if _, _, own := ripNamed(n); !own {
+				rec.Made[n] = ""
+			}
+		}
+		if err := writeRipRecord(f, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Rename(two, moved); err != nil {
+		t.Fatal(err)
+	}
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + moved)
+	if rec, _, err := b.s.ripRecordOf("take"); err != nil || len(rec.Rip.Bars) != 4 {
+		t.Errorf("gone by a record of %d bars, %v", len(rec.Rip.Bars), err)
+	}
+}
+
+// TestARecordOfVersionOneStaysItsDocuments: a rip an older stapes kept, brought back and
+// saved with a document of a new name, corrected there and saved: the first's stands.
+func TestARecordOfVersionOneStaysItsDocuments(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music := filepath.Join(dir, "music.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	versionOne(t, a, "take")
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	b.exec("save pattern " + filepath.Join(dir, "try.toml"))
+	ripAgain(t, b, "take", playedRip(4, 1))
+	b.exec("save pattern")
+	c := rooted(t, 140, 30, root)
+	c.exec("load pattern " + music)
+	if c.openRip("take"); c.s.rips["take"] == nil || len(c.s.rips["take"].rip.Bars) != 3 {
+		t.Errorf("the first's rip is gone:\n%s", logOf(c))
+	}
+}
+
+// TestAnotherVersionsFitIsNoHandsEdit: over one sounds file two versions of a rip share,
+// the voices the second's fit wrote are nobody's edit to the first.
+func TestAnotherVersionsFitIsNoHandsEdit(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	one, sounds := filepath.Join(dir, "one.toml"), filepath.Join(dir, "sounds.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	runs(t, a, "new voice take_melody_voice")
+	a.exec("save pattern " + one)
+	a.sums = a.s.ripSums()
+	runs(t, a, "set take_melody_voice.wave square")
+	a.s.rips["take"].voices = "fitted"
+	a.noteMade([]string{"fit", "take"}, false) // as fit leaves it
+	a.exec("save pattern " + filepath.Join(dir, "two.toml"))
+	a.exec("save sound " + sounds)
+	b := rooted(t, 140, 30, root)
+	b.exec("load sound " + sounds)
+	b.exec("load pattern " + one)
+	if b.openRip("take"); b.s.rips["take"] == nil || len(b.lost("take")) > 0 {
+		t.Errorf("said to be a hand's: %v\n%s", b.lost("take"), logOf(b))
 	}
 }

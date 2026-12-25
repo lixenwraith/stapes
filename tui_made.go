@@ -194,6 +194,11 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 		if s.songs.has(name) {
 			song = s.entrySum(name)
 		}
+		if verb == "run" && a.busyOver[kindPattern] && s.ripHere(name) { // what it made of a song it loaded is not known
+			if by, known := m.songs[name][song]; known || song == "" {
+				rp.compress = song != "" && slices.Contains(by, rp.rip)
+			}
+		}
 		switch {
 		case givesBack[verb] && !s.ripHere(name): // of a document not in hand
 		case givesBack[verb]:
@@ -327,14 +332,30 @@ func (s *Session) voicesSum(name string) string {
 }
 
 // noteReopened keeps what a rip's record says the verbs made, and how many passes came
-// back with it, which no undo of this session takes back
+// back with it, which no undo of this session takes back. Of the voices and the drums,
+// which versions of a rip may share, each record of the name says so. A record of version
+// 1 is told whose it is, so that the rip saved with another document leaves it.
 func (a *tuiApp) noteReopened(name string) {
-	rec, _, err := a.s.ripRecordOf(name)
+	rec, path, err := a.s.ripRecordOf(name)
 	if err != nil {
 		return
 	}
 	for n, sum := range rec.Made {
 		set(a.made.wrote, n, sum, true)
+	}
+	for _, f := range a.s.ripRecordFiles(name) {
+		if of, err := readRipRecord(f); err == nil {
+			for n, sum := range of.Made {
+				if ofSounds(name, n) && sum != "" {
+					set(a.made.wrote, n, sum, true)
+				}
+			}
+		}
+	}
+	if doc := a.s.patsFile(); rec.Doc == "" && doc != "" {
+		its := *rec
+		its.Doc = doc
+		_ = writeRipRecord(path, &its) // a root that takes no file is told of at the save
 	}
 	a.made.passes[a.s.rips[name]] = len(rec.Passes)
 	a.s.ofItsLoad(name)
@@ -548,21 +569,24 @@ func (a *tuiApp) noteDocs() {
 // one recording hold its samples once: a correction and a rip brought back read them anew
 func (a *tuiApp) dropRips() {
 	live, samples := map[*ripped]bool{}, map[[sha256.Size]byte][]float64{}
-	for _, rp := range a.s.rips {
-		live[rp] = true
+	keep := func(rips map[string]*ripped) {
+		for _, rp := range rips {
+			live[rp] = true
+		}
+	}
+	if keep(a.s.rips); a.s.ripEdit != nil { // the edit in the making's
+		keep(a.s.ripEdit.was)
 	}
 	for _, e := range slices.Concat(a.s.hist.edits, a.s.hist.redos) {
 		for _, u := range e.docs {
 			if r, ok := u.(*ripsEdit); ok {
-				for _, rp := range r.was {
-					live[rp] = rp != nil
-				}
+				keep(r.was)
 			}
 		}
 	}
-	for rp, is := range live {
+	for rp := range live {
 		switch {
-		case !is || rp.sum == [sha256.Size]byte{}: // none, a score, or one heard as a stream
+		case rp == nil || rp.sum == [sha256.Size]byte{}: // none, a score, or one heard as a stream
 		case len(samples[rp.sum]) == len(rp.x):
 			rp.x = samples[rp.sum]
 		default:

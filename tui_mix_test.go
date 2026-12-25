@@ -729,7 +729,7 @@ func TestASongEndsWithItsDocument(t *testing.T) {
 	if a.s.song != nil || a.s.slots != [audio.MusicSlots]audio.PatternID{} {
 		t.Errorf("the song plays %v, the slots are asked for %v", a.s.song != nil, a.s.slots)
 	}
-	shows(t, a, "the row", saidRow, "1 pattern(s) loaded · tune stopped: one, two in no document now")
+	shows(t, a, "the row", saidRow, "tune stopped: one, two in no document now · 1 pattern(s) loaded")
 }
 
 // TestWhatSoundsIsGivenBackOnce: a wait taken back gives the slot what sounds there under

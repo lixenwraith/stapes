@@ -1664,7 +1664,7 @@ func (a *tuiApp) outOfMix(names []string, undone bool) {
 			}
 			a.exec("music stop")
 			a.settleSlots(stay)
-			said = fmt.Sprintf("%s · %s stopped: %s in no document now", said, p.name, listOf(lacks, 2))
+			said = fmt.Sprintf("%s stopped: %s in no document now · %s", p.name, listOf(lacks, 2), said)
 			fmt.Fprintln(a.log, said)
 		}
 	}
@@ -1683,8 +1683,8 @@ func (a *tuiApp) outOfMix(names []string, undone bool) {
 		a.vacate(slot, "")
 		out = append(out, n)
 	}
-	if len(out) > 0 { // the last thing said is what the line did
-		fmt.Fprintf(a.log, "%s · %s out of the mix, in no document now\n", said, listOf(out, 2))
+	if len(out) > 0 { // before what the line did, which a narrow row cuts first
+		fmt.Fprintf(a.log, "%s out of the mix, in no document now · %s\n", listOf(out, 2), said)
 	}
 }
 

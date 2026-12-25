@@ -214,7 +214,7 @@ func (s *Session) keepRipRecords() error {
 	}
 	var kept []string
 	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
-		if !s.ripHere(name) {
+		if !s.ripHere(name) || s.ofAnother(name, s.rips[name]) {
 			continue
 		}
 		if err := s.keepRipRecord(name, s.rips[name]); err != nil {
@@ -227,6 +227,39 @@ func (s *Session) keepRipRecords() error {
 		fmt.Fprintf(s.out, "kept the record of %s in %s\n", listOf(kept, 3), dir)
 	}
 	return nil
+}
+
+// ofAnother is whether the document in hand holds the patterns of its own record's rip as
+// they were made and not those of the rip in hand: a script opened it over that one's
+func (s *Session) ofAnother(name string, rp *ripped) bool {
+	doc, err := filepath.Abs(s.pats.src)
+	if err != nil || s.pats.src == "" || s.asWrote(name, rp) == len(rp.wrote) {
+		return false
+	}
+	return slices.ContainsFunc(s.ripRecordFiles(name), func(f string) bool {
+		rec, err := readRipRecord(f)
+		return err == nil && rec.Doc == doc && s.holdsAll(name, rec)
+	})
+}
+
+// asWrote is how many patterns of a rip the documents hold as it wrote them, but for the
+// voices a fit gave its tracks
+func (s *Session) asWrote(name string, rp *ripped) (n int) {
+	for k, d := range rp.wrote {
+		if now, ok := s.pats.get(k); ok && patternSum(onVoicesOf(now, d, name)) == patternSum(d) {
+			n++
+		}
+	}
+	return n
+}
+
+// wrote is whether a record's rip wrote the patterns the rip rp did
+func (rec *ripRecord) wrote(name string, rp *ripped) bool {
+	made := rec.written(name, rp.opts.patternBars())
+	return len(made) == len(rp.wrote) && !slices.ContainsFunc(made, func(d *audio.PatternDef) bool {
+		was, ok := rp.wrote[d.Name]
+		return !ok || patternSum(was) != patternSum(d)
+	})
 }
 
 // keepRipRecord writes a rip's record, in the place of the one of its name, or beside
@@ -364,6 +397,9 @@ func (s *Session) markEdited(name string, edited, made []string) error {
 	if err != nil {
 		return err
 	}
+	if rec.Made == nil { // of version 1, which the patterns' next save writes anew
+		return nil
+	}
 	was := maps.Clone(rec.Made)
 	for _, n := range edited {
 		rec.Made[n] = ""
@@ -410,11 +446,27 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 	return n
 }
 
+// holdsAll is whether the documents hold every pattern of a record's rip, and its song,
+// as they were made, as a copy of its document does
+func (s *Session) holdsAll(name string, rec *ripRecord) bool {
+	all := false
+	for n, sum := range rec.Made {
+		drum, is := audio.InstrumentByName(strings.TrimPrefix(n, name+"_"))
+		if slices.Contains(ripVoices(name), n) || is && drum.IsDrum() {
+			continue
+		}
+		if all = sum != "" && s.entrySum(n) == sum; !all {
+			return false
+		}
+	}
+	return all
+}
+
 // savedWith is whether a record was saved with the very document in hand, which holds
 // patterns named as the rip's, however they were edited since
 func (s *Session) savedWith(name string, rec *ripRecord) bool {
 	doc, err := filepath.Abs(s.pats.src)
-	return s.pats.src != "" && err == nil && rec.Doc == doc && len(s.ripWrote(name)) > 0
+	return s.pats.src != "" && err == nil && rec.Doc == doc && s.ripHere(name)
 }
 
 // written is the patterns the rip wrote, whose tracks name its lines' voices as heard: a
@@ -659,7 +711,7 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly)+with)
 	}
 	_, best, err := s.ripRecordOf(name) // of two of a name one, which reopen brings back
-	here := err == nil && best == path && (s.savedWith(name, rec) || s.holds(name, rec, o.patternBars()) > 0)
+	here := err == nil && best == path && (s.savedWith(name, rec) || s.holds(name, rec, o.patternBars()) > 0) || s.holdsAll(name, rec)
 	if here {
 		parts = append(parts, "its patterns are in hand")
 	} else {

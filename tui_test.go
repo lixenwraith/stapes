@@ -1418,6 +1418,9 @@ func TestAPatternOnAnotherDocumentsVoiceIsStarred(t *testing.T) {
 	if !a.s.voices.isDirty("reed") || !a.s.pats.isDirty("tune") {
 		t.Errorf("reed is marked %v, tune %v", a.s.voices.isDirty("reed"), a.s.pats.isDirty("tune"))
 	}
+	if a.exec("apply reed"); a.s.pats.isDirty("tune") {
+		t.Error("the voice applied, tune is marked still")
+	}
 }
 
 // TestALoadUndoneOverAFileWrittenSinceIsUnsaved: ^Z of a load whose document's file was

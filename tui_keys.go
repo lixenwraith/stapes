@@ -290,6 +290,7 @@ func (a *tuiApp) finishRecording() {
 	}
 	switch {
 	case d == nil:
+		a.giveBack()
 		fmt.Fprintln(a.log, "the pattern is gone, or holds no steps — take dropped")
 	case len(k.take) == 0:
 		fmt.Fprintln(a.log, "take empty — nothing written")

@@ -335,8 +335,8 @@ func TestARipAgainKeepsItsPasses(t *testing.T) {
 	rp := s.rips["take"]
 	bpb := rp.rip.Meter.Steps() / rp.rip.Meter.Beat()
 	var taps []string
-	for i := bpb; i < 2*bpb; i++ {
-		taps = append(taps, strconv.FormatFloat(rp.rip.Beats[i]+0.02, 'f', 3, 64))
+	for i := bpb; i < 2*bpb; i++ { // before the beats, as a hand is as often
+		taps = append(taps, strconv.FormatFloat(rp.rip.Beats[i]-0.03, 'f', 3, 64))
 	}
 	runOrFatal(t, s, &out, "pass take beat 2 2 "+strings.Join(taps, " ")+"\n")
 	out.Reset()

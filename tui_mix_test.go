@@ -696,6 +696,33 @@ func TestAScriptTakesWhatItLoadsAwayOutOfTheMix(t *testing.T) {
 	}
 	a.render()
 	shows(t, a, "after it", saidRow, "one out of the mix, in no document now")
+	a, _, _ = playingOne(t)
+	other := filepath.Join(filepath.Dir(script), "other.toml")
+	writeFile(t, other, "[[pattern]]\nname = \"alien\"\nsteps = 16\n")
+	writeFile(t, script, "load pattern other.toml\n")
+	a.exec("run " + script)
+	settle(t, a)
+	a.render()
+	shows(t, a, "a load of a script's over unsaved patterns", saidRow, "^Z brings back what was not saved", "one out of the mix")
+}
+
+// TestASongEndsWithItsDocument: a song whose patterns a load takes away stops, no pattern
+// of it left in a slot though its next bar leaves the slot empty.
+func TestASongEndsWithItsDocument(t *testing.T) {
+	a := newApp(t, 100, 30)
+	other := filepath.Join(t.TempDir(), "other.toml")
+	writeFile(t, other, "[[pattern]]\nname = \"alien\"\nsteps = 16\n")
+	runs(t, a, "new pattern one", "new pattern two", "apply all")
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 40, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"", "two", "", ""}, {"one", "", "", ""}}}, true)
+	a.exec("song tune play")
+	settle(t, a)
+	one, two := audio.PatternIDByName("one"), audio.PatternIDByName("two")
+	ticks(t, a, "the song must ask its second bar", func() bool { return a.s.slots[1] == two && a.sig.slots[0] == one })
+	line(a, "load pattern "+other)
+	if a.s.song != nil || a.s.slots != [audio.MusicSlots]audio.PatternID{} {
+		t.Errorf("the song plays %v, the slots are asked for %v", a.s.song != nil, a.s.slots)
+	}
+	shows(t, a, "the row", saidRow, "one out of the mix, in no document now")
 }
 
 // TestWhatSoundsIsGivenBackOnce: a wait taken back gives the slot what sounds there under

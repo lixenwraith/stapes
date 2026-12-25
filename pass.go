@@ -353,7 +353,12 @@ func (s *Session) passAgain(name string, passes []ripPass) {
 		}
 		r := rp.rip
 		x := axisOf(r)
-		from, to := ripBarOf(r, x, slices.Min(p.at)), ripBarOf(r, x, slices.Max(p.at))
+		_, near := r.Meter.Felt() // a tap is of the beat it is nearest to, which a hand is before as often
+		if p.what != doubtBeat {
+			near = 1 // and a note of the step
+		}
+		barOf := func(t float64) int { return ripBarOf(r, x, x.at(x.step(t)+float64(near)/2)) }
+		from, to := barOf(slices.Min(p.at)), barOf(slices.Max(p.at))
 		words := []string{name, p.what, strconv.Itoa(from + 1), strconv.Itoa(to + 1)}
 		switch p.what {
 		case doubtBeat:

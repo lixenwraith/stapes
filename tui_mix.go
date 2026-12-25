@@ -121,7 +121,7 @@ func (a *tuiApp) mixEnter(row mixRow) {
 	case a.mixPattern(row.slot) == audio.PatternSilence:
 		a.promptNewIn(row.slot)
 	case !a.s.pats.has(n):
-		fmt.Fprintf(a.log, "%s is in no document, so there is nothing of it to edit: del takes it out of its slot\n", n)
+		fmt.Fprintf(a.log, "%s is in no document, so there is nothing of it to edit\n", n)
 	default:
 		if a.openEditor(n, focusGrid); a.ed != nil {
 			a.ed.trk, a.ed.back = max(row.trk, 0), focusMix
@@ -172,6 +172,8 @@ func (a *tuiApp) mixLine() (string, color.RGB) {
 	switch {
 	case a.mixPattern(row.slot) == audio.PatternSilence:
 		enter = fmt.Sprintf("enter makes a new pattern in slot %d", row.slot)
+	case !a.s.pats.has(n) && a.s.song != nil && a.sig.running: // which fills its slot again
+		enter = n + " is in no document"
 	case !a.s.pats.has(n):
 		enter = n + " is in no document: del takes it out"
 	case row.trk >= 0:

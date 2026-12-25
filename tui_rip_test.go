@@ -490,7 +490,7 @@ func TestRecordsAreListedAndRemovedByName(t *testing.T) {
 	b.exec("records")
 	log := logOf(b)
 	for _, want := range []string{"one  2 bars of " + filepath.Join(dir, "one.wav") + " · kept ", "· its patterns are in hand", "two  3 bars of " + filepath.Join(dir, "two.wav") + ", which is gone",
-		"· its patterns are not in the documents in hand", " with all.toml · ", " with one.toml · its patterns are in hand", "4 records in ", ", 3 of patterns the documents in hand do not hold"} {
+		"· its patterns are not in the documents in hand", " with all.toml · ", " with one.toml · its patterns are in hand", "4 records in ", ", 2 of patterns the documents in hand do not hold"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("records lacks %q:\n%s", want, log)
 		}
@@ -1156,6 +1156,15 @@ func TestTheYouRowTakesBackItsOwnPassAlone(t *testing.T) {
 	press(a, terminal.KeyRune, ' ') // which only sounds
 	shows(t, a, "a pass heard", lineRow, "^Z takes the last back")
 	press(a, terminal.KeyNone, 0)
+	other := madeUp(t, a, "other", filepath.Join(t.TempDir(), "other.wav"), playedRip(3, 1))
+	a.exec("pass other player 2 2 " + other.rip.Lines[0].Name)
+	settle(t, a)
+	a.openRip("take")
+	a.rv.open, a.rv.row = false, rowYou
+	a.render()
+	if row := rowOf(a, lineRow); a.rv.name != "take" || strings.Contains(row, "^Z") {
+		t.Errorf("after another rip's pass: %q", row)
+	}
 	line(a, "new pattern other")
 	a.rv.row = rowYou
 	a.render()
@@ -1575,10 +1584,14 @@ func TestADeletionAfterALoadBackIsAHands(t *testing.T) {
 	a.exec("save pattern " + one)
 	a.exec("load pattern " + other)
 	a.exec("load pattern " + one)
-	gone := a.s.ripWrote("take")[0]
-	a.exec("del " + gone)
-	if got := a.lost("take"); !slices.Contains(got, gone) {
-		t.Errorf("%s deleted: said to be edited by hand: %v", gone, got)
+	gone := a.s.ripWrote("take")[:2]
+	a.exec("del " + gone[0])
+	script := filepath.Join(dir, "del.slab")
+	writeFile(t, script, "del "+gone[1]+"\n")
+	a.exec("run " + script)
+	settle(t, a)
+	if got := a.lost("take"); !slices.Contains(got, gone[0]) || !slices.Contains(got, gone[1]) {
+		t.Errorf("%v deleted: said to be edited by hand: %v", gone, got)
 	}
 }
 
@@ -1672,29 +1685,26 @@ func TestAScriptsEditLeavesNoRecordOwed(t *testing.T) {
 func TestASongIsMadeOnVoicesThereAre(t *testing.T) {
 	a := newApp(t, 100, 30)
 	dir := inFolder(t, a)
-	sounds := filepath.Join(dir, "other.toml")
-	runs(t, a, "new sound zap", "save sound "+sounds)
+	own, other := filepath.Join(dir, "own.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new sound zap", "save sound "+other)
 	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
-	voiced := func() (n int) {
-		for _, l := range ripLines(rp.rip) {
-			if *l.voice != nil {
-				n++
-			}
-		}
-		return n
-	}
+	rp.voices = "fitted"
 	for _, l := range ripLines(rp.rip) {
-		*l.voice = &audio.VoiceDef{Wave: "square"}
-		a.s.voices.put(&audio.VoiceDef{Name: "take_" + l.word + "_voice", Wave: "square"}, true)
+		name := "take_" + l.word + "_voice"
+		*l.voice = &audio.VoiceDef{Name: name, Wave: "square"}
+		a.s.voices.put(&audio.VoiceDef{Name: name, Wave: "square"}, true)
 	}
-	if a.voicesThere("take"); voiced() != 3 {
-		t.Fatalf("%d of 3 voices the documents hold are played", voiced())
-	}
-	a.exec("load sound " + sounds)
-	a.exec("compress take")
-	settle(t, a)
-	if voiced() != 0 {
-		t.Errorf("%d lines play on voices no document holds", voiced())
+	runs(t, a, "apply all", "save sound "+own)
+	for file, on := range map[string]bool{other: false, own: true} {
+		a.exec("load sound " + other)
+		a.exec("compress take")
+		settle(t, a)
+		a.exec("load sound " + file)
+		a.exec("compress take")
+		settle(t, a)
+		if got := a.songOnVoices("take"); got != on {
+			t.Errorf("with %s the song is on the fit's voices: %v\n%s", filepath.Base(file), got, logOf(a))
+		}
 	}
 }
 
@@ -1851,5 +1861,204 @@ func TestAVoiceOfOnesOwnIsAskedAbout(t *testing.T) {
 	a.noteMade([]string{"fit", "take"}, false) // as fit leaves it
 	if got := a.lost("take"); len(got) > 0 {
 		t.Errorf("the fit's own is said to be a hand's: %v", got)
+	}
+}
+
+// versionOne writes the record of a rip as version 1 was, which names no document and
+// holds no entry
+func versionOne(t *testing.T, a *tuiApp, name string) {
+	t.Helper()
+	path := a.s.ripRecordPath(name)
+	rec, err := readRipRecord(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Version, rec.Doc, rec.Made = 1, "", nil
+	if err := writeRipRecord(path, rec); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestARecordOfVersionOneIsEditedByNobody: a rip brought back from a record of version 1,
+// its voices in the document since, asks about no edit, and a save of the sounds alone
+// leaves the record as it is.
+func TestARecordOfVersionOneIsEditedByNobody(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, sounds := filepath.Join(dir, "music.toml"), filepath.Join(dir, "sounds.toml")
+	a := rooted(t, 140, 30, root)
+	r := playedRip(3, 1)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
+	runs(t, a, "new voice take_"+r.Lines[0].Name+"_voice")
+	a.exec("save sound " + sounds)
+	a.exec("save pattern " + music)
+	versionOne(t, a, "take")
+	b := rooted(t, 140, 30, root)
+	b.exec("load sound " + sounds)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	if got := b.lost("take"); b.s.rips["take"] == nil || len(got) > 0 {
+		t.Fatalf("said to be a hand's: %v\n%s", got, logOf(b))
+	}
+	b.sums = map[string]string{}
+	runs(t, b, "set take_"+r.Lines[0].Name+"_voice.wave square")
+	b.noteMade([]string{"fit", "take"}, false) // as fit leaves it
+	if err := b.exec("save sound"); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestAFitOutlivesALookAtAnotherSong: a rip ahead of its record, by a fit no save has
+// kept, stands when another document is loaded and its own again.
+func TestAFitOutlivesALookAtAnotherSong(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, other := filepath.Join(dir, "music.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	rp.voices = "fitted"
+	a.exec("load pattern " + other)
+	a.exec("load pattern " + music)
+	if a.s.rips["take"] != rp {
+		t.Errorf("the fitted rip is gone:\n%s", logOf(a))
+	}
+}
+
+// TestARipBroughtBackGoesWithItsLoad: a rip brought back for the patterns a load put in
+// hand goes as undo takes the load back, and comes again with redo.
+func TestARipBroughtBackGoesWithItsLoad(t *testing.T) {
+	root := t.TempDir()
+	docs := map[string]string{}
+	for doc, bars := range map[string]int{"one.toml": 3, "two.toml": 4} {
+		dir := t.TempDir()
+		a := rooted(t, 140, 30, root)
+		madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(bars))
+		docs[doc] = filepath.Join(dir, doc)
+		a.exec("save pattern " + docs[doc])
+	}
+	a := rooted(t, 140, 30, root)
+	line(a, "load pattern "+docs["one.toml"])
+	line(a, "load pattern "+docs["two.toml"])
+	a.openRip("take")
+	two := a.s.rips["take"]
+	if two == nil || len(two.rip.Bars) != 4 {
+		t.Fatalf("two's rip is not back:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if rp := a.s.rips["take"]; rp != nil || a.ripOpen {
+		t.Errorf("over one's patterns: a rip of %d bars, open %v", len(rp.rip.Bars), a.ripOpen)
+	}
+	if a.openRip("take"); a.s.rips["take"] == nil || len(a.s.rips["take"].rip.Bars) != 3 {
+		t.Errorf("one's rip does not come:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlY, 0)
+	if a.s.rips["take"] != two {
+		t.Error("redo of the load does not give two's rip back")
+	}
+}
+
+// TestAScriptsRipIsTheOneInHand: a script that loads a document and rips a file of it
+// again leaves the rip it made in hand.
+func TestAScriptsRipIsTheOneInHand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	mid, music := filepath.Join(dir, "tune.mid"), filepath.Join(dir, "music.toml")
+	scoreFile(t, mid)
+	a := rooted(t, 140, 30, root)
+	runs(t, a, "rip "+mid+" tune", "save pattern "+music)
+	b := rooted(t, 140, 30, root)
+	script := filepath.Join(dir, "again.slab")
+	writeFile(t, script, "load pattern music.toml\nrip tune.mid tune 1 again\n")
+	b.exec("run " + script)
+	settle(t, b)
+	if rp := b.s.rips["tune"]; rp == nil || rp.opts.patternBars() != 1 {
+		t.Errorf("the rip in hand: %+v\n%s", rp, logOf(b))
+	}
+}
+
+// TestAScriptsSaveLeavesTheRecordOfAnotherRip: a script that opens another document
+// holding a rip of the name in hand, and saves it, leaves that one's record its own.
+func TestAScriptsSaveLeavesTheRecordOfAnotherRip(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	wav, one, two := filepath.Join(dir, "take.wav"), filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	for doc, bars := range map[string]int{one: 3, two: 4} {
+		a := rooted(t, 140, 30, root)
+		madeUp(t, a, "take", wav, playedRip(bars))
+		a.exec("save pattern " + doc)
+	}
+	a := rooted(t, 140, 30, root)
+	a.exec("load pattern " + one)
+	a.openRip("take")
+	script := filepath.Join(dir, "fix.slab")
+	writeFile(t, script, "load pattern two.toml\nsave pattern\n")
+	a.exec("run " + script)
+	settle(t, a)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + two)
+	if b.openRip("take"); b.s.rips["take"] == nil || len(b.s.rips["take"].rip.Bars) != 4 {
+		t.Errorf("two's rip does not come:\n%s", logOf(b))
+	}
+}
+
+// TestACopyHoldsWhatItsRipMade: of a rip saved with a document and again with a copy of
+// it, records says that the patterns of both are in hand.
+func TestACopyHoldsWhatItsRipMade(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	a.exec("save pattern " + filepath.Join(dir, "copy.toml"))
+	a.exec("records")
+	if l := logOf(a); !strings.Contains(l, "2 records in ") || !strings.Contains(l, ", 0 of patterns the documents in hand do not hold") {
+		t.Errorf("records:\n%s", l)
+	}
+}
+
+// TestARipOfNoRecordHereTakesNoneInHand: a document whose rip of a name no record here is
+// of, opened with one's own rip of that name in hand, is not taken for that one's.
+func TestARipOfNoRecordHereTakesNoneInHand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	theirs := filepath.Join(dir, "theirs.toml")
+	a := rooted(t, 140, 30, t.TempDir())
+	r := playedRip(4)
+	for b := range r.Bars { // no beat, and other notes
+		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
+		for _, steps := range r.Bars[b].Lines {
+			for i := range steps {
+				steps[i].Pos++
+			}
+		}
+	}
+	madeUp(t, a, "take", filepath.Join(dir, "theirs.wav"), r)
+	a.exec("save pattern " + theirs)
+	b := rooted(t, 140, 30, root)
+	madeUp(t, b, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	b.exec("save pattern " + filepath.Join(dir, "own.toml"))
+	b.exec("load pattern " + theirs)
+	if owed := b.recordsOwed(); b.s.rips["take"] != nil || len(owed) > 0 {
+		t.Errorf("one's own rip in hand %v, owed %v:\n%s", b.s.rips["take"] != nil, owed, logOf(b))
+	}
+	if press(b, terminal.KeyCtrlQ, 0); !b.quit {
+		t.Errorf("^Q asks %q", rowOf(b, saidRow))
+	}
+}
+
+// TestADeletedRipIsNotInHand: records does not count a rip whose patterns were deleted
+// and saved so among those in hand, though a voice of its stands in the sounds.
+func TestADeletedRipIsNotInHand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	runs(t, a, "new pattern mine")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	runs(t, a, "new voice take_melody_voice")
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	for _, n := range a.s.ripEntries("take") {
+		if a.s.pats.has(n) {
+			runs(t, a, "del "+n)
+		}
+	}
+	a.exec("save pattern")
+	a.exec("records")
+	if l := logOf(a); a.s.ripHere("take") || !strings.Contains(l, ", 1 of patterns the documents in hand do not hold") {
+		t.Errorf("in hand %v:\n%s", a.s.ripHere("take"), l)
 	}
 }

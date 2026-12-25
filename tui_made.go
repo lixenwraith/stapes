@@ -83,6 +83,7 @@ type madeState struct {
 	songs  map[string]map[string]*audio.Rip // of each song, the rip each text was made of
 	voices map[string]map[string]voicesHeld // of each rip's voices, how each text of them stands
 	passes map[*ripped]int                  // the passes a rip brought back from its record came with
+	docs   map[*ripped]string               // the patterns' file as each rip's were last in hand
 }
 
 // voicesHeld is how a rip's voices stand, and those its lines are played in, which a song
@@ -93,14 +94,22 @@ type voicesHeld struct {
 }
 
 // voicesThere has each line of a rip whose own voice no document holds any more, another
-// sound document loaded or the voice deleted, play on a built-in one, so that a song made
-// of it names none that is gone
-func (a *tuiApp) voicesThere(name string) {
-	if rp := a.s.rips[name]; rp != nil {
-		for _, l := range ripLines(rp.rip) {
-			if !a.s.voices.has(name + "_" + l.word + "_voice") {
-				*l.voice = nil
-			}
+// sound document loaded or the voice deleted, play on a built-in one while its song is
+// made, so that it names none that is gone, and gives what puts them back
+func (a *tuiApp) voicesThere(name string) (back func()) {
+	rp := a.s.rips[name]
+	if rp == nil {
+		return func() {}
+	}
+	lines, was := ripLines(rp.rip), rp.lineVoices()
+	for _, l := range lines {
+		if !a.s.voices.has(name + "_" + l.word + "_voice") {
+			*l.voice = nil
+		}
+	}
+	return func() {
+		for i, l := range lines {
+			*l.voice = was[i]
 		}
 	}
 }
@@ -170,7 +179,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 		own = f[2]
 	}
 	if m.wrote == nil {
-		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]voicesHeld{}, map[*ripped]int{}}
+		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]voicesHeld{}, map[*ripped]int{}, map[*ripped]string{}}
 	}
 	for name, rp := range s.rips {
 		song, voices := "", s.voicesSum(name)
@@ -205,7 +214,9 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			} else if _, known := m.songs[name][song]; !known {
 				set(m.songs, name, song, nil) // an earlier rip's
 			}
-			set(m.voices, name, voices, voicesHeld{rp.voices, rp.lineVoices()})
+			if voices != "" || rp.voices == "" { // else another sound document is in hand
+				set(m.voices, name, voices, voicesHeld{rp.voices, rp.lineVoices()})
+			}
 		}
 	}
 }
@@ -261,6 +272,7 @@ func (a *tuiApp) noteReopened(name string) {
 		set(a.made.wrote, n, sum, true)
 	}
 	a.made.passes[a.s.rips[name]] = len(rec.Passes)
+	a.s.ofItsLoad(name)
 }
 
 // byHand are those of a document's entries that differ from anything a verb left of
@@ -303,11 +315,10 @@ func (a *tuiApp) lost(name string) []string {
 }
 
 // ownVoices are the voices named as a rip's that no verb is known to have written, where
-// the rip is played as heard or another of them is known to be a verb's
+// what the verbs wrote of it is known
 func (a *tuiApp) ownVoices(name string) []string {
-	rp := a.s.rips[name]
 	made := func(n string) bool { return len(a.made.wrote[n]) > 0 }
-	if rp == nil || rp.voices != "" && !slices.ContainsFunc(ripVoices(name), made) {
+	if a.s.rips[name] == nil || !slices.ContainsFunc(a.s.ripEntries(name), made) { // as a record of version 1 says
 		return nil
 	}
 	return slices.DeleteFunc(ripVoices(name), func(n string) bool { return made(n) || !a.s.voices.has(n) })
@@ -369,38 +380,65 @@ func (a *tuiApp) recordsOwed() []string {
 	return slices.Sorted(slices.Values(owed))
 }
 
-// letGo gives up, once a load changed the patterns in hand, each rip of the session whose
-// name they have for another, or for another state of it, as its record says: undo of the
-// load gives it back. It returns their names.
-func (a *tuiApp) letGo() (gone []string) {
+// noteDocs notes which patterns' file each rip in hand is of
+func (a *tuiApp) noteDocs() {
+	if a.made.docs == nil {
+		a.made.docs = map[*ripped]string{}
+	}
 	for name, rp := range a.s.rips {
-		if len(rp.wrote) == 0 || !a.s.ripHere(name) {
+		if a.s.ripHere(name) {
+			a.made.docs[rp] = a.s.pats.src
+		}
+	}
+}
+
+// letGo gives up, once a load changed the patterns in hand, each rip in hand before it
+// whose name they have for another, or for another state of it, as its record says, or
+// where none is theirs the patterns; one ahead of its own document's record alone, by a
+// fit or a pass, stays. Undo of the load gives it back. It returns their names.
+func (a *tuiApp) letGo(before map[string]*ripped) (gone []string) {
+	for name, rp := range a.s.rips {
+		if before[name] != rp || len(rp.wrote) == 0 || !a.s.ripHere(name) {
 			continue
 		}
-		if rec, _, err := a.s.ripRecordOf(name); err == nil && !rec.isOf(rp) {
-			a.s.undoGives(name)
-			delete(a.s.rips, name)
-			if gone = append(gone, name); a.rv.name == name { // its row says what brings the other back
-				a.ripOpen = false
-			}
+		own := a.made.docs[rp] == a.s.pats.src
+		rec, _, err := a.s.ripRecordOf(name)
+		if err == nil && (rec.isOf(rp) || own && rec.wrote(name, rp)) || err != nil && (own || 2*a.s.asWrote(name, rp) > len(rp.wrote)) {
+			continue
+		}
+		if h := &a.s.hist; len(h.edits) > 0 {
+			h.edits[len(h.edits)-1].undoGives(a.s, name, rp)
+		}
+		delete(a.s.rips, name)
+		if gone = append(gone, name); a.rv.name == name { // its row says what brings the other back
+			a.ripOpen = false
 		}
 	}
 	return gone
 }
 
-// undoGives has undo of the last edit give the rip of name back as it stands
-func (s *Session) undoGives(name string) {
-	h := &s.hist
-	if len(h.edits) == 0 {
-		return
-	}
-	e := &h.edits[len(h.edits)-1]
+// undoGives has undo of an edit put the rip of name back to rp, nil for none, where the
+// edit says nothing of it yet
+func (e *edit) undoGives(s *Session, name string, rp *ripped) {
 	at := slices.IndexFunc(e.docs, func(u undoer) bool { _, rips := u.(*ripsEdit); return rips })
 	if at < 0 {
 		at, e.docs = len(e.docs), append(e.docs, &ripsEdit{s: s, was: map[string]*ripped{}})
 	}
-	if was := e.docs[at].(*ripsEdit).was; was[name] == nil {
-		was[name] = s.rips[name]
+	was := e.docs[at].(*ripsEdit).was
+	if _, says := was[name]; !says {
+		was[name] = rp
+	}
+}
+
+// ofItsLoad has undo of the load that brought the patterns in hand take away the rip of
+// name with them, which was brought back for them
+func (s *Session) ofItsLoad(name string) {
+	for i := range slices.Backward(s.hist.edits) {
+		e := &s.hist.edits[i]
+		if slices.ContainsFunc(e.docs, func(u undoer) bool { d, pats := u.(*docEdit[*audio.PatternDef]); return pats && d.srcSet }) {
+			e.undoGives(s, name, nil)
+			return
+		}
 	}
 }
 

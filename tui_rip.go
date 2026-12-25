@@ -1222,6 +1222,25 @@ func (s *Session) lastEdit() []string {
 	return nil
 }
 
+// lastPass is whether undo would take back a pass over the rip of name
+func (s *Session) lastPass(name string) bool {
+	if last := slices.Compact(slices.Clone(s.lastEdit())); !slices.Equal(last, []string{"pass"}) {
+		return false
+	}
+	if s.ripEdit != nil { // the edit in the making
+		_, of := s.ripEdit.was[name]
+		return of
+	}
+	return slices.ContainsFunc(s.hist.edits[len(s.hist.edits)-1].docs, func(u undoer) bool {
+		e, rips := u.(*ripsEdit)
+		if !rips {
+			return false
+		}
+		_, of := e.was[name]
+		return of
+	})
+}
+
 // bringsBack is whether Enter on an earlier session's rip brings it back from its
 // record: one is kept, and has not refused since
 func (a *tuiApp) bringsBack(name string) bool {
@@ -2381,7 +2400,7 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	row := &rv.rows[rv.rowAt()]
 	bar := rv.barAt(rp.rip)
 	says := row.name + ": " + ripStageSays[row.name]
-	if last := slices.Compact(slices.Clone(a.s.lastEdit())); row.name == rowYou && a.passesHere(rp) && a.passOf == a.rv.name && slices.Equal(last, []string{"pass"}) {
+	if row.name == rowYou && a.passesHere(rp) && a.s.lastPass(rv.name) {
 		says += " · ^Z takes the last back"
 	}
 	d, unsure := doubtAt(row.doubts, bar)

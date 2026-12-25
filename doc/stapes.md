@@ -589,21 +589,22 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   riprecord.go) in the root's `rips` folder, a JSON file a rip: its file and the
   recording's checksum, its words, the rip, each line's voice as heard, its
   passes, and the checksum of each entry it made (`Made`), empty for one a hand
-  edited. One of another recording, or saved with another document (`Doc`),
-  under a name taken stands beside it (`recordPlace`), and a record that cannot
-  be kept is said and stops no save. A rip whose patterns the documents hold and
-  whose record lacks a correction, a pass, its song or its voices is owed one
-  (`recordsOwed`): `^Q` asks over it and `^S` writes it. `reopen <name>`
-  (`cmdReopen`), and Rip when it opens the rip, bring it back whole from the
-  record whose entries the documents hold, of several the one they hold most of
-  (`ripRecordOf`), the recording read again, with no rip run and the documents
-  as they are; a recording gone or changed since, known by its checksum, or a
-  record of a later version (`ripRecordVersion`), is refused and the rip stays
-  an earlier session's. A record holds no undo: it starts from the reopen, as
-  the line then says. Only `records del` removes a record. With no record the
-  view says the transcript and recording went with the session, and `0` asks the
-  line for the recording `compress` named in the song's `desc` (`ripDesc`,
-  `ripFrom`).
+  edited or made beside them. One of another recording, or saved with another
+  document (`Doc`), under a name taken stands beside it (`recordPlace`), a
+  document the TUI saves under another name takes along the records of its rips
+  not in hand (`carryRecords`), and a record that cannot be kept is said and
+  stops no save. A rip whose patterns the documents hold and whose record lacks
+  a correction, a pass, its song or its voices is owed one (`recordsOwed`): `^Q`
+  asks over it and `^S` writes it. `reopen <name>` (`cmdReopen`), and Rip when
+  it opens the rip, bring it back whole from the record whose entries the
+  documents hold, of several the one they hold most of (`ripRecordOf`), the
+  recording read again, with no rip run and the documents as they are; a
+  recording gone or changed since, known by its checksum, or a record of a later
+  version (`ripRecordVersion`), is refused and the rip stays an earlier
+  session's. A record holds no undo: it starts from the reopen, as the line then
+  says. Only `records del` removes a record. With no record the view says the
+  transcript and recording went with the session, and `0` asks the line for the
+  recording `compress` named in the song's `desc` (`ripDesc`, `ripFrom`).
 - `pass` gives a rip of this session a listener's pass over a span of its bars
   (`cmdPass`, pass.go), each kind a row of `passKinds`, the rip and its patterns
   written again as `rip ... again` writes them (`takeRip`) and the pass kept on

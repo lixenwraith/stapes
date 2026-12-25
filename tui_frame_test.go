@@ -1,6 +1,7 @@
 package stapes
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -285,4 +286,20 @@ func TestASaveSaysWhatDidNotLoad(t *testing.T) {
 	if !strings.Contains(fileText(t, file), "gong") {
 		t.Error("the save went on unasked")
 	}
+}
+
+// TestALineSaidShowsWhatOfAFile: the row of what was last said has the file's name and
+// what is said of it where a whole path would push that out, and the log all of it.
+func TestALineSaidShowsWhatOfAFile(t *testing.T) {
+	a := newApp(t, 60, 16)
+	long := "/home/someone/music/projects/the evening song/" + strings.Repeat("deeper/", 6) + "take.toml"
+	fmt.Fprintf(a.log, "error: %s: line 3: a value is missing\n", long)
+	press(a, terminal.KeyNone, 0)
+	shows(t, a, "a long path", saidRow, "take.toml: line 3: a value is missing")
+	if !strings.Contains(logOf(a), long) {
+		t.Error("the log lost the path")
+	}
+	fmt.Fprintln(a.log, "bar 1/2 of 3/4 in /tmp/x.toml")
+	press(a, terminal.KeyNone, 0)
+	shows(t, a, "a line that fits", saidRow, "bar 1/2 of 3/4 in /tmp/x.toml")
 }

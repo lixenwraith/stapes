@@ -405,11 +405,11 @@ func cmdReopen(s *Session, a []string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	if !fileThere(s.path(rec.File)) {
-		return fmt.Errorf("what %s was ripped from is gone: rip a file again under its name · it was %s", name, rec.File)
+		return fmt.Errorf("%s, which %s was ripped from, is gone: rip a file again under its name", rec.File, name)
 	}
 	rp := &ripped{rip: rec.Rip, file: rec.File, rate: rec.Rate, channels: rec.Channels, kind: rec.Kind, opts: o,
 		voices: rec.Voices, compress: rec.Compress, heard: rec.Heard}
-	changed := fmt.Errorf("what %s was ripped from changed since %s was ripped: rip it again · it is %s", name, name, rec.File)
+	changed := fmt.Errorf("%s changed since %s was ripped: rip it again", rec.File, name)
 	if isMIDI(rec.File) {
 		data, err := os.ReadFile(s.path(rec.File))
 		if err != nil {
@@ -421,7 +421,7 @@ func cmdReopen(s *Session, a []string) error {
 	} else {
 		x, rate, channels, sum, err := s.readRecording(rec.File)
 		if err != nil {
-			return fmt.Errorf("what %s was ripped from does not read, %w · it is %s", name, err, rec.File)
+			return err
 		}
 		if hex.EncodeToString(sum[:]) != rec.Sum {
 			return changed

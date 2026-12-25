@@ -1129,7 +1129,37 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 		return // gone from the line; : shows the log
 	}
 	a.msgUntil = until
+	if tui.RuneLen(line) > r.W-2 {
+		line = shortPaths(line)
+	}
 	r.Text(1, 0, fitParts(line, r.W-2), a.logFg(line), a.theme.Bg, terminal.AttrNone)
+}
+
+// shortPaths leaves the last name of each whole path in a line, as the log over the
+// body shows the rest: a folder's length would push what is said of the file out
+func shortPaths(s string) string {
+	const ends = `/:,;"`
+	words := strings.Split(s, " ")
+	var out []string
+	for i := 0; i < len(words); i++ {
+		if !strings.HasPrefix(strings.TrimLeft(words[i], `"`), "/") {
+			out = append(out, words[i])
+			continue
+		}
+		// a folder's name may hold blanks: on to the last word with a folder's end in it
+		last := i
+		for j := i + 1; j < len(words) && filepath.Ext(strings.TrimRight(words[j-1], ends)) == "" && !strings.HasPrefix(words[j], "/"); j++ {
+			if strings.Contains(words[j], "/") {
+				last = j
+			}
+		}
+		w := words[last]
+		if at := strings.LastIndexByte(strings.TrimRight(w, ends), '/'); at > 0 || last > i {
+			w = "…" + w[max(at, 0):]
+		}
+		out, i = append(out, w), last
+	}
+	return strings.Join(out, " ")
 }
 
 // noteShows and errorShows are how long the line over the keys shows what the

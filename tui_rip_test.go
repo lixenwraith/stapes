@@ -464,7 +464,7 @@ func TestAnEarlierRipsWordsAreWhatItsKeysDo(t *testing.T) {
 	shows(t, b, "space with a record", saidRow, "enter brings take back from its record")
 	writeWAV(t, wav, make([]float64, 44100*7))
 	press(b, terminal.KeyEnter, 0)
-	shows(t, b, "a recording changed", saidRow, "error: what take was ripped from changed since take was")
+	shows(t, b, "a recording changed", saidRow, "error: …/take.wav changed since take was ripped: rip it")
 	if bar := rowOf(b, -2) + rowOf(b, -1); strings.Contains(bar, "play the song") || strings.Contains(bar, "export") || strings.Contains(bar, "0 rip") {
 		t.Errorf("a rip with no song and no recording named offers %s", bar)
 	}

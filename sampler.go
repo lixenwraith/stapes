@@ -29,15 +29,15 @@ const (
 	sampledSpeak  = 6     // dB under its loudest window a note has spoken by
 )
 
-// sampledPlayers is the recorded instrument of NSynth's training split a line
-// plays on in notes ... sampled, by the line's name: who plays it (a score's
-// note, its program's family), or melody and under where nothing says. NSynth
-// hears no reverb and no distortion in them, every note of each sounds, and the
-// piano and the guitar fade as recorded ones do.
+// sampledPlayers is the recorded instrument of NSynth's training split a line plays
+// on in notes ... sampled, by the line's name: who plays it (a score's note, its
+// program's family), or melody and under where nothing says. NSynth hears no reverb
+// and no distortion in them, every note of each sounds, the winds' reed has each key
+// from 34 to 93, and the piano and the guitar fade as recorded ones do.
 var sampledPlayers = map[string]string{
 	"melody": "keyboard_acoustic_007", "under": "guitar_acoustic_018",
 	"piano": "keyboard_acoustic_007", "guitar": "guitar_acoustic_018", "bass": "bass_electronic_030", "voice": "vocal_synthetic_015",
-	"strings": "string_acoustic_067", "winds": "reed_acoustic_053", "synth": "synth_lead_synthetic_010",
+	"strings": "string_acoustic_067", "winds": "reed_acoustic_000", "synth": "synth_lead_synthetic_010",
 }
 
 // sampledLine is a line's notes under its name

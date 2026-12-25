@@ -315,6 +315,11 @@ proves wrong or that a document now states, and link the document instead.
   cells and drops what takes none; a test of a name's columns reads `a.cells`. A
   row is measured by `columns` and cut by `fitEnd`, `fitStart` or `fitName`,
   never by the terminal module's own, which count letters.
+- `Session.slots` is what each slot was last asked for, `Engine.SlotPattern` what
+  sounds there: they part until the next bar line, and a song asks its next bar
+  ahead. A key that shows, gives back or stops one reads both (`waits`, `vacate`,
+  `settleSlots`). A start or a stop is taken a buffer later, so a key asks
+  `musicOn`, not `IsMusicPlaying`.
 - A flag that says how a rip stands (`ripped.compress`, `voices`) is not undone
   with the documents: the TUI keeps by checksum what each verb wrote
   (`noteMade`) and reads the flag back from what undo left. A verb new to

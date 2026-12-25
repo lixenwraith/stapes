@@ -539,7 +539,10 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   back and no more, so the TUI reads whose a song is and how a rip's voices
   stand from what the documents then hold (`madeState`, tui_made.go), and puts a
   transport that stood at the rip taken back at the one that stands again
-  (`followRips`).
+  (`followRips`). A load whose patterns are another state of a rip in hand, as
+  its record says, gives that rip up (`letGo`), and undo of the load gives it
+  back (`undoGives`). A song is made on the fitted voices the sounds' document
+  still holds (`voicesThere`).
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -580,9 +583,11 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   passes, and the checksum of each entry it made (`Made`), empty for one a hand
   edited. One of another recording, or saved with another document (`Doc`),
   under a name taken stands beside it (`recordPlace`), and a record that cannot
-  be kept is said and stops no save. `reopen <name>` (`cmdReopen`), and Rip when
-  it opens the rip,
-  bring it back whole from the record whose entries the documents hold
+  be kept is said and stops no save. A rip whose patterns the documents hold and
+  whose record lacks a pass, its song or its voices is owed one (`recordsOwed`):
+  `^Q` asks over it and `^S` writes it. `reopen <name>` (`cmdReopen`), and Rip
+  when it opens the rip, bring it back whole from the record whose entries the
+  documents hold
   (`ripRecordOf`), the recording read again, with no rip run and the documents
   as they are; a recording gone or changed since, known by its checksum, or a
   record of a later version (`ripRecordVersion`), is refused and the rip stays

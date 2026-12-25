@@ -802,7 +802,13 @@ func TestARipBroughtBackNamesItsFileAsTyped(t *testing.T) {
 // the rip as it was, and the lines row shows its doubt settled without leaving the rip.
 func TestAnAgreeingPassSettlesItsDoubtAtOnce(t *testing.T) {
 	a := newApp(t, 100, 30)
-	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	r := playedRip(3, 1)
+	for i := range r.Notes { // the first line's alone are unsure
+		if n := &r.Notes[i]; n.Line > 0 {
+			n.Voice.Family = r.Lines[n.Line].Name
+		}
+	}
+	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), r)
 	a.openRip("take")
 	a.rv.open = false
 	a.render()
@@ -811,7 +817,7 @@ func TestAnAgreeingPassSettlesItsDoubtAtOnce(t *testing.T) {
 	}
 	a.exec("pass take player 2 2 " + a.s.rips["take"].rip.Lines[0].Name)
 	settle(t, a)
-	if scr := screenOf(a); strings.Contains(scr, "? player, bar 2") || !strings.Contains(scr, "you ") {
+	if scr := screenOf(a); !strings.Contains(logOf(a), " left with ") || strings.Contains(scr, "? player, bar 2") || !strings.Contains(scr, "you ") {
 		t.Errorf("after the answer:\n%s\n%s", scr, logOf(a))
 	}
 }

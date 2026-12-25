@@ -862,15 +862,14 @@ func TestTheKeyboardOffersATakeWhereOneFits(t *testing.T) {
 // TestTheRollHasNoRowPastItsNotes: opened on the highest note a step takes and on the
 // lowest, the roll's rows are of the notes there are, each named once.
 func TestTheRollHasNoRowPastItsNotes(t *testing.T) {
-	for _, key := range []terminal.Key{terminal.KeyPageUp, terminal.KeyPageDown} {
-		a := inGrid(t, 100, 40, "new pattern p", "set p.track.0.instr piano")
-		press(a, terminal.KeyRune, 'r')
-		for range 20 {
-			press(a, key, 0)
+	for _, end := range []struct{ octave, degree string }{{"}", "."}, {"{", ","}} {
+		a := inGrid(t, 100, 30, "new pattern p", "set p.track.0.instr piano")
+		for _, k := range strings.Repeat(end.octave, 20) + strings.Repeat(end.degree, 8) + "r" {
+			press(a, terminal.KeyRune, k)
 		}
 		seen, lo, hi := map[string]bool{}, false, false
 		for _, l := range strings.Split(screenOf(a), "\n")[3:] {
-			m := regexp.MustCompile(`^.{1,3}([A-G]#?-?\d) `).FindStringSubmatch(l)
+			m := regexp.MustCompile(`^.{1,3}([A-G]#?-?\d) {3,}`).FindStringSubmatch(l)
 			if m == nil {
 				continue
 			}
@@ -880,7 +879,7 @@ func TestTheRollHasNoRowPastItsNotes(t *testing.T) {
 			seen[m[1]] = true
 			lo, hi = lo || m[1] == a.pitchName(false), hi || m[1] == a.pitchName(true)
 		}
-		if len(seen) < 8 || key == terminal.KeyPageUp && !hi || key == terminal.KeyPageDown && !lo {
+		if len(seen) < 8 || end.octave == "}" && !hi || end.octave == "{" && !lo {
 			t.Errorf("rows %v, the lowest %v, the highest %v:\n%s", seen, lo, hi, screenOf(a))
 		}
 	}

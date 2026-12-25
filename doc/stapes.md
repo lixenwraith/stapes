@@ -517,10 +517,10 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   cursor is in or comes to next, a `+` counting the rest (`doubtMark`), and on
   such a row the line over the keys says what the rip is unsure of. A row with
   no doubt marks nothing. `doubts` (`cmdDoubts`) prints the same spans for a
-  script, or every span it measures. `y` on the grid's row in doubt starts a beat's pass
-  (`tapPass`, tui_pass.go): the recording heard from the bar before the span,
-  `b` reading a tap, one each beat the bar is felt in (`feltBeats`), by the
-  clock from the hearing's start (`tuiNow`), `space`
+  script, or every span it measures. `y` on the grid's row in doubt starts a
+  beat's pass (`tapPass`, tui_pass.go): the recording heard from the bar before
+  the span, `b` reading a tap, one each beat the bar is felt in (`feltBeats`),
+  by the clock from the hearing's start (`tuiNow`), `space`
   hearing it again, `Enter` running `pass ... beat` with the taps and `Esc`
   dropping them. The span is heard from the bar before to the beat after it,
   however long (`hear ... to`), and a tap is read as it is pressed less a
@@ -580,7 +580,8 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   passes, and the checksum of each entry it made (`Made`), empty for one a hand
   edited. One of another recording, or saved with another document (`Doc`),
   under a name taken stands beside it (`recordPlace`), and a record that cannot
-  be kept is said and stops no save. `reopen <name>` (`cmdReopen`), and Rip when it opens the rip,
+  be kept is said and stops no save. `reopen <name>` (`cmdReopen`), and Rip when
+  it opens the rip,
   bring it back whole from the record whose entries the documents hold
   (`ripRecordOf`), the recording read again, with no rip run and the documents
   as they are; a recording gone or changed since, known by its checksum, or a

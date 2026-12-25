@@ -6223,11 +6223,12 @@ save sound %s
 	if !strings.Contains(out.String(), "rips back at") {
 		t.Errorf("no score of the song against the rip:\n%s", out.String())
 	}
-	// a song's bars are edited by path like anything in a document
-	saved := d.Clone()
-	runOrFatal(t, s, &out, "unset loop.bars.0.0\nshow loop\n")
-	if d.Bars[0][0] != "" || !s.songs.isDirty("loop") {
-		t.Errorf("unset left bar 1's beat as %q", d.Bars[0][0])
+	// a song's bars are edited by path like anything in a document, a bar's beat
+	// after the words it begins with
+	saved, beat := d.Clone(), len(d.Bars[0])-audio.MusicSlots
+	runOrFatal(t, s, &out, fmt.Sprintf("unset loop.bars.0.%d\nshow loop\n", beat))
+	if d.Bars[0][beat] != "" || !s.songs.isDirty("loop") {
+		t.Errorf("unset left bar 1's beat as %q", d.Bars[0][beat])
 	}
 	dict := 0
 	for _, n := range s.pats.order {

@@ -122,7 +122,9 @@ proves wrong or that a document now states, and link the document instead.
 - PyTorch's threads buy the Python tests little. On a container's four cores
   `make test-py`, one process, takes 115 s and 335 s of processor; four processes
   of one thread each (`OMP_NUM_THREADS=1`), the tests dealt by class with
-  `unittest discover -k`, take 63 and 146.
+  `unittest discover -k`, take 63 and 146. Where the shell sets
+  `MKL_NUM_THREADS`, set that to 1 too: PyTorch reads it first, and six processes
+  of thirteen threads each had not ended in ten minutes.
 
 ## Verbs, words and documents
 
@@ -252,6 +254,11 @@ proves wrong or that a document now states, and link the document instead.
   `Rip.LineVoice`: the line's family, or melody and under) wherever the models
   heard a voice, and the shipped `lead` and `bass` where none was (the tests'
   analysis before a `fit`), every line over the bass then on one voice.
+- **A ripped song's bar often begins with a tempo word**, since a bar names one
+  wherever the song would stray from the recording's time, a steady loop's too where
+  the rip lays a bar line three frames off. A path counts the words
+  (`loop.bars.0.0` can be `112bpm`, and unset it leaves a bar of five patterns, which
+  no song may hold): a slot is found from the bar's end, or by `SongDef.Patterns`.
 - **A hit's length plays only where it is passed on.** The engine reads a
   step's `length` (a song), and the sampled transcript hands `RipHit.Length` to
   `RenderHit`; a new place that plays hits by hand passes it too, or a rip's
@@ -1581,7 +1588,7 @@ proves wrong or that a document now states, and link the document instead.
   0.99 of the notes and `guitar` for 0.98; on held-out generated mixes 0.55 of
   the notes, a sung one 0.08. The lines are dealt by it all the same: a note's
   player is the family it names highest, but where that one holds few of the
-  notes about it (audio's `players`, `foldThin`).
+  notes about it and is named unsurely (audio's `players`, `foldThin`).
 - **A root that holds a bundle is loaded by it alone**: `tune` writes the root's
   `rip.toml`, and at the next start the bundle refuses the root by that file's
   name and a rip refuses. A reading or a search runs in a copy of the

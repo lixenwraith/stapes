@@ -222,7 +222,10 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			} else if _, known := m.songs[name][song]; !known {
 				set(m.songs, name, song, nil) // an earlier rip's
 			}
-			if voices != "" || rp.voices == "" { // else another sound document is in hand
+			// a rip brought back says nothing of voices another of its name was fitted with, nor
+			// does one whose voices are in no document in hand
+			_, known := m.voices[name][voices]
+			if !(verb == "reopen" && known) && (voices != "" || rp.voices == "") {
 				set(m.voices, name, voices, voicesHeld{rp.voices, rp.lineVoices()})
 			}
 		}

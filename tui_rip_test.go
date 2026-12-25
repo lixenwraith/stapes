@@ -2325,3 +2325,31 @@ func TestARipIsNotSaidToBeAsLeftOverAnotherState(t *testing.T) {
 		shows(t, b, filepath.Base(doc), saidRow, want)
 	}
 }
+
+// TestARipBroughtBackTakesNoFitFromAnother: a corrected rip fitted, its saved song opened
+// and the rip there brought back: undo of the load gives the first back with its fit.
+func TestARipBroughtBackTakesNoFitFromAnother(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	a := rooted(t, 140, 30, root)
+	was := madeUp(t, a, "take", wav, otherRip(3))
+	a.exec("save pattern " + music)
+	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: playedRip(3, 1)}
+	rp.opts.again = true
+	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
+		t.Fatal(err)
+	}
+	a.noteMade([]string{"rip", wav, "take"}, false)
+	name := "take_" + rp.rip.Lines[0].Name + "_voice"
+	runs(t, a, "new voice "+name)
+	rp.voices, rp.rip.Lines[0].Voice = "fitted", &audio.VoiceDef{Name: name, Wave: "square"}
+	a.sums = map[string]string{}
+	a.noteMade([]string{"fit", "take"}, false)
+	line(a, "load pattern "+music)
+	if a.openRip("take"); a.s.rips["take"] == nil || a.s.rips["take"] == rp {
+		t.Fatalf("the saved rip is not back:\n%s", logOf(a))
+	}
+	if press(a, terminal.KeyCtrlZ, 0); a.s.rips["take"] != rp || rp.voices != "fitted" || rp.rip.Lines[0].Voice == nil {
+		t.Errorf("^Z: the first in hand %v, its voices %q", a.s.rips["take"] == rp, rp.voices)
+	}
+}

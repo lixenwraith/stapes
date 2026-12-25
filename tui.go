@@ -223,9 +223,11 @@ type tuiApp struct {
 	busyOn     string    // the entry the list was on
 	busyNames  []string  // the patterns, songs, sounds and voices there were
 	busyText   [2]string // the documents a script found, by their kind
+	busyOwed   []string  // and the rips no record held as they stood
 	busyRips   map[string]*ripped
-	voicesBack func() // gives a rip's lines back the voices a compress went without
-	busySong   string // the checksum of the song a compress found of its name
+	voicesBack func()          // gives a rip's lines back the voices a compress went without
+	forVoice   map[string]bool // the patterns a load marked for the voice they play on
+	busySong   string          // the checksum of the song a compress found of its name
 	busyRip    string
 	ripBack    ripPlace
 	tapGiven   *tapPass             // the taps a beat's pass was given, until it stands
@@ -341,7 +343,7 @@ func (a *tuiApp) seed() {
 	}
 	a.noteDisk(nil)
 	a.keptNow()
-	s.markUnapplied(true)
+	a.markUnapplied(true)
 	a.sayLeftOut()
 	switch n := len(s.pats.dirty) + len(s.sounds.dirty) + len(s.voices.dirty); n {
 	case 0:
@@ -456,7 +458,7 @@ func (a *tuiApp) execQ(line string) error {
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
 		a.busyOn, a.busyNames = a.selName(), a.names()
 		if f[0] == "run" || loadsScript(f) {
-			a.busyText = a.s.docTexts()
+			a.busyText, a.busyOwed = a.s.docTexts(), a.recordsOwed()
 		}
 		a.srcWas = a.rv.src
 		a.busyRips, a.busySong = maps.Clone(a.s.rips), ""
@@ -512,7 +514,8 @@ func (a *tuiApp) execQ(line string) error {
 		lost := unsaved[kindPattern] && was[kindPattern] != now[kindPattern] || unsaved[kindSound] && was[kindSound] != now[kindSound]
 		a.noteAway(names)
 		if err == nil && was[kindPattern] != now[kindPattern] {
-			lost = slices.ContainsFunc(a.letGo(rips), func(n string) bool { return slices.Contains(owed, n) }) || lost
+			gone := a.letGo(rips)
+			lost = lost || slices.ContainsFunc(owed, func(n string) bool { return slices.Contains(gone, n) || !a.s.ripHere(n) })
 		}
 		gone := slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(a.names(), n) })
 		said, _, _ := a.log.newest()
@@ -529,7 +532,7 @@ func (a *tuiApp) execQ(line string) error {
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
 		a.andSlots(true, func() {
 			err = Execute(a.s, line)
-			a.s.markUnapplied(false) // so that a slot given what came back applies it
+			a.markUnapplied(false) // so that a slot given what came back applies it
 		})
 	} else {
 		song, slots := a.s.song, a.slots()
@@ -653,7 +656,7 @@ func (s *Session) asItIs(f []string) (put func()) {
 func (a *tuiApp) settled(f []string, err error) {
 	switch {
 	case f[0] == "builtin" || f[0] == "merge":
-		a.s.markUnapplied(true)
+		a.markUnapplied(true)
 	case f[0] == "mv" && len(f) == 3 && !a.s.has(f[1]) && a.s.has(f[2]):
 		if a.renames = append(a.renames, [2]string{f[1], f[2]}); a.s.pats.has(f[2]) {
 			a.renamed(f[1], f[2])
@@ -672,9 +675,9 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
-		a.s.markUnapplied(true)
-	case f[0] == "apply" && err == nil && len(f) == 2 && a.s.voices.has(f[1]):
-		a.s.unstar(f[1])
+		a.markUnapplied(true)
+	case f[0] == "apply" && err == nil:
+		a.unstar()
 	case (f[0] == "music" || f[0] == "hear") && len(f) > 1 && (f[1] == "stop" || f[1] == "reset"):
 		a.stopAsked = time.Now()
 	case f[0] == "slot" && err == nil && len(f) > 2 && a.s.song != nil:
@@ -713,16 +716,22 @@ func (a *tuiApp) settled(f []string, err error) {
 	}
 }
 
-// unstar takes the mark a load gave the patterns on a voice off those that stand as the
-// registry holds them, now that it is applied
-func (s *Session) unstar(voice string) {
-	for _, n := range s.pats.order {
-		tracks := s.pats.byName[n].Track
-		if s.pats.isDirty(n) && s.registryHolds(n) && slices.ContainsFunc(tracks, func(t audio.TrackDef) bool { return t.Instr == voice }) &&
-			!slices.ContainsFunc(tracks, func(t audio.TrackDef) bool { return s.voices.isDirty(t.Instr) }) {
-			delete(s.pats.dirty, n)
+// unstar takes, after an apply, the mark off the patterns that stand as the registry
+// holds them, as do the voices they play on
+func (a *tuiApp) unstar() {
+	for _, n := range a.s.pats.order {
+		if a.s.onUnapplied(n) {
+			continue
+		}
+		if delete(a.forVoice, n); a.s.pats.isDirty(n) && a.s.registryHolds(n) {
+			delete(a.s.pats.dirty, n)
 		}
 	}
+}
+
+// onUnapplied is whether a pattern plays on a voice whose edit is not applied
+func (s *Session) onUnapplied(n string) bool {
+	return slices.ContainsFunc(s.pats.byName[n].Track, func(t audio.TrackDef) bool { return s.voices.isDirty(t.Instr) })
 }
 
 // registryHolds is whether a pattern sounds as its document holds it
@@ -874,8 +883,9 @@ func (s *Session) fileText(kind int, src string) string {
 
 // markUnapplied marks each entry the registry holds otherwise than its document, which
 // an edit that applied what it wrote leaves so once it is undone, and no other; after a
-// load a pattern on a voice so marked too, which plays on the one applied
-func (s *Session) markUnapplied(loaded bool) {
+// load a pattern on a voice so marked too, which plays on the one applied, till that is
+func (a *tuiApp) markUnapplied(loaded bool) {
+	s := a.s
 	mark := func(dirty map[string]bool, n string, same bool) {
 		if delete(dirty, n); !same {
 			dirty[n] = true
@@ -889,12 +899,15 @@ func (s *Session) markUnapplied(loaded bool) {
 		d := audio.VoiceDefByName(n)
 		mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d))
 	}
+	if loaded {
+		a.forVoice = map[string]bool{}
+	}
 	for _, n := range s.pats.order {
-		same := s.registryHolds(n)
-		if loaded && slices.ContainsFunc(s.pats.byName[n].Track, func(t audio.TrackDef) bool { return s.voices.isDirty(t.Instr) }) {
-			same = false
+		same, on := s.registryHolds(n), s.onUnapplied(n)
+		if loaded && same && on {
+			a.forVoice[n] = true
 		}
-		mark(s.pats.dirty, n, same)
+		mark(s.pats.dirty, n, same && !(on && a.forVoice[n]))
 	}
 }
 
@@ -1924,11 +1937,12 @@ func (a *tuiApp) finishBusy(err error) {
 	script := f[0] == "run" && len(f) > 1 || loadsScript(f)
 	var over [2]bool
 	var now [2]string
+	var gone []string
 	if script {
 		a.s.closeEdit(true) // undo gives back what it did, and no slot
 		over, now = loadsOver(a.s.path(f[1]), 4), a.s.docTexts()
 		if over[kindPattern] && a.busyText[kindPattern] != now[kindPattern] {
-			a.letGo(a.busyRips) // and none the script made
+			gone = a.letGo(a.busyRips) // and none the script made
 		}
 	}
 	a.settled(f, err)
@@ -1941,7 +1955,7 @@ func (a *tuiApp) finishBusy(err error) {
 			a.noteAway(a.busyNames)
 		}
 		lost := func(kind int) bool { return over[kind] && unsaved[kind] && a.busyText[kind] != now[kind] }
-		if lost(kindPattern) || lost(kindSound) {
+		if lost(kindPattern) || lost(kindSound) || over[kindPattern] && slices.ContainsFunc(a.busyOwed, func(n string) bool { return slices.Contains(gone, n) || !a.s.ripHere(n) }) {
 			said, _, _ := a.log.newest()
 			fmt.Fprintf(a.log, "^Z brings back what was not saved · %s\n", said)
 		}

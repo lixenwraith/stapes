@@ -1266,7 +1266,7 @@ func TestAMeterWrittenOutIsNoEdit(t *testing.T) {
 	}
 	runs(t, a, "set signed.meter 3/4", "set signed.steps 12")
 	a.s.pats.dirty["signed"] = false
-	if a.s.markUnapplied(false); !a.s.pats.isDirty("signed") {
+	if a.markUnapplied(false); !a.s.pats.isDirty("signed") {
 		t.Error("signed in 3/4 is not marked")
 	}
 }
@@ -1417,6 +1417,11 @@ func TestAPatternOnAnotherDocumentsVoiceIsStarred(t *testing.T) {
 	a.exec("load pattern " + at("tune.toml"))
 	if !a.s.voices.isDirty("reed") || !a.s.pats.isDirty("tune") {
 		t.Errorf("reed is marked %v, tune %v", a.s.voices.isDirty("reed"), a.s.pats.isDirty("tune"))
+	}
+	runs(t, a, "new pattern other")
+	a.s.closeEdit(true)
+	if press(a, terminal.KeyCtrlZ, 0); !a.s.pats.isDirty("tune") {
+		t.Error("^Z of another edit takes tune's mark off")
 	}
 	if a.exec("apply reed"); a.s.pats.isDirty("tune") {
 		t.Error("the voice applied, tune is marked still")

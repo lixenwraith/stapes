@@ -2071,3 +2071,27 @@ func TestADeletedRipIsNotInHand(t *testing.T) {
 		t.Errorf("in hand %v:\n%s", a.s.ripHere("take"), l)
 	}
 }
+
+// TestAPassGivenAnewIsOwed: a pass taken back and given otherwise, moving no note either
+// time, is not the one the record holds: a quit asks, and another document loaded says it.
+func TestAPassGivenAnewIsOwed(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	other := filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	rp.passes = []ripPass{{what: doubtBeat, from: 1, to: 2, line: "pass take beat 2 2 2.0 2.5", at: []float64{2, 2.5}, of: rp.sum}}
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	if owed := a.recordsOwed(); len(owed) > 0 {
+		t.Fatalf("owed at once: %v", owed)
+	}
+	rp.passes = []ripPass{{what: doubtBeat, from: 1, to: 2, line: "pass take beat 2 2 2.1 2.6", at: []float64{2.1, 2.6}, of: rp.sum}}
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "^Q again quits without the record of take") {
+		t.Errorf("^Q: quit %v, %q", a.quit, rowOf(a, saidRow))
+	}
+	line(a, "load pattern "+other)
+	if !strings.Contains(rowOf(a, saidRow), "^Z brings back what was not saved") {
+		t.Errorf("another document: %q", rowOf(a, saidRow))
+	}
+}

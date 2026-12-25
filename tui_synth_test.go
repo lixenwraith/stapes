@@ -1072,7 +1072,7 @@ func TestAnEntryThatDidNotRegisterIsMarkedAtTheStart(t *testing.T) {
 	d, _ := a.s.pats.get("bad")
 	d.Track[0].Event[0].Pos = 40
 	clear(a.s.pats.dirty)
-	a.s.markUnapplied(false)
+	a.markUnapplied(false)
 	if a.unapplied("mine") || !a.unapplied("bad") {
 		t.Errorf("mine marked %v, bad marked %v", a.unapplied("mine"), a.unapplied("bad"))
 	}

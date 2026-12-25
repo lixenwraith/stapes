@@ -1431,6 +1431,14 @@ func TestAPatternOnAnotherDocumentsVoiceIsStarred(t *testing.T) {
 	if press(a, terminal.KeyCtrlZ, 0); !a.s.pats.isDirty("tune") {
 		t.Error("^Z of the load brings back a voice that is not the one applied: tune is not marked")
 	}
+	script := at("more.slab")
+	writeFile(t, script, "new pattern more\n")
+	line(a, "run "+script)
+	settle(t, a)
+	a.s.closeEdit(true)
+	if press(a, terminal.KeyCtrlZ, 0); a.s.pats.has("more") || !a.s.pats.isDirty("tune") {
+		t.Error("^Z of a script takes tune's mark off")
+	}
 }
 
 // TestALoadUndoneOverAFileWrittenSinceIsUnsaved: ^Z of a load whose document's file was

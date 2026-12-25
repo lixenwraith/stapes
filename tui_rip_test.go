@@ -1917,6 +1917,11 @@ func TestARecordOfVersionOneIsEditedByNobody(t *testing.T) {
 	if got := b.lost("take"); b.s.rips["take"] == nil || len(got) > 0 {
 		t.Fatalf("said to be a hand's: %v\n%s", got, logOf(b))
 	}
+	b.exec("compress take")
+	settle(t, b)
+	if got := b.ownVoices("take"); len(got) > 0 {
+		t.Errorf("after its song said to be a hand's: %v", got)
+	}
 	b.sums = map[string]string{}
 	runs(t, b, "set take_"+r.Lines[0].Name+"_voice.wave square")
 	b.noteMade([]string{"fit", "take"}, false) // as fit leaves it
@@ -1972,6 +1977,16 @@ func TestARipBroughtBackGoesWithItsLoad(t *testing.T) {
 	press(a, terminal.KeyCtrlY, 0)
 	if a.s.rips["take"] != two {
 		t.Error("redo of the load does not give two's rip back")
+	}
+	bells := filepath.Join(root, "bells.toml")
+	writeFile(t, bells, "[[pattern]]\nname = \"bells\"\nsteps = 16\n")
+	b := rooted(t, 140, 30, root)
+	line(b, "load pattern "+docs["one.toml"])
+	line(b, "merge pattern "+bells)
+	b.openRip("take")
+	b.s.closeEdit(true)
+	if press(b, terminal.KeyCtrlZ, 0); b.s.pats.has("bells") || b.s.rips["take"] == nil {
+		t.Errorf("^Z of a merge that brought nothing of it: the rip in hand %v:\n%s", b.s.rips["take"] != nil, logOf(b))
 	}
 }
 
@@ -2210,6 +2225,10 @@ func TestAnUndoInAnotherDocumentLeavesARipItsSong(t *testing.T) {
 	line(a, "load pattern "+music)
 	if got := a.s.rips["take"]; got != rp || !rp.compress || rp.voices != "fitted" || len(a.recordsOwed()) > 0 {
 		t.Errorf("in hand %v, its song its own %v, its voices %q, owed %v:\n%s", got == rp, rp.compress, rp.voices, a.recordsOwed(), logOf(a))
+	}
+	line(a, "new pattern mine") // under sounds that hold no voice of the fit
+	if press(a, terminal.KeyCtrlZ, 0); rp.voices != "fitted" {
+		t.Errorf("the fit is gone from the rip: %q", rp.voices)
 	}
 }
 

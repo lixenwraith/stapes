@@ -352,13 +352,7 @@ func (s *Session) passAgain(name string, passes []ripPass) {
 			continue
 		}
 		r := rp.rip
-		x := axisOf(r)
-		_, near := r.Meter.Felt() // a tap is of the beat it is nearest to, which a hand is before as often
-		if p.what != doubtBeat {
-			near = 1 // and a note of the step
-		}
-		barOf := func(t float64) int { return ripBarOf(r, x, x.at(x.step(t)+float64(near)/2)) }
-		from, to := barOf(slices.Min(p.at)), barOf(slices.Max(p.at))
+		from, to := p.barsIn(r)
 		words := []string{name, p.what, strconv.Itoa(from + 1), strconv.Itoa(to + 1)}
 		switch p.what {
 		case doubtBeat:
@@ -387,6 +381,18 @@ func (s *Session) passAgain(name string, passes []ripPass) {
 			fmt.Fprintf(s.out, "%s's pass over %s is not kept: %v\n", name, was, strings.TrimPrefix(err.Error(), "pass: "))
 		}
 	}
+}
+
+// barsIn are the bars of a rip that hold what a pass acted at, the first and the last, -1
+// outside its bars: a note is of the bar it starts in, and a tap of the beat it is nearest
+// to, which a hand is before as often as after
+func (p ripPass) barsIn(r *audio.Rip) (from, to int) {
+	x, first, last, half := axisOf(r), slices.Min(p.at), slices.Max(p.at), 0.0
+	if p.what == doubtBeat {
+		_, felt := r.Meter.Felt()
+		half = min(float64(felt), (x.step(last)-x.step(first))/float64(max(len(p.at)-1, 1))) / 2
+	}
+	return ripBarOf(r, x, x.at(x.step(first)+half)), ripBarOf(r, x, x.at(x.step(last)+half))
 }
 
 // beatsAlike says whether taps fall about as far apart as the rip's beats of

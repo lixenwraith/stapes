@@ -192,6 +192,9 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			if by, known := m.songs[name][song]; known || song == "" {
 				rp.compress = song != "" && by == rp.rip
 			}
+			if voices == "" && a.voicesWas[name] == "" { // of another sound document's hand
+				continue
+			}
 			held, known := m.voices[name][voices]
 			if !known && voices == "" { // as heard
 				held.lines = rp.heard
@@ -319,7 +322,8 @@ func (a *tuiApp) lost(name string) []string {
 // what the verbs wrote of it is known
 func (a *tuiApp) ownVoices(name string) []string {
 	made := func(n string) bool { return len(a.made.wrote[n]) > 0 }
-	if a.s.rips[name] == nil || !slices.ContainsFunc(a.s.ripEntries(name), made) { // as a record of version 1 says
+	ripped := slices.ContainsFunc(a.s.ripWrote(name), func(n string) bool { return a.s.pats.has(n) && made(n) })
+	if a.s.rips[name] == nil || !ripped { // a record of version 1 says nothing of them
 		return nil
 	}
 	return slices.DeleteFunc(ripVoices(name), func(n string) bool { return made(n) || !a.s.voices.has(n) })
@@ -437,7 +441,10 @@ func (s *Session) ofItsLoad(name string) {
 	for i := range slices.Backward(s.hist.edits) {
 		e := &s.hist.edits[i]
 		merge := slices.Contains(e.verbs, "merge")
-		if slices.ContainsFunc(e.docs, func(u undoer) bool { d, pats := u.(*docEdit[*audio.PatternDef]); return pats && (d.srcSet || merge) }) {
+		if slices.ContainsFunc(e.docs, func(u undoer) bool {
+			d, pats := u.(*docEdit[*audio.PatternDef])
+			return pats && (d.srcSet || merge && slices.ContainsFunc(d.names, func(n string) bool { return ripsOwn(name, n) }))
+		}) {
 			e.undoGives(s, name, nil)
 			return
 		}

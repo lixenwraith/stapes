@@ -228,6 +228,8 @@ type tuiApp struct {
 	voicesBack          func()            // gives a rip's lines back the voices a compress went without
 	forVoice            map[string]bool   // the patterns a load marked for the voice they play on
 	marksWas, marksNext []map[string]bool // those before each load, and after each that undo took back
+	marked              undoer            // the edit whose marks were kept last
+	voicesWas           map[string]string // each rip's voices, by their checksum, as undo found them
 	busySong            string            // the checksum of the song a compress found of its name
 	busyRip             string
 	ripBack             ripPlace
@@ -532,27 +534,22 @@ func (a *tuiApp) execQ(line string) error {
 		}
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
 		was := map[string]string{}
-		n, _ := editCount(f[0], f[1:])
-		if k := a.s.stepsOver(f[0], n); k > 0 {
-			for _, n := range a.s.voices.order {
-				was[n] = a.s.entrySum(n)
-			}
-			from, to := &a.marksWas, &a.marksNext
-			if f[0] == "redo" {
-				from, to = to, from
-			}
-			if a.forVoice == nil {
-				a.forVoice = map[string]bool{}
-			}
-			for range min(k, len(*from)) { // the marks as each load found or left them
-				*to = append(*to, a.forVoice)
-				a.forVoice, *from = maps.Clone((*from)[len(*from)-1]), (*from)[:len(*from)-1]
-			}
+		for _, n := range a.s.voices.order {
+			was[n] = a.s.entrySum(n)
 		}
+		a.voicesWas = map[string]string{}
+		for name := range a.s.rips {
+			a.voicesWas[name] = a.s.voicesSum(name)
+		}
+		n, _ := editCount(f[0], f[1:])
+		loads := a.stepMarks(f[0], n)
 		a.andSlots(true, func() {
 			err = Execute(a.s, line)
+			if h := &a.s.hist; len(h.edits) > 0 {
+				a.marked = h.edits[len(h.edits)-1].docs[0]
+			}
 			for _, n := range a.s.pats.order { // on a voice of another document's again
-				if slices.ContainsFunc(a.s.pats.byName[n].Track, func(t audio.TrackDef) bool { sum, had := was[t.Instr]; return had && sum != a.s.entrySum(t.Instr) }) {
+				if loads && slices.ContainsFunc(a.s.pats.byName[n].Track, func(t audio.TrackDef) bool { sum, had := was[t.Instr]; return had && sum != a.s.entrySum(t.Instr) }) {
 					a.forVoice[n] = true
 				}
 			}
@@ -718,8 +715,8 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
 		a.markUnapplied(true)
-	case f[0] == "apply" && err == nil:
-		a.unstar()
+	case f[0] == "load": // which may have changed some of it
+		a.pushMarks()
 	case (f[0] == "music" || f[0] == "hear") && len(f) > 1 && (f[1] == "stop" || f[1] == "reset"):
 		a.stopAsked = time.Now()
 	case f[0] == "slot" && err == nil && len(f) > 2 && a.s.song != nil:
@@ -744,8 +741,7 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.noteEdited(len(f) < 2 || f[1] != kindWords[kindSound]) // the patterns' save keeps the records
 	}
 	a.noteDocs()
-	// one applied since is marked no more
-	maps.DeleteFunc(a.forVoice, func(n string, _ bool) bool { return !a.s.pats.isDirty(n) })
+	a.unstar()
 	a.recordOf = nil // a line may write a record, or what one is known by
 	maps.DeleteFunc(a.away, func(n string, _ bool) bool { return a.s.has(n) })
 	if keepVerbs[f[0]] || f[0] == "run" || f[0] == "records" { // which may leave a record what it was refused for
@@ -760,32 +756,54 @@ func (a *tuiApp) settled(f []string, err error) {
 	}
 }
 
-// unstar takes, after an apply, the mark off the patterns that stand as the registry
-// holds them, as do the voices they play on
+// unstar takes the mark a load gave a pattern for its voice off once that is applied
 func (a *tuiApp) unstar() {
-	for _, n := range a.s.pats.order {
-		if a.s.pats.isDirty(n) && !a.s.onUnapplied(n) && a.s.registryHolds(n) {
+	maps.DeleteFunc(a.forVoice, func(n string, _ bool) bool {
+		if a.s.pats.has(n) && !a.s.onUnapplied(n) && a.s.registryHolds(n) {
 			delete(a.s.pats.dirty, n)
 		}
+		return !a.s.pats.isDirty(n)
+	})
+}
+
+// brings is whether an edit's verbs bring entries in from a file or the built-ins
+func brings(verbs []string) bool {
+	return slices.ContainsFunc(verbs, func(v string) bool { return v == "load" || v == "merge" || v == "builtin" || v == "run" })
+}
+
+// pushMarks keeps the marks as they stood before the edit just made, where that brought
+// entries in, for undo to give back
+func (a *tuiApp) pushMarks() {
+	if a.forVoice == nil {
+		a.forVoice = map[string]bool{}
+	}
+	h := &a.s.hist
+	if len(h.edits) == 0 {
+		return
+	}
+	if e := h.edits[len(h.edits)-1]; brings(e.verbs) && e.docs[0] != a.marked {
+		a.marked = e.docs[0]
+		a.marksWas, a.marksNext = append(a.marksWas, maps.Clone(a.forVoice)), nil
 	}
 }
 
-// stepsOver is how many of the next n edits that undo or redo, as verb says, takes brought
-// entries in from a file or the built-ins
-func (s *Session) stepsOver(verb string, n int) (loads int) {
-	h, next := &s.hist, [][]string{}
-	edits := h.edits
+// stepMarks gives back the marks as they stood before or after the edits that undo or
+// redo, as verb says, steps over next, n of them, and says whether any brought entries in
+func (a *tuiApp) stepMarks(verb string, n int) (loads bool) {
+	h, next := &a.s.hist, [][]string{}
+	edits, from, to := h.edits, &a.marksWas, &a.marksNext
 	if verb == "redo" {
-		edits = h.redos
-	} else if h.open && s.making() {
+		edits, from, to = h.redos, to, from
+	} else if h.open && a.s.making() {
 		next = append(next, h.verbs)
 	}
 	for _, e := range slices.Backward(edits) {
 		next = append(next, e.verbs)
 	}
 	for _, verbs := range next[:min(n, len(next))] {
-		if slices.ContainsFunc(verbs, func(v string) bool { return v == "load" || v == "merge" || v == "builtin" || v == "run" }) {
-			loads++
+		if k := len(*from) - 1; brings(verbs) && k >= 0 {
+			*to = append(*to, a.forVoice)
+			a.forVoice, *from, loads = maps.Clone((*from)[k]), (*from)[:k], true
 		}
 	}
 	return loads
@@ -962,9 +980,7 @@ func (a *tuiApp) markUnapplied(loaded bool) {
 		mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d))
 	}
 	if loaded {
-		if a.forVoice != nil { // else the start's
-			a.marksWas, a.marksNext = append(a.marksWas, a.forVoice), nil
-		}
+		a.pushMarks()
 		a.forVoice = map[string]bool{}
 	}
 	for _, n := range s.pats.order {
@@ -2032,6 +2048,11 @@ func (a *tuiApp) finishBusy(err error) {
 	a.settled(f, err)
 	loads := over != [2]bool{}
 	if script {
+		if loads {
+			a.markUnapplied(true)
+		} else {
+			a.pushMarks()
+		}
 		if !loads {
 			a.noteRenames(a.busyNames)
 		}

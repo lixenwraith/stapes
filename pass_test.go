@@ -421,3 +421,36 @@ func TestAPassToALineThereIsNoneOfIsRefused(t *testing.T) {
 		t.Errorf("said %v", err)
 	}
 }
+
+// TestAPassIsFoundAgainInItsBars: a pass's taps, early or late and a felt beat each or
+// every beat, are of the bars they were tapped over, and a player's notes of the bars they
+// start in, a hair before a bar line too.
+func TestAPassIsFoundAgainInItsBars(t *testing.T) {
+	for _, c := range []struct {
+		what  string
+		meter audio.Meter
+		each  int // the beats between two
+		shift float64
+		to    int
+	}{
+		{doubtBeat, audio.Meter{}, 1, -0.04, 1}, {doubtBeat, audio.Meter{}, 1, 0.04, 1},
+		{doubtBeat, audio.Meter{Num: 6, Den: 8}, 3, -0.04, 1}, {doubtBeat, audio.Meter{Num: 6, Den: 8}, 1, -0.04, 1}, {doubtBeat, audio.Meter{Num: 6, Den: 8}, 1, 0.04, 1},
+		{doubtPlayer, audio.Meter{}, 1, 0, 1},
+	} {
+		bpb := c.meter.Steps() / c.meter.Beat()
+		r := &audio.Rip{Meter: c.meter, Bars: make([]audio.RipBar, 4)}
+		for i := range 4*bpb + 1 {
+			r.Beats = append(r.Beats, float64(i)*0.25)
+		}
+		p := ripPass{what: c.what}
+		for i := bpb; i < 2*bpb; i += c.each {
+			p.at = append(p.at, r.Beats[i]+c.shift)
+		}
+		if c.what == doubtPlayer {
+			p.at = append(p.at, r.Beats[2*bpb]-0.01)
+		}
+		if from, to := p.barsIn(r); from != 1 || to != c.to {
+			t.Errorf("%+v: bars %d to %d", c, from, to)
+		}
+	}
+}

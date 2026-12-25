@@ -2935,3 +2935,44 @@ func TestAnotherVersionsFitIsNoHandsEdit(t *testing.T) {
 		t.Errorf("said to be a hand's: %v\n%s", b.lost("take"), logOf(b))
 	}
 }
+
+// TestUndoOfAScriptLeavesTheCorrectionBeforeItItsOwn: a correction by a key and at once a
+// script over it: undo gives back the correction, and the next the rip before that.
+func TestUndoOfAScriptLeavesTheCorrectionBeforeItItsOwn(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, script := filepath.Join(dir, "music.toml"), filepath.Join(dir, "fix.slab")
+	first := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	writeFile(t, script, "load pattern "+music+"\nnew pattern more\n")
+	a.s.closeEdit(true)
+	a.s.hist.press++ // as a key does, whose edit the next key's line ends
+	a.s.beginLine("rip")
+	second := ripAgain(t, a, "take", playedRip(4, 1))
+	a.s.endLine()
+	line(a, "run "+script)
+	settle(t, a)
+	if press(a, terminal.KeyCtrlZ, 0); a.s.rips["take"] != second {
+		t.Errorf("the script taken back: the correction in hand %v", a.s.rips["take"] == second)
+	}
+	if press(a, terminal.KeyCtrlZ, 0); a.s.rips["take"] != first {
+		t.Errorf("the correction taken back: the first in hand %v:\n%s", a.s.rips["take"] == first, logOf(a))
+	}
+}
+
+// TestAMergeOfAWholeRipOverPartOfAnotherIsItsOwn: a rip's document merged over another
+// recording's patterns of the name, of which it leaves as many as it brings.
+func TestAMergeOfAWholeRipOverPartOfAnotherIsItsOwn(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music := filepath.Join(dir, "music.toml")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), otherRip(3))
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	far := filepath.Join(t.TempDir(), "take.wav")
+	writeWAV(t, far, slices.Repeat([]float64{0.1}, 44100*6))
+	other := madeUp(t, b, "take", far, playedRip(3, 1)) // of a beat and a melody, where the first is a melody
+	if line(b, "merge pattern "+music); b.s.rips["take"] == other {
+		t.Errorf("the other recording's rip stays in hand:\n%s", logOf(b))
+	}
+}

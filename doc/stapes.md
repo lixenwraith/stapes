@@ -536,17 +536,21 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   `takeRip` keeps the rip it replaces (`noteRip`), and the edit puts it back
   (`ripsEdit`), so `^Z` takes back a pass or a rip again, and the first rip of
   a name goes with its patterns; `^Y` makes it again. The rips kept so of one
-  recording hold its samples once (`dropRips`). Undo gives the documents
-  back and no more, so the TUI reads whose a song is and how a rip's voices
-  stand from what the documents then hold (`madeState`, tui_made.go), and puts a
-  transport that stood at the rip taken back at the one that stands again
-  (`followRips`). A load or a merge whose patterns are another rip's of the name
-  in hand, or another state of it, as its record says, gives that one up
-  (`letGo`), and undo gives it back (`undoGives`), as it takes back the one its
-  record brought (`ofItsLoad`). A rip ahead of its own document's record, by a
-  fit, a song or a pass that moved no note, stays as that document comes back;
-  loaded over itself, the document gives up the pass. A song is made on the
-  fitted voices the sounds' document still holds (`voicesThere`).
+  recording hold its samples once (`dropRips`). Undo gives the documents back
+  and no more, so the TUI reads whose a song is from what they then hold, and
+  how a rip stood with those voices, kept by the rip (`madeState`, tui_made.go),
+  and puts a transport that stood at the rip taken back at the one that stands
+  again (`followRips`).
+- A load whose patterns are another rip's of the name in hand, or another state
+  of it, as its record says, gives that one up (`letGo`), a merge where the
+  other's record made more of what is then in hand (`letGoMerged`), and undo
+  gives it back (`undoGives`), as it takes back the one its record brought
+  (`ofItsLoad`). A script goes by what its edits did (`editsSince`), and a rip
+  it brought back is as one a typed `reopen` did (`scriptBack`). A rip ahead of
+  its own document's record, by a fit, a song or a pass that moved no note,
+  stays as that document comes back; loaded over itself, the document gives up
+  the pass. A song is made on the fitted voices the sounds' document still holds
+  (`voicesThere`).
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the

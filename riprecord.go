@@ -286,17 +286,26 @@ func (s *Session) ofAnother(name string, rp *ripped) bool {
 // madeMore is whether a record's rip made more of the patterns the documents hold of the
 // name than the rip in hand did, or as many, all it made, where some of that one's are gone
 func (s *Session) madeMore(rec *ripRecord, name string, rp *ripped) bool {
-	held, all := 0, 0
+	held, whole := s.madeOwn(rec)
+	gone := slices.ContainsFunc(slices.Collect(maps.Keys(rp.wrote)), func(n string) bool { return !s.pats.has(n) })
+	as := s.asWrote(name, rp)
+	return held > as || held == as && whole && gone
+}
+
+// madeOwn is how many patterns of its own a record's rip made that the documents hold as
+// it made them, and whether that is all of them
+func (s *Session) madeOwn(rec *ripRecord) (held int, whole bool) {
+	whole = true
 	for n, sum := range rec.Made {
 		if _, _, own := ripNamed(n); own {
-			if all++; sum != "" && s.entrySum(n) == sum {
+			if sum != "" && s.entrySum(n) == sum {
 				held++
+			} else {
+				whole = false
 			}
 		}
 	}
-	gone := slices.ContainsFunc(slices.Collect(maps.Keys(rp.wrote)), func(n string) bool { return !s.pats.has(n) })
-	as := s.asWrote(name, rp)
-	return held > as || held == as && held == all && gone
+	return held, whole
 }
 
 // asWrote is how many patterns of a rip the documents hold as it wrote them, but for the

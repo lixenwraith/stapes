@@ -304,10 +304,14 @@ func (s *Session) voicesStepped(f []string, name string) bool {
 }
 
 // noteVoices keeps how each rip stands with the voices of its name now in the document,
-// a hand's edit of them or another version's among them, for a line that brings them back
+// a hand's edit of them among them, for a line that brings them back. Of those a verb
+// wrote for another version one played as heard says nothing.
 func (a *tuiApp) noteVoices() {
 	for name, rp := range a.s.rips {
-		if sum := a.s.voicesSum(name); sum != "" && a.made.voices != nil {
+		others := rp.voices == "" && slices.ContainsFunc(ripVoices(name), func(v string) bool {
+			return a.s.voices.has(v) && a.made.wrote[v][a.s.entrySum(v)] && !a.s.playsOn(rp, v)
+		})
+		if sum := a.s.voicesSum(name); sum != "" && a.made.voices != nil && !others {
 			if a.made.voices[rp] == nil {
 				a.made.voices[rp] = map[string]voicesHeld{}
 			}
@@ -514,12 +518,17 @@ func (s *Session) patsFile() string {
 	return at
 }
 
-// newestEdit is what tells the edit undo would take back first from any other, nil for none
+// newestEdit is what tells the edit undo would take back first, one an earlier key press
+// left open ended, from any other; nil for none
 func (s *Session) newestEdit() undoer {
-	if h := s.hist.edits; len(h) > 0 {
-		return h[len(h)-1].docs[0]
+	h := &s.hist
+	if h.open && h.openPress != h.press {
+		s.closeEdit(true)
 	}
-	return nil
+	if len(h.edits) == 0 {
+		return nil
+	}
+	return h.edits[len(h.edits)-1].docs[0]
 }
 
 // editsSince are the edits made since was the newest
@@ -641,12 +650,20 @@ func (a *tuiApp) letGo(before ripsBefore) (gone []string) {
 }
 
 // letGoMerged is letGo after a merge, which takes out of hand those rips alone whose
-// patterns another's record now speaks for more of
+// patterns another's record now speaks for more of, or for as many, all it made, some of
+// them in the place of the rip's own
 func (a *tuiApp) letGoMerged(before ripsBefore) {
 	before.rips = maps.Clone(before.rips)
 	maps.DeleteFunc(before.rips, func(name string, rp *ripped) bool {
 		rec, _, err := a.s.ripRecordOf(name)
-		return err != nil || !a.s.madeMore(rec, name, rp)
+		if err != nil {
+			return true
+		}
+		as, whole := a.s.madeOwn(rec)
+		over := slices.ContainsFunc(slices.Collect(maps.Keys(rp.wrote)), func(n string) bool {
+			return a.s.entrySum(n) == rec.Made[n] && a.s.editedIn(name, rp, n)
+		})
+		return !a.s.madeMore(rec, name, rp) && !(whole && over && as == a.s.asWrote(name, rp))
 	})
 	a.letGo(before)
 }

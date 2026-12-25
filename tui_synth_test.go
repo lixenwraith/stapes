@@ -1148,3 +1148,41 @@ func TestThePatternTheSequencerWritesIsNotMarked(t *testing.T) {
 		t.Error("an edit of it taken back over its applied copy leaves no mark")
 	}
 }
+
+// TestASlotLentComesBackToAMixStoppedMeanwhile: Space that stops the mix in the middle of
+// a take does not leave the take's pattern in the slot, for want of a bar line to come.
+func TestASlotLentComesBackToAMixStoppedMeanwhile(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern was", "set was.role rhythm", "apply was", "slot 0 was", "music start", "new pattern p", "set p.role rhythm", "apply p")
+	was, p := audio.PatternIDByName("was"), audio.PatternIDByName("p")
+	ticks(t, a, "was must sound", func() bool { return a.s.eng.SlotPattern(0) == was })
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	ticks(t, a, "p must sound for the take", func() bool { return a.s.eng.SlotPattern(0) == p })
+	press(a, terminal.KeyRune, 'z')
+	press(a, terminal.KeyRune, ' ')
+	waitFor(t, func() bool { return !a.s.eng.IsMusicPlaying() }, "space must stop the mix")
+	press(a, terminal.KeyEnter, 0)
+	if a.s.slots[0] != was {
+		t.Errorf("slot 0 is asked for %s", patName(a.s.slots[0]))
+	}
+	waitFor(t, func() bool { return a.s.eng.SlotPattern(0) == was }, "slot 0 must hold what it held, with no bar line to come")
+}
+
+// TestAnUndoInRipLeavesNoOtherEntrysFields: ^Z in Rip of the entry whose fields have the
+// keys in Synth takes them back to the list, not into the next entry's.
+func TestAnUndoInRipLeavesNoOtherEntrysFields(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "new pattern two")
+	a.cursorTo("one")
+	press(a, terminal.KeyCtrlD, 0)
+	answer(a, "copy")
+	if a.focus != focusFields || a.selName() != "copy" {
+		t.Fatalf("the keys are in %d on %s", a.focus, a.selName())
+	}
+	press(a, terminal.KeyTab, 0)
+	press(a, terminal.KeyCtrlZ, 0)
+	press(a, terminal.KeyTab, 0)
+	if a.s.pats.has("copy") || a.focus != focusMain {
+		t.Errorf("copy there %v, the keys in %d on %s", a.s.pats.has("copy"), a.focus, a.selName())
+	}
+}

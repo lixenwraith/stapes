@@ -851,6 +851,10 @@ func TestAFolderTypedIsNoFilesName(t *testing.T) {
 	runs(t, a, "new pattern mine")
 	press(a, terminal.KeyCtrlS, 0)
 	answer(a, dir+"/")
+	if a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), "is a folder") {
+		t.Errorf("with its slash: mode %d, said %q", a.mode, rowOf(a, saidRow))
+	}
+	answer(a, dir)
 	if files, _ := os.ReadDir(dir); a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), "is a folder: type the file's name after it") || slices.ContainsFunc(files, func(f os.DirEntry) bool { return f.Name() == ".toml" }) {
 		t.Errorf("mode %d, said %q, %v", a.mode, rowOf(a, saidRow), files)
 	}
@@ -1123,4 +1127,34 @@ func TestALoadOfOneDocumentSaysNothingOfTheOther(t *testing.T) {
 	a.exec("load pattern " + file)
 	a.render()
 	shows(t, a, "over an unsaved pattern in the mix", saidRow, "mine out of the mix", "^Z brings back what was not saved")
+}
+
+// TestAFileChangedMeanwhileIsAskedAboutHoweverItCameBack: a document another program wrote
+// is asked about before ^S goes over it, after a load over it was undone and after a script
+// that touched neither.
+func TestAFileChangedMeanwhileIsAskedAboutHoweverItCameBack(t *testing.T) {
+	for _, undone := range []bool{true, false} {
+		a := newApp(t, 100, 30)
+		dir := inFolder(t, a)
+		one, two, script := filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml"), filepath.Join(dir, "t.slab")
+		a.exec("new pattern mine")
+		a.exec("save pattern " + two)
+		a.exec("save pattern " + one)
+		line(a, "set mine.desc edited")
+		os.WriteFile(script, []byte("bpm 100\n"), 0o644)
+		if undone {
+			line(a, "load pattern "+two)
+		}
+		os.WriteFile(one, []byte(fileText(t, one)+"# another's\n"), 0o644)
+		if undone {
+			press(a, terminal.KeyCtrlZ, 0)
+		} else {
+			line(a, "run "+script)
+			settle(t, a)
+		}
+		press(a, terminal.KeyCtrlS, 0)
+		if !strings.Contains(rowOf(a, lineRow), "one.toml changed on disk since it was read") || !strings.HasSuffix(fileText(t, one), "# another's\n") {
+			t.Errorf("undone %v: %q", undone, rowOf(a, lineRow))
+		}
+	}
 }

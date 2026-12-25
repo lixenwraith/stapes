@@ -94,7 +94,7 @@ func (a *tuiApp) mixPlay() {
 // mixRestart is r in the mix: over from bar 1, a song from its first, playing on where
 // it played
 func (a *tuiApp) mixRestart() {
-	playing, song := a.s.eng.IsMusicPlaying(), a.s.song
+	playing, song := a.s.eng.IsMusicPlaying() || a.s.alone != nil && a.s.alone.resume, a.s.song // or waits for what is heard alone
 	if playing && song != nil {
 		a.exec("song " + song.name + " play")
 		return

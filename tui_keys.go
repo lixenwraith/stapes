@@ -321,10 +321,11 @@ func (a *tuiApp) giveBack() {
 	}
 	a.s.closeEdit(true) // the take's, which undo names by what it wrote
 	at := ""
-	if l.ran {
-		at = " 250 q"
-	} else {
+	switch playing := a.s.eng.IsMusicPlaying(); {
+	case !l.ran && playing:
 		a.exec("music stop")
+	case playing: // one that was stopped meanwhile has no bar line to come
+		at = " 250 q"
 	}
 	if l.held == a.ed.name || a.exec(fmt.Sprintf("slot %d %s%s", l.slot, l.held, at)) != nil {
 		a.exec(fmt.Sprintf("slot %d -%s", l.slot, at)) // what it held is gone since

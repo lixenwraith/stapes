@@ -188,8 +188,10 @@ type tuiApp struct {
 	renames [][2]string
 	// recordOf is the recording each rip's record, or its song, names, read once a line
 	recordOf   map[string]string
-	wasUnsaved [2]bool           // each document, by its kind, as the line in hand found it
-	sums       map[string]string // of the rips' entries, as the verb in hand found them
+	wasUnsaved [2]bool              // each document, by its kind, as the line in hand found it
+	sums       map[string]string    // of the rips' entries, as the verb in hand found them
+	passOf     string               // the rip given a pass last
+	disks      map[string]diskState // each file as the session read or wrote it last
 	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
 	fresh string
@@ -599,6 +601,8 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
 		a.letGo()
+	case f[0] == "pass" && err == nil && len(f) > 1:
+		a.passOf = f[1]
 	}
 	if f[0] == "undo" || f[0] == "redo" || makeVerbs[f[0]] {
 		a.noteMade(f, err != nil)
@@ -789,6 +793,8 @@ func (a *tuiApp) requestQuit() {
 	case a.s.soundsModified() || a.s.patsModified():
 		a.quitArmed, a.quitAsk = true, "unsaved "+strings.Join(a.unsaved(), " and ")+": ^Q again quits without them"+save("saves them")+" · any other key stays"
 		a.logAsk("unsaved changes in %s — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard", a.s.unsavedWords())
+	case len(a.recordsOwed()) > 0: // a pass that moved no note, a recording ripped again from where it is now
+		a.quitArmed, a.quitAsk = true, "the record of "+listOf(a.recordsOwed(), 2)+" is not kept as it stands: ^Q again quits without it"+save("keeps it")+" · any other key stays"
 	case a.fileGone() != "":
 		a.quitArmed, a.quitAsk = true, a.fileGone()+" is on no disk now: ^Q again quits without it"+save("writes it again")+" · any other key stays"
 	default:
@@ -1007,12 +1013,13 @@ func (a *tuiApp) promptSavePath(label, dir, path, own string, ends []string, sav
 	again := func(path string) { a.promptSavePath(label, dir, path, own, ends, save) }
 	a.openPrompt(label, path, func(typed string) {
 		file := homePath(typed)
-		folder := strings.HasSuffix(typed, "/") // a name still to be typed after it
-		if filepath.Ext(file) == "" {
-			file += ends[0]
-		}
 		if !filepath.IsAbs(file) {
 			file = filepath.Join(dir, file)
+		}
+		info, err := os.Stat(a.s.path(file))
+		folder := strings.HasSuffix(typed, "/") || err == nil && info.IsDir() // a name still to be typed after it
+		if filepath.Ext(file) == "" {
+			file += ends[0]
 		}
 		switch ext := strings.ToLower(filepath.Ext(file)); {
 		case folder:
@@ -1064,16 +1071,37 @@ func diskOf(path string) diskState {
 // noteDisk keeps how the documents' files stand after a line, each once the line
 // read or wrote it
 func (a *tuiApp) noteDisk(f []string) {
+	if a.disks == nil {
+		a.disks = map[string]diskState{}
+	}
 	for i, src := range []string{a.s.pats.src, a.s.sounds.src} {
-		read := len(f) == 0 || f[0] == "run" || loadsScript(f) || f[0] == "save" && f[min(1, len(f)-1)] == kindWords[i]
-		if f0 := append(f, "")[0]; f0 == "load" && len(f) > 1 {
+		read := len(f) == 0 || f[0] == "save" && f[min(1, len(f)-1)] == kindWords[i]
+		switch f0 := append(f, "")[0]; {
+		case f0 == "run" || loadsScript(f): // which may have done either
+			read = src != "" && a.s.docText(i) == a.s.fileText(i, src) || a.saidSince("wrote "+src)
+		case f0 == "load" && len(f) > 1:
 			abs, _ := filepath.Abs(a.s.path(f[len(f)-1]))
 			read = abs == src
 		}
-		if read || a.disk[i].path != src {
-			a.disk[i] = diskOf(src)
+		was, known := a.disks[src] // an undone load gives the document of another back
+		if read || !known {
+			was = diskOf(src)
+		}
+		a.disk[i], a.disks[src] = was, was
+	}
+}
+
+// saidSince is whether a line the last command printed opens with words
+func (a *tuiApp) saidSince(words string) bool {
+	for _, l := range slices.Backward(a.log.Lines()) {
+		if strings.HasPrefix(l, "> ") {
+			return false
+		}
+		if strings.HasPrefix(l, words) {
+			return true
 		}
 	}
+	return false
 }
 
 // changedOnDisk is whether a document's file is another's now: written since the
@@ -1395,7 +1423,9 @@ func (a *tuiApp) undoes(ev terminal.Event) bool {
 		fmt.Fprintf(a.log, "a take is being recorded: del drops its last note, enter writes it, and %s is for after\n", verb)
 		return true
 	}
+	on := a.selName()
 	a.andSlots(func() { a.exec(verb) })
+	a.refit(on) // in Rip too, over which Synth keeps its place
 	return true
 }
 
@@ -2316,7 +2346,11 @@ func (a *tuiApp) startEdit(m *nodeMeta) {
 // toggleTrack mutes or solos a track of what a slot plays, or lets it sound again;
 // a slot waiting for its bar line to change pattern has its tracks left alone
 func (a *tuiApp) toggleTrack(slot, trk int, solo bool) {
-	if a.s.eng.SlotPattern(slot) != a.s.slots[slot] {
+	if now := a.s.eng.SlotPattern(slot); now != a.s.slots[slot] {
+		if a.s.slots[slot] == audio.PatternSilence {
+			fmt.Fprintf(a.log, "%s goes out of slot %d at its bar line already\n", patName(now), slot)
+			return
+		}
 		fmt.Fprintf(a.log, "slot %d changes to %s on its bar line; mute its tracks once it plays\n", slot, patName(a.s.slots[slot]))
 		return
 	}

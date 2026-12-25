@@ -806,7 +806,7 @@ func (a *tuiApp) ripDone(name string, asked bool) string {
 		if strings.HasPrefix(l, "> ") {
 			break
 		}
-		if strings.HasPrefix(l, name+"'s pass over ") && strings.Contains(l, " is not kept: ") {
+		if strings.HasPrefix(l, name+"'s pass over ") && strings.Contains(l, " is not kept: ") || strings.HasPrefix(l, "stopped: "+name+"'s rip again stands") {
 			parts = append([]string{l}, parts...)
 		}
 	}
@@ -2326,7 +2326,7 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	row := &rv.rows[rv.rowAt()]
 	bar := rv.barAt(rp.rip)
 	says := row.name + ": " + ripStageSays[row.name]
-	if row.name == rowYou && a.passesHere(rp) && slices.Contains(a.s.lastEdit(), "pass") {
+	if last := slices.Compact(slices.Clone(a.s.lastEdit())); row.name == rowYou && a.passesHere(rp) && a.passOf == a.rv.name && slices.Equal(last, []string{"pass"}) {
 		says += " · ^Z takes the last back"
 	}
 	d, unsure := doubtAt(row.doubts, bar)

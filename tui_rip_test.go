@@ -1270,3 +1270,63 @@ func TestTheRipsSongSaysWhoseSlotsItTook(t *testing.T) {
 	press(a, terminal.KeyRune, 's')
 	shows(t, a, "s", saidRow, "the song has the slots, and mine is out of the mix")
 }
+
+// TestAFitTakenBackLeavesTheRipsVoicesToo: a song made after ^Z took a fit back is on the
+// voices the documents hold, and after ^Y on the fitted.
+func TestAFitTakenBackLeavesTheRipsVoicesToo(t *testing.T) {
+	a := newApp(t, 100, 30)
+	r := synthRip(3, []string{"melody"})
+	rp := madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), r)
+	rp.heard = make([]*audio.VoiceDef, len(ripLines(r)))
+	a.openRip("take")
+	fit := commands["fit"]
+	defer func() { commands["fit"] = fit }()
+	commands["fit"] = &command{"fit <name>", "", 1, 1, func(s *Session, f []string) error {
+		for _, l := range ripLines(s.rips["take"].rip) {
+			v := &audio.VoiceDef{Name: "take_" + l.word + "_voice", Wave: "saw"}
+			*l.voice = v
+			s.voices.put(v, true)
+		}
+		s.rips["take"].voices = "fitted"
+		return nil
+	}}
+	press(a, terminal.KeyRune, 'f')
+	settle(t, a)
+	for _, step := range []struct {
+		key  terminal.Key
+		held bool
+	}{{terminal.KeyCtrlZ, false}, {terminal.KeyCtrlY, true}} {
+		press(a, step.key, 0)
+		for _, l := range ripLines(a.s.rips["take"].rip) {
+			if (*l.voice != nil) != step.held || a.s.voices.has("take_"+l.word+"_voice") != step.held {
+				t.Errorf("after %v line %s plays in %v, its voice there %v", step.key, l.word, *l.voice, a.s.voices.has("take_"+l.word+"_voice"))
+			}
+		}
+	}
+}
+
+// TestAQuitWarnsOverARecordNotKept: a pass that moved no note leaves the documents as they
+// were, and ^Q says that its record is not kept; ^S keeps it, and the quit is quiet.
+func TestAQuitWarnsOverARecordNotKept(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 120, 30, root)
+	r := playedRip(3, 1)
+	for i := range r.Notes { // the first line's alone are unsure
+		if n := &r.Notes[i]; n.Line > 0 {
+			n.Voice.Family = r.Lines[n.Line].Name
+		}
+	}
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	a.exec("save sound " + filepath.Join(dir, "sounds.toml"))
+	line(a, "pass take player 2 2 "+r.Lines[0].Name)
+	settle(t, a)
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "the record of take is not kept as it stands: ^Q again quits without it · ^S keeps it") {
+		t.Errorf("quit %v, said %q", a.quit, rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyCtrlS, 0)
+	if press(a, terminal.KeyCtrlQ, 0); !a.quit {
+		t.Errorf("after ^S: %q\n%s", rowOf(a, saidRow), logOf(a))
+	}
+}

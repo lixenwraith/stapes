@@ -376,3 +376,18 @@ func TestADeletionOfWhatWaitsKeepsWhatPlays(t *testing.T) {
 		t.Errorf("two there %v, slot 0 asked for %s, playing %v", a.s.pats.has("two"), patName(a.s.slots[0]), a.s.eng.IsMusicPlaying())
 	}
 }
+
+// TestRStartsAMixThatWaits: r while the mix waits for a pattern heard alone starts it over
+// from bar 1, as one that plays.
+func TestRStartsAMixThatWaits(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "new pattern two", "apply two", "slot 0 one", "music start")
+	waitFor(t, a.s.eng.IsMusicPlaying, "the mix must run")
+	runs(t, a, "play two")
+	if a.s.alone == nil || !a.s.alone.resume {
+		t.Fatal("no mix waits")
+	}
+	onMix(t, a, mixRow{0, -1})
+	press(a, terminal.KeyRune, 'r')
+	waitFor(t, a.s.eng.IsMusicPlaying, "r must start the mix that waited")
+}

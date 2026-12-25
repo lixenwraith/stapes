@@ -81,8 +81,23 @@ func (s *Session) ripStood(name string) bool {
 type madeState struct {
 	wrote  map[string]map[string]bool       // of each entry, every text a verb gave it
 	songs  map[string]map[string]*audio.Rip // of each song, the rip each text was made of
-	voices map[string]map[string]string     // of each rip's voices, how each text of them stands
+	voices map[string]map[string]voicesHeld // of each rip's voices, how each text of them stands
 	passes map[*ripped]int                  // the passes a rip brought back from its record came with
+}
+
+// voicesHeld is how a rip's voices stand, and those its lines are played in, which a song
+// made of it takes: a fit writes them into the rip, and undo gives back no rip
+type voicesHeld struct {
+	how   string
+	lines []*audio.VoiceDef
+}
+
+func (rp *ripped) lineVoices() []*audio.VoiceDef {
+	var out []*audio.VoiceDef
+	for _, l := range ripLines(rp.rip) {
+		out = append(out, *l.voice)
+	}
+	return out
 }
 
 // makeVerbs write entries of a rip, which are then as a verb left them
@@ -139,7 +154,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 		own = f[2]
 	}
 	if m.wrote == nil {
-		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]string{}, map[*ripped]int{}}
+		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]voicesHeld{}, map[*ripped]int{}}
 	}
 	for name, rp := range s.rips {
 		song, voices := "", s.voicesSum(name)
@@ -151,8 +166,17 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			if by, known := m.songs[name][song]; known || song == "" {
 				rp.compress = song != "" && by == rp.rip
 			}
-			if how, known := m.voices[name][voices]; known || voices == "" {
-				rp.voices = how
+			held, known := m.voices[name][voices]
+			if !known && voices == "" { // as heard
+				held.lines = rp.heard
+			}
+			if known || voices == "" {
+				rp.voices = held.how
+				for i, l := range ripLines(rp.rip) {
+					if i < len(held.lines) {
+						*l.voice = held.lines[i]
+					}
+				}
 			}
 		case makeVerbs[verb]:
 			for _, n := range s.ripEntries(name) {
@@ -165,7 +189,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			} else if _, known := m.songs[name][song]; !known {
 				set(m.songs, name, song, nil) // an earlier rip's
 			}
-			set(m.voices, name, voices, rp.voices)
+			set(m.voices, name, voices, voicesHeld{rp.voices, rp.lineVoices()})
 		}
 	}
 }

@@ -2296,3 +2296,32 @@ func TestALoadReadsWhetherTheSongIsThere(t *testing.T) {
 		t.Errorf("^Z: the song there %v, the rip's own %v", a.s.songs.has("take"), rp.compress)
 	}
 }
+
+// TestARipIsNotSaidToBeAsLeftOverAnotherState: a rip brought back over a document from
+// before a correction names the patterns there that the rip its record holds never made.
+func TestARipIsNotSaidToBeAsLeftOverAnotherState(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, before, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "before.toml"), filepath.Join(dir, "take.wav")
+	a := rooted(t, 140, 30, root)
+	was := madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("save pattern " + music)
+	writeFile(t, before, fileText(t, music))
+	bare := playedRip(3, 1)
+	for b := range bare.Bars { // its beat turned off
+		bare.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
+	}
+	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: bare}
+	rp.opts.again = true
+	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
+		t.Fatal(err)
+	}
+	a.noteMade([]string{"rip", wav, "take"}, false)
+	a.exec("save pattern")
+	for doc, want := range map[string]string{music: "take is back as it was left", before: "take is back as it was last kept, which made no take_beat_1"} {
+		b := rooted(t, 140, 30, root)
+		b.exec("load pattern " + doc)
+		b.openRip("take")
+		b.render()
+		shows(t, b, filepath.Base(doc), saidRow, want)
+	}
+}

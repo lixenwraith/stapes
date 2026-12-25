@@ -1570,9 +1570,9 @@ func TestAMergeNamesWhatItTookThePlaceOf(t *testing.T) {
 	writeFile(t, file, "[[pattern]]\nname = \"cc\"\nsteps = 16\n\n[[pattern]]\nname = \"beat\"\nsteps = 32\n")
 	runs(t, a, "new pattern beat", "new pattern mine")
 	line(a, "merge pattern "+file)
-	shows(t, a, "the row", saidRow, "2 pattern(s) loaded · in the place of your beat, which ^Z brings back")
+	shows(t, a, "the row", saidRow, "^Z brings back your beat · 2 pattern(s) loaded")
 	line(a, "merge pattern "+file)
-	if row := rowOf(a, saidRow); strings.Contains(row, "in the place of") {
+	if row := rowOf(a, saidRow); strings.Contains(row, "^Z") {
 		t.Errorf("the same again: %q", row)
 	}
 }

@@ -568,7 +568,7 @@ func (a *tuiApp) execQ(line string) error {
 			a.letGo(rips)
 		}
 		if said, _, _ := a.log.newest(); err == nil && len(over) > 0 {
-			fmt.Fprintf(a.log, "%s · in the place of your %s, which ^Z brings back\n", said, listOf(over, 2))
+			fmt.Fprintf(a.log, "^Z brings back your %s · %s\n", listOf(over, 2), said)
 		}
 	} else {
 		song, slots := a.s.song, a.slots()

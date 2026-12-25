@@ -742,11 +742,16 @@ func (a *tuiApp) openRip(name string) {
 			}
 		} else {
 			delete(a.refused, name)
-			as := "is back as it was left · its earlier passes and corrections are past undo"
-			if !a.setTransport(a.s.rips[name].rip) {
-				as = "is back · the tempo and key stay the session's · its earlier passes and corrections are past undo"
+			rp := a.s.rips[name]
+			as := "is back as it was left"
+			if !a.setTransport(rp.rip) {
+				as = "is back · the tempo and key stay the session's"
 			}
-			fmt.Fprintf(a.log, "%s %s\n", name, as)
+			others := slices.DeleteFunc(a.s.ripWrote(name), func(n string) bool { return !a.s.pats.has(n) || rp.wrote[n] != nil || len(a.made.wrote[n]) > 0 })
+			if len(others) > 0 { // the document is of before the save its record is of
+				as = "is back as it was last kept, which made no " + listOf(others, 2)
+			}
+			fmt.Fprintf(a.log, "%s %s · its earlier passes and corrections are past undo\n", name, as)
 		}
 	}
 	a.showRip(name)

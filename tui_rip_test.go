@@ -37,7 +37,7 @@ func madeUp(t *testing.T, a *tuiApp, name, file string, r *audio.Rip) *ripped {
 	if err := a.s.takeRip(file, name, rp, rp.opts.patternBars(), false); err != nil {
 		t.Fatal(err)
 	}
-	a.noteMade("rip")
+	a.noteMade([]string{"rip", file, name}, false)
 	return rp
 }
 
@@ -140,7 +140,7 @@ func TestWhatAHandEditedIsAskedAboutTheNextDay(t *testing.T) {
 	press(a, terminal.KeyRune, 'c')
 	settle(t, a)
 	runs(t, a, "new voice take_melody_voice", "save sound "+a.s.files.soundsTarget)
-	a.noteMade("fit") // as a fit leaves it
+	a.noteMade([]string{"fit", "take"}, false) // as a fit leaves it
 	song := a.songPatterns("take")[0]
 	asks := func(b *tuiApp, day string) {
 		for _, c := range []struct {
@@ -1034,5 +1034,41 @@ func TestARipTakenBackPlaysAtItsTempoAgain(t *testing.T) {
 	a.exec("bpm 99")
 	if press(a, terminal.KeyCtrlY, 0); a.s.bpm != 99 {
 		t.Errorf("^Y went over a tempo set by hand: %d", a.s.bpm)
+	}
+}
+
+// TestAHandsEditStaysAHandsThroughOtherVerbs: a pattern, a song's pattern and a voice of a
+// rip edited by hand are asked about still after another rip's verb, a script and a verb
+// of its own that failed, none of which wrote them.
+func TestAHandsEditStaysAHandsThroughOtherVerbs(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := t.TempDir()
+	madeUp(t, a, "one", filepath.Join(dir, "one.wav"), playedRip(3, 1))
+	a.exec("compress one")
+	settle(t, a)
+	runs(t, a, "new voice one_melody_voice")
+	a.sums = nil
+	a.noteMade([]string{"fit", "one"}, false)
+	runs(t, a, "set one_melody_1.desc mine", "set one_melody_a.desc mine", "set one_melody_voice.level 0.3")
+	edited := func() string { return strings.Join(slices.Sorted(slices.Values(a.byHand(a.s.ripEntries("one")))), " ") }
+	want := "one_melody_1 one_melody_a one_melody_voice"
+	if got := edited(); got != want {
+		t.Fatalf("edited by hand: %q, want %q", got, want)
+	}
+	a.sums = a.s.ripSums()
+	madeUp(t, a, "two", filepath.Join(dir, "two.wav"), playedRip(3))
+	script := filepath.Join(dir, "t.slab")
+	os.WriteFile(script, []byte("bpm 100\n"), 0o644)
+	for _, line := range []string{"compress two", "run " + script, "rip " + filepath.Join(dir, "none.wav") + " one again"} {
+		a.exec(line)
+		settle(t, a)
+		if got := edited(); got != want {
+			t.Errorf("after %s: %q, want %q", line, got, want)
+		}
+	}
+	a.exec("compress one")
+	settle(t, a)
+	if got := edited(); got != "one_melody_1 one_melody_voice" {
+		t.Errorf("after its own compress: %q", got)
 	}
 }

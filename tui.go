@@ -186,7 +186,8 @@ type tuiApp struct {
 	// wasNamed is each pattern renamed by its other name, for a rename undone, and
 	// recordOf the recording each rip's one record names, read once
 	wasNamed, recordOf map[string]string
-	wasUnsaved         [2]bool // each document, by its kind, as the line in hand found it
+	wasUnsaved         [2]bool           // each document, by its kind, as the line in hand found it
+	sums               map[string]string // of the rips' entries, as the verb in hand found them
 	// fresh is the entry n made, new to the editor or the fields that have it until
 	// that closes
 	fresh string
@@ -419,6 +420,9 @@ func (a *tuiApp) execQ(line string) error {
 		return err
 	}
 	a.wasUnsaved = [2]bool{kindPattern: a.s.patsModified(), kindSound: a.s.soundsModified()}
+	if len(f) > 0 && makeVerbs[f[0]] {
+		a.sums = a.s.ripSums()
+	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
@@ -497,7 +501,7 @@ func (a *tuiApp) execQ(line string) error {
 		put()
 	}
 	if len(f) > 0 {
-		a.settled(f)
+		a.settled(f, err)
 		if f[0] == "undo" || f[0] == "redo" {
 			a.followRips(rips)
 		}
@@ -564,7 +568,7 @@ func (s *Session) asItIs(f []string) (put func()) {
 // settled brings what the screen goes by into step with the session after a line:
 // what undo or redo gave back and the registry holds otherwise marked unapplied, how
 // the documents' files stand, and whether each holds its document
-func (a *tuiApp) settled(f []string) {
+func (a *tuiApp) settled(f []string, err error) {
 	switch {
 	case f[0] == "undo" || f[0] == "redo" || f[0] == "builtin":
 		a.s.markUnapplied()
@@ -587,7 +591,7 @@ func (a *tuiApp) settled(f []string) {
 		a.scriptRips(f[1])
 	}
 	if f[0] == "undo" || f[0] == "redo" || makeVerbs[f[0]] {
-		a.noteMade(f[0])
+		a.noteMade(f, err != nil)
 		a.rv.lanesOf = nil // laid out again: a pass may leave the rip as it was and settle a doubt
 	}
 	switch {
@@ -1513,6 +1517,8 @@ func (a *tuiApp) busyKey(ev terminal.Event) {
 		a.s.askStop()
 	case a.stopAsk && esc:
 		a.stopAsk = false
+	case a.mode == modeCommand && esc: // the log, a level over the screen
+		a.mode = modeNormal
 	case a.mode != modeCommand && a.liveKey(ev):
 	case esc && canStop(a.busyArgs) && !a.stopSent:
 		a.stopAsk = true
@@ -1616,7 +1622,7 @@ func (a *tuiApp) finishBusy(err error) {
 		fmt.Fprintf(a.log, "%s ended before the stop reached it: what it made stands\n", f[0])
 	}
 	a.tapGiven = nil
-	a.settled(f)
+	a.settled(f, err)
 	a.refit(a.busyOn)
 	if gone := slices.ContainsFunc(a.busyNames, func(n string) bool { return !a.s.has(n) }); gone && f[0] == "run" && a.wasUnsaved != [2]bool{} && len(a.unsaved()) == 0 {
 		said, _, _ := a.log.newest()

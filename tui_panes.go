@@ -1256,20 +1256,16 @@ func (a *tuiApp) renderBusyFoot(r tui.Region) {
 // busyBar is the keys that work while a verb runs, and the way out
 func (a *tuiApp) busyBar(verb string) (keys, exits []keyHelp) {
 	log := keyHelp{":", "the log"}
-	if a.mode == modeCommand {
-		log.what = "the screen"
-	}
 	quit := []keyHelp{{"^Q", "quit"}}
 	switch {
 	case a.stopAsk:
 		return []keyHelp{{"enter", "stop " + verb}}, append([]keyHelp{{"esc", "let it run"}}, quit...)
+	case a.mode == modeCommand:
+		return []keyHelp{{"PgUp PgDn", "scroll"}}, append([]keyHelp{{"esc", "the screen"}}, quit...)
 	case a.stopSent || !canStop(a.busyArgs):
 		return []keyHelp{log}, quit
 	}
 	stop := keyHelp{"esc", "stop " + verb}
-	if a.mode == modeCommand {
-		return []keyHelp{stop, log, {"PgUp PgDn", "scroll"}}, quit
-	}
 	if ls := a.liveShown(); ls != nil && ls.rp != nil && a.ripOpen {
 		depth := keyHelp{"t", "here"}
 		if a.rv.here {

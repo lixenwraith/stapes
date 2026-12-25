@@ -115,10 +115,29 @@ func (a *tuiApp) scriptRips(script string) {
 	}
 }
 
-// noteMade keeps what the documents hold of each rip after a verb as made, or after
-// undo or redo reads back from it how the rip's song and voices stand
-func (a *tuiApp) noteMade(verb string) {
-	m, s := &a.made, a.s
+// ripSums is the checksum of each entry of the session's rips
+func (s *Session) ripSums() map[string]string {
+	sums := map[string]string{}
+	for name := range s.rips {
+		for _, n := range s.ripEntries(name) {
+			sums[n] = s.entrySum(n)
+		}
+	}
+	return sums
+}
+
+// noteMade keeps what a verb wrote of the rips' entries: those it changed, which failed
+// or not it left so, and all of its own where it writes them whole. After undo or redo
+// it reads back how each rip's song and voices stand.
+func (a *tuiApp) noteMade(f []string, failed bool) {
+	m, s, verb, own := &a.made, a.s, f[0], ""
+	switch {
+	case failed || len(f) < 2:
+	case verb == "pass" || verb == "compress":
+		own = f[1]
+	case (verb == "rip" || verb == "live") && len(f) > 2:
+		own = f[2]
+	}
 	if m.wrote == nil {
 		*m = madeState{map[string]map[string]bool{}, map[string]map[string]*audio.Rip{}, map[string]map[string]string{}, map[*ripped]int{}}
 	}
@@ -137,8 +156,8 @@ func (a *tuiApp) noteMade(verb string) {
 			}
 		case makeVerbs[verb]:
 			for _, n := range s.ripEntries(name) {
-				if writes(verb, name, n) {
-					set(m.wrote, n, s.entrySum(n), true)
+				if now := s.entrySum(n); writes(verb, name, n) && (name == own || now != a.sums[n]) {
+					set(m.wrote, n, now, true)
 				}
 			}
 			if rp.compress {

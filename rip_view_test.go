@@ -716,21 +716,23 @@ func TestAStopThatCameTooLateSaysWhatItMadeStands(t *testing.T) {
 }
 
 // TestColonShowsTheLogWhileAVerbRuns: : over a running verb shows the log over
-// the body, its lines as they come, and : again takes it away, the frame the
-// verb found back under it.
+// the body, its lines as they come, and : again or Esc, which stops nothing then,
+// takes it away, the frame the verb found back under it.
 func TestColonShowsTheLogWhileAVerbRuns(t *testing.T) {
 	release := holdVerb(t)
 	a := newApp(t, 100, 30)
 	a.exec("hold")
-	press(a, terminal.KeyRune, ':')
-	fmt.Fprintln(a.log, "hold: a line as it goes")
-	press(a, terminal.KeyNone, 0)
-	if scr := screenOf(a); a.mode != modeCommand || strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, "hold: a line as it goes") || !strings.Contains(scr, ": the screen") {
-		t.Errorf(": while hold runs:\n%s", scr)
-	}
-	press(a, terminal.KeyRune, ':')
-	if scr := screenOf(a); a.mode != modeNormal || !strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, ": the log") {
-		t.Errorf(": again:\n%s", scr)
+	for _, away := range []terminal.Event{{Key: terminal.KeyRune, Rune: ':'}, {Key: terminal.KeyEscape}} {
+		press(a, terminal.KeyRune, ':')
+		fmt.Fprintln(a.log, "hold: a line as it goes")
+		press(a, terminal.KeyNone, 0)
+		if scr := screenOf(a); a.mode != modeCommand || strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, "hold: a line as it goes") || !strings.Contains(scr, "esc the screen") {
+			t.Errorf(": while hold runs:\n%s", scr)
+		}
+		press(a, away.Key, away.Rune)
+		if scr := screenOf(a); a.mode != modeNormal || a.stopAsk || !strings.Contains(scr, "the mix · stopped") || !strings.Contains(scr, ": the log") {
+			t.Errorf("%v over it:\n%s", away, scr)
+		}
 	}
 	release <- struct{}{}
 	settle(t, a)

@@ -356,7 +356,7 @@ var (
 		{"tab", "the other place: Synth, where patterns, sounds and voices are written and mixed, and Rip, where a recording becomes patterns"},
 		{"esc", "back a level; while a verb runs, asks to stop it where it can stop, and enter stops it at its next step"},
 		{"< >", "tempo down, up by 5 bpm; :bpm 96 sets one"},
-		{":", "the command line, the log over it; it stays open, line after line, until esc, and PgUp PgDn move the log; help lists the commands; while a verb runs, the log alone, until : again"},
+		{":", "the command line, the log over it; it stays open, line after line, until esc, and PgUp PgDn move the log; help lists the commands; while a verb runs, the log alone, until : or esc"},
 		{"^O", "the files, Synth's last list: load or merge a document, merge a MIDI file, rip a recording or a score, run a script, save a document into a directory"},
 		{"? / ^Q", "these keys, ↑ ↓ PgUp PgDn moving through them / quit, as ^C does"},
 		{"^S", "save what is unsaved, the patterns and the sounds; the tempo and what the slots play are not kept, and a script run brings them back"},

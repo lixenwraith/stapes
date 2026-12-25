@@ -515,6 +515,16 @@ func (a *tuiApp) oddFile(f []string) string {
 	return ""
 }
 
+// sameFile is whether two paths, written in any way, are of one file
+func (a *tuiApp) sameFile(x, y string) bool {
+	if x == "" || y == "" || x == y {
+		return x != "" && x == y
+	}
+	at, err := os.Stat(a.s.path(x))
+	of, err2 := os.Stat(a.s.path(y))
+	return err == nil && err2 == nil && os.SameFile(at, of)
+}
+
 // overRecording is the recording or the score that is there under the name a save or a
 // write is given for its document, "" for none; a pattern's notes may go into a .mid no
 // rip was read from
@@ -981,10 +991,10 @@ func (a *tuiApp) promptSavePath(label, dir, path, own string, ends []string, sav
 		case a.s.rippedFrom(file) != "":
 			fmt.Fprintf(a.log, "error: %s is what %s was ripped from: name it otherwise\n", filepath.Base(file), a.s.rippedFrom(file))
 			again(typed)
-		case file != own && (file == a.s.pats.src || file == a.s.sounds.src): // one entry of it would be all it held
+		case !a.sameFile(file, own) && (a.sameFile(file, a.s.pats.src) || a.sameFile(file, a.s.sounds.src)): // one entry of it would be all it held
 			fmt.Fprintf(a.log, "error: %s is a document's own file, which ^S saves whole: name another\n", filepath.Base(file))
 			again(typed)
-		case file == own:
+		case a.sameFile(file, own):
 			save(file)
 		default:
 			a.overFile(file, func() { save(file) }, func() { again(typed) })

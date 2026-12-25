@@ -859,7 +859,7 @@ func TestWOverTheDocumentsOwnFileIsRefused(t *testing.T) {
 	own, score := filepath.Join(dir, musicFile), filepath.Join(dir, "tune.mid")
 	runs(t, a, "builtin pattern", "save pattern "+own, "write bass_rolling "+score, "rip "+score+" tune")
 	a.cursorTo("bass_rolling")
-	for file, says := range map[string]string{own: "is a document's own file, which ^S saves whole", score: "tune.mid is what tune was ripped from"} {
+	for file, says := range map[string]string{own: "is a document's own file, which ^S saves whole", filepath.Dir(own) + "/./" + musicFile: "is a document's own file", score: "tune.mid is what tune was ripped from"} {
 		was := fileText(t, file)
 		press(a, terminal.KeyRune, 'w')
 		answer(a, file)
@@ -1057,7 +1057,7 @@ func TestALoadSaysWhatItLeftOut(t *testing.T) {
 		t.Errorf("sounds %v", a.s.sounds.order)
 	}
 	b := newApp(t, 120, 30)
-	runs(t, b, "load sound "+file)
+	runs(t, b, "load sound "+file, "apply all")
 	b.seed()
 	b.render()
 	shows(t, b, "the start over it", saidRow, `error: s.toml holds what did not load: sound "gong"`)

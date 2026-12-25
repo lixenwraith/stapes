@@ -337,7 +337,8 @@ var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": 
 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
-var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true}
+var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true,
+	"render": true, "song": true, "notes": true, "hear": true, "compress": true, "fits": true}
 
 // ripPlace is where the keys were as a rip started
 type ripPlace struct {

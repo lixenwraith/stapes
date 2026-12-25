@@ -815,6 +815,210 @@ func TestAStoppedFitLeavesTheVoicesAsTheyWere(t *testing.T) {
 	}
 }
 
+// stallEar hears as its front end does once let: each hearing says it began and
+// waits, as a long recording's would, until let is closed
+type stallEar struct {
+	audio.RipLiveFrontEnd
+	began chan struct{}
+	let   chan struct{}
+}
+
+func (e stallEar) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
+	e.began <- struct{}{}
+	<-e.let
+	return e.RipLiveFrontEnd.Hear(x, rate, p)
+}
+
+// stall puts a stallEar in the session's ear, the hearings begun on the channel
+func stall(t *testing.T, s *Session) <-chan struct{} {
+	e := stallEar{s.harness, make(chan struct{}, 8), make(chan struct{})}
+	s.harness = e
+	t.Cleanup(func() { close(e.let) })
+	return e.began
+}
+
+// stopAt runs line behind the screen and stops it, by Esc and Enter, once its
+// hearing of number n has begun
+func stopAt(t *testing.T, a *tuiApp, began <-chan struct{}, n int, line string) {
+	t.Helper()
+	a.exec(line)
+	for range n {
+		<-began
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEnter, 0)
+	settle(t, a)
+}
+
+// shortTake writes a recording of two bars, near the shortest a rip takes
+func shortTake(t *testing.T, s *Session, file string) {
+	t.Helper()
+	loops, err := s.corpus(tuneOptions{loops: 1, bars: 2, seed: 1, tempos: []int{110}, steady: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeWAV(t, file, loops[0].audio)
+}
+
+// TestAStoppedCompressKeepsTheSongOrNothing: a compress stopped before it wrote
+// its song leaves the documents as they were, and one stopped as the song is
+// scored leaves the song standing, the rip's own, and says it is not scored.
+func TestAStoppedCompressKeepsTheSongOrNothing(t *testing.T) {
+	wav := filepath.Join(t.TempDir(), "take.wav")
+	a := newApp(t, 100, 30)
+	shortTake(t, a.s, wav)
+	ripIn(t, a, wav, "take")
+	was := slices.Clone(a.s.pats.order)
+	a.s.armStop()
+	a.s.askStop()
+	err := Execute(a.s, "compress take")
+	a.s.dropStop()
+	if !errors.Is(err, errStopped) || err.Error() != "compress stopped: the patterns and the song stay as they were" || !slices.Equal(a.s.pats.order, was) || a.s.songs.has("take") {
+		t.Errorf("a compress stopped before its song: %v, a song %v, patterns %v for %v", err, a.s.songs.has("take"), a.s.pats.order, was)
+	}
+	stopAt(t, a, stall(t, a.s), 1, "compress take")
+	if log := logOf(a); !strings.HasSuffix(log, "compress stopped: the song take stands, not scored against the recording") || !a.s.songs.has("take") || !a.s.rips["take"].compress || a.s.ripFrom("take") != wav {
+		t.Errorf("a compress stopped as it is scored: a song %v of %q, the rip's own %v:\n%s", a.s.songs.has("take"), a.s.ripFrom("take"), a.s.rips["take"].compress, log)
+	}
+}
+
+// TestAStoppedRenderWritesNothing: a verb that renders or lists, stopped, writes
+// no file and lists nothing, and says so.
+func TestAStoppedRenderWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	wav, mid, notes := filepath.Join(dir, "take.wav"), filepath.Join(dir, "tune.mid"), filepath.Join(dir, "nsynth")
+	a := newApp(t, 100, 30)
+	shortTake(t, a.s, wav)
+	ripIn(t, a, wav, "take")
+	scoreFile(t, mid)
+	if err := os.Mkdir(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range sampledPlayers {
+		if err := writeNSynth(notes, name, 0.5, 24, 108, 12); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, line := range []string{"merge " + mid + " tune", "slot 0 beat_basic"} {
+		if err := Execute(a.s, line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(dir, "out.wav")
+	for _, c := range []struct{ line, says string }{
+		{"render " + out, "render stopped: nothing written"},
+		{"song tune " + out, "song stopped: nothing written"},
+		{"notes take " + out + " sampled " + notes, "notes stopped: nothing written"},
+		{"notes take", "notes stopped: none listed"},
+		{"hear take notes sampled " + notes, "hear stopped: none of the notes played, and what sounds plays on"},
+	} {
+		n := len(a.log.Lines())
+		a.s.armStop()
+		a.s.askStop()
+		err := Execute(a.s, c.line)
+		a.s.dropStop()
+		if err == nil || !errors.Is(err, errStopped) || err.Error() != c.says {
+			t.Errorf("%s stopped: %v, want %q", c.line, err, c.says)
+		}
+		if _, err := os.Stat(out); err == nil || len(a.log.Lines()) != n {
+			t.Errorf("%s stopped left a file %v and said:\n%s", c.line, err == nil, strings.Join(a.log.Lines()[n:], "\n"))
+			os.Remove(out)
+		}
+		if verb := strings.Fields(c.line)[0]; !stopVerbs[verb] {
+			t.Errorf("esc over %s asks nothing", verb)
+		}
+	}
+}
+
+// TestStoppedFitsKeepTheLoopsDone: fits stopped in a loop writes no row of it,
+// says how many loops' rows stand, and the same line goes on after them.
+func TestStoppedFitsKeepTheLoopsDone(t *testing.T) {
+	dir := t.TempDir()
+	corpus, rows := filepath.Join(dir, "corpus"), filepath.Join(dir, "rows")
+	a := newApp(t, 100, 30)
+	if err := Execute(a.s, "corpus "+corpus+" 2 2"); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := fileSum(filepath.Join(corpus, "loop_000.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(rows, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(rows, sum[:16]+".json"), "[]") // the first loop done
+	stopAt(t, a, stall(t, a.s), 1, "fits "+rows+" from "+corpus)
+	files, _ := filepath.Glob(filepath.Join(rows, "*"))
+	if log := logOf(a); !strings.HasSuffix(log, "fits stopped: the rows of 1 loop stand in "+rows+", and the same line goes on after them") || len(files) != 2 {
+		t.Errorf("fits stopped in its second loop left %d files:\n%s", len(files), log)
+	}
+}
+
+// TestAVerbUnderAStopNobodyAsksWritesTheSameBytes: a screen arms a stop over
+// every long verb; asked by nobody, the verb says and writes what it does in a
+// script, byte for byte.
+func TestAVerbUnderAStopNobodyAsksWritesTheSameBytes(t *testing.T) {
+	dir := t.TempDir()
+	notes := filepath.Join(dir, "nsynth")
+	if err := os.Mkdir(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range sampledPlayers {
+		if err := writeNSynth(notes, name, 0.5, 24, 108, 12); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(at string, armed bool) map[string]string {
+		var out bytes.Buffer
+		s := newTestSession(t, &out)
+		defer teardown(t, s)
+		here := filepath.Join(dir, at)
+		if err := os.Mkdir(here, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		shortTake(t, s, filepath.Join(here, "take.wav"))
+		slab := filepath.Join(here, "all.slab")
+		writeFile(t, slab, `rip take.wav take
+notes take
+notes take heard.wav sampled ../nsynth
+compress take
+song take song.wav
+song take bass.wav bass
+song take score
+slot 0 take_beat_1
+render slots.wav 1
+save pattern take.toml
+save sound sounds.toml
+`)
+		if armed {
+			s.armStop()
+			defer s.dropStop()
+		}
+		if err := RunScriptFile(s, slab); err != nil {
+			t.Fatalf("%v\n%s", err, out.String())
+		}
+		got := map[string]string{"said": strings.ReplaceAll(out.String(), here, "")}
+		files, _ := filepath.Glob(filepath.Join(here, "*"))
+		for _, f := range files {
+			data, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got[filepath.Base(f)] = strings.ReplaceAll(string(data), here, "")
+		}
+		return got
+	}
+	plain, armed := run("plain", false), run("armed", true)
+	if len(plain) != 9 || len(armed) != len(plain) {
+		t.Fatalf("the script wrote %d and %d files", len(plain), len(armed))
+	}
+	for name, want := range plain {
+		if armed[name] != want {
+			t.Errorf("%s differs under a stop nobody asks: %d bytes for %d", name, len(armed[name]), len(want))
+		}
+	}
+}
+
 // TestQuitAsksOnceOverARunningVerbOrUnsavedWork: ^Q over a long verb running,
 // over a rip's patterns unsaved, or both, says what it would cut short or lose,
 // and a second ^Q quits; a verb that ends between them has ^Q ask again.

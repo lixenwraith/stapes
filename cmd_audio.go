@@ -818,9 +818,12 @@ func (s *Session) hearNotes(name string, rp *ripped, from float64, dir string) e
 		return err
 	}
 	to := min(from+hearSpan, rp.seconds())
-	buf, _, err := set.sampledSpan(rp.rip, from, to, to-from)
+	buf, err := apart(s, func() ([]float64, error) {
+		x, _, err := set.sampledSpan(rp.rip, from, to, to-from)
+		return x, err
+	})
 	if err != nil {
-		return err
+		return stoppedAs("hear", err, "none of the notes played, and what sounds plays on")
 	}
 	s.stopHearing()
 	if !s.eng.PlayBuffer(buf, 1) {

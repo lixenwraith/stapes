@@ -1050,9 +1050,10 @@ func cmdRender(s *Session, a []string) error {
 	if s.slots == [audio.MusicSlots]audio.PatternID{} {
 		return fmt.Errorf("every slot is silent; slot a pattern first")
 	}
-	buf, err := s.eng.RenderMusic(s.slots, s.bpm, s.meter, bars, s.root, s.scale, s.prog, 1)
+	slots, bpm, meter, root, scale, prog := s.slots, s.bpm, s.meter, s.root, s.scale, s.prog
+	buf, err := apart(s, func() ([]float64, error) { return s.eng.RenderMusic(slots, bpm, meter, bars, root, scale, prog, 1) })
 	if err != nil {
-		return err
+		return stoppedAs("render", err, "nothing written")
 	}
 	f, err := os.Create(s.path(a[0]))
 	if err != nil {

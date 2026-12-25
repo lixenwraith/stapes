@@ -1362,7 +1362,7 @@ func (a *tuiApp) editLine() string {
 		}
 		rec := "enter records a take into " + d.Name
 		if slot := a.homeSlot(d.Name); !a.inMix(d.Name) { // where it is to play for the take
-			rec += fmt.Sprintf(", and plays it in slot %d", slot)
+			rec += fmt.Sprintf(", for which it plays in slot %d", slot)
 			if held := a.s.slots[slot]; held != audio.PatternSilence {
 				rec += " in place of " + patName(held)
 			}

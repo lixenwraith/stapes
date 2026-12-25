@@ -2,6 +2,7 @@ package stapes
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -580,5 +581,69 @@ func TestASongPlaysOnUnderALongVerb(t *testing.T) {
 	settle(t, a)
 	if a.s.slots[0] != two {
 		t.Errorf("the session holds slot 0 on %q", patName(a.s.slots[0]))
+	}
+}
+
+// TestTheKeyboardStandsUnderTheGrid: the keyboard under the grid where both fit, whole
+// at any height, with no cursor in the grid while the letters are notes, and alone
+// where the ruler and two tracks have no room over it.
+func TestTheKeyboardStandsUnderTheGrid(t *testing.T) {
+	a := inGrid(t, minW, minH, "new pattern p", "set p.steps 32", "add p.track", "set p.track.1.instr snare", "add p.track", "set p.track.2.instr bass")
+	press(a, terminal.KeyRune, 'i')
+	for h := minH; h <= 50; h++ {
+		for _, w := range []int{minW, 80, 200} {
+			a.w, a.h = w, h
+			a.render()
+			scr := screenOf(a)
+			lines := strings.Split(scr, "\n")
+			at := func(text string) int {
+				return slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, text) })
+			}
+			first, second, voices, take := at("0 kick"), at("1 snare"), at("›piano"), at("take │")
+			caps := slices.IndexFunc(lines, regexp.MustCompile(`│ *z *│ *x *│`).MatchString)
+			if voices < 0 || caps < voices+5 || take < caps+2 || take >= h-footH {
+				t.Fatalf("%dx%d: the keyboard is cut: its voices on row %d, keys on %d, take on %d:\n%s", w, h, voices, caps, take, scr)
+			}
+			if over := h > minH; first >= 0 != over || over && (second <= first || second >= voices) {
+				t.Fatalf("%dx%d: the grid's tracks on rows %d and %d, the keyboard from %d:\n%s", w, h, first, second, voices, scr)
+			}
+			if n := strings.Count(scr, "›"); n != 1 {
+				t.Fatalf("%dx%d: %d marks for the one mode:\n%s", w, h, n, scr)
+			}
+		}
+	}
+}
+
+// TestATakeGivesTheSlotBack: a take recorded into a pattern the mix does not play has
+// its slot lent for as long as it is recorded, and what the slot held comes back, the
+// mix stopped where the take started it: no key of a pattern puts it in the mix.
+func TestATakeGivesTheSlotBack(t *testing.T) {
+	for _, playing := range []bool{true, false} {
+		a := inGrid(t, 100, 30, "new pattern was", "set was.role rhythm", "apply was", "slot 0 was",
+			"new pattern p", "set p.role rhythm", "apply p")
+		e := a.s.eng
+		if playing {
+			runs(t, a, "music start")
+		}
+		waitFor(t, func() bool { return e.IsMusicPlaying() == playing }, "the mix")
+		press(a, terminal.KeyRune, 'i')
+		shows(t, a, "at the keyboard", lineRow, "enter records a take into p, for which it plays in slot 0 in place of was")
+		press(a, terminal.KeyEnter, 0)
+		if a.slotOf("p") != 0 || !a.keys.rec {
+			t.Fatalf("a take over p, slot %d:\n%s", a.slotOf("p"), logOf(a))
+		}
+		waitFor(t, e.IsMusicPlaying, "a take is recorded against the mix")
+		press(a, terminal.KeyRune, 'z')
+		press(a, terminal.KeyEscape, 0)
+		if d, _ := a.s.pats.get("p"); len(d.Track) != 2 || a.keys.rec {
+			t.Fatalf("esc wrote %d tracks:\n%s", len(d.Track), logOf(a))
+		}
+		if a.slotOf("was") != 0 || a.slotOf("p") >= 0 || a.focus != focusGrid || !strings.Contains(rowOf(a, saidRow), "p is out of the mix again") {
+			t.Errorf("after the take slot 0 holds %s, the last word %q", patName(a.s.slots[0]), rowOf(a, saidRow))
+		}
+		time.Sleep(60 * time.Millisecond) // the engine takes a stop a buffer later
+		if e.IsMusicPlaying() != playing {
+			t.Errorf("the mix played %v before the take and %v after it", playing, e.IsMusicPlaying())
+		}
 	}
 }

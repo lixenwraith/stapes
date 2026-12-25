@@ -321,7 +321,7 @@ var (
 		{"slot", "one place in the mix, 0 to 3, named for the part it plays: rhythm, melody, fill, bass"},
 	}}
 	helpKeys = helpSection{"keyboard", []keyHelp{
-		{"enter", "record a take over the pattern's length, the pattern playing in its slot; again writes it in, a track a voice"},
+		{"enter", "record a take over the pattern's length, the pattern playing in its slot, lent for the take to one the mix does not play; again writes it in, a track a voice"},
 		{"z s x … m", "play the first octave from C, q 2 w … u the second; a note starts the mix where it stands stopped, as it sounds through it"},
 		{"i 9 o 0 p", "the third's C to E; , l . ; / the second's again"},
 		{"• ●", "a note of the key, its root"},
@@ -336,7 +336,7 @@ var (
 		{"enter", "place a note or a hit at the cursor, or remove what starts there, a chord whole; the line above the keys says which"},
 		{"← →", "step; H L a beat, PgUp PgDn a bar, Home End the ends; ← on the first step goes to the track's name, → back"},
 		{"↑ ↓", "track; in the roll, pitch (PgUp PgDn an octave)"},
-		{"i", "the keyboard, where the letters are notes and enter records a take; esc puts it away"},
+		{"i", "the keyboard, under the grid where both fit: the letters are notes and enter records a take; esc puts it away"},
 		{"del", "remove the note or the hit at the cursor, one held through it too. On the track's name, or a step with none, delete the track, and in a pattern with no track the pattern, out of its slot too, each on the second press; Backspace does the same"},
 		{"E4 C# c", "a note's name: whole, without its octave, or a sharp as its letter small, as its room allows; a track that follows the chord shows degrees"},
 		{"E4+ * ~ ×", "a chord, its lowest note named; a note with no room for its name; a track that follows the chord; one that is silent, muted or another soloed"},

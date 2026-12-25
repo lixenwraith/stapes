@@ -61,6 +61,15 @@ type keysState struct {
 	lit   map[int]int // MIDI note -> ticks it stays lit
 	rec   bool
 	take  []takeNote
+	lent  *lentSlot // for the take, nil for a pattern the mix plays anyway
+}
+
+// lentSlot is a slot a pattern out of the mix plays in while a take is recorded
+// into it: what it held, and whether the mix was playing
+type lentSlot struct {
+	slot int
+	held string
+	ran  bool
 }
 
 // takeNote is one note of a take, at its step in the take
@@ -262,6 +271,7 @@ func takeVoices(take []takeNote) []audio.InstrumentType {
 func (a *tuiApp) finishRecording() {
 	k := &a.keys
 	k.rec = false
+	defer a.giveBack()
 	d := a.edPat()
 	if d != nil {
 		n := len(k.take)
@@ -289,6 +299,27 @@ func (a *tuiApp) finishRecording() {
 		a.exec("apply " + d.Name)
 	}
 	k.take = k.take[:0]
+}
+
+// giveBack gives the slot lent to the pattern in hand for a take back to what it
+// held, the mix stopped where the take started it: no key of a pattern puts it in the
+// mix or another out. One a line has moved since is left as the line put it.
+func (a *tuiApp) giveBack() {
+	l := a.keys.lent
+	a.keys.lent = nil
+	if l == nil || a.ed == nil || a.s.slots[l.slot] != audio.PatternSilence && a.slotOf(a.ed.name) != l.slot {
+		return
+	}
+	at := ""
+	if l.ran {
+		at = " 250 q"
+	} else {
+		a.exec("music stop")
+	}
+	if l.held == a.ed.name || a.exec(fmt.Sprintf("slot %d %s%s", l.slot, l.held, at)) != nil {
+		a.exec(fmt.Sprintf("slot %d -%s", l.slot, at)) // what it held is gone since
+	}
+	fmt.Fprintf(a.log, "%s is out of the mix again, slot %d as it was · space hears it alone\n", a.ed.name, l.slot)
 }
 
 // cmpInts orders by pairs of ints in turn, (x0, y0) first
@@ -353,13 +384,14 @@ const takeLabel = "take "
 // the key, the range and the length
 const keysSetH = 2
 
-// keysViewH is the height the keyboard wants at width w: its settings and a gap,
-// the keys with their names, a gap and the take
-func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) int {
+// keysViewH is the least height the keyboard is whole in at width w, and the height it
+// wants: its settings and a gap, the keys with their names, a gap and the take
+func (a *tuiApp) keysViewH(w int, d *audio.PatternDef) (least, most int) {
+	_, short := keysLayout(w, 0)
 	_, kh := keysLayout(w, w)
 	bar := d.Signature().Steps()
 	_, _, rows := takeLayout(w, barsOf(d.Steps, bar), bar)
-	return keysSetH + 1 + kh + 1 + 1 + rows
+	return keysSetH + short + 1 + rows, keysSetH + 1 + kh + 1 + 1 + rows
 }
 
 // renderKeys draws the keyboard: the voice and velocity, the key, the range and

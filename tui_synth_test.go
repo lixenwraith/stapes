@@ -1186,3 +1186,22 @@ func TestAnUndoInRipLeavesNoOtherEntrysFields(t *testing.T) {
 		t.Errorf("copy there %v, the keys in %d on %s", a.s.pats.has("copy"), a.focus, a.selName())
 	}
 }
+
+// TestAPatternWithNoNoteSaysSo: Space on a pattern that holds none plays nothing and says
+// why, of the generated melody that the sequencer writes it.
+func TestAPatternWithNoNoteSaysSo(t *testing.T) {
+	a := newApp(t, 120, 30)
+	runs(t, a, "builtin pattern", "new pattern mine", "del mine.track.0.event.0")
+	for name, says := range map[string]string{"mine": "mine holds no note yet: nothing to hear", "melody_gen": "the sequencer writes them as it plays in slot 1"} {
+		d, _ := a.s.pats.get(name)
+		for i := range d.Track {
+			d.Track[i].Event = nil
+		}
+		a.cursorTo(name)
+		press(a, terminal.KeyRune, ' ')
+		shows(t, a, name, saidRow, says)
+		if a.s.alone != nil {
+			t.Errorf("%s is said to play", name)
+		}
+	}
+}

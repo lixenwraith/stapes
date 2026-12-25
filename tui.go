@@ -1967,7 +1967,18 @@ func (a *tuiApp) hearAlone(n string) {
 		}
 		return
 	}
-	if d, ok := a.s.pats.get(n); ok && len(d.Track) > 0 && !a.s.sounds.has(n) && !a.s.voices.has(n) && !slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool {
+	d, ok := a.s.pats.get(n)
+	pattern := ok && !a.s.sounds.has(n) && !a.s.voices.has(n)
+	switch noted := func(t audio.TrackDef) bool { return len(t.Event) > 0 }; {
+	case !pattern || slices.ContainsFunc(d.Track, noted):
+	case audio.PatternIDByName(n) == audio.PatternMelodyGen:
+		fmt.Fprintf(a.log, "%s holds no note of its own: the sequencer writes them as it plays in slot %d\n", n, keysSlot)
+		return
+	default:
+		fmt.Fprintf(a.log, "%s holds no note yet: nothing to hear\n", n)
+		return
+	}
+	if pattern && len(d.Track) > 0 && !slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool {
 		_, known := audio.InstrumentByName(t.Instr)
 		return known || a.s.voices.has(t.Instr)
 	}) {

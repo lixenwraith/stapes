@@ -179,6 +179,9 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 	if loadsScript(f) {
 		verb = "run"
 	}
+	if verb == "run" && len(f) < 2 { // refused
+		return
+	}
 	switch {
 	case failed || len(f) < 2:
 	case verb == "pass" || verb == "compress":

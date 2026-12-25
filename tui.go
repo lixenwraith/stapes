@@ -725,9 +725,9 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.rv.lanesOf = nil // laid out again: a pass may leave the rip as it was and settle a doubt
 	}
 	switch {
-	case f[0] == "reopen" && len(f) == 2 && a.s.rips[f[1]] != nil:
+	case f[0] == "reopen" && err == nil && len(f) == 2:
 		a.noteReopened(f[1])
-	case f[0] == "run" || loadsScript(f):
+	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		for _, name := range a.busyBack {
 			a.noteReopened(name)
 		}

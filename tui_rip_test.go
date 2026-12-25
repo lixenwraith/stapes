@@ -3189,3 +3189,21 @@ func TestACopySavedBeforeRipIsEnteredKeepsItsRip(t *testing.T) {
 		t.Errorf("over the copy: %d records, one of %d bars, %v", len(d.s.ripRecordFiles("take")), len(rec.Rip.Bars), err)
 	}
 }
+
+// TestARefusedReopenLeavesUndoAsItWas: reopen typed for a rip in hand is refused, and undo
+// of the load before it takes no rip along.
+func TestARefusedReopenLeavesUndoAsItWas(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	other := filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	a.exec("load pattern " + other)
+	if err := a.exec("reopen take"); err == nil {
+		t.Fatal("reopen of a rip in hand runs")
+	}
+	if a.exec("undo"); a.s.rips["take"] != rp {
+		t.Errorf("the rip is gone with the load:\n%s", logOf(a))
+	}
+}

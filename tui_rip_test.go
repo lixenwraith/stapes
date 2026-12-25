@@ -2730,7 +2730,8 @@ func TestAFitStandsWhicheverSoundsAreInHand(t *testing.T) {
 			t.Errorf("the correction taken back: voices %q", rp.voices)
 		}
 	}
-	if press(a, terminal.KeyCtrlZ, 0); rp.voices != "" {
+	a.exec("redo 2")
+	if a.exec("undo 3"); a.s.rips["take"] != rp || rp.voices != "" {
 		t.Errorf("the fit taken back: voices %q:\n%s", rp.voices, logOf(a))
 	}
 }

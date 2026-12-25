@@ -308,17 +308,17 @@ func (s *Session) voicesStepped(f []string, name string) bool {
 	}
 	n, _ := editCount(f[0], f[1:])
 	stepped := false
-	for _, e := range edits[max(0, len(edits)-n):] {
+	for _, e := range edits[max(0, len(edits)-n):] { // in the order it stepped over them
+		back := false
 		for _, u := range e.docs {
 			switch d := u.(type) {
 			case *ripsEdit:
-				if _, changed := d.was[name]; changed {
-					return false
-				}
+				_, back = d.was[name]
 			case *docEdit[*audio.VoiceDef]:
 				stepped = stepped || !d.srcSet && slices.ContainsFunc(d.names, func(v string) bool { return slices.Contains(ripVoices(name), v) })
 			}
 		}
+		stepped = stepped && !back
 	}
 	return stepped
 }

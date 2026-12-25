@@ -1090,6 +1090,8 @@ func (a *tuiApp) renderGrid(c tui.Region, d *audio.PatternDef, g gridFit, lab in
 	rows := min(a.gridRows(d)*b.rh, max(c.H-2, 0))
 	body := c.Sub(0, 1, c.W, rows)
 	switch {
+	case len(d.Track) == 0 && a.focus == focusKeys:
+		body.Text(2, 0, "no tracks yet — a take makes one", th.HintFg, th.Bg, terminal.AttrNone)
 	case len(d.Track) == 0:
 		body.Text(2, 0, "no tracks yet — enter adds the first", th.HintFg, th.Bg, terminal.AttrNone)
 	case b.roll:

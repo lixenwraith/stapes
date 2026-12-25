@@ -488,7 +488,7 @@ func TestRecordsAreListedAndRemovedByName(t *testing.T) {
 	b.exec("records")
 	log := logOf(b)
 	for _, want := range []string{"one  2 bars of " + filepath.Join(dir, "one.wav") + " · kept ", "· its patterns are in hand", "two  3 bars of " + filepath.Join(dir, "two.wav") + ", which is gone",
-		"· its patterns are not in the documents in hand", "3 records in ", ", 2 of rips the documents in hand hold nothing of"} {
+		"· its patterns are not in the documents in hand", "3 records in ", ", 2 of patterns the documents in hand do not hold"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("records lacks %q:\n%s", want, log)
 		}

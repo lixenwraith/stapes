@@ -519,7 +519,7 @@ func cmdRecords(s *Session, a []string) error {
 		}
 		fmt.Fprintf(s.out, "%s  %s\n", recordTitle(f.Name()), word)
 	}
-	fmt.Fprintf(s.out, "%s in %s, %d of rips the documents in hand hold nothing of: records del <name> ... removes the ones named\n", plural(n, "record"), dir, gone)
+	fmt.Fprintf(s.out, "%s in %s, %d of patterns the documents in hand do not hold: records del <name> ... removes the ones named\n", plural(n, "record"), dir, gone)
 	return nil
 }
 

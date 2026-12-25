@@ -966,25 +966,13 @@ the first `RenderMusic` taking each slot's mute and each pattern's track mask.
 
 ## The TUI
 
-### Finish Synth
+### Show every key on a narrow screen
 
-- Priority: P1
-- Affected files: `tui.go`, `tui_panes.go`, `tui_editor.go`, `tui_keys.go`,
-  `tui_files.go`, `command.go`
+- Priority: P3
+- Affected files: `tui_panes.go`
 
-Synth's list, the mix, the pattern in hand and the four rows under a place
-stand. What remains:
-
-- The keyboard takes the grid's place. It is to stand under the grid where both
-  fit, and no key in a pattern puts it in the mix or takes it out.
-- Under 80 columns the mix shows only beneath a list of patterns that leaves
-  it three rows, or beneath the pattern in hand. No key brings it up there.
-- On 60 columns the two rows of keys hold the first of the list's, and `?` the
-  rest.
-- From the list no key stops the whole mix, and none resets the transport
-  (`music stop`, `music reset`), mutes a track from the list or solos one
-  (`mute track`, `solo track`), or edits what a slot plays and makes a pattern
-  in a chosen one.
+On 60 columns the two rows of keys hold the first of a place's, and `?` the
+rest.
 
 ### Finish Rip
 
@@ -1005,22 +993,32 @@ still in it, which the engine could say and the pass take off; the player's doub
 end's word that it is unsure, checked here on made-up rips alone, and wants a
 listen on a real rip with the models; the beat's doubt, held to the rip's own
 phase, flags 2 of 18 steady test loops and finds a shifted span on 1 of 18, so
-it wants a listen on real rips too. A rip's record is kept as its patterns are
-saved and brings it back whole, but not the undo of the session that made it,
-and a record stays in the root's `rips` folder after its patterns are gone.
+it wants a listen on real rips too (`doubts`, below). A rip's record is kept
+as its patterns are saved and brings it back whole, but not the undo of the
+session that made it.
+
+### Read the doubts on real rips
+
+- Priority: P2
+- Affected files: `doubt.go`, `command.go`
+
+`doubts` prints a rip's doubts, a line a span, and no script runs it yet. The
+reading that decides it, with trained models, is over recordings whose beats and
+players are known: how often a span in doubt is wrong beside one that is not, a
+kind at a time, which also says whether the marks' thresholds stand. Unread by
+2027-03-31, the verb goes.
 
 ### Stop every long verb
 
 - Priority: P2
-- Affected files: `cmd_doc.go`, `cmd_audio.go`, `fit.go`, `tune.go`,
-  `dictionary.go`, and audio for a rip's hearing
+- Affected files: `tune.go`, `rows.go`, `truth.go`, `cmd_audio.go`, and audio for
+  a rip's hearing
 
-`Esc` stops `rip`, `live`, `run`, `fit`, `refine` and `tune`. `render`, `song`,
-`notes`, `hear ... notes`, `compress`, `fits`, `corpus` and `bench` run to their
-end: each would check the session's stop between its steps and put back what
-it wrote. A stopped rip's hearing runs out unseen, on its cores until it ends,
-and a rip started meanwhile shares them: the library's hearing would take a
-context to end with the verb.
+`Esc` stops every long verb but `corpus`, `bench`, `rows`, `truth`, `agree` and
+`wait`, which run to their end: each would check the session's stop between its
+steps. A stopped rip's hearing, and a stopped render, run out unseen, on their
+cores until they end, and what is started meanwhile shares them: the library's
+hearing and render would take a context to end with the verb.
 
 ## Files and banks
 

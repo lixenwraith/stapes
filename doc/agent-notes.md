@@ -290,7 +290,8 @@ proves wrong or that a document now states, and link the document instead.
   A rip comes up with its bars opened, so a test presses `Esc` twice to reach
   the row of rips.
 - While a long verb runs the session is its alone: the screen draws the frame
-  it found, the tick conducts nothing, a second `^Q` reads nothing, and a
+  it found, the tick conducts only a song that played as it started, on a copy
+  of what a song needs (`aside`), a second `^Q` reads nothing, and a
   close says what was unwritten as the verb started (`busyUnkept`), since
   `Unkept` ranges over `rips` as a rip writes them. A test reads the session
   before the key or after `settle`: CI's race run fails it otherwise.
@@ -311,7 +312,15 @@ proves wrong or that a document now states, and link the document instead.
   test that opens a prompt itself draws (`render`) before it reads the screen,
   as `press` does.
 - A TUI line joined of parts by ` · ` is fitted with `fitParts`, which drops
-  whole parts from its end: the part a reader can least lose goes first.
+  whole parts from its end: the part a reader can least lose goes first. The row
+  of what was last said cuts a path to its file (`shortPaths`), so a verb's
+  words stay as they are.
+- Every frame goes to the terminal through `flush`, which lays wide runes in two
+  cells and drops what takes none; a test of a name's columns reads `a.cells`.
+- A flag that says how a rip stands (`ripped.compress`, `voices`) is not undone
+  with the documents: the TUI keeps by checksum what each verb wrote
+  (`noteMade`) and reads the flag back from what undo left. A verb new to
+  writing a rip's entries goes into `makeVerbs`, and what it writes in `writes`.
 - The command line stays open after Enter, so a key test that runs a line and
   goes on presses Esc first; `song` is a long verb, so a test settles after
   Space on a song's row.

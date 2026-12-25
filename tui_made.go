@@ -355,11 +355,10 @@ func sumOfVoices(name string, sum func(v string) string) string {
 
 // noteReopened keeps what a rip's record says the verbs made, and how many passes came
 // back with it, which no undo of this session takes back. Of the voices and the drums,
-// which versions of a rip may share, each record of the name says so. A record of version
-// 1 is told whose it is, so that the rip saved with another document leaves it.
+// which versions of a rip may share, each record of the name says so.
 func (a *tuiApp) noteReopened(name string) {
-	rec, path, err := a.s.ripRecordOf(name)
-	if err != nil {
+	rec := a.documentsRecord(name)
+	if rec == nil {
 		return
 	}
 	for n, sum := range rec.Made {
@@ -378,11 +377,6 @@ func (a *tuiApp) noteReopened(name string) {
 		if kept := sumOfVoices(name, func(v string) string { return rec.Made[v] }); kept != "" {
 			a.made.voices[rp] = map[string]voicesHeld{kept: {rec.Voices, rp.lineVoices()}}
 		}
-	}
-	if doc := a.s.patsFile(); rec.Doc == "" && doc != "" {
-		its := *rec
-		its.Doc = doc
-		_ = writeRipRecord(path, &its) // a root that takes no file is told of at the save
 	}
 	a.made.passes[a.s.rips[name]] = len(rec.Passes)
 	a.s.ofItsLoad(name)
@@ -482,6 +476,51 @@ func (a *tuiApp) overLost(edited []string, since, does string, run, back func())
 		a.ask(edited[0]+" was edited since "+since+" · enter "+does+" · esc keeps them", run, back)
 	default:
 		a.ask(fmt.Sprintf("%s and %d more were edited since %s · enter %s · esc keeps them", edited[0], n-1, since, does), run, back)
+	}
+}
+
+// documentsRecord is the record of a rip the documents hold patterns of, nil for none. One
+// of version 1, which named no document, is told it is of the one in hand, so that a rip
+// saved with another leaves it.
+func (a *tuiApp) documentsRecord(name string) *ripRecord {
+	rec, path, err := a.s.ripRecordOf(name)
+	if err != nil {
+		return nil
+	}
+	if doc := a.s.patsFile(); rec.Doc == "" && doc != "" {
+		its := *rec
+		its.Doc = doc
+		_ = writeRipRecord(path, &its) // a root that takes no file is told of at a rip's save
+		return &its
+	}
+	return rec
+}
+
+// recordsHere are the records of the rips the documents hold patterns of and none in hand,
+// by the rip's name, before a line that saves them
+func (a *tuiApp) recordsHere(f []string) map[string]*ripRecord {
+	if len(f) < 2 || f[0] != "save" || f[1] == kindWords[kindSound] {
+		return nil
+	}
+	here := map[string]*ripRecord{}
+	for _, n := range a.s.pats.order {
+		name, _, own := ripNamed(n)
+		if _, seen := here[name]; own && !seen && a.s.rips[name] == nil && a.s.hasRipRecord(name) {
+			here[name] = a.documentsRecord(name)
+		}
+	}
+	return here
+}
+
+// carryRecords has the records of the patterns just saved under another name go with them:
+// what is done to the first's since leaves the copy's
+func (a *tuiApp) carryRecords(here map[string]*ripRecord) {
+	for name, rec := range here {
+		if doc := a.s.patsFile(); rec != nil && doc != "" && rec.Doc != doc {
+			its := *rec
+			its.Doc = doc
+			_ = a.s.placeRecord(name, &its)
+		}
 	}
 }
 

@@ -386,16 +386,23 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	if s.pats.src != "" {
 		rec.Doc, _ = filepath.Abs(s.pats.src)
 	}
-	path := s.recordPlace(name, &rec)
-	for _, f := range s.ripRecordFiles(name) { // another recording's, whose place in the document this one took
+	return s.placeRecord(name, &rec)
+}
+
+// placeRecord writes a record of the rip name where it goes (recordPlace), any other of the
+// document's, of another recording, then no document's
+func (s *Session) placeRecord(name string, rec *ripRecord) error {
+	path := s.recordPlace(name, rec)
+	for _, f := range s.ripRecordFiles(name) {
 		if was, err := readRipRecord(f); err == nil && f != path && was.Doc != "" && was.Doc == rec.Doc {
-			was.Doc = ""
-			if err := writeRipRecord(f, was); err != nil {
+			its := *was
+			its.Doc = ""
+			if err := writeRipRecord(f, &its); err != nil {
 				return err
 			}
 		}
 	}
-	return writeRipRecord(path, &rec)
+	return writeRipRecord(path, rec)
 }
 
 // madeOf is what a record says a rip made: each entry the documents hold of it as they

@@ -512,6 +512,7 @@ func (a *tuiApp) execQ(line string) error {
 	}
 	put := a.s.asItIs(f)
 	var err error
+	carried := a.recordsHere(f)
 	rips, newest := a.ripsNow(), a.s.newestEdit()
 	a.noteVoices()
 	if len(f) > 0 && (f[0] == "load" || f[0] == "builtin") {
@@ -564,6 +565,9 @@ func (a *tuiApp) execQ(line string) error {
 		if err = Execute(a.s, line); song != nil && a.s.song == nil { // its next bar's go with it, what a key asked for stays
 			a.settleSlots(slots)
 		}
+	}
+	if err == nil {
+		a.carryRecords(carried)
 	}
 	said, _, _ := a.log.newest()
 	switch {

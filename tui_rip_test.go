@@ -3158,3 +3158,34 @@ func TestAMergedRipWithAHandsEditIsKnown(t *testing.T) {
 		t.Errorf("the first's rip back, edited %v:\n%s", a.lost("take"), logOf(a))
 	}
 }
+
+// TestACopySavedBeforeRipIsEnteredKeepsItsRip: a song opened and saved under another name,
+// the first corrected since: the copy's rip, its pass with it, is brought back; and one
+// saved over another's document takes that one's record's place.
+func TestACopySavedBeforeRipIsEnteredKeepsItsRip(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, copied := filepath.Join(dir, "music.toml"), filepath.Join(dir, "copy.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1)).passes = []ripPass{{what: doubtBeat, from: 1, to: 1, at: []float64{0.5}}}
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	b.exec("save pattern " + copied)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	ripAgain(t, b, "take", playedRip(4, 1))
+	b.exec("save pattern")
+	for doc, bars := range map[string]int{copied: 3, music: 4} {
+		c := rooted(t, 140, 30, root)
+		c.exec("load pattern " + doc)
+		if c.openRip("take"); c.s.rips["take"] == nil || len(c.s.rips["take"].rip.Bars) != bars || len(c.s.rips["take"].passes) != 4-bars {
+			t.Errorf("%s: its rip is not back:\n%s", filepath.Base(doc), logOf(c))
+		}
+	}
+	d := rooted(t, 140, 30, root)
+	d.exec("load pattern " + music)
+	d.exec("save pattern " + copied) // over the copy
+	if rec, _, err := d.s.ripRecordOf("take"); err != nil || len(rec.Rip.Bars) != 4 || len(d.s.ripRecordFiles("take")) != 2 {
+		t.Errorf("over the copy: %d records, one of %d bars, %v", len(d.s.ripRecordFiles("take")), len(rec.Rip.Bars), err)
+	}
+}

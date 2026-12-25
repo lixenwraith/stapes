@@ -82,7 +82,7 @@ func (a *tuiApp) mixKey(ev terminal.Event, r rune) {
 // key started ending with it
 func (a *tuiApp) mixPlay() {
 	switch {
-	case a.s.eng.IsMusicPlaying():
+	case a.musicOn():
 		a.stopMusic()
 	case a.s.slots == [audio.MusicSlots]audio.PatternID{}:
 		fmt.Fprintln(a.log, "every slot is empty: enter on one makes a pattern in it")
@@ -94,7 +94,7 @@ func (a *tuiApp) mixPlay() {
 // mixRestart is r in the mix: over from bar 1, a song from its first, playing on where
 // it played
 func (a *tuiApp) mixRestart() {
-	playing, song := a.s.eng.IsMusicPlaying() || a.s.alone != nil && a.s.alone.resume, a.s.song // or waits for what is heard alone
+	playing, song := a.musicOn() || a.s.alone != nil && a.s.alone.resume, a.s.song // or waits for what is heard alone
 	if playing && song != nil {
 		a.exec("song " + song.name + " play")
 		return

@@ -192,6 +192,7 @@ type tuiApp struct {
 	sums       map[string]string                 // of the rips' entries, as the verb in hand found them
 	passOf     string                            // the rip given a pass last
 	stood      [audio.MusicSlots]audio.PatternID // the slots as a stopped mix was last settled
+	stopAsked  time.Time                         // when the transport was last asked to stop
 	putIn      *songPlay                         // the song a key put a pattern in a slot under
 	put        [audio.MusicSlots]int             // and the bar the song was to ask next then, by slot
 	away       map[string]bool                   // the entries that went with a document a load took the place of
@@ -241,11 +242,11 @@ type tuiApp struct {
 	aside      *aside                 // what plays while a long verb has the session
 	endedAt    time.Time              // when a verb ended by itself under the question whether to stop it
 	made       madeState
-	disk       [2]diskState // the patterns' file and the sounds', as last read or written
-	kept       [2]string    // what each document held as its file, or its seeding, last did
-	help       bool         // the keys are shown in the place's stead
-	helpTop    int          // their first row shown
-	helpMore   int          // their rows under the last one shown
+	disk       [2]diskState         // the patterns' file and the sounds', as last read or written
+	kept       [2]map[string]string // what each document held as its file, or its seeding, last did, by its path, "" the seeding
+	help       bool                 // the keys are shown in the place's stead
+	helpTop    int                  // their first row shown
+	helpMore   int                  // their rows under the last one shown
 }
 
 func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
@@ -329,7 +330,7 @@ func (a *tuiApp) seed() {
 		}
 	}
 	a.noteDisk(nil)
-	a.kept = [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}
+	a.kept = [2]map[string]string{kindPattern: {s.pats.src: s.docText(kindPattern)}, kindSound: {s.sounds.src: s.docText(kindSound)}}
 	s.markUnapplied()
 	a.sayLeftOut()
 	switch n := len(s.pats.dirty) + len(s.sounds.dirty) + len(s.voices.dirty); n {
@@ -614,8 +615,7 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "undo" || f[0] == "redo" || f[0] == "builtin":
 		a.s.markUnapplied()
 	case f[0] == "mv" && len(f) == 3 && !a.s.has(f[1]) && a.s.has(f[2]):
-		if a.s.pats.has(f[2]) {
-			a.renames = append(a.renames, [2]string{f[1], f[2]})
+		if a.renames = append(a.renames, [2]string{f[1], f[2]}); a.s.pats.has(f[2]) {
 			a.renamed(f[1], f[2])
 		}
 		if by := a.stillNamed(f[1]); len(by) > 0 {
@@ -635,6 +635,8 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.letGo()
 	case f[0] == "pass" && err == nil && len(f) > 1:
 		a.passOf = f[1]
+	case (f[0] == "music" || f[0] == "hear") && len(f) > 1 && (f[1] == "stop" || f[1] == "reset"):
+		a.stopAsked = time.Now()
 	case f[0] == "slot" && err == nil && len(f) > 2 && a.s.song != nil:
 		if p := a.s.song; a.putIn != p {
 			a.putIn, a.put = p, [audio.MusicSlots]int{}
@@ -726,10 +728,14 @@ func (a *tuiApp) noteKept(verb string) {
 		if i == kindSound {
 			src, edited = a.s.sounds.src, a.s.soundsModified()
 		}
-		held := now == a.kept[i] || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" && !a.wasUnsaved[i] ||
+		was, seen := a.kept[i][src]
+		held := now == was && (seen || src == "") || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" && !a.wasUnsaved[i] ||
 			verb == "save" && !edited // whose file holds an entry that will not load too
 		if held {
-			a.kept[i] = now
+			if a.kept[i] == nil {
+				a.kept[i] = map[string]string{}
+			}
+			a.kept[i][src] = now
 		}
 		if i == kindSound {
 			a.s.sounds.modified, a.s.voices.modified = !held, false
@@ -781,6 +787,9 @@ func (s *Session) fileText(kind int, src string) string {
 // which an edit that applied what it wrote leaves so once it is undone
 func (s *Session) markUnapplied() {
 	byHandOf := func(id audio.PatternID, d *audio.PatternDef) *audio.PatternDef {
+		if made, err := d.Pattern(); err == nil { // as the registry writes it, a meter of 4/4 left out
+			d = made.Def()
+		}
 		if id == audio.PatternMelodyGen && len(d.Track) > 0 { // its last track the sequencer writes, bar by bar
 			d = clonePatternDef(d)
 			d.Track = d.Track[:len(d.Track)-1]
@@ -1455,9 +1464,22 @@ func (a *tuiApp) refit(on string) {
 	a.editClamp()
 	c := &a.listCursor[a.kind]
 	*c = min(max(*c, 0), max(len(a.listRows())-1, 0))
-	if a.focus == focusFields && a.selName() != on && !a.cursorTo(on) {
+	if a.focus == focusFields && a.selName() != on && !a.cursorTo(on) && !a.cursorTo(a.otherName(on, nil)) {
 		a.focus, a.fresh = focusMain, ""
 	}
+}
+
+// otherName is what a rename, or one taken back or made again, left an entry that is gone
+// under, none of those there before; "" for none
+func (a *tuiApp) otherName(n string, before []string) string {
+	for _, r := range slices.Backward(a.renames) {
+		for i := range r {
+			if to := r[1-i]; r[i] == n && !a.s.has(n) && a.s.has(to) && !slices.Contains(before, to) {
+				return to
+			}
+		}
+	}
+	return ""
 }
 
 // undoes runs undo for ^Z and redo for ^Y, in either place; false for any other
@@ -1489,15 +1511,8 @@ func (a *tuiApp) andSlots(undone bool, run func()) {
 	a.s.closeEdit(true) // undo gives back the documents, and no slot
 	said, _, _ := a.log.newest()
 	other := func(n string) string { // the name a rename taken back, or made again, gave it, "" for none
-		if !undone {
-			return ""
-		}
-		for _, r := range slices.Backward(a.renames) {
-			for i := range r {
-				if to := r[1-i]; r[i] == n && a.s.pats.has(to) && !slices.Contains(names, to) {
-					return to
-				}
-			}
+		if to := a.otherName(n, names); undone && a.s.pats.has(to) {
+			return to
 		}
 		return ""
 	}
@@ -1518,6 +1533,23 @@ func (a *tuiApp) andSlots(undone bool, run func()) {
 	if len(out) > 0 { // the last thing said is what the line did
 		fmt.Fprintf(a.log, "%s · %s out of the mix, in no document now\n", said, listOf(out, 2))
 	}
+}
+
+// stopTakes is how long the audio thread may take to stop the transport, a few buffers
+const stopTakes = 300 * time.Millisecond
+
+// musicOn is whether the mix plays, or will as the audio thread takes what was asked of
+// it last: a second key comes before that does
+func (a *tuiApp) musicOn() bool {
+	s := a.s
+	asked := s.startAsked.After(a.stopAsked)
+	switch {
+	case s.alone != nil: // for which it waits
+		return false
+	case s.eng.IsMusicPlaying():
+		return asked || time.Since(a.stopAsked) > stopTakes
+	}
+	return asked && s.startErr == nil && !s.eng.IsMusicMuted() && time.Since(s.startAsked) < startTakes
 }
 
 // startMusic starts the transport, or says why it cannot sound
@@ -2029,8 +2061,8 @@ func (a *tuiApp) hearAlone(n string) {
 	}
 	d, ok := a.s.pats.get(n)
 	pattern := ok && !a.s.sounds.has(n) && !a.s.voices.has(n)
-	switch noted := func(t audio.TrackDef) bool { return len(t.Event) > 0 }; {
-	case !pattern || slices.ContainsFunc(d.Track, noted):
+	switch {
+	case !pattern || !a.noteless(n):
 	case audio.PatternIDByName(n) == audio.PatternMelodyGen:
 		fmt.Fprintf(a.log, "%s holds no note of its own: the sequencer writes them as it plays in slot %d\n", n, keysSlot)
 		return
@@ -2188,7 +2220,7 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 		return
 	}
 	at := "" // the bar line both slots change on
-	if a.s.eng.IsMusicPlaying() {
+	if a.musicOn() {
 		at = " 250 q"
 	}
 	if a.exec(fmt.Sprintf("slot %d %s%s", slot, n, at)) != nil {
@@ -2211,7 +2243,7 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 	case a.s.eng.IsSlotMuted(slot):
 		defer fmt.Fprintf(a.log, "slot %d is muted: m on %s lets it sound\n", slot, n)
 	}
-	if !a.s.eng.IsMusicPlaying() {
+	if !a.musicOn() {
 		if a.s.eng.IsMusicMuted() {
 			fmt.Fprintln(a.log, "music is muted — :mute none to hear it")
 			return
@@ -2243,7 +2275,7 @@ func (a *tuiApp) stopIfClear() {
 	if al := a.s.alone; al != nil {
 		al.resume = false
 	}
-	if a.s.eng.IsMusicPlaying() {
+	if a.musicOn() {
 		a.stopMusic()
 		fmt.Fprintln(a.log, "every slot clear — transport stopped; :music reset zeroes the bar count")
 	}

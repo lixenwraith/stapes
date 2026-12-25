@@ -969,8 +969,8 @@ func TestAMutedSlotIsMarkedWithAnEditToo(t *testing.T) {
 	a := newApp(t, 60, 16)
 	runs(t, a, "builtin pattern", "slot 0 beat_basic", "mute slot 0 on", "set beat_basic.steps 32")
 	a.render()
-	if scr := screenOf(a); !strings.Contains(scr, "× beat_basic") {
-		t.Errorf("no mark of the mute:\n%s", scr)
+	if scr := screenOf(a); !strings.Contains(scr, "×*beat_basic") {
+		t.Errorf("no mark of the mute beside the edit's:\n%s", scr)
 	}
 }
 
@@ -1212,6 +1212,10 @@ func TestAPatternWithNoNoteSaysSo(t *testing.T) {
 			d.Track[i].Event = nil
 		}
 		a.cursorTo(name)
+		a.render()
+		if line := rowOf(a, lineRow); strings.Contains(line, "space hears") {
+			t.Errorf("%s: the line promises %q", name, line)
+		}
 		press(a, terminal.KeyRune, ' ')
 		shows(t, a, name, saidRow, says)
 		if a.s.alone != nil {
@@ -1279,5 +1283,69 @@ func TestAQuotedNameTakesNoKey(t *testing.T) {
 	press(a, terminal.KeyDelete, 0)
 	if !a.s.pats.has("ab") || !strings.Contains(rowOf(a, lineRow), `"ab" takes no key: a command's line reads the " in it as its own`) {
 		t.Errorf("ab there %v, the line %q", a.s.pats.has("ab"), rowOf(a, lineRow))
+	}
+}
+
+// TestTheKeyboardOffersNoTakeThatCannotBe: the keys leave enter out where the pattern can
+// hold no track more or the music is muted.
+func TestTheKeyboardOffersNoTakeThatCannotBe(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern p", "apply p")
+	press(a, terminal.KeyRune, 'i')
+	bar := func() string { return rowOf(a, -2) + rowOf(a, -1) }
+	if !strings.Contains(bar(), "enter record") {
+		t.Fatalf("no take offered: %q", bar())
+	}
+	runs(t, a, "mute music")
+	press(a, terminal.KeyNone, 0)
+	a.render()
+	if strings.Contains(bar(), "enter record") {
+		t.Errorf("with the music muted: %q", bar())
+	}
+	runs(t, a, "mute none")
+	for range audio.MaxPatternTracks - 1 {
+		runs(t, a, "add p.track")
+	}
+	press(a, terminal.KeyNone, 0)
+	a.render()
+	if strings.Contains(bar(), "enter record") {
+		t.Errorf("with every track there is: %q", bar())
+	}
+}
+
+// TestTheRollSaysWhereTheNoteIs: a key that edits a note, pressed off its pitch in the
+// roll, says on which pitch of the step it is.
+func TestTheRollSaysWhereTheNoteIs(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern p", "set p.track.0.instr piano", "set p.track.0.event.0.oct 3", "apply p")
+	press(a, terminal.KeyRune, 'r')
+	press(a, terminal.KeyUp, 0)
+	for _, r := range "=[5" {
+		press(a, terminal.KeyRune, r)
+		if said := rowOf(a, saidRow); strings.Contains(said, "enter places one") || !strings.Contains(said, "on this step, ↑ ↓ go to it") {
+			t.Errorf("%c: %q", r, said)
+		}
+	}
+}
+
+// TestARenameInTheFieldsStaysInThem: a line that renames the entry whose fields have the
+// keys, and its undo, leave the keys in its fields.
+func TestARenameInTheFieldsStaysInThem(t *testing.T) {
+	for _, kind := range []string{"pattern", "sound", "voice"} {
+		a := newApp(t, 100, 30)
+		runs(t, a, "builtin "+kind, "new "+kind+" one")
+		a.kind = map[string]int{"pattern": kindPattern, "sound": kindSound, "voice": kindVoice}[kind]
+		a.s.closeEdit(true)
+		a.cursorTo("one")
+		press(a, terminal.KeyRune, 'f')
+		press(a, terminal.KeyRune, ':')
+		typeIn(a, "mv one uno")
+		press(a, terminal.KeyEnter, 0)
+		press(a, terminal.KeyEscape, 0)
+		if a.focus != focusFields || a.selName() != "uno" {
+			t.Errorf("a %s renamed: the keys in %d on %s", kind, a.focus, a.selName())
+		}
+		press(a, terminal.KeyCtrlZ, 0)
+		if a.focus != focusFields || a.selName() != "one" {
+			t.Errorf("its undo: the keys in %d on %s", a.focus, a.selName())
+		}
 	}
 }

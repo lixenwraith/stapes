@@ -1362,7 +1362,7 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 		t.Errorf("r from the cursor %s:\n%s", from, logOf(a))
 	}
 	press(a, terminal.KeyRune, 's')
-	if !strings.HasSuffix(logOf(a), "loop has no song of its own yet: c compresses the rip into one, and then s plays it") || ripSource(a.s.rips["loop"], a.rv.src) != "recording" {
+	if !strings.HasSuffix(logOf(a), "loop has no song of its own yet: c compresses the rip into one, and then s plays it") || a.ripSource("loop", a.rv.src) != "recording" {
 		t.Errorf("s with no song:\n%s", logOf(a))
 	}
 	press(a, terminal.KeyRune, 'c')

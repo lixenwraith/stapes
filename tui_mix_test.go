@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
@@ -572,5 +573,51 @@ func TestAPatternOnItsWayOutIsSaidToGo(t *testing.T) {
 	onMix(t, a, mixRow{0, -1})
 	if bar := rowOf(a, -2) + rowOf(a, -1); strings.Contains(bar, "del take out") {
 		t.Errorf("del offered under a song: %q", bar)
+	}
+}
+
+// TestAnEditOfWhatPlaysIsStarred: a pattern in the mix edited and not applied has its star
+// beside its slot's number, on the cursor's row and off it.
+func TestAnEditOfWhatPlaysIsStarred(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "new pattern two", "apply all", "slot 0 one", "slot 2 two")
+	for _, c := range []string{"one", "two"} {
+		a.cursorTo(c)
+		a.render()
+		if scr := screenOf(a); strings.Contains(scr, "*") {
+			t.Errorf("nothing is edited:\n%s", scr)
+		}
+	}
+	runs(t, a, "set one.steps 32")
+	for c, row := range map[string]string{"one": "›0*one ", "two": " 0*one "} {
+		a.cursorTo(c)
+		a.render()
+		if scr := screenOf(a); !strings.Contains(scr, row) || strings.Contains(scr, "2*two") {
+			t.Errorf("on %s no %q:\n%s", c, row, scr)
+		}
+	}
+}
+
+// TestAKeyTwiceInOneBufferActsTwice: a second press that comes before the audio thread
+// took the first goes by what was asked: enter enter leaves the mix stopped and empty, and
+// space space in the mix leaves it playing.
+func TestAKeyTwiceInOneBufferActsTwice(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one")
+	a.cursorTo("one")
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyEnter, 0)
+	time.Sleep(4 * audio.AudioBufferDuration)
+	if a.s.eng.IsMusicPlaying() || a.s.slots != [audio.MusicSlots]audio.PatternID{} {
+		t.Errorf("enter enter: playing %v, the slots %v", a.s.eng.IsMusicPlaying(), a.s.slots)
+	}
+	press(a, terminal.KeyEnter, 0)
+	waitFor(t, a.s.eng.IsMusicPlaying, "the mix must play")
+	onMix(t, a, mixRow{2, -1})
+	press(a, terminal.KeyRune, ' ')
+	press(a, terminal.KeyRune, ' ')
+	time.Sleep(4 * audio.AudioBufferDuration)
+	if !a.s.eng.IsMusicPlaying() {
+		t.Errorf("space space: %q", rowOf(a, saidRow))
 	}
 }

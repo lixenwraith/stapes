@@ -156,7 +156,7 @@ func (a *tuiApp) editHear() {
 	if edited && a.exec("apply "+n) != nil {
 		return // an older registered copy must not play as this one; the log says why
 	}
-	switch playing := a.s.eng.IsMusicPlaying(); {
+	switch playing := a.musicOn(); {
 	case !playing && a.s.eng.IsMusicMuted():
 		fmt.Fprintln(a.log, "music is muted — :mute none to hear it")
 	case !playing:
@@ -730,6 +730,10 @@ func (a *tuiApp) gridEach(d *audio.PatternDef, edit func(audio.StepDef) stepEdit
 
 // sayNoNote says why a key that edits a note did nothing: its step holds none
 func (a *tuiApp) sayNoNote(d *audio.PatternDef) {
+	if at := a.elsewhere(d); at != "" {
+		fmt.Fprintf(a.log, "no note here: %s on this step, ↑ ↓ go to it\n", at)
+		return
+	}
 	what := "hit"
 	if a.tonalTrack(d) {
 		what = "note"
@@ -838,12 +842,12 @@ func (a *tuiApp) editPlay() bool {
 		return false
 	}
 	switch slot := a.homeSlot(n); {
-	case a.s.song != nil && a.s.eng.IsMusicPlaying(): // it fills the slots bar by bar, and the take is played against it
+	case a.s.song != nil && a.musicOn(): // it fills the slots bar by bar, and the take is played against it
 	case a.slotOf(n) != slot:
 		al := a.s.alone
-		a.keys.lent = &lentSlot{slot: slot, held: patName(a.s.slots[slot]), tracks: a.s.tracks[slot], ran: a.s.eng.IsMusicPlaying() || al != nil && al.resume}
+		a.keys.lent = &lentSlot{slot: slot, held: patName(a.s.slots[slot]), tracks: a.s.tracks[slot], ran: a.musicOn() || al != nil && al.resume}
 		a.placeInSlot(slot, n)
-	case !a.s.eng.IsMusicPlaying():
+	case !a.musicOn():
 		a.startMusic()
 	}
 	return true

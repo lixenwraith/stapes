@@ -324,7 +324,7 @@ func (a *tuiApp) giveBack() {
 	}
 	a.s.closeEdit(true) // the take's, which undo names by what it wrote
 	at := ""
-	switch playing := a.s.eng.IsMusicPlaying(); {
+	switch playing := a.musicOn(); {
 	case !l.ran && playing:
 		a.exec("music stop")
 	case playing: // one that was stopped meanwhile has no bar line to come
@@ -361,6 +361,9 @@ func (a *tuiApp) keysBar() []keyHelp {
 	if a.keys.rec { // the pattern waits for its take: neither its length nor undo is offered
 		keys[1].what = "write it"
 		return append(keys, keyHelp{"del", "drop last note"})
+	}
+	if d := a.edPat(); d != nil && len(d.Track) >= audio.MaxPatternTracks || a.sig.musicMuted || a.s.startErr != nil { // no take can be, as the line says
+		keys = slices.Delete(keys, 1, 2)
 	}
 	return append(keys, keyHelp{"\\", "bars"}, keyHelp{"^Z", "undo"})
 }

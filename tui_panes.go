@@ -707,16 +707,25 @@ func (a *tuiApp) renderList(r tui.Region) {
 	c := a.listCursor[a.kind]
 	a.listPageH = list.H
 	a.listScroll[a.kind] = tui.AdjustScroll(c, a.listScroll[a.kind], list.H, len(items))
-	if a.focus == focusMix { // which has the one cursor
-		list.List(items, -1, a.listScroll[a.kind], tui.ListOpts{Theme: th.widgets()})
-		return
-	}
+	top := a.listScroll[a.kind]
 	cur := th.FocusBg
-	if a.focus == focusMain {
+	switch a.focus {
+	case focusMix: // which has the one cursor
+		c = -1
+	case focusMain:
 		cur = th.CursorBg
 	}
-	list.List(items, c, a.listScroll[a.kind], tui.ListOpts{Idle: a.focus != focusMain, Theme: th.widgets()})
-	list.Cell(0, c-a.listScroll[a.kind], '›', th.Selected, cur, terminal.AttrBold)
+	list.List(items, c, top, tui.ListOpts{Idle: a.focus != focusMain, Theme: th.widgets()})
+	for y, row := range rows[top:min(top+list.H, len(rows))] {
+		bg := th.Bg
+		if top+y == c {
+			bg = cur
+			list.Cell(0, y, '›', th.Selected, cur, terminal.AttrBold)
+		}
+		if a.kind == kindPattern && !row.song && a.s.pats.isDirty(row.name) && a.slotOf(row.name) >= 0 { // its slot's number has the star's place
+			list.Cell(items[top+y].Indent+1, y, '*', th.Warning, bg, terminal.AttrNone)
+		}
+	}
 }
 
 // listItem is a row as the list draws it: a song under the mark of whether it is
@@ -1448,12 +1457,20 @@ func (a *tuiApp) editLine() string {
 	return enter + " · " + a.hearWords(d.Name)
 }
 
+// noteless is whether a pattern's document holds no note or hit: there is nothing to hear
+func (a *tuiApp) noteless(n string) bool {
+	d, ok := a.s.pats.get(n)
+	return ok && !slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool { return len(t.Event) > 0 })
+}
+
 // hearWords says what Space does on the pattern in hand, as editHear does it
 func (a *tuiApp) hearWords(n string) string {
 	al := a.s.alone
 	switch playing := a.s.eng.IsMusicPlaying(); {
 	case !a.inMix(n) && al != nil && al.name == n:
 		return "space stops it"
+	case !a.inMix(n) && a.noteless(n):
+		return "no note to hear yet"
 	case !a.inMix(n) && a.unapplied(n) && a.registered(n):
 		return "space applies the edit and hears " + n + " alone"
 	case !a.inMix(n):
@@ -1627,6 +1644,8 @@ func (a *tuiApp) listLine() (string, color.RGB) {
 	hear := " · space hears it alone"
 	if al := a.s.alone; al != nil && al.name == n {
 		hear = " · space stops it"
+	} else if ok && !row.song && a.kind == kindPattern && a.noteless(n) {
+		hear = ""
 	} else if ok && !row.song && a.unapplied(n) && a.registered(n) {
 		hear = " · space hears it as edited · a applies it"
 		if a.kind == kindPattern { // play applies what it is to sound

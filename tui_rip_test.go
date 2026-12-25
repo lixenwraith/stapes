@@ -657,6 +657,7 @@ func TestAScoreWithNoSongOffersNoPlay(t *testing.T) {
 		t.Errorf("with no song made:\n%s", scr)
 	}
 	a.s.rips["tune"].compress = true
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 120, Root: 40, Scale: "major", Bars: [][]string{{"", "", "", ""}}}, true)
 	press(a, terminal.KeyNone, 0)
 	if scr := screenOf(a); !strings.Contains(scr, "space play") || !strings.Contains(scr, "space song") {
 		t.Errorf("with one:\n%s", scr)
@@ -1396,5 +1397,27 @@ func TestAHearStoppedLeavesSpaceWhatItHad(t *testing.T) {
 	settle(t, a)
 	if a.rv.src != "recording" {
 		t.Errorf("space plays %q", a.rv.src)
+	}
+}
+
+// TestASongDeletedLeavesSpaceTheRecording: once the song heard last is deleted, space in
+// Rip plays the recording, and the title says so.
+func TestASongDeletedLeavesSpaceTheRecording(t *testing.T) {
+	a := newApp(t, 120, 30)
+	rp := madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.s.songs.put(&audio.SongDef{Name: "take", BPM: 120, Root: 40, Scale: "major", Bars: [][]string{{"", "", "", ""}}}, true)
+	rp.compress = true
+	a.openRip("take")
+	a.rv.src = "song"
+	a.render()
+	shows(t, a, "with its song", 2, "space song")
+	a.exec("del take")
+	for a.s.songs.has("take") {
+		a.exec("del take")
+	}
+	a.render()
+	shows(t, a, "without it", 2, "space recording")
+	if bar := rowOf(a, -2) + rowOf(a, -1); strings.Contains(bar, "F refine") {
+		t.Errorf("the song's keys: %q", bar)
 	}
 }

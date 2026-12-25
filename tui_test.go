@@ -1247,3 +1247,40 @@ func TestAnEarlierSessionsScoreIsNotWrittenOver(t *testing.T) {
 		t.Errorf("a typed write: the score changed %v", fileText(t, score) != was)
 	}
 }
+
+// TestAMeterWrittenOutIsNoEdit: a pattern whose document writes its 4/4 is not marked, at
+// a start or after an undo, for the registry leaves it out.
+func TestAMeterWrittenOutIsNoEdit(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(t.TempDir(), "m.toml")
+	writeFile(t, file, "[[pattern]]\nname = \"signed\"\nsteps = 16\nmeter = \"4/4\"\n[[pattern.track]]\ninstr = \"kick\"\n")
+	runs(t, a, "load pattern "+file, "apply all", "new pattern other")
+	a.s.closeEdit(true)
+	press(a, terminal.KeyCtrlZ, 0)
+	if a.s.pats.isDirty("signed") {
+		t.Errorf("signed is marked:\n%s", screenOf(a))
+	}
+	runs(t, a, "set signed.meter 3/4", "set signed.steps 12")
+	a.s.pats.dirty["signed"] = false
+	if a.s.markUnapplied(); !a.s.pats.isDirty("signed") {
+		t.Error("signed in 3/4 is not marked")
+	}
+}
+
+// TestALoadTakenBackLeavesTheSeedingSaved: ^Z over a file loaded onto the built-ins brings
+// them back as they were seeded, with nothing to save.
+func TestALoadTakenBackLeavesTheSeedingSaved(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(t.TempDir(), "one.toml")
+	b := newApp(t, 100, 30)
+	runs(t, b, "new pattern one", "save pattern "+file)
+	a.exec("builtin pattern")
+	a.s.closeEdit(true)
+	a.seed()
+	a.exec("load pattern " + file)
+	a.s.closeEdit(true)
+	press(a, terminal.KeyCtrlZ, 0)
+	if !a.s.pats.has("beat_basic") || a.s.patsModified() {
+		t.Errorf("the built-ins there %v, said unsaved %v", a.s.pats.has("beat_basic"), a.s.patsModified())
+	}
+}

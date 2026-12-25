@@ -536,8 +536,10 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   `takeRip` keeps the rip it replaces (`noteRip`), and the edit puts it back
   (`ripsEdit`), so `^Z` takes back a pass or a rip again, and the first rip of
   a name goes with its patterns; `^Y` makes it again. Undo gives the documents
-  back and no more, so whose a song is and how a rip's voices stand are read
-  from what the documents then hold (`madeState`, tui_made.go).
+  back and no more, so the TUI reads whose a song is and how a rip's voices
+  stand from what the documents then hold (`madeState`, tui_made.go), and puts a
+  transport that stood at the rip taken back at the one that stands again
+  (`followRips`).
 - A live rip's stack fills as it is heard. Where a screen asked
   (`Session.liveWanted`), `live` lays the rip out on its own goroutine each time
   a bar freezes (`liveShow.lay`), reading the level only of the sound after the
@@ -576,9 +578,9 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   riprecord.go) in the root's `rips` folder, a JSON file a rip: its file and the
   recording's checksum, its words, the rip, each line's voice as heard, its
   passes, and the checksum of each entry it made (`Made`), empty for one a hand
-  edited. One of another recording, or of another document still there, under a
-  name taken stands beside it, and a record that cannot be kept is said and
-  stops no save. `reopen <name>` (`cmdReopen`), and Rip when it opens the rip,
+  edited. One of another recording, or saved with another document (`Doc`),
+  under a name taken stands beside it (`recordPlace`), and a record that cannot
+  be kept is said and stops no save. `reopen <name>` (`cmdReopen`), and Rip when it opens the rip,
   bring it back whole from the record whose entries the documents hold
   (`ripRecordOf`), the recording read again, with no rip run and the documents
   as they are; a recording gone or changed since, known by its checksum, or a

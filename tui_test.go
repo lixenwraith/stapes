@@ -1589,3 +1589,36 @@ func TestAFieldsNameIsWholeAtTheLeastSize(t *testing.T) {
 		t.Errorf("cut: %q", row)
 	}
 }
+
+// TestAPatternIsStarredForAVoiceOfAnotherDocumentAlone: two projects of one voice's name,
+// one heard after the other: undo of both loads leaves the first's pattern marked, whose
+// voice is not the one applied; a hand's edit to a voice marks no pattern, a load of
+// patterns and its undo no more.
+func TestAPatternIsStarredForAVoiceOfAnotherDocumentAlone(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	at := func(n string) string { return filepath.Join(dir, n) }
+	runs(t, a, "new voice reed", "new pattern tune", "set tune.track.0.instr reed", "save pattern "+at("tune.toml"),
+		"new pattern riff", "set riff.track.0.instr reed", "save pattern "+at("riff.toml"),
+		"set reed.wave square", "save sound "+at("two.toml"), "set reed.wave saw", "save sound "+at("one.toml"))
+	for _, l := range []string{"load sound one.toml", "load pattern tune.toml", "apply all", "load pattern riff.toml", "load sound two.toml", "apply all", "undo", "undo"} {
+		f := strings.Fields(l)
+		if f[0] == "load" {
+			f[2] = at(f[2])
+		}
+		line(a, strings.Join(f, " "))
+	}
+	if a.s.pats.has("riff") || !a.s.voices.isDirty("reed") || !a.s.pats.isDirty("tune") {
+		t.Errorf("riff there %v, reed marked %v, tune marked %v:\n%s", a.s.pats.has("riff"), a.s.voices.isDirty("reed"), a.s.pats.isDirty("tune"), logOf(a))
+	}
+	line(a, "apply all")
+	line(a, "set reed.level 0.3")
+	for _, l := range []string{"load pattern " + at("riff.toml"), "undo"} {
+		line(a, l)
+		for _, n := range a.s.pats.order {
+			if n != "riff" && a.s.pats.isDirty(n) {
+				t.Errorf("%s: %s is marked for a hand's edit to its voice", l, n)
+			}
+		}
+	}
+}

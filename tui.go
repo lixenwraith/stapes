@@ -218,25 +218,23 @@ type tuiApp struct {
 	// busyFrame is the frame as the verb found it, busyW wide, which stays while it
 	// runs; busyRip the rip it makes, on the row of rips meanwhile, and ripBack where
 	// the keys were as it started, where a rip that keeps nothing goes back to
-	busyFrame           []terminal.Cell
-	busyW               int
-	busyOn              string    // the entry the list was on
-	busyNames           []string  // the patterns, songs, sounds and voices there were
-	busyText            [2]string // the documents a script found, by their kind
-	busyOwed            []string  // and the rips no record held as they stood
-	busyRips            map[string]*ripped
-	voicesBack          func()            // gives a rip's lines back the voices a compress went without
-	forVoice            map[string]bool   // the patterns a load marked for the voice they play on
-	marksWas, marksNext []map[string]bool // those before each load, and after each that undo took back
-	marked              undoer            // the edit whose marks were kept last
-	voicesWas           map[string]string // each rip's voices, by their checksum, as undo found them
-	busySong            string            // the checksum of the song a compress found of its name
-	busyRip             string
-	ripBack             ripPlace
-	tapGiven            *tapPass             // the taps a beat's pass was given, until it stands
-	refused             map[string]diskState // the earlier session's rips whose record brought nothing back, and the recording it met
-	srcWas              string               // what Space played in Rip before the notes were asked for
-	asked               string               // the line logged of the last thing a second press was asked of
+	busyFrame  []terminal.Cell
+	busyW      int
+	busyOn     string    // the entry the list was on
+	busyNames  []string  // the patterns, songs, sounds and voices there were
+	busyText   [2]string // the documents a script found, by their kind
+	busyOwed   []string  // and the rips no record held as they stood
+	busyRips   map[string]*ripped
+	voicesBack func()            // gives a rip's lines back the voices a compress went without
+	marks      voiceMarks        // why voices and patterns are marked unapplied
+	voicesWas  map[string]string // each rip's voices, by their checksum, as undo found them
+	busySong   string            // the checksum of the song a compress found of its name
+	busyRip    string
+	ripBack    ripPlace
+	tapGiven   *tapPass             // the taps a beat's pass was given, until it stands
+	refused    map[string]diskState // the earlier session's rips whose record brought nothing back, and the recording it met
+	srcWas     string               // what Space played in Rip before the notes were asked for
+	asked      string               // the line logged of the last thing a second press was asked of
 
 	quitArmed  bool                   // one warning issued for unsaved-on-quit
 	quitAsk    string                 // the question it asked, on the screen until another key
@@ -456,6 +454,9 @@ func (a *tuiApp) execQ(line string) error {
 			a.voicesBack = a.voicesThere(f[1])
 		}
 	}
+	if len(f) > 0 && (givesBack[f[0]] || f[0] == "run") {
+		a.noteMarks()
+	}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
@@ -534,22 +535,10 @@ func (a *tuiApp) execQ(line string) error {
 			fmt.Fprintf(a.log, "^Z brings back what they took the place of · %s\n", said)
 		}
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
-		was := map[string]string{}
-		for _, n := range a.s.voices.order {
-			was[n] = a.s.entrySum(n)
-		}
 		n, _ := editCount(f[0], f[1:])
-		loads := a.stepMarks(f[0], n)
+		a.stepMarks(f[0], n)
 		a.andSlots(true, func() {
 			err = Execute(a.s, line)
-			if h := &a.s.hist; len(h.edits) > 0 {
-				a.marked = h.edits[len(h.edits)-1].docs[0]
-			}
-			for _, n := range a.s.pats.order { // on a voice of another document's again
-				if loads && slices.ContainsFunc(a.s.pats.byName[n].Track, func(t audio.TrackDef) bool { sum, had := was[t.Instr]; return had && sum != a.s.entrySum(t.Instr) }) {
-					a.forVoice[n] = true
-				}
-			}
 			a.markUnapplied(false) // so that a slot given what came back applies it
 		})
 	} else if len(f) > 0 && f[0] == "merge" {
@@ -713,7 +702,7 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "load" && err == nil:
 		a.markUnapplied(true)
 	case f[0] == "load": // which may have changed some of it
-		a.pushMarks()
+		a.keepMarks()
 	case (f[0] == "music" || f[0] == "hear") && len(f) > 1 && (f[1] == "stop" || f[1] == "reset"):
 		a.stopAsked = time.Now()
 	case f[0] == "slot" && err == nil && len(f) > 2 && a.s.song != nil:
@@ -738,7 +727,7 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.noteEdited(len(f) < 2 || f[1] != kindWords[kindSound]) // the patterns' save keeps the records
 	}
 	a.noteDocs()
-	a.unstar()
+	a.unmark()
 	a.recordOf = nil // a line may write a record, or what one is known by
 	maps.DeleteFunc(a.away, func(n string, _ bool) bool { return a.s.has(n) })
 	if keepVerbs[f[0]] || f[0] == "run" || f[0] == "records" { // which may leave a record what it was refused for
@@ -751,81 +740,6 @@ func (a *tuiApp) settled(f []string, err error) {
 	if a.files.open { // which a line may have written into
 		a.files.reload()
 	}
-}
-
-// unstar takes the mark a load gave a pattern for its voice off once that is applied
-func (a *tuiApp) unstar() {
-	maps.DeleteFunc(a.forVoice, func(n string, _ bool) bool {
-		if a.s.pats.has(n) && !a.s.onUnapplied(n) && a.s.registryHolds(n) {
-			delete(a.s.pats.dirty, n)
-		}
-		return !a.s.pats.isDirty(n)
-	})
-}
-
-// brings is whether an edit's verbs bring entries in from a file or the built-ins
-func brings(verbs []string) bool {
-	return slices.ContainsFunc(verbs, func(v string) bool { return v == "load" || v == "merge" || v == "builtin" || v == "run" })
-}
-
-// pushMarks keeps the marks as they stood before the edit just made, where that brought
-// entries in, for undo to give back
-func (a *tuiApp) pushMarks() {
-	if a.forVoice == nil {
-		a.forVoice = map[string]bool{}
-	}
-	h := &a.s.hist
-	if len(h.edits) == 0 {
-		return
-	}
-	if e := h.edits[len(h.edits)-1]; brings(e.verbs) && e.docs[0] != a.marked {
-		a.marked = e.docs[0]
-		a.marksWas, a.marksNext = append(a.marksWas, maps.Clone(a.forVoice)), nil
-	}
-}
-
-// stepMarks gives back the marks as they stood before or after the edits that undo or
-// redo, as verb says, steps over next, n of them, and says whether any brought entries in
-func (a *tuiApp) stepMarks(verb string, n int) (loads bool) {
-	h, next := &a.s.hist, [][]string{}
-	edits, from, to := h.edits, &a.marksWas, &a.marksNext
-	if verb == "redo" {
-		edits, from, to = h.redos, to, from
-	} else if h.open && a.s.making() {
-		next = append(next, h.verbs)
-	}
-	for _, e := range slices.Backward(edits) {
-		next = append(next, e.verbs)
-	}
-	for _, verbs := range next[:min(n, len(next))] {
-		if k := len(*from) - 1; brings(verbs) && k >= 0 {
-			*to = append(*to, a.forVoice)
-			a.forVoice, *from, loads = maps.Clone((*from)[k]), (*from)[:k], true
-		}
-	}
-	return loads
-}
-
-// onUnapplied is whether a pattern plays on a voice whose edit is not applied
-func (s *Session) onUnapplied(n string) bool {
-	return slices.ContainsFunc(s.pats.byName[n].Track, func(t audio.TrackDef) bool { return s.voices.isDirty(t.Instr) })
-}
-
-// registryHolds is whether a pattern sounds as its document holds it
-func (s *Session) registryHolds(n string) bool {
-	id := audio.PatternIDByName(n)
-	p := audio.GetPattern(id)
-	byHand := func(d *audio.PatternDef) *audio.PatternDef {
-		if made, err := d.Pattern(); err == nil { // as the registry writes it, a meter of 4/4 left out
-			d = made.Def()
-		}
-		if id == audio.PatternMelodyGen && len(d.Track) > 0 { // its last track the sequencer writes, bar by bar
-			d = clonePatternDef(d)
-			d.Track[len(d.Track)-1].Event = nil
-		}
-		return d
-	}
-	return p != nil && sameCanonical(audio.MarshalPatternDefs, byHand(s.pats.byName[n]), byHand(p.Def()))
 }
 
 // renamed keeps a pattern in the slot it plays in under its new name, where it would
@@ -956,37 +870,6 @@ func (s *Session) fileText(kind int, src string) string {
 		data, _ = audio.MarshalPatternFile(&audio.PatternSpecFile{Pattern: f.Pattern, Song: f.Song})
 	}
 	return string(data)
-}
-
-// markUnapplied marks each entry the registry holds otherwise than its document, which
-// an edit that applied what it wrote leaves so once it is undone, and no other; after a
-// load a pattern on a voice so marked too, which plays on the one applied, till that is
-func (a *tuiApp) markUnapplied(loaded bool) {
-	s := a.s
-	mark := func(dirty map[string]bool, n string, same bool) {
-		if delete(dirty, n); !same {
-			dirty[n] = true
-		}
-	}
-	for _, n := range s.sounds.order {
-		d := audio.SoundDefByName(n)
-		mark(s.sounds.dirty, n, d != nil && sameCanonical(audio.MarshalSounds, s.sounds.byName[n], d))
-	}
-	for _, n := range s.voices.order {
-		d := audio.VoiceDefByName(n)
-		mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d))
-	}
-	if loaded {
-		a.pushMarks()
-		a.forVoice = map[string]bool{}
-	}
-	for _, n := range s.pats.order {
-		same, on := s.registryHolds(n), s.onUnapplied(n)
-		if loaded && same && on {
-			a.forVoice[n] = true
-		}
-		mark(s.pats.dirty, n, same && !(on && a.forVoice[n]))
-	}
 }
 
 // requestQuit guards a running verb and unsaved work once, then quits, for Ctrl+Q
@@ -2048,7 +1931,7 @@ func (a *tuiApp) finishBusy(err error) {
 		if loads {
 			a.markUnapplied(true)
 		} else {
-			a.pushMarks()
+			a.keepMarks()
 		}
 		if !loads {
 			a.noteRenames(a.busyNames)

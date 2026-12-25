@@ -1421,3 +1421,28 @@ func TestASongDeletedLeavesSpaceTheRecording(t *testing.T) {
 		t.Errorf("the song's keys: %q", bar)
 	}
 }
+
+// TestRecordsGoesByWhatBringsARipBack: a rip whose every note was worked over in the
+// document it was saved with is said to be in hand, as reopen brings it back.
+func TestRecordsGoesByWhatBringsARipBack(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music := filepath.Join(dir, "music.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	for _, n := range b.s.ripWrote("take") {
+		d, _ := b.s.pats.get(n)
+		for i := range d.Track {
+			d.Track[i].Event = []audio.StepDef{{Pos: 1, Deg: 6, Oct: 5, Dur: 1, Vel: 0.5}}
+		}
+	}
+	b.exec("records")
+	if l := logOf(b); !strings.Contains(l, "· its patterns are in hand") {
+		t.Errorf("records says:\n%s", l)
+	}
+	if err := b.exec("reopen take"); err != nil {
+		t.Error(err)
+	}
+}

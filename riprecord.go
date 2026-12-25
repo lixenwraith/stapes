@@ -373,6 +373,13 @@ func (s *Session) holds(name string, rec *ripRecord, bars int) int {
 	return n
 }
 
+// savedWith is whether a record was saved with the very document in hand, which holds
+// patterns named as the rip's, however they were edited since
+func (s *Session) savedWith(name string, rec *ripRecord) bool {
+	doc, err := filepath.Abs(s.pats.src)
+	return s.pats.src != "" && err == nil && rec.Doc == doc && len(s.ripWrote(name)) > 0
+}
+
 // written is the patterns the rip wrote, whose tracks name its lines' voices as heard: a
 // fit names its own on the rip since, and in no pattern
 func (rec *ripRecord) written(name string, bars int) []*audio.PatternDef {
@@ -441,7 +448,7 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 		if n == 0 && rec.File == s.ripFrom(name) {
 			n = 1
 		}
-		if doc, err := filepath.Abs(s.pats.src); s.pats.src != "" && err == nil && rec.Doc == doc && len(s.ripWrote(name)) > 0 { // saved with this very document, however it was edited since
+		if s.savedWith(name, rec) {
 			n += 1 << 20
 		}
 		if n > most {
@@ -605,7 +612,7 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 	if fi, err := os.Stat(path); err == nil {
 		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly))
 	}
-	here := s.holds(name, rec, o.patternBars()) > 0
+	here := s.holds(name, rec, o.patternBars()) > 0 || s.savedWith(name, rec)
 	if here {
 		parts = append(parts, "its patterns are in hand")
 	} else {

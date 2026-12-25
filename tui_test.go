@@ -1123,15 +1123,14 @@ func TestAScriptThatSeedsOrRunsALoadAsksFirst(t *testing.T) {
 // nothing unsaved, and does not say so; one over both kinds that also clears a slot does.
 func TestALoadOfOneDocumentSaysNothingOfTheOther(t *testing.T) {
 	a := newApp(t, 120, 30)
-	file := filepath.Join(inFolder(t, a), "one.toml")
-	runs(t, a, "new pattern one", "apply one", "write one "+file, "save pattern "+file, "new sound zap")
-	a.exec("del one")
-	a.exec("save pattern")
-	runs(t, a, "new pattern other", "save pattern "+file)
+	dir := inFolder(t, a)
+	file := filepath.Join(dir, "one.toml")
+	runs(t, a, "new pattern one", "apply one", "save pattern "+file, "new pattern two", "save pattern "+filepath.Join(dir, "two.toml"), "new sound zap")
 	a.exec("load pattern " + file)
-	if said, _, _ := a.log.newest(); strings.Contains(said, "brings back") {
+	if said, _, _ := a.log.newest(); a.s.pats.has("two") || strings.Contains(said, "brings back") {
 		t.Errorf("over unsaved sounds: %q", said)
 	}
+	a.exec("save sound " + filepath.Join(dir, soundsFile))
 	runs(t, a, "new pattern mine", "apply mine", "slot 0 mine")
 	a.exec("load pattern " + file)
 	a.render()
@@ -1282,5 +1281,22 @@ func TestALoadTakenBackLeavesTheSeedingSaved(t *testing.T) {
 	press(a, terminal.KeyCtrlZ, 0)
 	if !a.s.pats.has("beat_basic") || a.s.patsModified() {
 		t.Errorf("the built-ins there %v, said unsaved %v", a.s.pats.has("beat_basic"), a.s.patsModified())
+	}
+}
+
+// TestAScriptsOwnSaveIsNoOtherProgramsChange: a script that saves the document and goes on
+// leaves nothing for ^S to ask about.
+func TestAScriptsOwnSaveIsNoOtherProgramsChange(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	doc, script := filepath.Join(dir, "one.toml"), filepath.Join(dir, "t.slab")
+	a.exec("new pattern mine")
+	a.exec("save pattern " + doc)
+	writeFile(t, script, "set mine.desc one\nsave pattern "+doc+"\nset mine.desc two\nbpm 100\n")
+	line(a, "run "+script)
+	settle(t, a)
+	press(a, terminal.KeyCtrlS, 0)
+	if a.mode == modeAsk || a.s.patsModified() || !strings.Contains(fileText(t, doc), "two") {
+		t.Errorf("^S after it: mode %d, the line %q", a.mode, rowOf(a, lineRow))
 	}
 }

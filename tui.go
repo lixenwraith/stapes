@@ -191,7 +191,8 @@ type tuiApp struct {
 	wasUnsaved [2]bool                           // each document, by its kind, as the line in hand found it
 	sums       map[string]string                 // of the rips' entries, as the verb in hand found them
 	passOf     string                            // the rip given a pass last
-	stood      [audio.MusicSlots]audio.PatternID // the slots as a stopped mix was last settled
+	still      bool                              // the mix stands stopped and settled
+	stood      [audio.MusicSlots]audio.PatternID // the slots it was settled at
 	stopAsked  time.Time                         // when the transport was last asked to stop
 	putIn      *songPlay                         // the song a key put a pattern in a slot under
 	put        [audio.MusicSlots]int             // and the bar the song was to ask next then, by slot
@@ -507,11 +508,14 @@ func (a *tuiApp) execQ(line string) error {
 		case gone && f[0] == "builtin":
 			fmt.Fprintf(a.log, "^Z brings back what they took the place of · %s\n", said)
 		}
-		if err == nil && f[0] == "load" {
+		if err == nil && f[0] == "load" && (f[1] == kindWords[kindSound] || was[kindSound] != a.s.docText(kindSound)) {
 			a.sayLeftOut()
 		}
 	} else if len(f) > 0 && (f[0] == "undo" || f[0] == "redo") {
-		a.andSlots(true, func() { err = Execute(a.s, line) })
+		a.andSlots(true, func() {
+			err = Execute(a.s, line)
+			a.s.markUnapplied() // so that a slot given what came back applies it
+		})
 	} else {
 		err = Execute(a.s, line)
 	}
@@ -612,7 +616,7 @@ func (s *Session) asItIs(f []string) (put func()) {
 // the documents' files stand, and whether each holds its document
 func (a *tuiApp) settled(f []string, err error) {
 	switch {
-	case f[0] == "undo" || f[0] == "redo" || f[0] == "builtin":
+	case f[0] == "builtin":
 		a.s.markUnapplied()
 	case f[0] == "mv" && len(f) == 3 && !a.s.has(f[1]) && a.s.has(f[2]):
 		if a.renames = append(a.renames, [2]string{f[1], f[2]}); a.s.pats.has(f[2]) {
@@ -654,7 +658,10 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "save":
 		a.noteEdited()
 	}
-	a.recordOf = nil // a line may write a record, or what one is known by
+	a.recordOf = nil                                           // a line may write a record, or what one is known by
+	if keepVerbs[f[0]] || f[0] == "run" || f[0] == "records" { // which may leave a record what it was refused for
+		clear(a.refused)
+	}
 	a.noteDisk(f)
 	if keepVerbs[f[0]] || isLong(f) {
 		a.noteKept(f[0])
@@ -683,7 +690,7 @@ func (a *tuiApp) renamed(from, to string) {
 	}
 	a.s.closeEdit(true) // undo names the rename, and no slot
 	at := ""            // a mix that stands stopped stays so
-	if a.s.eng.IsMusicPlaying() {
+	if a.musicOn() {
 		at = " 250 q"
 	}
 	id := audio.PatternIDByName(from)
@@ -1618,8 +1625,12 @@ func (a *tuiApp) tick() {
 		return
 	}
 	a.s.conduct()
-	if stood := a.s.slots; a.s.song == nil && !a.s.eng.IsMusicPlaying() && a.stood != stood { // stopped by any way there is
-		a.stood = stood
+	switch {
+	case a.s.song != nil:
+	case a.s.eng.IsMusicPlaying():
+		a.still = false
+	case !a.still || a.stood != a.s.slots: // stopped by any way there is
+		a.still, a.stood = true, a.s.slots
 		a.settleSlots(false)
 	}
 	if a.tooSmall() {

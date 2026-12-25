@@ -409,3 +409,15 @@ func TestTapsGoWithTheRipTheyWereOn(t *testing.T) {
 		t.Errorf("the taps %+v over another rip, the line %q", a.rv.tap, rowOf(a, lineRow))
 	}
 }
+
+// TestAPassToALineThereIsNoneOfIsRefused: a player's pass on a rip that heard no line over
+// the bass is refused in words.
+func TestAPassToALineThereIsNoneOfIsRefused(t *testing.T) {
+	s := newTestSession(t, &bytes.Buffer{})
+	defer teardown(t, s)
+	r := *synthRip(2, []string{"melody"})
+	r.Lines = nil
+	if _, _, err := passPlayer(s, "take", &ripped{rip: &r}, 0, 1, []string{"melody"}); err == nil || !strings.Contains(err.Error(), "take has no line over the bass") {
+		t.Errorf("said %v", err)
+	}
+}

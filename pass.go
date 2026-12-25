@@ -273,11 +273,14 @@ func tapLineFit(ys []float64) {
 // named no player of surely to the line named, a player's or melody and under,
 // in the transcript and on the bars: the rest stay where the rip put them. Where
 // they all stand on that line the pass says so, and settles the span as another does.
-func passPlayer(_ *Session, _ string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error) {
+func passPlayer(_ *Session, name string, rp *ripped, from, to int, words []string) (*ripped, ripPass, error) {
 	r := rp.rip
 	var names []string
 	for _, l := range r.Lines {
 		names = append(names, l.Name)
+	}
+	if len(r.Lines) == 0 {
+		return nil, ripPass{}, fmt.Errorf("%s has no line over the bass to give a note to", name)
 	}
 	if len(words) != 1 || !slices.Contains(names, words[0]) {
 		return nil, ripPass{}, fmt.Errorf("a pass of the player names one line of %s: %s", r.Lines[0].Name, strings.Join(names, " or "))

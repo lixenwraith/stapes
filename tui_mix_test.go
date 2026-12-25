@@ -389,6 +389,7 @@ func TestRStartsAMixThatWaits(t *testing.T) {
 	if a.s.alone == nil || !a.s.alone.resume {
 		t.Fatal("no mix waits")
 	}
+	waitFor(t, func() bool { return !a.s.eng.IsMusicPlaying() }, "the mix must wait")
 	onMix(t, a, mixRow{0, -1})
 	press(a, terminal.KeyRune, 'r')
 	waitFor(t, a.s.eng.IsMusicPlaying, "r must start the mix that waited")
@@ -428,6 +429,11 @@ func TestAStoppedMixAgreesWithTheListHoweverItStopped(t *testing.T) {
 	if said, _, _ := a.log.newest(); strings.Contains(said, "slot 0 <-") {
 		t.Errorf("the settling is the last word: %q", said)
 	}
+	line(a, "music start")
+	ticks(t, a, "two must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == two })
+	runs(t, a, "slot 0 one 250 q", "slot 0 two 250 q", "slot 0 - 250 q") // the slots as they were settled once
+	line(a, "music stop")
+	ticks(t, a, "slot 0 must be empty", func() bool { return a.s.eng.SlotPattern(0) == audio.PatternSilence })
 }
 
 // TestAPatternPutWhereItsSongTakesItIsSaidToWait: enter under a song on the pattern of its
@@ -619,5 +625,22 @@ func TestAKeyTwiceInOneBufferActsTwice(t *testing.T) {
 	time.Sleep(4 * audio.AudioBufferDuration)
 	if !a.s.eng.IsMusicPlaying() {
 		t.Errorf("space space: %q", rowOf(a, saidRow))
+	}
+}
+
+// TestARenameTakenBackPlaysAsItsDocument: ^Z over the rename of a pattern in the mix gives
+// the slot the pattern as the document has it back, not as it was applied before.
+func TestARenameTakenBackPlaysAsItsDocument(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "del one.track.0")
+	a.s.closeEdit(true)
+	a.exec("mv one uno")
+	a.s.closeEdit(true)
+	runs(t, a, "slot 0 uno")
+	a.s.closeEdit(true)
+	press(a, terminal.KeyCtrlZ, 0)
+	one := audio.PatternIDByName("one")
+	if a.s.slots[0] != one || a.s.pats.isDirty("one") || len(audio.GetPattern(one).Tracks) != 0 {
+		t.Errorf("slot 0 is asked for %s, marked %v, with %d tracks", patName(a.s.slots[0]), a.s.pats.isDirty("one"), len(audio.GetPattern(one).Tracks))
 	}
 }

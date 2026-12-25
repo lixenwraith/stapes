@@ -3225,3 +3225,22 @@ func TestARefusedReopenLeavesUndoAsItWas(t *testing.T) {
 		t.Errorf("the rip is gone with the load:\n%s", logOf(a))
 	}
 }
+
+// TestARipMadeAgainByRedoIsAsHeard: a rip and its fit taken back in one, and the rip made
+// again: it is played as heard till the fit is made again too.
+func TestARipMadeAgainByRedoIsAsHeard(t *testing.T) {
+	a := rooted(t, 140, 30, t.TempDir())
+	a.s.beginLine("rip")
+	rp := madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
+	a.s.endLine()
+	runs(t, a, "new voice take_melody_voice")
+	rp.voices = "fitted"
+	a.noteMade([]string{"fit", "take"}, false) // as fit leaves it
+	a.exec("undo 2")
+	if a.exec("redo"); a.s.rips["take"] != rp || rp.voices != "" {
+		t.Errorf("the rip made again: %v, voices %q", a.s.rips["take"] == rp, rp.voices)
+	}
+	if a.exec("redo"); rp.voices != "fitted" {
+		t.Errorf("the fit made again: voices %q", rp.voices)
+	}
+}

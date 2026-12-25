@@ -312,13 +312,16 @@ func (s *Session) voicesStepped(f []string, name string) bool {
 		back := false
 		for _, u := range e.docs {
 			switch d := u.(type) {
-			case *ripsEdit:
+			case *ripsEdit: // but a fit's own, which keeps the rip and changes its voices
 				_, back = d.was[name]
+				back = back && !slices.Contains(e.verbs, "fit") && !slices.Contains(e.verbs, "refine")
 			case *docEdit[*audio.VoiceDef]:
 				stepped = stepped || !d.srcSet && slices.ContainsFunc(d.names, func(v string) bool { return slices.Contains(ripVoices(name), v) })
 			}
 		}
-		stepped = stepped && !back
+		if back { // but redo of what made it makes it as heard
+			stepped = f[0] == "redo" && slices.ContainsFunc(e.verbs, func(v string) bool { return v == "rip" || v == "live" || v == "pass" })
+		}
 	}
 	return stepped
 }

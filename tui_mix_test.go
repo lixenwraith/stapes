@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lixenwraith/audio"
 	"github.com/lixenwraith/terminal"
@@ -200,5 +201,47 @@ func TestADeletionLeavesTheMixWhereItIs(t *testing.T) {
 	press(a, terminal.KeyNone, 0)
 	if now := screenOf(a); a.selName() != "pd" || !strings.Contains(was, "slot 3 bass") || now != was {
 		t.Errorf("on %q the frame of the deletion:\n%s\nand the next:\n%s", a.selName(), was, now)
+	}
+}
+
+// TestTheMixGoesByWhatSoundsUnderASong: while a song plays, whose next bar the slots are
+// asked ahead, the pattern a slot sounds is the one in the mix, Enter in the mix opens
+// it on the cursor's track, and no key of a track is offered that would act on the next.
+func TestTheMixGoesByWhatSoundsUnderASong(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern now", "add now.track", "set now.track.1.instr snare", "apply now", "new pattern next", "apply next", "slot 0 now", "music start")
+	ticks(t, a, "now must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == audio.PatternIDByName("now") })
+	a.s.song = &songPlay{name: "tune", until: time.Now().Add(time.Hour)}
+	a.s.slots[0] = audio.PatternIDByName("next") // as conduct asks a bar ahead
+	if a.slotOf("now") != 0 || a.slotOf("next") >= 0 || a.waits(0) {
+		t.Errorf("under a song now stands in slot %d, next in %d, waiting %v", a.slotOf("now"), a.slotOf("next"), a.waits(0))
+	}
+	onMix(t, a, mixRow{0, 1})
+	shows(t, a, "a track under a song", lineRow, "enter opens now on track 1")
+	if bar := rowOf(a, -2) + rowOf(a, -1); strings.Contains(bar, "mute track") {
+		t.Errorf("a track's mute offered while its slot changes: %q", bar)
+	}
+	press(a, terminal.KeyEnter, 0)
+	if a.ed == nil || a.ed.name != "now" || a.ed.trk != 1 {
+		t.Errorf("enter opened %+v", a.ed)
+	}
+}
+
+// TestRStartsTheMixOver: r in the mix goes on from bar 1, playing where it played and
+// stopped where it stood.
+func TestRStartsTheMixOver(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern now", "apply now", "slot 0 now")
+	press(a, terminal.KeyRune, 'x')
+	press(a, terminal.KeyRune, 'r')
+	if a.s.eng.IsMusicPlaying() || strings.Contains(logOf(a), "> music start") {
+		t.Errorf("r on a mix that stands started it:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyRune, ' ')
+	ticks(t, a, "a step must pass", func() bool { return a.sig.running && a.sig.step > 0 })
+	press(a, terminal.KeyRune, 'r')
+	ticks(t, a, "r must go on playing", func() bool { return a.sig.running && a.sig.bar == 0 })
+	if !strings.HasSuffix(logOf(a), "> music reset\n> music start") {
+		t.Errorf("r ran:\n%s", logOf(a))
 	}
 }

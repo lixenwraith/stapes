@@ -260,11 +260,11 @@ func TestAPathTypedIsTheFileWritten(t *testing.T) {
 	a.s.files.bankDirs = []string{filepath.Join(dir, "bank")}
 	for _, c := range []struct{ typed, says string }{
 		{"take.wav", "error: take.wav: want a name ending in .toml"},
-		{"bank/music", "error: " + filepath.Join(dir, "bank") + " is vif's bank"},
+		{"bank/music", "/bank is vif's bank, which no save lands in"},
 	} {
 		typeIn(a, "s")
 		retype(a, c.typed)
-		if press(a, terminal.KeyEnter, 0); a.mode != modePrompt || a.editField.Value() != c.typed || !strings.Contains(rowOf(a, saidRow), c.says[:40]) {
+		if press(a, terminal.KeyEnter, 0); a.mode != modePrompt || a.editField.Value() != c.typed || !strings.Contains(rowOf(a, saidRow), c.says) {
 			t.Errorf("s took %q, mode %d on %q:\n%s", c.typed, a.mode, a.editField.Value(), logOf(a))
 		}
 		press(a, terminal.KeyEscape, 0)
@@ -400,7 +400,7 @@ func TestADocumentOfVoicesOrSongsAloneIsNotSeededOver(t *testing.T) {
 	b.s.files.music = filepath.Join(dir, "broken.toml") // as adoptOverrides leaves one it refused
 	b.seed()
 	b.render()
-	if !b.s.pats.has("bass_rolling") || !strings.Contains(rowOf(b, saidRow), "error: "+b.s.files.music[:20]) {
+	if !b.s.pats.has("bass_rolling") || !strings.Contains(rowOf(b, saidRow), "/broken.toml does not load, so the built-ins stand in its place") {
 		t.Errorf("an override that does not load:\n%s", screenOf(b))
 	}
 }

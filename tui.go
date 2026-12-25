@@ -210,7 +210,8 @@ type tuiApp struct {
 	busySong  string // the checksum of the song a compress found of its name
 	busyRip   string
 	ripBack   ripPlace
-	tapGiven  *tapPass // the taps a beat's pass was given, until it stands
+	tapGiven  *tapPass        // the taps a beat's pass was given, until it stands
+	refused   map[string]bool // the earlier session's rips whose record brought nothing back
 
 	quitArmed  bool                   // one warning issued for unsaved-on-quit
 	quitAsk    string                 // the question it asked, on the screen until another key
@@ -1461,7 +1462,7 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 	case r == 'e':
 		a.editSel()
 	case r == 'f' && row.name != "":
-		a.focus = focusFields
+		a.openFields()
 	case ev.Key == terminal.KeyCtrlD:
 		a.promptClone()
 	case r == 'w':
@@ -1510,7 +1511,7 @@ func (a *tuiApp) enterSel() {
 	case row.song:
 		a.songOpen[row.name] = !a.songOpen[row.name]
 	case a.kind != kindPattern:
-		a.focus = focusFields
+		a.openFields()
 	default:
 		if n, ok := a.addressableSel(); ok {
 			a.placeInSlot(a.homeSlot(n), n)
@@ -1529,14 +1530,16 @@ func (a *tuiApp) deleteSel() {
 	where := "it is unapplied and unsaved, ^Z brings it back"
 	row, _ := a.selRow()
 	if row.song && (a.s.pats.has(n) || a.s.sounds.has(n) || a.s.voices.has(n)) { // del takes a song last
-		fmt.Fprintf(a.log, "error: another entry is named %s too, and del would take that: rename it first, :mv %s <name>\n", n, n)
+		fmt.Fprintf(a.log, "error: :mv %s <name> first · another entry has the song's name, and del would take that\n", n)
 		return
 	}
+	del := n
 	switch by := a.playedBy(n); {
 	case row.song:
 		where = "a song, its patterns stay in the list"
 	case len(by) > 0:
-		where = listOf(by, 2) + map[bool]string{true: " plays", false: " play"}[len(by) == 1] + " it, and will not without it"
+		del += ", which " + listOf(by, 2) + map[bool]string{true: " plays", false: " play"}[len(by) == 1]
+		where = map[bool]string{true: "it", false: "they"}[len(by) == 1] + " will not play without it"
 	case a.registered(n):
 		where = "from the document, the registry keeps the applied copy"
 	}
@@ -1546,7 +1549,7 @@ func (a *tuiApp) deleteSel() {
 			where += ", out of its slot too"
 		}
 	}
-	if a.armDelete("entry:"+n, n, where) {
+	if a.armDelete("entry:"+n, del, where) {
 		if slot >= 0 {
 			a.exec(fmt.Sprintf("slot %d -", slot))
 			a.stopIfClear(slot)
@@ -1629,6 +1632,9 @@ func (a *tuiApp) mixSlot() int {
 		if slot := a.slotOf(n); slot >= 0 {
 			return slot
 		}
+		if _, ok := a.addressableSel(); !ok {
+			return -1
+		}
 		fmt.Fprintf(a.log, "%s is not in the mix — enter puts it in, then m mutes its slot and s solos it\n", n)
 		return -1
 	}
@@ -1677,11 +1683,28 @@ func (a *tuiApp) soloSlot(slot int) {
 	}
 }
 
-// slotOf is the slot the pattern named is asked to play in, which it plays or takes
-// up at the slot's next bar line; -1 for none
+// openFields puts the keys in the fields of the list's row, which a command has to name
+func (a *tuiApp) openFields() {
+	if _, ok := a.addressableSel(); ok {
+		a.focus = focusFields
+	}
+}
+
+// slots are the patterns the keys and the screen go by: what each slot is asked to
+// play, or while a song plays, which asks its next bar's ahead, what each sounds
+func (a *tuiApp) slots() [audio.MusicSlots]audio.PatternID {
+	if a.s.song != nil && a.sig.running {
+		return a.sig.slots
+	}
+	return a.s.slots
+}
+
+// slotOf is the slot the pattern named plays in, or takes up at the slot's next bar
+// line; -1 for none
 func (a *tuiApp) slotOf(n string) int {
 	if id := audio.PatternIDByName(n); id != audio.PatternSilence {
-		return slices.Index(a.s.slots[:], id)
+		s := a.slots()
+		return slices.Index(s[:], id)
 	}
 	return -1
 }
@@ -1689,7 +1712,7 @@ func (a *tuiApp) slotOf(n string) int {
 // waits is whether a slot has a pattern asked, or taken out, that it takes up at a
 // bar line to come
 func (a *tuiApp) waits(slot int) bool {
-	return a.sig.running && a.sig.asked[slot] != a.sig.slots[slot]
+	return a.sig.running && a.slots()[slot] != a.sig.slots[slot]
 }
 
 // roleSlot is the slot the game draws a pattern's role into, -1 for a pattern

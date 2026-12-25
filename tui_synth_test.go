@@ -2,6 +2,7 @@ package stapes
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -488,7 +489,7 @@ func TestDeleteSaysWhoPlaysIt(t *testing.T) {
 	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 100, Root: 40, Scale: "major", Bars: [][]string{{"one", "", "", ""}}}, true)
 	a.cursorTo("one")
 	press(a, terminal.KeyDelete, 0)
-	shows(t, a, "del on a song's pattern", saidRow, "del again deletes one · tune plays it, and will not without it")
+	shows(t, a, "del on a song's pattern", saidRow, "del again deletes one, which tune plays · it will not play without it")
 	a.listCursor[kindPattern] = 1
 	press(a, terminal.KeyDelete, 0)
 	press(a, terminal.KeyDelete, 0)
@@ -498,7 +499,7 @@ func TestDeleteSaysWhoPlaysIt(t *testing.T) {
 	a.kind = kindVoice
 	a.cursorTo("piano")
 	press(a, terminal.KeyDelete, 0)
-	shows(t, a, "del on a pattern's voice", saidRow, "one plays it")
+	shows(t, a, "del on a pattern's voice", saidRow, "piano, which one plays")
 }
 
 // TestAKeyPressedBackLeavesItAsItWas: s twice gives a slot muted by hand back muted,
@@ -690,5 +691,35 @@ func TestABuiltInTheSessionPlaysOtherwiseIsMarked(t *testing.T) {
 	a.exec("builtin voice")
 	if !a.s.voices.isDirty("pluck") || a.s.voices.isDirty("lead") {
 		t.Errorf("pluck marked %v, lead %v", a.s.voices.isDirty("pluck"), a.s.voices.isDirty("lead"))
+	}
+}
+
+// TestARowACommandCannotNameTakesNoKey: Enter, f and m on a pattern a voice has the name
+// of too, and on a sound of a name with a blank, open and mute nothing and say why, and
+// the rows of keys offer none of them.
+func TestARowACommandCannotNameTakesNoKey(t *testing.T) {
+	a := newApp(t, 100, 30)
+	file := filepath.Join(t.TempDir(), "odd.toml")
+	writeFile(t, file, "[[pattern]]\nname = \"bass\"\nsteps = 16\n[[pattern.track]]\ninstr = \"kick\"\n[[pattern.track.event]]\npos = 0\nvel = 0.9\n")
+	runs(t, a, "builtin voice", "load pattern "+file, "new sound zap")
+	d, _ := a.s.sounds.get("zap")
+	d = d.Clone()
+	d.Name = "deep kick"
+	a.s.sounds.put(d, true)
+	for kind, name := range []string{kindPattern: "bass", kindSound: "deep kick"} {
+		a.kind = kind
+		a.cursorTo(name)
+		for _, r := range "fms" {
+			fmt.Fprintln(a.log, "before")
+			press(a, terminal.KeyRune, r)
+			if a.focus != focusMain || kind == kindPattern && !strings.Contains(rowOf(a, saidRow), "takes no key") {
+				t.Errorf("%c on %s: the keys at %d, said %q", r, name, a.focus, rowOf(a, saidRow))
+			}
+			a.focus = focusMain
+		}
+		press(a, terminal.KeyEnter, 0)
+		if bar := rowOf(a, -2) + rowOf(a, -1); a.focus != focusMain || !strings.Contains(rowOf(a, lineRow), "takes no key") || strings.Contains(bar, "enter") || strings.Contains(bar, "space") {
+			t.Errorf("enter on %s: the keys at %d, offered %q", name, a.focus, bar)
+		}
 	}
 }

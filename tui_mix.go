@@ -59,7 +59,7 @@ func (a *tuiApp) mixKey(ev terminal.Event, r rune) {
 		a.mixPlay()
 	case ev.Key == terminal.KeyEnter:
 		a.mixEnter(row)
-	case (r == 'm' || r == 's') && a.s.slots[row.slot] == audio.PatternSilence && !(r == 'm' && a.sig.muted[row.slot]):
+	case (r == 'm' || r == 's') && a.mixPattern(row.slot) == audio.PatternSilence && !(r == 'm' && a.sig.muted[row.slot]):
 		fmt.Fprintf(a.log, "slot %d is empty: nothing in it to %s\n", row.slot, map[rune]string{'m': "mute", 's': "solo"}[r])
 	case r == 'm' && row.trk < 0:
 		a.muteSlot(row.slot)
@@ -68,12 +68,12 @@ func (a *tuiApp) mixKey(ev terminal.Event, r rune) {
 	case r == 'm' || r == 's':
 		a.toggleTrack(row.slot, row.trk, r == 's')
 	case r == 'r':
-		a.exec("music reset")
+		a.mixRestart()
 	case isDelete(ev):
 		a.mixTakeOut(row)
 	case ev.Key == terminal.KeyEscape || r == 'x':
 		if a.focus = focusMain; a.kind == kindPattern {
-			a.cursorTo(patName(a.s.slots[row.slot]))
+			a.cursorTo(patName(a.mixPattern(row.slot)))
 		}
 	}
 }
@@ -91,12 +91,33 @@ func (a *tuiApp) mixPlay() {
 	}
 }
 
+// mixRestart is r in the mix: over from bar 1, a song from its first, playing on where
+// it played
+func (a *tuiApp) mixRestart() {
+	playing, song := a.s.eng.IsMusicPlaying(), a.s.song
+	if playing && song != nil {
+		a.exec("song " + song.name + " play")
+		return
+	}
+	if a.exec("music reset"); playing {
+		a.exec("music start")
+	}
+}
+
+// mixPattern is the pattern a slot's rows are of: the one it sounds, or takes up next
+func (a *tuiApp) mixPattern(slot int) audio.PatternID {
+	if id := a.sig.slots[slot]; id != audio.PatternSilence {
+		return id
+	}
+	return a.s.slots[slot]
+}
+
 // mixEnter is Enter in the mix: the slot's pattern in hand, on the cursor's track, or in
 // an empty slot a new one
 func (a *tuiApp) mixEnter(row mixRow) {
-	n := patName(a.s.slots[row.slot])
+	n := patName(a.mixPattern(row.slot))
 	switch {
-	case a.s.slots[row.slot] == audio.PatternSilence:
+	case a.mixPattern(row.slot) == audio.PatternSilence:
 		a.promptNewIn(row.slot)
 	case !a.s.pats.has(n):
 		fmt.Fprintf(a.log, "%s is in no document, so there is nothing of it to edit: del takes it out of its slot\n", n)
@@ -137,10 +158,10 @@ func (a *tuiApp) muteSlot(slot int) {
 func (a *tuiApp) mixLine() (string, color.RGB) {
 	a.mixOn()
 	row, th := a.mixAt, &a.theme
-	n := patName(a.s.slots[row.slot])
+	n := patName(a.mixPattern(row.slot))
 	enter := "enter opens " + n + " to edit"
 	switch {
-	case a.s.slots[row.slot] == audio.PatternSilence:
+	case a.mixPattern(row.slot) == audio.PatternSilence:
 		enter = fmt.Sprintf("enter makes a new pattern in slot %d", row.slot)
 	case row.trk >= 0:
 		enter = fmt.Sprintf("enter opens %s on track %d", n, row.trk)
@@ -162,11 +183,13 @@ func (a *tuiApp) mixBar() []keyHelp {
 	}
 	drop := ""
 	switch {
-	case a.s.slots[row.slot] == audio.PatternSilence:
+	case a.mixPattern(row.slot) == audio.PatternSilence:
 		keys[2].what, drop = "new", "m s del"
 		if a.sig.muted[row.slot] {
 			drop = "s del"
 		}
+	case row.trk >= 0 && a.sig.slots[row.slot] != a.s.slots[row.slot]: // the tracks' mutes are of the pattern to come
+		drop = "m s del"
 	case row.trk >= 0:
 		keys[3].what, keys[4].what, drop = "mute track", "solo track", "del"
 	}

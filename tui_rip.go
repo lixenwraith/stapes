@@ -725,9 +725,20 @@ func (a *tuiApp) showRip(name string) {
 
 // openRip shows Rip on that rip, the keys in it
 func (a *tuiApp) openRip(name string) {
-	if a.s.rips[name] == nil && a.s.hasRipRecord(name) && a.exec("reopen "+name) == nil { // refused, it opens as an earlier session's
-		a.setTransport(a.s.rips[name].rip)
-		fmt.Fprintf(a.log, "%s is back as it was left · undo starts from here, and takes nothing of an earlier session back\n", name)
+	if a.s.rips[name] == nil && a.s.hasRipRecord(name) {
+		if err := a.exec("reopen " + name); err != nil { // it opens as an earlier session's
+			if a.refused == nil {
+				a.refused = map[string]bool{}
+			}
+			a.refused[name] = true
+		} else {
+			delete(a.refused, name)
+			if a.setTransport(a.s.rips[name].rip) {
+				fmt.Fprintf(a.log, "%s is back as it was left · undo starts from here, and takes nothing of an earlier session back\n", name)
+			} else {
+				fmt.Fprintf(a.log, "%s is back · undo starts from here · the tempo and key stay the session's, not the rip's\n", name)
+			}
+		}
 	}
 	a.showRip(name)
 	a.view, a.ripOpen = viewRip, true
@@ -735,14 +746,11 @@ func (a *tuiApp) openRip(name string) {
 
 // setTransport puts the transport at a rip's meter, tempo, key and tuning, as rip did,
 // a line each, where the session stands as it started and nothing plays: its patterns
-// are written in that key
-func (a *tuiApp) setTransport(r *audio.Rip) {
+// are written in that key. False where the session stands at others.
+func (a *tuiApp) setTransport(r *audio.Rip) bool {
 	s := a.s
 	if s.bpm != audio.DefaultBPM || s.root != audio.DefaultRootNote || s.scale != audio.ScalePhrygian || s.meter.Doc() != "" || s.eng.IsMusicPlaying() {
-		if s.bpm != r.BPM || s.root != r.Root || s.scale != r.Scale {
-			fmt.Fprintf(a.log, "the transport stays as it is: the rip's patterns are written at %d bpm in %s %s\n", r.BPM, noteName(r.Root), scaleName(r.Scale))
-		}
-		return
+		return s.bpm == r.BPM && s.root == r.Root && s.scale == r.Scale
 	}
 	if r.Meter != s.meter {
 		a.exec("meter " + r.Meter.String())
@@ -756,6 +764,7 @@ func (a *tuiApp) setTransport(r *audio.Rip) {
 	if r.Tuning != 0 {
 		a.exec("tuning " + strconv.FormatFloat(r.Tuning, 'g', -1, 64))
 	}
+	return true
 }
 
 // ripDone is what is said as a rip ends: the passes it could not take first, and what
@@ -845,7 +854,7 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 			fmt.Fprintf(a.log, "%s is a score, which its song plays: enter goes into it, and c there makes the song\n", names[at])
 		case rp != nil:
 			a.exec("hear " + names[at] + " " + ripSource(rp, ""))
-		case a.s.hasRipRecord(names[at]):
+		case a.bringsBack(names[at]):
 			fmt.Fprintf(a.log, "enter brings %s back from its record, and then space plays it\n", names[at])
 		default:
 			fmt.Fprintf(a.log, "no record of %s is kept from the session that ripped it: enter goes into it, and 0 there rips it again\n", names[at])
@@ -903,6 +912,9 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		return
 	case r == ' ':
 		a.ripSpace(rp)
+		return
+	case r == 'p' && !a.s.songs.has(rv.name) && rp == nil:
+		fmt.Fprintf(a.log, "no song of %s is in the documents · %s\n", rv.name, a.ripWayBack())
 		return
 	case r == 'p' && !a.s.songs.has(rv.name):
 		fmt.Fprintf(a.log, "%s has no song yet: c compresses the rip into one\n", rv.name)
@@ -1089,11 +1101,27 @@ func (a *tuiApp) ripSpace(rp *ripped) {
 // ripWayBack is how an earlier session's rip comes back to hand: from its record,
 // where one is kept that its documents and its file still answer, else ripped again
 func (a *tuiApp) ripWayBack() string {
-	if a.s.ripFrom(a.rv.name) == "" {
+	if file := a.ripRecording(a.rv.name); file == "" || !fileThere(file) {
 		return "^O picks what it was ripped from, and enter there rips it"
 	}
 	return "0 rips it again"
 }
+
+// ripRecording is the file an earlier session's rip was made of, as its song says or
+// its record; "" where neither does
+func (a *tuiApp) ripRecording(name string) string {
+	if file := a.s.ripFrom(name); file != "" {
+		return file
+	}
+	if rec, _, err := a.s.ripRecordOf(name); err == nil {
+		return rec.File
+	}
+	return ""
+}
+
+// bringsBack is whether Enter on an earlier session's rip brings it back from its
+// record: one is kept, and has not refused since
+func (a *tuiApp) bringsBack(name string) bool { return a.s.hasRipRecord(name) && !a.refused[name] }
 
 // ripHear hears the rip from the cursor's time, and makes what it heard the one
 // Space plays; what cannot be heard leaves Space what it had
@@ -1216,12 +1244,15 @@ func (a *tuiApp) ripAgain() {
 		a.promptRip(rp.file, strings.TrimSpace(name+" "+strings.Join(o.words(), " ")), name)
 		return
 	}
-	file := a.s.ripFrom(name)
+	file, words := a.ripRecording(name), ""
 	if file == "" {
 		fmt.Fprintf(a.log, "nothing says which recording %s was ripped from: ^O picks one, and enter there rips it\n", name)
 		return
 	}
-	a.promptRip(file, name, name)
+	if rec, _, err := a.s.ripRecordOf(name); err == nil {
+		words = strings.Join(slices.DeleteFunc(slices.Clone(rec.Words), func(w string) bool { return w == "again" }), " ")
+	}
+	a.promptRip(file, strings.TrimSpace(name+" "+words), name)
 }
 
 // ripFrom is the file the song of an earlier session's rip says it was ripped
@@ -1938,15 +1969,16 @@ func (a *tuiApp) renderRipGone(frame tui.Region) {
 	}
 	frame.Text(1, 0, tui.Truncate(name+" · ripped in an earlier session", max(frame.W-2, 1)), titleFg, th.Bg, attr)
 	c := frame.Sub(1, 1, frame.W-2, frame.H-1)
-	song := a.s.songs.has(name)
-	file := a.s.ripFrom(name)
+	file := a.ripRecording(name)
 	holds := "its patterns are in the documents"
-	if song {
-		holds = "its patterns and its song are in the documents: p plays the song, x exports it"
+	if a.s.songs.has(name) {
+		if holds = "its patterns and its song are in the documents"; a.ripOpen {
+			holds += ": p plays the song, x exports it"
+		}
 	}
 	var say []string
 	switch {
-	case !a.ripOpen && a.s.hasRipRecord(name):
+	case !a.ripOpen && a.bringsBack(name):
 		say = append(say, "enter brings it back whole from its record: what it heard, your passes, and every key", holds)
 	case file == "":
 		say = append(say, holds, "nothing here says which recording it was ripped from: ^O picks one, and enter there rips it; under this name with again after it, it takes its place")
@@ -2152,7 +2184,7 @@ func (a *tuiApp) ripLine() (string, color.RGB) {
 	switch rp := a.s.rips[name]; {
 	case at == len(names):
 		return "enter picks a recording or a score to rip, in the files", th.Fg
-	case !a.ripOpen && rp == nil && a.s.hasRipRecord(name):
+	case !a.ripOpen && rp == nil && a.bringsBack(name):
 		return "enter brings back " + name + " from its record, as it was left", th.Fg
 	case !a.ripOpen && rp == nil:
 		return "enter goes into " + name + ", ripped in an earlier session: 0 there rips it again", th.Fg

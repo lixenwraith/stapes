@@ -193,12 +193,9 @@ func TestARipBroughtBackSoundsAsItWasMade(t *testing.T) {
 		}
 		b.cursorTo("take_melody_1")
 		press(b, terminal.KeyTab, 0)
-		shows(t, b, "brought back", saidRow, "take is back as it was left · undo starts from here")
+		shows(t, b, "brought back", saidRow, map[bool]string{false: "take is back as it was left · undo starts from here", true: "take is back · undo starts from here · the tempo and key stay the session's"}[set])
 		if at := b.s.bpm == rp.rip.BPM && b.s.root == rp.rip.Root && b.s.scale == rp.rip.Scale; at == set {
 			t.Errorf("a tempo set %v: at %d bpm, %s\n%s", set, b.s.bpm, b.s.keyName(), logOf(b))
-		}
-		if set && !strings.Contains(logOf(b), "the transport stays as it is: the rip's patterns are written at 120 bpm in ") {
-			t.Errorf("a transport left alone is not said to be:\n%s", logOf(b))
 		}
 		b.rv.open, b.rv.row = false, rowYou
 		if shows(t, b, "its passes", lineRow, "you: the passes you gave the rip"); strings.Contains(rowOf(b, lineRow)+rowOf(b, -2)+rowOf(b, -1), "^Z") {
@@ -610,5 +607,36 @@ func TestASoundsLineSaysWhatIsKnown(t *testing.T) {
 		if got := soundLine(&ripped{x: make([]float64, 44100), rate: 44100, channels: channels}); got != want {
 			t.Errorf("%d channels: %q, want %q", channels, got, want)
 		}
+	}
+}
+
+// TestARefusedRecordIsNotOfferedAgain: a rip whose record brings nothing back, its
+// recording gone, says from there on which it was and what is left to do, on the row
+// too, and one not gone into yet offers no key that waits for that.
+func TestARefusedRecordIsNotOfferedAgain(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	doc, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	a := rooted(t, 100, 30, root)
+	madeUp(t, a, "take", wav, stagedRip(2, []string{"melody"}))
+	a.exec("save pattern " + doc)
+	b := rooted(t, 100, 30, root)
+	runs(t, b, "load pattern "+doc)
+	b.view = viewRip
+	press(b, terminal.KeyNone, 0)
+	if scr := screenOf(b); !strings.Contains(scr, "enter brings it back whole from its record") || strings.Contains(scr, "p plays the song") {
+		t.Errorf("before it is gone into:\n%s", scr)
+	}
+	if err := os.Remove(wav); err != nil {
+		t.Fatal(err)
+	}
+	press(b, terminal.KeyEnter, 0)
+	if scr := strings.Join(strings.Fields(screenOf(b)), " "); !strings.Contains(scr, "take.wav, which is gone: ^O picks the recording") || strings.Contains(scr, "nothing here says") {
+		t.Errorf("refused:\n%s", scr)
+	}
+	press(b, terminal.KeyRune, 'p')
+	shows(t, b, "p with no song", saidRow, "no song of take is in the documents · ^O picks what it was ripped from")
+	press(b, terminal.KeyEscape, 0)
+	if line := rowOf(b, lineRow); strings.Contains(line, "from its record") || !strings.Contains(line, "enter goes into take, ripped in an earlier session") {
+		t.Errorf("back on the row the line says %q", line)
 	}
 }

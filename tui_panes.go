@@ -988,7 +988,7 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) 
 			muted = " · muted"
 		}
 		waits := ""
-		if next := g.asked[row.slot]; a.waits(row.slot) {
+		if next := g.asked[row.slot]; g.running && next != g.slots[row.slot] {
 			waits = " · then " + patName(next) + ", from its bar line"
 			if next == audio.PatternSilence {
 				waits = " · out from its bar line"
@@ -1521,6 +1521,8 @@ func (a *tuiApp) listBar() []keyHelp {
 	switch {
 	case !ok:
 		return []keyHelp{{"n", "new"}, {"←→", "lists"}, {"^O", "files"}, {"^Z", "undo"}, {"^S", "save"}, {"^Y", "redo"}}
+	case a.unnamable(row) != "":
+		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"n", "new"}, {"x", "the mix"}, {"^Z", "undo"}, {"^S", "save"}, {"/", "find"}, {"^Y", "redo"}}
 	case row.song:
 		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "patterns"}, {"n", "new"}, {"del del", "delete"},
 			{"^Z", "undo"}, {"^S", "save"}, {"/", "find"}, {"^Y", "redo"}}

@@ -27,10 +27,6 @@ proves wrong or that a document now states, and link the document instead.
   heard through the builds' `go.work`, `GOWORK=` on the `unittest` command, and
   a commit whose trainer writes a layout a later commit of the dependency
   changes is heard against that commit's tree (`git archive`), not the branch.
-- `RIP_CHECK`, where the shell sets one, reaches the trainer's tests too, whose
-  lists and corpora are made up: a check that reads a corpus's files turns them
-  away, and every test that draws a mix or trains on one errors. Unset it for
-  `make test-py`.
 - Build the binary from `./cmd/stapes`: `go build -o bin/stapes .` writes the
   library's archive under that name, which then refuses to run.
 - A script fed as `-s /dev/stdin` reads its relative paths from `/dev`: write
@@ -674,12 +670,19 @@ proves wrong or that a document now states, and link the document instead.
   `Weights`, whose digests `ripmodels.New` sets from the models, so a front end
   built in a test names them as one loaded from files does.
 - **The trainer's judge and audio's are held together by their odds.**
-  `judge.py` repeats byte for byte on CPU, a directory's fits writing one file,
-  and on audio's own rows of left-out loops the two sides' odds differ by
-  rounding alone, with no verdict apart. A scratch program rips a WAV under the
-  root's judge with `Ripper.Strikes` and `Rows` and dumps each strike's stage,
-  odds and row; the file's layers applied to those rows in NumPy give the other
-  side. Redo it after any change to the file, the row or either forward pass.
+  `judge.py` repeats byte for byte on CPU, a directory's fits writing one file
+  on the one thread it takes, and on audio's own rows of left-out loops the two
+  sides' odds differ by rounding alone, with no verdict apart. A scratch program
+  rips a WAV under the root's judge with `Ripper.Strikes` and `Rows` and dumps
+  each strike's stage, odds and row; the file's layers applied to those rows in
+  NumPy give the other side. Redo it after any change to the file, the row or
+  either forward pass.
+- **PyTorch takes its threads from `MKL_NUM_THREADS` before `OMP_NUM_THREADS`.**
+  A shell that sets both and then `OMP_NUM_THREADS=1` alone still runs on the
+  first's: `torch.get_num_threads()` says what a process took. Products shared
+  among another number of threads round apart in their last digits, and a fit
+  carries them on: the same rows on 1, 4 and 12 threads gave three judges, each
+  the same file again on its own number.
 - **A count from rows is near `truth`'s decode, not it.** The installed scores
   weigh the candidates that stand in time order, and the read lists the
   strongest strike of a pitch within `strike_gap`, which carries the verdict of

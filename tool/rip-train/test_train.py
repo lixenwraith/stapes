@@ -34,6 +34,7 @@ import ripmodels
 import table
 import train
 
+os.environ.pop("RIP_CHECK", None)  # a shell's own check knows none of the lists and corpora made up here, and would turn them away
 # a corpus of the frames the models hear: its manifest states their layout, and its labels hold every note
 MANIFEST = {"layout": ripmodels.LAYOUT, "voice_genes": ripmodels.VOICE_GENES}
 PLACED_STARTS = ("stretch", "starts", "pitchstretch", "pitchstarts", "pitchsung")  # the targets only a placed start sets
@@ -2532,6 +2533,29 @@ class TheDatacheck(unittest.TestCase):
         lines = said.stdout.splitlines()
         self.assertEqual(lines[0], datacheck.HEAD)
         self.assertRegex(lines[1], r"^script +2 +2 +0 +0 +0 +0\.0% +0\.0% \|")
+
+
+class TheJudge(unittest.TestCase):
+    def test_a_judge_is_one_file_whatever_threads_its_shell_gives(self):
+        """judge.py run twice on the same rows writes one file, one thread given or four, as its fit takes one of its own."""
+        rng, n, size = np.random.default_rng(3), 5000, 64
+        x = rng.normal(size=(n, size)).astype("<f4")
+        right = x @ rng.normal(size=size) + rng.normal(size=n) > 0
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "rows.json"), "w") as f:
+                json.dump({"version": 2, "row_version": 1, "row_size": size, "notes_digest": "0a", "frame_digest": "0b"}, f)
+            with open(os.path.join(d, "a.json"), "w") as f:
+                json.dump({"condition": "a", "given": n, "unanswered": 0, "strikes": [{"reported": k % 2 == 0, "right": bool(r), "kept": True} for k, r in enumerate(right)]}, f)
+            with open(os.path.join(d, "a.rows"), "wb") as f:
+                f.write(struct.pack("<II", n, size) + x.tobytes())
+            files = []
+            for threads in ("1", "4"):
+                out = os.path.join(d, threads + ".bin")
+                subprocess.run([sys.executable, judge.__file__, "--rows", d, "--out", out, "--device", "cpu"], check=True, capture_output=True,
+                               env=dict(os.environ, OMP_NUM_THREADS=threads, MKL_NUM_THREADS=threads))
+                with open(out, "rb") as f:
+                    files.append(f.read())
+        self.assertEqual(files[0], files[1])
 
 
 class TheRoundsTable(unittest.TestCase):

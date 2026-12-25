@@ -209,6 +209,7 @@ def main() -> None:
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
     torch.manual_seed(SEED)
+    torch.set_num_threads(1)  # a product shared among threads is summed in another order each run, and twelve passes carry its last digit into the file
     rows = load(args.rows)
     for name in args.leave_out:
         if name not in rows.conds:

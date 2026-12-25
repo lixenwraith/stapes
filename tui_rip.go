@@ -821,7 +821,11 @@ func (a *tuiApp) ripDone(name string, asked bool) string {
 	case rp.x == nil:
 		parts = append(parts, name+": c compresses it into a song", "space then plays that", "6 takes its drums off or on", "^S saves its patterns")
 	default:
-		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", "esc goes to its rows")
+		back := "esc goes back to the rips"
+		if a.rv.layout(rp); a.rv.open { // as a first rip comes up, and one whose lanes were open
+			back = "esc goes to its rows"
+		}
+		parts = append(parts, name+": space plays it from the cursor", "c compresses it into a song", "1 to 6 correct it", "^S saves its patterns", back)
 	}
 	return strings.Join(parts, " · ")
 }
@@ -905,8 +909,11 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 		at = len(names)
 	case at < len(names) && strings.ContainsRune("0123456cpfFxrsnyt", r):
 		n, how := names[at], "enter goes into %s, and it works there"
-		switch file := a.ripRecording(n); {
-		case a.s.rips[n] != nil:
+		switch file, rp := a.ripRecording(n), a.s.rips[n]; {
+		case rp != nil && rp.x == nil && (r == 'f' || r == 'r'):
+			fmt.Fprintf(a.log, "%c is no key of %s: a score has no recording\n", r, n)
+			return
+		case rp != nil:
 		case a.bringsBack(n):
 			how = "enter brings %s back, and it works there"
 		case r == '0' && file != "" && fileThere(a.s.path(file)), (r == 'p' || r == 'x') && a.s.songs.has(n):

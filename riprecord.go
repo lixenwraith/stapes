@@ -397,10 +397,14 @@ func (rec *ripRecord) written(name string, bars int) []*audio.PatternDef {
 	return out
 }
 
-// isOf is whether a record is of the rip rp: of its recording, under its words
+// isOf is whether a record is of the rip rp as it stands: of its recording, under its
+// words and with its passes
 func (rec *ripRecord) isOf(rp *ripped) bool {
 	return (rec.Sum == hex.EncodeToString(rp.sum[:]) || rp.x == nil && filepath.Base(rec.File) == filepath.Base(rp.file)) &&
-		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM
+		slices.Equal(rec.Words, splitArgs(strings.Join(rp.opts.words(), " "))) && len(rec.Rip.Bars) == len(rp.rip.Bars) && rec.Rip.BPM == rp.rip.BPM &&
+		slices.EqualFunc(rec.Passes, rp.passes, func(p ripPassRecord, q ripPass) bool {
+			return p.What == q.what && p.From == q.from && p.To == q.to && p.Line == q.line && slices.Equal(p.At, q.at)
+		})
 }
 
 // mostly is whether a pattern still holds three in four of another's notes and hits
@@ -612,7 +616,10 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 	if fi, err := os.Stat(path); err == nil {
 		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly))
 	}
-	here := s.holds(name, rec, o.patternBars()) > 0 || s.savedWith(name, rec)
+	here := s.holds(name, rec, o.patternBars()) > 0
+	if _, best, err := s.ripRecordOf(name); err == nil && best == path && s.savedWith(name, rec) { // every note of it edited since
+		here = true
+	}
 	if here {
 		parts = append(parts, "its patterns are in hand")
 	} else {

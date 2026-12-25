@@ -300,15 +300,13 @@ func (a *tuiApp) editedPats(name string) []string {
 // noteAway notes the entries that went with the document a load put another in the
 // place of: they stand there, and nobody edited them
 func (a *tuiApp) noteAway(names []string) {
+	if a.away == nil {
+		a.away = map[string]bool{}
+	}
 	for _, n := range names {
-		if a.s.has(n) {
-			delete(a.away, n)
-			continue
+		if !a.s.has(n) {
+			a.away[n] = true
 		}
-		if a.away == nil {
-			a.away = map[string]bool{}
-		}
-		a.away[n] = true
 	}
 }
 
@@ -345,23 +343,51 @@ func (a *tuiApp) recordsOwed() []string {
 	return slices.Sorted(slices.Values(owed))
 }
 
-// letGo gives up, after a load, a rip of the session whose name the document loaded has
-// for another, which a record speaks for: the first's own brings it back
-func (a *tuiApp) letGo() {
+// letGo gives up, after a load that took the place of the document from, each rip of the
+// session whose name the one in hand has for another, or for another state of it, as its
+// record says. They wait by their document, which undo may bring back; it returns them.
+func (a *tuiApp) letGo(from string) (gone []string) {
 	for name, rp := range a.s.rips {
-		if len(rp.wrote) == 0 || len(a.s.ripEntries(name)) == 0 {
+		if from == a.s.pats.src || len(rp.wrote) == 0 || len(a.s.ripEntries(name)) == 0 {
 			continue
 		}
-		if rec, _, err := a.s.ripRecordOf(name); err != nil || rec.isOf(rp) {
-			continue
-		}
-		if slices.ContainsFunc(a.s.ripRecordFiles(name), func(f string) bool {
-			rec, err := readRipRecord(f)
-			return err == nil && rec.isOf(rp)
-		}) {
-			delete(a.s.rips, name)
+		if rec, _, err := a.s.ripRecordOf(name); err == nil && !rec.isOf(rp) {
+			a.leave(from, name)
+			gone = append(gone, name)
 		}
 	}
+	return gone
+}
+
+// leave takes a rip out of hand, to wait by the document from
+func (a *tuiApp) leave(from, name string) {
+	if a.left == nil {
+		a.left = map[string]map[string]*ripped{}
+	}
+	if a.left[from] == nil {
+		a.left[from] = map[string]*ripped{}
+	}
+	a.left[from][name] = a.s.rips[name]
+	delete(a.s.rips, name)
+	if a.rv.name == name { // its row says what brings the other back
+		a.ripOpen = false
+	}
+}
+
+// comeBack puts the rips that wait by the document undo or redo brought back in hand
+// again, those of their names there now waiting by the document from in their place
+func (a *tuiApp) comeBack(from string) {
+	to := a.s.pats.src
+	if from == to {
+		return
+	}
+	for name, rp := range a.left[to] {
+		if a.s.rips[name] != nil {
+			a.leave(from, name)
+		}
+		a.s.rips[name] = rp
+	}
+	delete(a.left, to)
 }
 
 // noteEdited marks in the records just kept what of each rip's song and voices a hand

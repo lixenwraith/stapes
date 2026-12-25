@@ -3,6 +3,7 @@ package stapes
 import (
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1463,5 +1464,148 @@ func TestTheSoundsSaveSaysNothingOfRecords(t *testing.T) {
 	answer(a, filepath.Join(dir, "music.toml"))
 	if l := logOf(a); !strings.Contains(l, "kept the record of take") {
 		t.Errorf("after the patterns:\n%s", l)
+	}
+}
+
+// TestARipWaitsByItsDocument: two documents each with their own state of one rip, the
+// second with a pass: the first's in hand as the second is loaded waits by the first, a
+// save of the second leaves its record its pass, and an undone load brings back the rip
+// with its document.
+func TestARipWaitsByItsDocument(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	one, two := filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	a := rooted(t, 140, 30, root)
+	runs(t, a, "new pattern mine")
+	r := playedRip(4, 1, 2)
+	for i := range r.Notes { // of bar 3 the first line's alone are unsure
+		if n := &r.Notes[i]; n.Line > 0 && int(math.Round((n.Start-r.Downbeat)/0.5))/4 == 2 {
+			n.Voice.Family = r.Lines[n.Line].Name
+		}
+	}
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
+	a.exec("save pattern " + one)
+	a.exec("pass take player 2 2 " + r.Lines[1].Name)
+	settle(t, a)
+	a.exec("save pattern " + two)
+	b := rooted(t, 140, 30, root)
+	passes := func() int {
+		if rp := b.s.rips["take"]; rp != nil {
+			return len(rp.passes)
+		}
+		return -1
+	}
+	b.exec("load pattern " + one)
+	b.openRip("take")
+	if passes() != 0 {
+		t.Fatalf("the first's rip came back with %d passes:\n%s", passes(), logOf(b))
+	}
+	b.exec("load pattern " + two)
+	if passes() != -1 {
+		t.Errorf("the first's rip stands over the second's patterns")
+	}
+	b.exec("set mine.desc saved")
+	b.exec("save pattern")
+	b.openRip("take")
+	if passes() != 1 {
+		t.Fatalf("the second's rip came back with %d passes:\n%s", passes(), logOf(b))
+	}
+	line(b, "pass take player 3 3 "+r.Lines[0].Name) // agreed with: the record alone is owed
+	settle(t, b)
+	if n := passes(); n != 2 || b.s.patsModified() {
+		t.Fatalf("%d passes, the patterns unsaved %v:\n%s", n, b.s.patsModified(), logOf(b))
+	}
+	b.exec("load pattern " + one)
+	if said, _, _ := b.log.newest(); passes() != -1 || !strings.Contains(said, "^Z brings back what was not saved") {
+		t.Errorf("a load over a pass no record holds: %d passes, said %q", passes(), said)
+	}
+	press(b, terminal.KeyCtrlZ, 0)
+	if b.s.pats.src != two || passes() != 2 {
+		t.Errorf("the load undone: %s in hand with %d passes", b.s.pats.src, passes())
+	}
+}
+
+// TestAQuitNamesEachLoss: unsaved sounds do not hide a record that is not kept, nor does a
+// take the two.
+func TestAQuitNamesEachLoss(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 160, 30, root)
+	r := playedRip(3, 1)
+	for i := range r.Notes { // the first line's alone are unsure
+		if n := &r.Notes[i]; n.Line > 0 {
+			n.Voice.Family = r.Lines[n.Line].Name
+		}
+	}
+	runs(t, a, "new sound zap", "new pattern p", "apply p")
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), r)
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	line(a, "pass take player 2 2 "+r.Lines[0].Name)
+	settle(t, a)
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "unsaved sounds, the record of take: ^Q again quits without them") {
+		t.Errorf("quit %v, said %q", a.quit, rowOf(a, saidRow))
+	}
+	a.quitArmed = false
+	a.view = viewList
+	a.cursorTo("p")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	waitFor(t, a.s.eng.IsMusicPlaying, "the take must play")
+	press(a, terminal.KeyRune, 'z')
+	press(a, terminal.KeyCtrlQ, 0)
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "1 note of a take not written, sounds unsaved, the record of take: ^Q again quits without them") {
+		t.Errorf("in a take: quit %v, said %q", a.quit, rowOf(a, saidRow))
+	}
+}
+
+// TestADeletionAfterALoadBackIsAHands: a rip's pattern that went with its document, came
+// back with it and was then deleted is an edit, which a correction asks about.
+func TestADeletionAfterALoadBackIsAHands(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	one, other := filepath.Join(dir, "one.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + one)
+	a.exec("load pattern " + other)
+	a.exec("load pattern " + one)
+	gone := a.s.ripWrote("take")[0]
+	a.exec("del " + gone)
+	if got := a.lost("take"); !slices.Contains(got, gone) {
+		t.Errorf("%s deleted: said to be edited by hand: %v", gone, got)
+	}
+}
+
+// TestRecordsKnowsWhichRecordingsPatternsStand: where a second recording was ripped in the
+// place of a first, in one document, the first's record is not said to be in hand.
+func TestRecordsKnowsWhichRecordingsPatternsStand(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 160, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "one.wav"), playedRip(3, 1))
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	delete(a.s.rips, "take")
+	for _, n := range a.s.ripWrote("take") {
+		a.exec("del " + n)
+	}
+	writeWAV(t, filepath.Join(dir, "two.wav"), slices.Repeat([]float64{0.2}, 44100*6))
+	r := playedRip(3, 1)
+	for i := range r.Bars { // of other notes, and no drums
+		r.Bars[i].Drums = [audio.DrumCount][]audio.Step{}
+		for _, steps := range r.Bars[i].Lines {
+			for k := range steps {
+				steps[k].Oct++
+			}
+		}
+	}
+	madeUp(t, a, "take", filepath.Join(dir, "two.wav"), r)
+	a.exec("save pattern")
+	a.exec("records")
+	for _, l := range a.log.Lines() {
+		if strings.Contains(l, "one.wav · ") && strings.Contains(l, "in hand") && !strings.Contains(l, "not in the documents") {
+			t.Errorf("of the first: %q", l)
+		}
+	}
+	if !strings.Contains(logOf(a), ", 1 of patterns the documents in hand do not hold") {
+		t.Errorf("records says:\n%s", logOf(a))
 	}
 }

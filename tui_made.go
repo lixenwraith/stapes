@@ -443,7 +443,7 @@ func (a *tuiApp) recordsOwed() []string {
 	owed := a.s.recordsOwed()
 	for name, rp := range a.s.rips {
 		rec, _, err := a.s.ripRecordOf(name)
-		if err != nil || slices.Contains(owed, name) {
+		if err != nil || !a.s.ripHere(name) || slices.Contains(owed, name) {
 			continue
 		}
 		made := a.s.madeOf(name, rp)
@@ -682,13 +682,13 @@ func (s *Session) ofItsLoad(name string) {
 	}
 }
 
-// noteEdited marks in the records just kept what of each rip's song and voices a hand
-// edited, and says of one that the patterns' save, which has kept them, could not that
-// the next tries again
+// noteEdited marks in the records what of each rip's entries a hand edited: after the
+// patterns' save, which has just kept them, all, and says of one it could not that the
+// next tries again; after the sounds' its voices and drums alone
 func (a *tuiApp) noteEdited(kept bool) {
 	for name := range a.s.rips {
 		if a.s.ripHere(name) && a.s.hasRipRecord(name) {
-			entries := a.s.ripEntries(name)
+			entries := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !kept && !ofSounds(name, n) })
 			made := slices.DeleteFunc(slices.Clone(entries), func(n string) bool { return !a.made.wrote[n][a.s.entrySum(n)] })
 			edited := a.byHand(entries)
 			if err := a.s.markEdited(name, edited, made); err != nil && len(edited) > 0 {

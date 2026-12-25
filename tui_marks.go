@@ -107,13 +107,14 @@ func (a *tuiApp) markUnapplied(loaded bool) {
 		}
 		switch {
 		case loaded:
-			if m.loaded[n] = !m.hand[n] || m.text[n] != s.entrySum(n); m.loaded[n] {
-				set(m.left, n, s.entrySum(n), true)
-			}
+			m.loaded[n] = !m.hand[n] || m.text[n] != s.entrySum(n)
 		case m.then != nil: // one that stood applied at that load, and does not now
 			m.loaded[n] = !m.then[n]
 		default:
 			m.loaded[n] = was[n] || m.left[n][s.entrySum(n)] // put back by undo of what took it away
+		}
+		if m.loaded[n] {
+			set(m.left, n, s.entrySum(n), true)
 		}
 	}
 	if loaded {

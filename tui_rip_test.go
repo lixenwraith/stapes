@@ -2761,3 +2761,72 @@ func TestARipAScriptBringsBackIsAsOneTyped(t *testing.T) {
 		t.Errorf("undo leaves the second's rip over the first's patterns:\n%s", logOf(b))
 	}
 }
+
+// TestAFitTakenBackLeavesHeardVoicesAsHeard: over voices a rip's models named, one nudged
+// by hand, undo of a fit gives a rip played as heard; so does another version's sounds
+// looked at under it say nothing of its own.
+func TestAFitTakenBackLeavesHeardVoicesAsHeard(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	other := filepath.Join(dir, "other.toml")
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	runs(t, a, "new voice take_melody_voice", "set take_melody_voice.wave square", "save sound "+other, "set take_melody_voice.wave saw")
+	a.s.closeEdit(true)
+	line(a, "set take_melody_voice.level 0.4")
+	a.noteVoices() // as the start of a long verb does
+	runs(t, a, "set take_melody_voice.wave triangle")
+	rp.voices = "fitted"
+	a.noteMade([]string{"fit", "take"}, false) // as fit leaves it
+	a.s.closeEdit(true)
+	line(a, "load sound "+other)
+	if press(a, terminal.KeyCtrlZ, 0); rp.voices != "fitted" {
+		t.Errorf("its own sounds again: %q", rp.voices)
+	}
+	if press(a, terminal.KeyCtrlZ, 0); rp.voices != "" {
+		t.Errorf("the fit taken back: %q:\n%s", rp.voices, logOf(a))
+	}
+}
+
+// TestTheSoundsSaveMarksNoPattern: the sounds saved alone leave the record of a rip with
+// its patterns as they were saved, not as a hand has them.
+func TestTheSoundsSaveMarksNoPattern(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	line(a, "set take_melody_1.track.0.event.0.vel 0.3")
+	a.exec("save sound " + filepath.Join(dir, "sounds.toml"))
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.Made["take_melody_1"] == "" {
+		t.Errorf("the record has the edit no save kept: %+v, %v", rec.Made, err)
+	}
+	a.exec("save pattern")
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.Made["take_melody_1"] != "" {
+		t.Errorf("the record lacks the edit saved: %+v, %v", rec.Made, err)
+	}
+}
+
+// TestARipInNoDocumentInHandIsOwedNothing: one fitted again whose patterns another song's
+// took the place of can be kept by no save, and none asks for it.
+func TestARipInNoDocumentInHandIsOwedNothing(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	other := filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	runs(t, a, "new voice take_melody_voice")
+	rp.voices = "fitted"
+	a.exec("save pattern " + filepath.Join(dir, "music.toml"))
+	a.sums = a.s.ripSums()
+	runs(t, a, "set take_melody_voice.wave square")
+	d, _ := a.s.voices.get("take_melody_voice")
+	*ripLines(rp.rip)[0].voice = d.Clone()
+	a.noteMade([]string{"fit", "take"}, false) // as a second fit leaves it
+	a.s.closeEdit(true)
+	if owed := a.recordsOwed(); len(owed) != 1 {
+		t.Fatalf("the second fit is owed %v", owed)
+	}
+	a.exec("load pattern " + other)
+	if owed := a.recordsOwed(); len(owed) > 0 {
+		t.Errorf("owed %v", owed)
+	}
+}

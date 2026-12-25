@@ -1611,6 +1611,10 @@ func TestAPatternIsStarredForAVoiceOfAnotherDocumentAlone(t *testing.T) {
 	if a.s.pats.has("riff") || !a.s.voices.isDirty("reed") || !a.s.pats.isDirty("tune") {
 		t.Errorf("riff there %v, reed marked %v, tune marked %v:\n%s", a.s.pats.has("riff"), a.s.voices.isDirty("reed"), a.s.pats.isDirty("tune"), logOf(a))
 	}
+	line(a, "revert reed")
+	if line(a, "undo"); !a.s.pats.isDirty("tune") {
+		t.Errorf("the other's voice back again: tune is not marked:\n%s", logOf(a))
+	}
 	line(a, "apply all")
 	line(a, "set reed.level 0.3")
 	for _, l := range []string{"load pattern " + at("riff.toml"), "undo"} {

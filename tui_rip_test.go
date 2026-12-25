@@ -470,6 +470,45 @@ func TestAnEarlierRipsWordsAreWhatItsKeysDo(t *testing.T) {
 	}
 }
 
+// TestRecordsAreListedAndRemovedByName: records lists each record with what it is of
+// and whether the documents in hand hold what it made, del removes those named and no
+// other, all or none, and a save replaces a rip's own and leaves the rest.
+func TestRecordsAreListedAndRemovedByName(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 100, 30, root)
+	for i, n := range []string{"one", "two", "three"} {
+		madeUp(t, a, n, filepath.Join(dir, n+".wav"), stagedRip(2+i, []string{"melody"}))
+	}
+	a.exec("save pattern " + filepath.Join(dir, "all.toml"))
+	b := rooted(t, 100, 30, root)
+	madeUp(t, b, "one", filepath.Join(dir, "one.wav"), stagedRip(2, []string{"melody"}))
+	os.Remove(filepath.Join(dir, "two.wav"))
+	b.exec("save pattern " + filepath.Join(dir, "one.toml"))
+	b.log.lines = nil
+	b.exec("records")
+	log := logOf(b)
+	for _, want := range []string{"one  2 bars of " + filepath.Join(dir, "one.wav") + " · kept ", "· its patterns are in hand", "two  3 bars of " + filepath.Join(dir, "two.wav") + ", which is gone",
+		"· its patterns are not in the documents in hand", "3 records in ", ", 2 of rips the documents in hand hold nothing of"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("records lacks %q:\n%s", want, log)
+		}
+	}
+	names := func() string {
+		var out []string
+		files, _ := os.ReadDir(filepath.Join(root, ripRecordDir))
+		for _, f := range files {
+			out = append(out, f.Name())
+		}
+		return strings.Join(out, " ")
+	}
+	if err := b.exec("records del two four"); err == nil || names() != "one.json three.json two.json" {
+		t.Errorf("a name of no record: %v, left %s", err, names())
+	}
+	if err := b.exec("records del two three"); err != nil || names() != "one.json" {
+		t.Errorf("two named: %v, left %s", err, names())
+	}
+}
+
 // TestAKeptRipIsNotSaidLost: a quit over a verb and a close name as unwritten no rip
 // whose record is kept, and one whose record is not.
 func TestAKeptRipIsNotSaidLost(t *testing.T) {

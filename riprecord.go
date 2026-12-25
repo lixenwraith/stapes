@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/lixenwraith/audio"
 )
@@ -416,6 +417,90 @@ func cmdReopen(s *Session, a []string) error {
 		held = ", " + strings.TrimPrefix(ripPassesSaid(rp), " ")
 	}
 	fmt.Fprintf(s.out, "%s is back from its record: %s of %s%s, its patterns as the documents hold them\n", name, plural(len(rp.rip.Bars), "bar"), rp.file, held)
+	return nil
+}
+
+// cmdRecords lists the root's records of rips, and with del removes those named: the
+// one thing that does, as a save replaces a rip's own and no other
+func cmdRecords(s *Session, a []string) error {
+	dir := s.ripRecordsDir()
+	if dir == "" {
+		return errors.New("no root to keep records in")
+	}
+	if len(a) > 0 {
+		if a[0] != "del" || len(a) < 2 {
+			return fmt.Errorf("usage: %s", commands["records"].usage)
+		}
+		return s.delRecords(dir, a[1:])
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	n, gone := 0, 0
+	for _, f := range files {
+		name := ripRecordName(f.Name())
+		if name == "" {
+			continue
+		}
+		n++
+		word, here := s.recordStands(name, filepath.Join(dir, f.Name()))
+		if !here {
+			gone++
+		}
+		fmt.Fprintf(s.out, "%s  %s\n", strings.TrimSuffix(f.Name(), ".json"), word)
+	}
+	fmt.Fprintf(s.out, "%s in %s, %d of rips the documents in hand hold nothing of: records del <name> ... removes the ones named\n", plural(n, "record"), dir, gone)
+	return nil
+}
+
+// recordStands says of a record what it is of, and how it stands to the documents and
+// to the file it was ripped from; false where the documents hold nothing it made
+func (s *Session) recordStands(name, path string) (string, bool) {
+	rec, err := readRipRecord(path)
+	if err != nil {
+		return err.Error(), true // what it is of cannot be told, so nor that it is gone
+	}
+	o, err := readRipWords(rec.File, rec.Words)
+	if err != nil {
+		return err.Error(), true
+	}
+	parts := []string{plural(len(rec.Rip.Bars), "bar") + " of " + rec.File}
+	if !fileThere(s.path(rec.File)) {
+		parts[0] += ", which is gone"
+	}
+	if n := len(rec.Passes); n > 0 {
+		parts = append(parts, strings.TrimPrefix(ripPassesSaid(&ripped{passes: make([]ripPass, n)}), " "))
+	}
+	if fi, err := os.Stat(path); err == nil {
+		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly))
+	}
+	here := s.holds(name, rec, o.patternBars()) > 0
+	if here {
+		parts = append(parts, "its patterns are in hand")
+	} else {
+		parts = append(parts, "its patterns are not in the documents in hand")
+	}
+	return strings.Join(parts, " · "), here
+}
+
+// delRecords removes the records named, as the list names them, all of them there or
+// none removed
+func (s *Session) delRecords(dir string, names []string) error {
+	var paths []string
+	for _, n := range names {
+		path := filepath.Join(dir, n+".json")
+		if n == "" || n != filepath.Base(n) || !fileThere(path) {
+			return fmt.Errorf("no record %s in %s: nothing removed", n, dir)
+		}
+		paths = append(paths, path)
+	}
+	for i, p := range paths {
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+		fmt.Fprintf(s.out, "removed the record %s\n", names[i])
+	}
 	return nil
 }
 

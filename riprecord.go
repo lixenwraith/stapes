@@ -279,17 +279,20 @@ func (s *Session) ofAnother(name string, rp *ripped) bool {
 	}
 	return slices.ContainsFunc(s.ripRecordFiles(name), func(f string) bool {
 		rec, err := readRipRecord(f)
-		if err != nil || rec.Doc != doc {
-			return false
-		}
-		held := 0
-		for n, sum := range rec.Made {
-			if _, _, own := ripNamed(n); own && sum != "" && s.entrySum(n) == sum {
-				held++
-			}
-		}
-		return held > s.asWrote(name, rp)
+		return err == nil && rec.Doc == doc && s.madeMore(rec, name, rp)
 	})
+}
+
+// madeMore is whether a record's rip made more of the patterns the documents hold of the
+// name than the rip in hand did
+func (s *Session) madeMore(rec *ripRecord, name string, rp *ripped) bool {
+	held := 0
+	for n, sum := range rec.Made {
+		if _, _, own := ripNamed(n); own && sum != "" && s.entrySum(n) == sum {
+			held++
+		}
+	}
+	return held > s.asWrote(name, rp)
 }
 
 // asWrote is how many patterns of a rip the documents hold as it wrote them, but for the

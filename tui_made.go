@@ -358,15 +358,26 @@ func (a *tuiApp) editedPats(name string) []string {
 }
 
 // noteAway notes the entries that went with the document a load put another in the
-// place of: they stand there, and nobody edited them
+// place of: they stand there, and nobody edited them, but for one the rip of the document
+// now in hand made, as its own record says: a hand deleted it there
 func (a *tuiApp) noteAway(names []string) {
 	if a.away == nil {
 		a.away = map[string]bool{}
 	}
+	made := map[string]map[string]string{} // by the rip's name
 	for _, n := range names {
-		if !a.s.has(n) {
-			a.away[n] = true
+		if a.s.has(n) {
+			continue
 		}
+		name, _, own := ripNamed(n)
+		if _, known := made[name]; own && !known {
+			made[name] = nil
+			if rec, _, err := a.s.ripRecordOf(name); err == nil && a.s.savedWith(name, rec) {
+				made[name] = rec.Made
+			}
+		}
+		_, deleted := made[name][n]
+		a.away[n] = !deleted
 	}
 }
 

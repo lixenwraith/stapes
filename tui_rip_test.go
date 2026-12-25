@@ -2552,3 +2552,56 @@ func TestAPassIsTheSameHoweverItsTapsAreWritten(t *testing.T) {
 		}
 	}
 }
+
+// TestAScriptsMergeIsAMergeTyped: a script that merges another version of a rip leaves no
+// star on what it brought as it was, and takes the first out of hand; one that edits a rip
+// ahead of its record, a merge of nothing of it beside, leaves it there.
+func TestAScriptsMergeIsAMergeTyped(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	wav, one, two := filepath.Join(dir, "take.wav"), filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	beats, merge, edit := filepath.Join(dir, "beats.toml"), filepath.Join(dir, "merge.slab"), filepath.Join(dir, "edit.slab")
+	a := rooted(t, 140, 30, root)
+	runs(t, a, "new pattern mine", "save pattern "+beats)
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("save pattern " + one)
+	first := a.s.rips["take"]
+	ripAgain(t, a, "take", playedRip(4, 1))
+	a.exec("save pattern " + two)
+	writeFile(t, merge, "merge pattern "+two+"\n")
+	writeFile(t, edit, "merge pattern "+beats+"\nset take_melody_1.track.0.event.0.vel 0.3\n")
+	a.exec("load pattern " + one)
+	a.exec("apply all")
+	a.s.rips["take"] = first
+	line(a, "run "+merge)
+	settle(t, a)
+	if a.s.rips["take"] != nil || a.s.pats.isDirty("mine") || !a.s.pats.isDirty("take_melody_1") {
+		t.Errorf("the first in hand %v, mine starred %v:\n%s", a.s.rips["take"] != nil, a.s.pats.isDirty("mine"), logOf(a))
+	}
+	a.exec("load pattern " + one)
+	a.openRip("take")
+	ahead := ripAgain(t, a, "take", otherRip(3))
+	line(a, "run "+edit)
+	settle(t, a)
+	if a.s.rips["take"] != ahead {
+		t.Errorf("an edit takes the corrected rip out of hand:\n%s", logOf(a))
+	}
+}
+
+// TestADeletionOutlivesALookAtAnotherVersion: a pattern of a rip deleted by hand is known
+// as an edit still once a document that has it was opened and its own is opened again.
+func TestADeletionOutlivesALookAtAnotherVersion(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	one, two := filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	for _, l := range []string{"save pattern " + two, "del take_beat_1", "save pattern " + one, "load pattern " + two, "load pattern " + one} {
+		a.exec(l)
+	}
+	if a.openRip("take"); !slices.Equal(a.lost("take"), []string{"take_beat_1"}) {
+		t.Errorf("edited: %v\n%s", a.lost("take"), logOf(a))
+	}
+	a.exec("load pattern " + two)
+	if a.openRip("take"); len(a.lost("take")) > 0 {
+		t.Errorf("edited in the document that has it: %v", a.lost("take"))
+	}
+}

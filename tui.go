@@ -1928,17 +1928,23 @@ func (a *tuiApp) finishBusy(err error) {
 	var over [2]bool
 	var now [2]string
 	var gone []string
+	var merges bool
 	if script {
 		a.s.closeEdit(true) // undo gives back what it did, and no slot
-		over, now = loadsOver(a.s.path(f[1]), 4), a.s.docTexts()
-		if over[kindPattern] {
-			gone = a.letGo(a.busyRips) // and none the script made
+		over, merges = loadsOver(a.s.path(f[1]), 4)
+		now = a.s.docTexts()
+		if !over[kindPattern] { // a merge takes out of hand those alone it brought another's patterns of
+			maps.DeleteFunc(a.busyRips.rips, func(name string, rp *ripped) bool {
+				rec, _, err := a.s.ripRecordOf(name)
+				return !merges || err != nil || !a.s.madeMore(rec, name, rp)
+			})
 		}
+		gone = a.letGo(a.busyRips) // and none the script made
 	}
 	a.settled(f, err)
 	loads := over != [2]bool{}
 	if script {
-		if loads {
+		if loads || merges {
 			a.markUnapplied(true)
 		} else {
 			a.keepMarks()

@@ -255,8 +255,9 @@ func (a *tuiApp) filesEnter(merge bool) {
 		}
 		run := func() { a.exec("run " + quotePath(path)) } // behind the screen, the files left where it made something
 		var docs []string
-		for i, over := range loadsOver(path, 4) {
-			if over && a.modified(i) {
+		over, _ := loadsOver(path, 4)
+		for i, o := range over {
+			if o && a.modified(i) {
 				docs = append(docs, kindWords[i]+"s")
 			}
 		}
@@ -271,8 +272,9 @@ func (a *tuiApp) filesEnter(merge bool) {
 }
 
 // loadsOver is whether a script loads a document, or the built-ins, in the place of the
-// one in hand, by its kind, or runs another that does, as many deep
-func loadsOver(script string, deep int) (over [2]bool) {
+// one in hand, by its kind, and whether it merges one, or runs another that does, as many
+// deep
+func loadsOver(script string, deep int) (over [2]bool, merges bool) {
 	text, _ := os.ReadFile(script)
 	for l := range strings.SplitSeq(string(text), "\n") {
 		f := lineArgs(l)
@@ -280,17 +282,18 @@ func loadsOver(script string, deep int) (over [2]bool) {
 		case len(f) < 2:
 		case (f[0] == "run" || loadsScript(f)) && deep > 0: // from the folder of this one, or of the first
 			for _, file := range []string{filepath.Join(filepath.Dir(script), f[1]), f[1]} {
-				for i, o := range loadsOver(file, deep-1) {
-					over[i] = over[i] || o
-				}
+				by, m := loadsOver(file, deep-1)
+				over[kindPattern], over[kindSound], merges = over[kindPattern] || by[kindPattern], over[kindSound] || by[kindSound], merges || m
 			}
+		case f[0] == "merge":
+			merges = true
 		case f[0] == "load" || f[0] == "builtin": // the kind named, a voice's the sounds', or what the file holds
 			sounds := f[1] == kindWords[kindSound] || f[1] == kindWords[kindVoice]
 			over[kindPattern] = over[kindPattern] || !sounds
 			over[kindSound] = over[kindSound] || f[1] != kindWords[kindPattern]
 		}
 	}
-	return over
+	return over, merges
 }
 
 // promptMergeMIDI asks the name a MIDI file's patterns and song join the

@@ -411,9 +411,9 @@ proves wrong or that a document now states, and link the document instead.
   cap its recall. `tune ... truth` and `rows` leave the second kind out
   themselves (`matchHeard`, by `Rip.Range`, under the transposition the match
   finds). `truth` still lists such a note as only given
-  ([todo](todo.md#train-the-pianos-pitches)). A doubled note's name is right
-  when it is any family sounding there, and its names are printed apart ([Rip
-  training §5](rip-training.md#5-the-targets)).
+  ([todo](todo.md#say-what-truth-does-with-a-note-outside-the-rips-pitches)).
+  A doubled note's name is right when it is any family sounding there, and its
+  names are printed apart ([Rip training §5](rip-training.md#5-the-targets)).
 - A scorer is code nobody trained: a new scorer gets a test or a count made
   apart before a figure from it is used. A table is one decode's: when audio
   moves, rebuild the reading tools between rounds and read the baseline again.
@@ -1043,7 +1043,8 @@ proves wrong or that a document now states, and link the document instead.
   one part's shortest notes leaves that part to the engine's voice and still
   plays the next part, so a left hand can sound on another instrument than its
   chords. A singer's held tones are such a recording: put into `theLabels`' set,
-  they failed `TestChordsSound` and `TestOverlaps`, so a band's sung line is
+  they failed `TestChordsSoundAsHandsAndStringsPlayThem` and
+  `TestOverlapsStrikeSingleNotesInNoMeter`, so a band's sung line is
   tested on a corpus of its own (`TestASungLineIsHeldUntilItsSingerSpeaks`). A
   band's parts play their family alone, so a set a test gives them holds a
   guitar, keys and a singer, or its lines fall to the engine's voices.
@@ -1345,7 +1346,7 @@ proves wrong or that a document now states, and link the document instead.
   for its kind, and read a searched file on recordings its list left out.
 - **A search writes back what it moved by chance unless each gene is put back.**
   A near pool moves one gene in four, and a score sees only some of the genes it
-  is given: a model without the two heads reads no `beat_comb`, heard beats no
+  is given: a model without the two heads reads no `beat_comb_2`, heard beats no
   `bar_beat` or `bar_move`, a loop under six bars no margin of how a reading
   repeats. `search` puts each moved gene of its best back alone and keeps it
   back unless the score falls (`settled`); a new gene needs no rule of its own.

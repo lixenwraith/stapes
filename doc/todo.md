@@ -101,21 +101,12 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    - A corpus scoop rises over its note's whole length, since a step's bend
      ends with its note: a scoop that settles early, as a singer's does, needs
      audio's step to glide to a share of its length (audio's todo).
-   - A notes model's note heads hear 80 ms either way, in which a sung pitch
-     that leaves its semitone and comes back and a new note that stays are one
-     picture, the likely cause of singing's wrong strikes. `--init` grows the
-     long convolutions, half a second, onto a pass's checkpoint ([Rip training
-     §7](rip-training.md#7-the-models)). Left: that pass, read on VocalSet's
-     held-out singers against the pass before it, the strikes' F1 at placed
-     starts, the strikes over a long tone and the notes with none, and the
-     guitar's reading held.
    - A recorded note is placed where its list's `pitch` column names the
      recording's pitch track
      ([Rip training §3](rip-training.md#a-recordings-pitch-track)), and
      `--validate` then prints its gliding, steady and beside rows; left:
-     - The runs: GuitarSet's and vocadito's tracks into their corpora and the
-       cents head read on that playing, then trained on GuitarSet's (`--mix`),
-       since vocadito only measures.
+     - The run: vocadito's track into its corpus and the cents head read on
+       that singing, which only measures. GuitarSet's trains.
      - A collection with no pitch annotation (MusicNet) stays unplaced. A
        track measured from the audio is taken only by a procedure stated,
        fitted on sound whose answer is known and checked on what it was not
@@ -578,23 +569,16 @@ Left open by what landed:
   head neither a hit nor silence there, `--over` lays no drums on it, something being
   struck there, and `datacheck.py` reads no lag of its strikes.
 
-### Train both models again
+### Decide the level a loop meets its room at
 
-- Priority: P1
-- Affected files: `tool/rip-train` (the rounds' recipes), `CREDITS.md`
+- Priority: P2
+- Affected files: `tune.go` (`play`, `degrade`, `room`), `doc/rip-training.md` (§3)
 
-The frame and notes models train again from nothing, on what the [data
-rule](../AGENTS.md#data) lets train: the engine's generated parts and mixes,
-and the sets the [credits](../CREDITS.md) say train, while vocadito, AAM, MDS
-and MusicNet's test recordings only measure. The generator writes every key A0 to C8
-([Rip training §3](rip-training.md#arranged-loops)). What closes it: both models trained from nothing and installed, their
-rounds naming every collection they took, and CREDITS.md crediting exactly
-those. Before the round: under `aug` a loop meets `degrade` at the level the
-bank's mix renders it at and is laid at its drawn level only after, and the room
-soft-clips every take, at drive one `tanh(y)/tanh(1)` taking 2.4 dB off a
-full-scale peak where its comment says a third clip, so the bank's levels move
-the corpus's bytes; decide whether a loop meets its room at a drawn level, as the
-lag's fit does.
+Under `aug` a loop meets `degrade` at the level the bank's mix renders it at and is laid
+at its drawn level only after, and the room soft-clips every take, at drive one
+`tanh(y)/tanh(1)` taking 2.4 dB off a full-scale peak where its comment says a third clip,
+so the bank's levels move the corpus's bytes. Decide whether a loop meets its room at a
+drawn level, as the lag's fit does.
 
 ### Teach the notes model a pitch that rings on under a strum or a hit
 
@@ -659,11 +643,11 @@ lab's chain shows ([Rip training §8](rip-training.md#a-pass-that-carries-on)):
 - Affected files: `tool/rip-train/train.py`, `tool/rip-train/README.md`,
   `doc/rip-training.md` (§6)
 
-Twelve of `train.py`'s flags leave a path off by default and no script passes
+Eleven of `train.py`'s flags leave a path off by default and no script passes
 them but `--channel`, by a knob of `pipeline.sh` (`CHANNEL`) empty by default;
 five change what a window holds and no pass of the lines in use has passed
-those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each but
-`--sung-weight` is read once by a twin of a pass with trained models: one start,
+those ([Rip training §6](rip-training.md#6-what-may-change-a-windows-frames)). Each
+is read once by a twin of a pass with trained models: one start,
 one corpus, one seed, the switch the one thing more, its control the pass itself,
 by kind on the read-back's recordings. Kept where the kind it is aimed at reads
 better past the spread of two runs and no other kind falls without a remedy; else
@@ -677,23 +661,9 @@ its flag, its code and its paragraph go.
   measure carried into the notes model in use, and the notes named their
   recording's family counted by kind. Unread by 2027-01-31, they go with the
   names on a note.
-- **`--sung-weight`**: 1, passed by no script. Read by cycle 21's notes round, the first
-  pass to take it at 3, against the notes model in use, never by two passes from one
-  start: a singer's notes found alone and in a band, the false notes a minute there and
-  a guitar's own line. Unread by 2027-01-31, it goes.
 - **`--family-unasked`**, **`--even-glides`**, **`--wide`**, **`--again-weight`**:
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
-
-### Rip a list's transcripts from its kept frames, or delete the word
-
-- Priority: P2
-- Affected files: `cmd_doc.go` (`keptFile`), `README.md`, `doc/stapes.md`
-
-`rip ... frames <dir>` is passed by no script here: it is there for the transcripts
-of a list's recordings under a new pair of models, whose frames `tune ... truth` has
-kept. Read by the next pair's transcripts, made from those frames in place of a
-second hearing. Unread by 2027-01-31, the word goes.
 
 ### Train a start made wider, or delete it
 
@@ -786,21 +756,15 @@ The tools that fetch a set, write its labels and its list and check them are in
   range in the set's archive, which the tree does not hold: the batches fetch
   only beside the lab's copy of it.
 
-### Train the piano's pitches
+### Say what `truth` does with a note outside the rip's pitches
 
-- Priority: P1
-- Affected files: `tool/rip-train` (a round's recipe)
+- Priority: P2
+- Affected files: `truth.go` (`cmdTruth`)
 
-The models are built for MIDI 21 to 108 on band frames whose low bands part
-each key from the next (v0.34.0, audio v0.30.0), and every line trains from
-nothing on them; a corpus's arranged loops play every key of the 88 ([Rip
-training §3](rip-training.md#arranged-loops)). What is left:
-
-- `truth` counts a note given outside the rip's pitches as only given, where
-  `tune ... truth` and `rows` leave it out (`matchHeard`): a score read
-  against its own file shows the note it dropped that way
-  (`TestRipReadsAMIDIFileAsAScore`). Decide whether the verb follows, with a
-  line saying how many it left out.
+`truth` counts a note given outside the rip's pitches as only given, where `tune ...
+truth` and `rows` leave it out (`matchHeard`): a score read against its own file shows
+the note it dropped that way (`TestRipReadsAMIDIFileAsAScore`). Decide whether the verb
+follows, with a line saying how many it left out.
 
 ### A live rip
 
@@ -1217,7 +1181,7 @@ The suite takes over an hour under the race detector on four cores by the weight
 minutes each ([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left:
 
 - Beside the lag's and the silent hit's fits below, the heaviest set the
-  shortest a job can be: the judge 269 s, a kit's passes 207 s, `fits` 177 s,
+  shortest a job can be: a kit's passes 514 s, the judge 269 s, `fits` 177 s,
   `live` 162 s, the fitted and refined song 152 s. Each runs what its rule takes
   at the least. The refinement's every judge renders and hears the whole song;
   the judge test's time is the rip's accounting (`RipFrames.account`), which
@@ -1237,7 +1201,7 @@ minutes each ([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left
   eighteen kits' renders, each drum rendered three times as its eq, its shape
   and its binding are set. The silent hit's,
   `TestAHitThatDrawsNoSoundIsToldByItsRise`, at 384 s, fifteen times its plain
-  25.6, is the heaviest until the list is measured again: 36 kits' renders, and
+  25.6, is the next heaviest: 36 kits' renders, and
   the band frames of their 48 takes, a quarter second each. A fit on 12
   recordings in place of 24 reads 2.5e-3, a silent hit's rise having a long tail.
 - A push to a branch with a pull request open runs the workflow twice, for the
@@ -1245,16 +1209,6 @@ minutes each ([agent notes](agent-notes.md#the-race-suite-and-ci)). What is left
   a branch before its pull request opens.
 - A job uses one core of four: tests run one at a time while a session
   registers in the audio module's process-wide registries.
-
-### Give the test of the keys' two ends a margin every processor passes
-
-- Priority: P3
-- Affected files: `tool/rip-train/test_train.py`
-
-`test_a_model_taught_a_note_at_either_end_of_the_pianos_keys_reports_it` trains 150 steps
-and asks 0.9 of each pitch. A processor's rounding ends those steps elsewhere: one reads
-0.81 where the workflow's passes. What closes it: steps enough that two processors pass
-with room, the rule unchanged.
 
 ## The repository
 

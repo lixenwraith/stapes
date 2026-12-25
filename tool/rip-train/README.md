@@ -625,7 +625,7 @@ To write your own:
   recording will be ripped with; turn it off only to measure the clean case.
 - **Real recordings.** One with the MIDI file it was played from is a loop of
   its own: `corpus <dir> from <list.csv> [split <name>] [hours <h>] [drive]
-  [aug] [codec] [seed n]` reads a CSV with `audio_filename` and `midi_filename` columns (and `split`
+  [aug] [codec] [nowav] [seed n] [labels]` reads a CSV with `audio_filename` and `midi_filename` columns (and `split`
   and `duration`, as E-GMD's metadata has them, `family`, the family a
   recording's notes are played by: GuitarSet's guitar, a singer's voice,
   MusicNet's by its instrument labels, empty for a mix of families, and

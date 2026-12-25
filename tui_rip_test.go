@@ -43,12 +43,32 @@ func madeUp(t *testing.T, a *tuiApp, name, file string, r *audio.Rip) *ripped {
 	return rp
 }
 
+// ripAgain is a correction of the rip in hand under name: r heard in its place
+func ripAgain(t *testing.T, a *tuiApp, name string, r *audio.Rip) *ripped {
+	t.Helper()
+	was := a.s.rips[name]
+	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: was.file, rip: r}
+	rp.opts.again = true
+	if err := a.s.takeRip(was.file, name, rp, rp.opts.patternBars(), false); err != nil {
+		t.Fatal(err)
+	}
+	a.noteMade([]string{"rip", was.file, name}, false)
+	return rp
+}
+
+// beatless is r with its beat turned off
+func beatless(r *audio.Rip) *audio.Rip {
+	for b := range r.Bars {
+		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
+	}
+	return r
+}
+
 // otherRip is a rip none of whose patterns is near one of playedRip's: no beat, and its
 // notes a step later
 func otherRip(bars int) *audio.Rip {
-	r := playedRip(bars)
+	r := beatless(playedRip(bars))
 	for b := range r.Bars {
-		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
 		for _, steps := range r.Bars[b].Lines {
 			for i := range steps {
 				steps[i].Pos++
@@ -1841,11 +1861,7 @@ func TestAReloadGivesTheSavedRip(t *testing.T) {
 	madeUp(t, a, "take", wav, playedRip(3, 1))
 	a.exec("save pattern " + music)
 	a.s.closeEdit(true)
-	rp := &ripped{x: a.s.rips["take"].x, rate: 44100, channels: 1, sum: a.s.rips["take"].sum, file: wav, rip: playedRip(4, 1)}
-	rp.opts.again = true
-	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
-		t.Fatal(err)
-	}
+	ripAgain(t, a, "take", playedRip(4, 1))
 	a.s.closeEdit(true)
 	a.exec("load pattern " + music)
 	a.openRip("take")
@@ -2190,12 +2206,7 @@ func TestAMergeOfNothingOfARipLeavesItInHand(t *testing.T) {
 	runs(t, a, "new pattern beat", "save pattern "+friend, "new sound zap", "save sound "+sounds)
 	madeUp(t, a, "take", wav, playedRip(3, 1))
 	a.exec("save pattern " + music)
-	was := a.s.rips["take"]
-	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: playedRip(4, 1)}
-	rp.opts.again = true
-	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
-		t.Fatal(err)
-	}
+	rp := ripAgain(t, a, "take", playedRip(4, 1))
 	runs(t, a, "set beat.steps 32", "set zap.duration 0.3")
 	for _, l := range []string{"merge pattern " + friend, "merge sound " + sounds} {
 		if line(a, l); a.s.rips["take"] != rp {
@@ -2256,18 +2267,9 @@ func TestACorrectionWithAHandsEditIsKept(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
 	a := rooted(t, 140, 30, root)
-	bare := playedRip(3, 1)
-	for b := range bare.Bars { // its beat turned off
-		bare.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
-	}
-	was := madeUp(t, a, "take", wav, bare)
+	madeUp(t, a, "take", wav, beatless(playedRip(3, 1)))
 	a.exec("save pattern " + music)
-	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: playedRip(3, 1)}
-	rp.opts.again = true
-	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
-		t.Fatal(err)
-	}
-	a.noteMade([]string{"rip", wav, "take"}, false)
+	ripAgain(t, a, "take", playedRip(3, 1))
 	a.exec("set take_beat_1.track.0.event.0.vel 0.3")
 	a.exec("save pattern")
 	b := rooted(t, 140, 30, root)
@@ -2320,19 +2322,10 @@ func TestARipIsNotSaidToBeAsLeftOverAnotherState(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	music, before, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "before.toml"), filepath.Join(dir, "take.wav")
 	a := rooted(t, 140, 30, root)
-	was := madeUp(t, a, "take", wav, playedRip(3, 1))
+	madeUp(t, a, "take", wav, playedRip(3, 1))
 	a.exec("save pattern " + music)
 	writeFile(t, before, fileText(t, music))
-	bare := playedRip(3, 1)
-	for b := range bare.Bars { // its beat turned off
-		bare.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
-	}
-	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: bare}
-	rp.opts.again = true
-	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
-		t.Fatal(err)
-	}
-	a.noteMade([]string{"rip", wav, "take"}, false)
+	ripAgain(t, a, "take", beatless(playedRip(3, 1)))
 	a.exec("save pattern")
 	for doc, want := range map[string]string{music: "take is back as it was left", before: "take is back as it was last kept, which made no take_beat_1"} {
 		b := rooted(t, 140, 30, root)
@@ -2349,14 +2342,9 @@ func TestARipBroughtBackTakesNoFitFromAnother(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
 	a := rooted(t, 140, 30, root)
-	was := madeUp(t, a, "take", wav, otherRip(3))
+	madeUp(t, a, "take", wav, otherRip(3))
 	a.exec("save pattern " + music)
-	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: playedRip(3, 1)}
-	rp.opts.again = true
-	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
-		t.Fatal(err)
-	}
-	a.noteMade([]string{"rip", wav, "take"}, false)
+	rp := ripAgain(t, a, "take", playedRip(3, 1))
 	name := "take_" + rp.rip.Lines[0].Name + "_voice"
 	runs(t, a, "new voice "+name)
 	rp.voices, rp.rip.Lines[0].Voice = "fitted", &audio.VoiceDef{Name: name, Wave: "square"}
@@ -2400,18 +2388,13 @@ func TestACorrectionThatMovesNothingIsOwed(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
 	a := rooted(t, 140, 30, root)
-	was := madeUp(t, a, "take", wav, playedRip(3, 1))
+	madeUp(t, a, "take", wav, playedRip(3, 1))
 	a.exec("save pattern " + music)
 	next := playedRip(3, 1)
 	next.BPM++
-	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: next}
-	rp.opts.again, rp.opts.bpm = true, next.BPM
-	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
-		t.Fatal(err)
-	}
-	a.noteMade([]string{"rip", wav, "take"}, false)
-	if press(a, terminal.KeyCtrlQ, 0); a.quit {
-		t.Fatal("^Q asks nothing")
+	ripAgain(t, a, "take", next).opts.bpm = next.BPM
+	if owed := a.recordsOwed(); !slices.Equal(owed, []string{"take"}) {
+		t.Fatalf("owed %v", owed)
 	}
 	press(a, terminal.KeyCtrlS, 0)
 	b := rooted(t, 140, 30, root)
@@ -2483,11 +2466,89 @@ func TestTheFilesAskOverAnUnsavedRecord(t *testing.T) {
 	if a.s.rips["take"] != rp {
 		t.Errorf("its own document over itself takes the fitted rip away:\n%s", logOf(a))
 	}
-	rp.rip.BPM++ // a correction that moved no note
-	if !asked("music.toml") {
-		t.Error("its own document over a correction asks nothing")
+	for what, ahead := range map[string]func(*ripped){ // which moved no note
+		"a correction": func(rp *ripped) { rp.rip.BPM++ },
+		"a pass": func(rp *ripped) {
+			rp.passes = append(rp.passes, ripPass{what: doubtBeat, from: 1, to: 1, at: []float64{0.5, 1}})
+		},
+	} {
+		if a.openRip("take"); a.s.rips["take"] == nil {
+			t.Fatalf("no rip in hand:\n%s", logOf(a))
+		}
+		ahead(a.s.rips["take"])
+		if !asked("music.toml") {
+			t.Errorf("its own document over %s asks nothing", what)
+		}
+		if a.exec("load pattern " + music); a.s.rips["take"] != nil {
+			t.Errorf("the document loaded over itself keeps %s that was not saved", what)
+		}
 	}
-	if a.exec("load pattern " + music); a.s.rips["take"] != nil {
-		t.Error("the document loaded over itself keeps what was not saved")
+}
+
+// TestOfTwoRecordsTheOneLackedLeastOfIsGoneBy: of two versions of a rip, one with no beat,
+// a document moved since it was saved has back the one it holds whole, however new the
+// other's record is.
+func TestOfTwoRecordsTheOneLackedLeastOfIsGoneBy(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	wav, still, moved := filepath.Join(dir, "take.wav"), filepath.Join(dir, "still.toml"), filepath.Join(dir, "moved.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", wav, beatless(playedRip(3, 1)))
+	a.exec("save pattern " + still)
+	hour := time.Now().Add(-time.Hour)
+	for _, f := range a.s.ripRecordFiles("take") {
+		if err := os.Chtimes(f, hour, hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ripAgain(t, a, "take", playedRip(3, 1))
+	a.exec("save pattern " + filepath.Join(dir, "whole.toml"))
+	if err := os.Rename(still, moved); err != nil {
+		t.Fatal(err)
+	}
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + moved)
+	b.openRip("take")
+	if rp := b.s.rips["take"]; rp == nil || len(b.s.ripRecordFiles("take")) != 2 || len(rp.wrote) != len(a.s.pats.byName)-1 {
+		t.Errorf("the rip brought back: %+v\n%s", rp, logOf(b))
+	}
+}
+
+// TestASongIsOfEachRipThatMadeIt: a song that stands to the byte is that of each rip it
+// was made of, one brought back twice from its record among them.
+func TestASongIsOfEachRipThatMadeIt(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	wav, music := filepath.Join(dir, "take.wav"), filepath.Join(dir, "music.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", wav, playedRip(3, 1))
+	a.exec("compress take")
+	settle(t, a)
+	a.exec("save pattern " + music)
+	a = rooted(t, 140, 30, root)
+	a.exec("load pattern " + music)
+	a.openRip("take")
+	first := a.s.rips["take"]
+	a.s.closeEdit(true)
+	ripAgain(t, a, "take", otherRip(3))
+	a.s.closeEdit(true)
+	a.exec("load pattern " + music)
+	a.openRip("take")
+	press(a, terminal.KeyCtrlZ, 0)
+	press(a, terminal.KeyCtrlZ, 0)
+	if first == nil || a.s.rips["take"] != first || !first.compress {
+		t.Errorf("the first rip in hand %v, its song its own %v:\n%s", a.s.rips["take"] == first, first != nil && first.compress, logOf(a))
+	}
+}
+
+// TestAPassIsTheSameHoweverItsTapsAreWritten: a tap read back from a line, to the
+// millisecond, is the one a record holds; one further off is another.
+func TestAPassIsTheSameHoweverItsTapsAreWritten(t *testing.T) {
+	rec := &ripRecord{Passes: []ripPassRecord{{What: doubtBeat, From: 1, To: 2, At: []float64{1.23449, 2}}}}
+	for _, c := range []struct {
+		at   float64
+		same bool
+	}{{1.234, true}, {1.23449, true}, {1.244, false}} {
+		if rp := (&ripped{passes: []ripPass{{what: doubtBeat, from: 1, to: 2, at: []float64{c.at, 2}}}}); rec.passed(rp) != c.same {
+			t.Errorf("a tap at %g is the one at 1.23449: %v", c.at, !c.same)
+		}
 	}
 }

@@ -28,9 +28,10 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
 Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER,
 ChoraleBricks, the Annotated Hardanger Fiddle, Expressive Solo Violin and the
-non-commercial GOAT, RWC, MusicNetEM, PianoVAM, MAESTRO, MAPS and Saarland Music
-Data train the models, their held-out parts measuring them, while vocadito, AAM
-and MDS only measure; a set not fetched yet says so.
+non-commercial GOAT, RWC, MusicNetEM, Virtuoso Strings, CCOM-HuQin, the
+Children's Song Dataset, PianoVAM, MAESTRO, MAPS and Saarland Music Data train the
+models, their held-out parts measuring them, while vocadito, AAM and MDS only
+measure; a set unused so far says so.
 [Rip training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
@@ -52,7 +53,7 @@ and MDS only measure; a set not fetched yet says so.
   Jon Gillick, Adam Roberts, Jesse Engel, Douglas Eck and David Bamman, made
   available by Google LLC, <https://magenta.withgoogle.com/datasets/groove>,
   CC BY 4.0, introduced in "Learning to Groove with Inverse Sequence
-  Transformations" (ICML 2019), as its page asks to be cited. Not fetched yet:
+  Transformations" (ICML 2019), as its page asks to be cited. Unused so far:
   its train split is to train the drums and its test split to measure them, a
   performance on the side its E-GMD takes are on; its single hits, Apple's
   samples alone, stay out.
@@ -96,8 +97,9 @@ and MDS only measure; a set not fetched yet says so.
   non-commercial, Stefano Ligoratti (CC BY-NC 3.0), Oliver Colbentson (CC
   BY-NC 3.0, through Musopen), Shuwen Zhang (CC BY-NC 4.0) and, share-alike
   too, Sayuri Yano (CC BY-NC-SA 3.0, through Musopen). Paul Pitman's,
-  Musopen's, Kimiko Ishizaka's, Karine Gilanyan's, Timothy Jones's and Chris
-  Borovas and Georgia Tsolaki's are in the public domain. Those under a
+  Musopen's, Kimiko Ishizaka's, Karine Gilanyan's, Timothy Jones's, Chris
+  Borovas and Georgia Tsolaki's and the Skidmore Wind Ensemble's (through
+  Musopen) are in the public domain. Those under a
   copyleft license only measure: the Pandora Records archive of Al Goldstein
   (<https://www.ibiblio.org/pandora/>, EFF Open Audio License 1.0) for the
   Soni Ventorum Wind Quintet, Soni Ventorum, Edward Auer, Roxana Pavel
@@ -109,7 +111,7 @@ and MDS only measure; a set not fetched yet says so.
   Data via Generative Modeling" (Yusong Wu, Josh Gardner, Ethan Manilow, Ian
   Simon, Curtis Hawthorne and Jesse Engel, 2022, arXiv:2209.14458), as its page
   asks to be cited. Its chorales were written by Coconet and played by
-  MIDI-DDSP, trained on URMP's solo recordings. Not fetched yet: its train
+  MIDI-DDSP, trained on URMP's solo recordings. Unused so far: its train
   split is to train, each of a mix's four parts with its stem and notes, and
   its validation and test splits to measure.
 - **AAM: Artificial Audio Multitracks Dataset** v1.1.0, by Fabian Ostermann and
@@ -117,8 +119,8 @@ and MDS only measure; a set not fetched yet says so.
   presented in "AAM: a dataset of Artificial Audio Multitracks for diverse
   music information retrieval tasks" (Ostermann, Vatolkin and Ebeling, EURASIP
   Journal on Audio, Speech, and Music Processing 2023:13,
-  doi:10.1186/s13636-023-00278-7). Its music is generated. Not
-  fetched yet; its mixes, with their notes, beats, chords and keys, only
+  doi:10.1186/s13636-023-00278-7). Its music is generated. Unused
+  so far; its mixes, with their notes, beats, chords and keys, only
   measure; they never train or fit.
 - **Guitar-TECHS**, by Hegel Emmanuel Pedroza Villalobos, Termeh Taheri,
   Wallace Abreu, Ryan Corey and Iran R. Roman,
@@ -136,13 +138,13 @@ and MDS only measure; a set not fetched yet says so.
   Twenty-two pianists play four excerpts on a Bösendorfer SE290
   computer-controlled grand, recorded in 1999, its notes the
   piano's own MIDI record of its keys, set on the audio by each take's first
-  onset, marked by hand. Not fetched yet: its takes are to train, some
+  onset, marked by hand. Unused so far: its takes are to train, some
   pianists held out to measure.
 - **Dataset for Analysing Effects of Piano Pedalling Techniques**, by Beici
   Liang, <https://doi.org/10.5281/zenodo.3242149>, CC BY 4.0: notes, repeated
   notes, trills, triads and arpeggios written as MIDI files and played by a
   Yamaha Disklavier grand, without the sustain pedal and with it at three
-  depths, the MIDI files their notes. Not fetched yet: they are to train; its
+  depths, the MIDI files their notes. Unused so far: they are to train; its
   four pieces, played from Saarland Music Data's MIDI, stay out.
 - **KRAISLER** v1.0, by Hyemi Kim, Jiyun Park, Sein Lee, Taegyun Kwon, Sunjae
   Won and Juhan Nam, <https://doi.org/10.5281/zenodo.21082251>, CC BY 4.0, its
@@ -171,19 +173,19 @@ and MDS only measure; a set not fetched yet says so.
   (Transactions of the International Society for Music Information Retrieval
   6(1), 2023, doi:10.5334/tismir.139). Olav Luksengård Mjelva, Astrid Garmo and
   Henrik Nordtun Gjertsen play Norwegian fiddle tunes, each in five moods, and
-  marked their own notes. Its takes with notes are to train, some held out to
-  measure; its remastered copies stay out.
+  marked their own notes. Its 69 takes with notes train; its remastered copies
+  stay out.
 - **Expressive Solo Violin** v1, by Fábio José Muneratti Ortega,
   <https://doi.org/10.5281/zenodo.5765676>, CC BY 4.0. A professional violinist
   plays nine excerpts of Dvořák, Elgar and Granados, each flat, as usual and
-  exaggerated. Fifteen of the sixteen takes with notes are to train, some held
-  out to measure; the keys of seven of them are taken over from the same
-  excerpt's other take, note by note, each heard in the sound.
+  exaggerated. Fifteen of the sixteen takes with notes train, each on its three
+  microphones; the keys of seven of them are taken over from the same excerpt's
+  other take, note by note, each heard in the sound.
 - **The MDS Dataset** v1.0.0, by Lukáš Samuel Marták, Patricia Hu and Gerhard
   Widmer, <https://doi.org/10.5281/zenodo.17467279>, CC BY 4.0, introduced in
   "Sound and Music Biases in Deep Music Transcription Models: A Systematic
   Analysis" (EURASIP Journal on Audio, Speech, and Music Processing, 2025,
-  doi:10.1186/s13636-025-00428-z). Not fetched yet: its Random subset,
+  doi:10.1186/s13636-025-00428-z). Unused so far: its Random subset,
   generated sequences of up to 24 notes at once played by a Yamaha Disklavier,
   is only to measure.
 
@@ -205,8 +207,9 @@ The sets below are non-commercial:
   Learning Research 162, pages 14918 to 14934), as its page asks to be cited.
   Notes for MusicNet's recordings, made anew: its scores aligned to the sound
   by a transcriber that learns from its own alignments. They label MusicNet's
-  string quartets, a cello sonata, movements of three violin sonatas and four
-  for violin alone, each start moved 16 ms later, half a step of the grid they
+  string quartets, a cello sonata, a trio for clarinet, cello and piano, two
+  movements of a wind sextet, movements of three violin sonatas and four for
+  violin alone, each start moved 16 ms later, half a step of the grid they
   stand on, in the quartets and the violin sonatas each as long as MusicNet's own
   label has it, its end loose. What they hold of MusicNet's test recordings never
   trains.
@@ -223,15 +226,35 @@ The sets below are non-commercial:
   notes MIDI files that karaoke transcribers wrote after production, from the
   AIST annotations ("AIST Annotation for the RWC Music Database", Goto, ISMIR
   2006), aligned to the audio again in 2026 by Johannes Zeitler and Stefan Balke
-  (<https://github.com/rwc-music/rwc-annotations>, CC BY-NC 4.0). Its mixes are
-  to train with those notes placed, some pieces held out to measure.
+  (<https://github.com/rwc-music/rwc-annotations>, CC BY-NC 4.0). Nine of its
+  recordings train: three whose notes read right against the sound and six whose
+  starts were placed on it here. The others stay out.
+- **Virtuoso Strings** v2.2, by Maciej Tomczak, Min Susan Li, Adrian Bradbury,
+  Mark Elliott, Ryan Stables, Maria Witek, Tom Goodman, Diar Abdlkarim,
+  Massimiliano Di Luca, Alan Wing and Jason Hockman,
+  <https://github.com/arme-project/virtuoso-strings>, CC BY-NC-SA 4.0. A
+  professional string quartet plays excerpts of Haydn, Beethoven, Dohnányi and
+  Mozart as a quartet, a trio, duets and alone, a microphone on each player.
+- **CCOM-HuQin** v2.0.1, by Yu Zhang, Ziya Zhou, Xiaobing Li, Feng Yu and
+  Maosong Sun, <https://zenodo.org/records/11387046>, CC BY-NC-SA 4.0,
+  introduced in "CCOM-HuQin: An Annotated Multimodal Chinese Fiddle Performance
+  Dataset" (Transactions of the International Society for Music Information
+  Retrieval 6(1), 2023, pages 60 to 74, doi:10.5334/tismir.146). Seven players
+  on Chinese bowed fiddles, 57 excerpts with their notes and pitch annotated, of
+  which 28 train.
+- **Children's Song Dataset** (CSD) v1.1, by Soonbeom Choi, Wonil Kim, Saebyul
+  Park, Sangeon Yong and Juhan Nam, <https://doi.org/10.5281/zenodo.4916302>,
+  CC BY-NC-SA 4.0, introduced in "Children's Song Dataset for Singing Voice
+  Research" (ISMIR 2020), as its record asks to be cited. One professional
+  singer sings 50 Korean and 50 English songs, each in two keys, the notes
+  written by hand; ten of the songs are held out to measure.
 - **PianoVAM** v1.2, by Yonghyun Kim, Junhyung Park, Joonhyung Bae, Kirak Kim,
   Taegyun Kwon, Alexander Lerch and Juhan Nam,
   <https://huggingface.co/datasets/PianoVAM/PianoVAM_v1>, CC BY-NC 4.0,
   non-commercial, introduced in "PianoVAM: A Multimodal Piano Performance
   Dataset" (ISMIR 2025), as its card asks to be cited. Ten amateur pianists'
   practice on a Disklavier, its MIDI the notes, heard through one microphone.
-  Not fetched yet: its audio is to train and its test split to measure; its
+  Unused so far: its audio is to train and its test split to measure; its
   video stays out.
 - **The MAESTRO Dataset** v3.0.0, made available by Google LLC,
   <https://magenta.withgoogle.com/datasets/maestro>, CC BY-NC-SA 4.0,
@@ -248,7 +271,7 @@ The sets below are non-commercial:
   estimation of piano sounds using a new probabilistic spectral smoothness
   principle" (Emiya, Badeau and David, IEEE Transactions on Audio, Speech and
   Language Processing, 2010), as its record names. A Yamaha Disklavier playing
-  from MIDI files, heard close and from the room. Not fetched yet: its two
+  from MIDI files, heard close and from the room. Unused so far: its two
   Disklavier parts' chords and pieces are to train; its isolated notes and its
   seven software pianos stay out.
 - **Saarland Music Data: MIDI-Audio Piano Music** v2.1, by Meinard Müller,
@@ -257,7 +280,7 @@ The sets below are non-commercial:
   and share-alike, introduced in "Saarland Music Data (SMD)" (Müller, Konz,
   Bogler and Arifi-Müller, ISMIR 2011 late-breaking session), as its record
   asks to be cited. Students of the Hochschule für Musik Saar on a Yamaha
-  Disklavier, its MIDI the notes. Not fetched yet: its recordings are to
+  Disklavier, its MIDI the notes. Unused so far: its recordings are to
   train, some held out to measure; its synthesized renders stay out.
 
 ## The engine's sounds

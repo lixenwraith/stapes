@@ -428,6 +428,9 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand, only fun
 		}
 	}
 	l.label = m.label(events, ends, rung, voices, families, l.tuning)
+	if o.codec {
+		l.label.Codec = drawCodec(stream(0xc0dec))
+	}
 	if !render { // a label holds what was drawn, and nothing of how it sounds
 		return l, nil
 	}
@@ -455,8 +458,8 @@ func (s *Session) play(o tuneOptions, i int, m *music, srng *rand.Rand, only fun
 	if o.aug {
 		buf = degrade(buf, arng)
 	}
-	if o.codec {
-		if buf, err = codecRoundTrip(buf, audio.AudioSampleRate, stream(0xc0dec)); err != nil {
+	if l.label.Codec != nil {
+		if buf, err = codecPass(buf, audio.AudioSampleRate, *l.label.Codec); err != nil {
 			return l, err
 		}
 	}
@@ -817,7 +820,7 @@ func redraw(v *audio.VoiceDef, registered []*audio.VoiceDef, sp span, rng *rand.
 	if rng.Float64() < 0.3 {
 		waves, donors := []string{cmp.Or(v.Wave, "sine")}, map[string][]*audio.VoiceDef{}
 		for _, d := range registered {
-			w, keys := cmp.Or(d.Wave, "sine"), familyKeys(d.Name)
+			w, keys := cmp.Or(d.Wave, "sine"), voiceKeys(d.Name, d)
 			if w != waves[0] && keys[0] <= sp.lo && sp.hi <= keys[1] {
 				if donors[w] == nil {
 					waves = append(waves, w)
@@ -876,12 +879,16 @@ func redraw(v *audio.VoiceDef, registered []*audio.VoiceDef, sp span, rng *rand.
 // familyKeys is the lowest and highest keys the arranger gives a voice: its
 // family's, a voice it does not know playing all of them, a string's from
 // stringLowest
-func familyKeys(name string) [2]int {
+func familyKeys(name string) [2]int { return voiceKeys(name, audio.VoiceDefByName(name)) }
+
+// voiceKeys is familyKeys of name with v as its voice: a loop's redraws ask it
+// of the voices read before any was redrawn, which a labels pass registers none of
+func voiceKeys(name string, v *audio.VoiceDef) [2]int {
 	r, ok := familyRanges[voiceFamilies[name]]
 	if !ok {
 		r = familyRanges["unknown"]
 	}
-	if v := audio.VoiceDefByName(name); v != nil && v.Wave == "string" {
+	if v != nil && v.Wave == "string" {
 		r[0] = max(r[0], stringLowest)
 	}
 	return r
@@ -1323,6 +1330,7 @@ type corpusLoop struct {
 	Kit    []corpusPiece `json:"kit,omitempty"`    // the pieces its strikes name, in their numbers' order
 	Drive  *corpusDrive  `json:"drive,omitempty"`  // a recording's drive, what was drawn (drive)
 	Room   *corpusRoom   `json:"room,omitempty"`   // a recording's room, what was drawn (room)
+	Codec  *corpusCodec  `json:"codec,omitempty"`  // the codec its sound went through and back, what was drawn (drawCodec)
 	// its beats and bar lines in frames, where the render puts them or a
 	// recording's list names them; a loop of neither, as an overlap, lists none
 	Beats     []int         `json:"beats,omitempty"`
@@ -1502,7 +1510,6 @@ func cmdCorpus(s *Session, a []string) error {
 		switch {
 		case a[n-1] == "aug":
 			o.aug = true
-		case a[n-1] == "gen": // every loop is arranged: the word is read and says nothing
 		case a[n-1] == "glide":
 			o.glide = true
 		case a[n-1] == "meters":
@@ -2174,14 +2181,17 @@ func corpusRecording(base, wav, source string, family int, vel func(float64) flo
 		lab.Room = new(corpusRoom)
 		x, _, *lab.Room = room(x, through.room, false)
 	}
+	if through.coder != nil {
+		lab.Codec = drawCodec(through.coder)
+	}
 	if labels {
 		if frames, whole = bandsLength(base + ".bands"); !whole {
 			return corpusLoop{}, 0, fmt.Errorf("%s.bands: no band frames of layout %d whole on disk to label", base, audio.RipLayout)
 		}
 	} else {
-		var err error
-		if through.coder != nil {
-			if x, err = codecRoundTrip(x, rate, through.coder); err != nil {
+		if lab.Codec != nil {
+			var err error
+			if x, err = codecPass(x, rate, *lab.Codec); err != nil {
 				return corpusLoop{}, 0, err
 			}
 		}
@@ -2649,19 +2659,27 @@ var corpusCodecs = []struct {
 	kbps      []int
 }{{"libopus", "opus", []int{64, 80, 96}}, {"libmp3lame", "mp3", []int{96, 112, 128}}, {"aac", "m4a", []int{48, 64, 80}}}
 
-// codecRoundTrip sends a third of the loops through a codec at a drawn bit rate and back
-func codecRoundTrip(x []float64, rate int, rng *rand.Rand) ([]float64, error) {
+// corpusCodec is a codec at a rate, by its name in ffmpeg, and its files' extension
+type corpusCodec struct {
+	Name string `json:"name"`
+	Kbps int    `json:"kbps"`
+	ext  string
+}
+
+// drawCodec is the codec a loop goes through and back, a row of corpusCodecs at
+// one of its rates for a third of them, nil for the rest
+func drawCodec(rng *rand.Rand) *corpusCodec {
 	if rng.IntN(3) != 0 {
-		return x, nil
+		return nil
 	}
 	c := corpusCodecs[rng.IntN(len(corpusCodecs))]
-	return codecPass(x, rate, c.name, c.ext, c.kbps[rng.IntN(len(c.kbps))])
+	return &corpusCodec{c.name, c.kbps[rng.IntN(len(c.kbps))], c.ext}
 }
 
 // codecPass codes x and decodes it, the same length and in time, through a file
 // since a container read from a pipe loses the codec's delay. Only a corpus needs ffmpeg.
-func codecPass(x []float64, sampleRate int, name, ext string, kbps int) ([]float64, error) {
-	tmp, err := os.CreateTemp("", "corpus-*."+ext)
+func codecPass(x []float64, sampleRate int, c corpusCodec) ([]float64, error) {
+	tmp, err := os.CreateTemp("", "corpus-*."+c.ext)
 	if err != nil {
 		return nil, err
 	}
@@ -2672,14 +2690,14 @@ func codecPass(x []float64, sampleRate int, name, ext string, kbps int) ([]float
 	for i, v := range x {
 		binary.LittleEndian.PutUint64(raw[8*i:], math.Float64bits(v))
 	}
-	enc := exec.Command("ffmpeg", "-loglevel", "error", "-y", "-f", "f64le", "-ar", rate, "-ac", "1", "-i", "pipe:0", "-c:a", name, "-b:a", fmt.Sprintf("%dk", kbps), tmp.Name())
+	enc := exec.Command("ffmpeg", "-loglevel", "error", "-y", "-f", "f64le", "-ar", rate, "-ac", "1", "-i", "pipe:0", "-c:a", c.Name, "-b:a", fmt.Sprintf("%dk", c.Kbps), tmp.Name())
 	enc.Stdin = bytes.NewReader(raw)
 	if out, err := enc.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("codec %s needs ffmpeg: %w: %s", name, err, out)
+		return nil, fmt.Errorf("codec %s needs ffmpeg: %w: %s", c.Name, err, out)
 	}
 	out, err := exec.Command("ffmpeg", "-loglevel", "error", "-i", tmp.Name(), "-f", "f64le", "-ar", rate, "-ac", "1", "pipe:1").Output()
 	if err != nil {
-		return nil, fmt.Errorf("codec %s: %w", name, err)
+		return nil, fmt.Errorf("codec %s: %w", c.Name, err)
 	}
 	y := make([]float64, len(x))
 	for i := range min(len(y), len(out)/8) {

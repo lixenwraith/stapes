@@ -38,7 +38,7 @@ by stretches, and failed note by note.
 | NSynth | single notes, by name | of the training split's 289,205 recordings the 15,965 an octave or two off, or with the octave below beside them; 1,061 half a semitone or more off, and 3,015 that may be; 1,305 silent within 0.15 s; some 7,800 more with nothing at their key, silence first, or another key sounding with theirs; `bass_synthetic_102`, `_012` and `_125` | instruments held out, unless their doubles under other names are held out too |
 | E-GMD | hits, once a take's lag is off | eleven pads that are not the drum their key names, all the toms of `Custom3` among them; seven silent recordings; the first hit where it falls before the recording; strokes too soft to hear, 4 in 100, one in five of the closed hat's on the bow | a split by kit: every test kit plays in training |
 | **MusicNet** | which keys sound in the solo piano | `2204`, `2382`, and the stretches named | **the time of any note by the set's own labels, in training or in measuring; its string quartets by them at all.** MusicNetEM's labels, below, hold for them |
-| MusicNetEM | starts and keys, to about 58 ms, of MusicNet's 15 Musopen string quartets, bowed and plucked, of a cello with piano and of a violin with piano (`2330`, `2501`, `2502`, `2570` to `2573`); starts, keys and ends of a violin alone | `1933` from 90 to 100 and from 250 to 260 s; a key written for two players at one start, and one still written as it is struck again; in training, what it holds of MusicNet's ten test recordings | the end of a note among several players; which of two violins plays; loudness; a strike to a frame |
+| MusicNetEM | starts and keys, to about 58 ms, of MusicNet's 15 Musopen string quartets, bowed and plucked, of a cello with piano and of a violin with piano (`2330`, `2501`, `2502`, `2570` to `2573`), of a clarinet with a cello and a piano (`2318` to `2320`) and of clarinets, horns and bassoons in pairs (`2415`, `2417`; a horn's starts only 56 % within 58 ms); starts, keys and ends of a violin alone | `1933` from 90 to 100 and from 250 to 260 s; a key written for two players at one start, and one still written as it is struck again; in training, what it holds of MusicNet's ten test recordings | the end of a note among several players; which of two violins plays; loudness; a strike to a frame |
 | Guitar-TECHS | starts and keys once mended; ends in 83 % | touches, lifts, brushed and muted strings written as notes; slides fret by fret; three takes moved; 142 late starts, most in player 2's chords | bends; velocities between takes |
 | GOAT | keys; starts to about 50 ms | notes the aligned file lays on their neighbor; twins, muted strokes, ends that come early, items 20, 27, 40, 54, 72, 95, 119 and 122; twelve stretches in items 32, 36, 55, 56, 79, 157, 167 and 170; the low strings of long chords | velocities; bends; strike times to a frame |
 | MAESTRO | starts, keys, velocities and pedal, exact | nothing | the end of a note's sound, without its pedal |
@@ -46,7 +46,10 @@ by stretches, and failed note by note.
 | KRAISLER | starts and keys of the violin and the piano | cut 12 whole; the run at 53 s of cut 08; the chords of three and four named below | the upper note of an octave, which cannot be told; the piano of cut 02 without its shift |
 | Expressive Solo Violin | starts, ends and keys of the eight exaggerated takes, 12 ms taken off; the eight normal ones once their keys are laid in | `06_normal`; ten short stretches of the normal takes; 68 places more, 73 s, where a note is missing, two stand under one label, or a stroke falls inside one | the nine flat takes and excerpt 08, which have no notes; loudness |
 | Annotated Hardanger Fiddle | starts, ends and keys of the 60 takes of `P`, the eight usual takes of `S1` and `S2`, and `Baggen_dry` | `Baggen.wav`; the students' remastered copies, which are their takes again | the students' takes in the four moods, which have no notes; a key where the music plays between two; loudness |
-| **RWC** | **41 of its 328 tracks as they are mended, nearly all piano alone; no part as shipped** | the whole section below | any other track, until its lines are read note by note |
+| Virtuoso Strings | the starts of 110 takes, a player at a time, close to exact | keys and ends: its tables hold starts alone; the trio, which plays chords under one start; the cello of `Q-JH-VN1-SP-1` | counting its takes as so much music: three excerpts of a minute or two and one movement, over and over |
+| CCOM-HuQin | the times of notes in its 57 excerpts; starts and keys to 58 ms in the 28 lively ones | the 29 slow excerpts, whose notes slide; in the others the notes that do | one key a note where the music slides |
+| Children's Song Dataset | keys, but for 7 in 1,000; starts where the voice comes in, 84 to 90 of 100 within 58 ms; ends, which hold the last consonant | 146 stretches, 38 s, where the key is neither clear nor held, or two keys stand under one label | more than one singer: it has one |
+| **RWC** | **47 of its 328 tracks as they are mended: 41 right in every line, nearly all piano alone, and `C012`, `C041`, `J007`, `J008`, `J010` and `J014`, their starts moved note by note; no part as shipped** | the whole section below; `C041` from 122.5 to 125.4 s, `J007` from 110 to 170 s | any other track, until its lines are read note by note |
 | vocadito | nothing is on record | | a figure that rests on it alone |
 
 ## VocalSet v1.2
@@ -544,6 +547,19 @@ Found wrong, 23 December 2026:
 - **Ten seconds that cannot be told:** `1933` (Dvorak's Op. 96, its last movement) from 250 to 260 s, where 2 of 26
   notes show a strike at all; from 90 to 100 s one note in six is heard at its key.
 
+Found wrong, 24 December 2026, in the 30 recordings that train or may:
+
+- **Notes are left out.** MusicNet's own labels hold 1,941 notes that stand in no player's part here, 1 to 10 in 100 of a
+  player's, most where another player holds the same key. Not all of them are played: a cello's are heard 28 times in
+  100 for 59 of its written notes, a piano's 12 for 39, a clarinet's 11 for 36, and a key nobody plays 5 times. 401 were
+  laid into the lab's tables, those in unison, on a key another holds, or heard. **1,534 can be neither shown nor
+  disproved, 1.3 in 100 of all notes, spread over every recording.**
+- **Whole bars are left empty that are played.** Six recordings begin or end with music and no note, for up to 14
+  seconds: `1918`, `2330`, `2502` (its last ten seconds, some 30 strikes), `2571`, `2572` and `2573`; behind `2573`'s last
+  note something else sounds as loud as the piece. In eight stretches of 3 to 6 seconds inside `1789`, `1824`, `1919`,
+  `2113`, `2319` and `2571` a quarter or more of the score's notes are missing. 84 seconds in all, named in the blacklist.
+  Of 35 others asked for their beginnings and ends alone, `1813`, `2075`, `2507`, `2586` and `2628` have the same.
+
 Worth knowing:
 
 - **The starts hold where MusicNet's own do not.** By how each note's own partials rise beside those of keys nobody
@@ -961,6 +977,83 @@ Worth knowing:
 Nothing else: no label starts after its recording ends, and no recording is held twice (by hash); of the remastered
 copies see above.
 
+## Virtuoso Strings
+
+Version 2.2 of github.com/arme-project/virtuoso-strings at commit b9f35a5a, its sound from the Google Drive folder the
+release links to: a professional string quartet, a microphone on each player: 746 recordings of one player each, 44.1
+kHz, 16 bits, one channel, 11.96 hours, and starts, without keys or ends, for 410 of them.
+
+Found wrong, 24 December 2026:
+
+- **One start for a chord.** In the trio (`T-ED-*`) the printed page has two and three strings under many of the
+  violin's and the viola's starts, and the tables one time each; of the violin's twelve tables six hold 158 starts and
+  the others 174 to 198 for the same page.
+- **One table looser than its part:** `VC-Q-JH-VN1-SP-1.txt`, 76 % of its starts within 58 ms of the sound, where the
+  cello's other 71 takes of the Haydn read 96.
+- **The number of starts differs by a few between takes of one page:** of the Haydn's four parts 50 to 55 of the 72
+  takes hold the same count, the others one to five more or fewer.
+- **Seventy-two file names stand in two folders each,** among the duets: `VN1-D-AM-A-NR-10.wav` and others, another
+  recording with another partner in each.
+
+Worth knowing:
+
+- **The starts are close to exact:** by how each note's own partials rise, the reading's own misses taken off, 96 to
+  100 % of a part's lie within 58 ms and 84 to 97 within 29.
+- **A take's players run in step** within 2 to 9 ms, the way of the sound between them, and each microphone holds the
+  others 27 to 40 dB down.
+- **It is little music:** 72 takes are the same 48 bars of Haydn, by who leads and in three ways of playing.
+
+Nothing else: no recording is held twice (by hash) and none is clipped (6 touch full scale).
+
+## CCOM-HuQin
+
+Zenodo record 11387046, version 2.0.1: 57 excerpts of Chinese bowed fiddles by seven players, 77.4 minutes, 48 kHz,
+32-bit floats, one channel, 10,101 notes (start, pitch in Hz, length) made with the program Tony; and 11,995 clips of
+single gestures, not read.
+
+Found wrong, 24 December 2026:
+
+- **Tables of two kinds:** 11 of the 57 `-onset.csv` files have no first line of names;
+  `Shuang_Sheng_Hen-part2-onset.csv` has a comma too many in every row and a byte that is not UTF-8.
+- **One label over two notes, or over a slide:** 2,066 of the 10,101 notes lie within 60 cents of their pitch for less
+  than six tenths of their length, or for less than half of their first 0.12 s, by the set's own pitch tracks.
+- **Metadata that does not find its file:** some pieces of `metadata-v2.0.csv` are spelled otherwise than their
+  folders (`Henan_Bang-zi_Qiang`, `Chuan_Diao`).
+
+Worth knowing:
+
+- By how each note's own partials rise 85 % of the starts lie within 58 ms and 78 within 29; by piece from 50 to 100,
+  the slow ones least, since their notes are slid into.
+- Each piece is tuned for itself, 35 cents under A440 to 48 over.
+
+## Children's Song Dataset
+
+Zenodo record 4916302, version 1.1: 50 songs in English and 50 in Korean by one professional singer, a woman, alone,
+each song in two keys: 200 recordings of 44.1 kHz in stereo, 4.9 hours, 30,256 notes made by hand, a syllable a note.
+Read whole against its sound on 24 December 2026, every note of every take.
+
+Found wrong, and mended in the lab's tables:
+
+- **A take's own lag:** 89 of the 200 takes lie to one side of their sound by 15 ms or more, the most by 60.
+- **Starts:** 2,529 of the 30,256 moved to where the voice comes in; as shipped 84 of 100 in English and 90 in Korean
+  lie within 58 ms of it, 95 and 98 within 93.
+- **Ends:** 3,148 moved. The set's ends hold the last consonant: the voice stops 58 ms or more from one in ten.
+- **Keys:** 213 put right, 7 in 1,000; no octave is wrong.
+
+Doubtful, and left out: 146 stretches, 38 s, in which a key is neither clear nor held, a second key stands inside one
+note, or a note has no voice.
+
+Worth knowing:
+
+- **One singer.** It teaches words, repeated notes and whole songs in one voice.
+- **She slides into notes:** of the 9,296 notes after a pause one in nine comes up from under its key, over 0.19 s in
+  the middle. The label begins with the voice, as VocalSet's do; a reader that looks for the key's own sound calls such
+  a start late.
+- **Half the songs share a tune** with a song in the other language, or two songs one tune: a song held out needs its
+  sister held out too.
+- The backing track she sang to is not heard: her pauses lie 76 dB under the voice and hold no pitch.
+- The archive holds no licence file and no readme; the licence is the record's own field, CC BY-NC-SA 4.0.
+
 ## RWC Music Database
 
 The sound of five parts, as downloaded on 22 December 2026, with the notes, beats and pitch curves of its
@@ -1024,6 +1117,18 @@ lines are too covered by others to be read at all, which is no clean result. **4
 and `G084`, a guitar alone at 21 and 13 notes a second, are too dense for this reading, which fails exactly labeled
 guitars there too: not shown wrong, and not shown right.
 
+- **Six tracks more hold once their starts are moved note by note** (24 December 2026): `C012`, `C041` but for 122.5
+  to 125.4 s, where the cello slides from note to note, `J007` but for 110 to 170 s, `J008`, `J010` and `J014`, 23.2
+  minutes, each heard by ear. A start was moved where its own key's partials rise at one clear place elsewhere, 15 to
+  28 in 100 of a track's notes, and stays where that cannot be told. Up to 22 notes in 1,000 are still denied by their
+  own key's sound, as labels made exactly show up to 24; `J006` shows 47 and is not among them.
+- **One guitar is written on two lines in `J006`, `J007`, `J008` and `J010`** (the same day): a key held on one line
+  is struck again on the other, 11 to 98 times in 1,000 new strikes of a key, where GuitarSet, a string a line, has 1.
+  The held note then runs on under the new one, 203 notes in the last three. Twelve strikes stand on both lines, 30 to
+  80 ms apart, eleven in `J007` and one in `J010` at 106.5 s; one that is played stands on neither, key 66 in `J007`
+  at 197.34 s.
+- **Muted strokes of a bass are written as notes:** in `J014` 193 of its 259 notes under a tenth of a second have
+  nothing at their key (the same day).
 - **What let faults through here:** a share taken from the middle of a line's notes, which gave a line with a tight
   core and strays 100 %; and a clip of 22 s heard as right in seven tracks a fifth or more of whose starts, in one
   line at least, lie over 58 ms off.
@@ -1069,6 +1174,10 @@ list ends. An entry above is not repeated here.
   note by note, starts, ends and keys. 23 December 2026.
 - **Annotated Hardanger Fiddle:** all 142 recordings for format, level, clipping and hash; the 69 tables that go with
   a recording against it, note by note, starts, ends and keys. 23 December 2026.
+- **Virtuoso Strings:** all 746 recordings for format, level, clipping and hash; the starts of 369 against the sound,
+  note by note. 24 December 2026.
+- **CCOM-HuQin:** the 57 excerpts for format, level, clipping and hash, and their notes against the sound, starts,
+  ends and keys. 24 December 2026.
 - **By level, clipping and hash,** 16 December 2026: E-GMD's 6,102 recordings read, NSynth's 293,301, GOAT's 1,032
   renders and MAESTRO's 504, none held twice but as named.
 - **Every training label of these against its sound,** 22 December 2026: VocalSet's 1,910 takes of fifteen singers
@@ -1083,10 +1192,12 @@ Not read yet, so that nobody takes silence for a clean result:
 - **Labels against the sound, note by note:** MusicNet's training recordings but for the quartets and the cuts named
   above, of which no start is to be trusted before it is read; MAESTRO's other years, its test split, and 2006, 2009
   and 2014 but by two cuts a recording; NSynth's test split.
-- **MusicNetEM:** its other 294 recordings against their sound, the winds and most of the solo piano among them.
+- **MusicNetEM:** its other 289 recordings against their sound, most of the winds and of the solo piano among them.
 - **A single note's key** in a held pedal (MAESTRO) or among four bowed strings (MusicNet).
 - **RWC:** 939 lines too covered by other players to be timed, 150 of too few notes, the drums but by the middle of a
   line's hits, and the octave of twenty backing voices.
+- **Virtuoso Strings:** the 336 recordings that have no starts.
+- **CCOM-HuQin:** its 11,995 single clips.
 - **VocalSet's excerpts** against what is sung in them.
 - **Not opened:** Guitar-TECHS's head-worn and room microphones, ChoraleBricks' conducting videos. Of vocadito, which
   only measures, no check is on record.

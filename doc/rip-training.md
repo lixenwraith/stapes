@@ -94,6 +94,9 @@ A label is UTF-8 JSON, with no whitespace as stapes writes it. The loop's fields
   none (a hit that draws no sound, below). Absent where none is.
 - `drive`, `room`: in a recording heard through either, what was drawn (a recording's
   drive and room, below). Absent otherwise.
+- `codec`: in a loop of a coded corpus that went through a codec and back, as a third
+  of them do, which one, by its name in ffmpeg, and its rate: `{"name":"libopus",
+  "kbps":80}`, `libmp3lame` an MP3 and `aac` an AAC. Absent otherwise.
 - `beats`, `downbeats`: its beats and bar lines, in frames. A rendered loop's are where
   the render puts them, each beat on the sample audio's `BeatStarts` gives it under
   its bars' tempos and rounded as an event's frame is, from the loop's first frame to
@@ -148,9 +151,10 @@ An event's fields:
   parts of a quintet sound in its labels.
 - `voice`: the 32 genes of the voice that played it, absent when unknown.
 - `placed`: in a loop of `mixes.py corpus`, on every note, `true` where its take's
-  starts are placed and `false` where its take's notes stand where they were struck,
-  as a singer's beside a guitar's; `mixes.py` writes it into the label stapes wrote,
-  each note matched to its mix's own by frame and key. Absent from every other loop.
+  starts are placed and `false` where they stand where they were struck, as a guitar's
+  beside a singer's, or where the take's own label says so of the note; `mixes.py`
+  writes it into the label stapes wrote, with the note's `cents`, each note matched to
+  its mix's own by frame, key, end and family. Absent from every other loop.
 - `part`: a rendered loop's, the line it plays in: an arranged loop's `drums`, `bass`,
   `left`, `chords`, `strum`, `pad`, `arpeggio`, `melody`, `double` or `counter`, or a
   band's chords `comp` and its sung line `sung` (arranged loops, rule 6), an
@@ -218,7 +222,7 @@ another, or of none, by name, and one is exported again for a new layout. A labe
 each note's own MIDI number, and a model's cells are the piano's 88 keys (§5). The kinds
 of corpus:
 
-- **Rendered:** `corpus <dir> 40000 4 aug gen meters overlaps nowav codec`, loops of 4
+- **Rendered:** `corpus <dir> 40000 4 aug meters overlaps nowav codec`, loops of 4
   bars: three in four arranged over the whole keyboard in seven meters, one in four
   single notes overlapping in none (below). [Rip design §3](rip-design.md#3-learning)
   lists what `aug` draws. `codec` sends a third through Opus (64, 80 or 96 kbps), MP3
@@ -260,24 +264,27 @@ of its label and listed in `left.tsv` (a hit that draws no sound, below).
 
 ### Other sets
 
-These sets are credited ([credits](../CREDITS.md), which says which are not fetched yet);
+These sets are credited ([credits](../CREDITS.md), which says which are unused so far);
 no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of them yet:
 
-- **StemGMD:** E-GMD's performances, GMD's ten drummers improvising on an electronic
+- **StemGMD** (unused so far): E-GMD's performances, GMD's ten drummers improvising on an
+  electronic
   kit, rendered drum by drum on ten acoustic kits of Logic Pro X: a stem each for the
   kick, the snare, three toms, the closed and the open hihat, the crash and the ride,
   44.1 kHz stereo, GMD's 13.6 hours on each kit, its hits the performance's MIDI file.
   Its train split is to train the drums on acoustic kits, each piece at a level of its
   own, and its test split to measure them, a performance on the side its E-GMD takes
   are on; its single hits stay out.
-- **CocoChorales:** 240,000 chorales of eight bars that Coconet wrote, each played by a
+- **CocoChorales** (unused so far): 240,000 chorales of eight bars that Coconet wrote,
+  each played by a
   string, brass, woodwind or mixed quartet that MIDI-DDSP synthesizes, 1,411 hours at
   16 kHz, each part's stem, MIDI file and f0 beside the mix. Its train split is to
   train several players at once, a line a player and two of one family (the string
   quartet's two violins), the f0 a part's pitch track (a recording's pitch track,
   below); at 16 kHz as NSynth's notes are, it holds nothing over 8 kHz, the tell air
   covers on NSynth's loops (a loop's level, below).
-- **AAM:** 3,000 generated tracks of two to three minutes in 4/4, 128 hours at 44.1
+- **AAM** (unused so far): 3,000 generated tracks of two to three minutes in 4/4, 128
+  hours at 44.1
   kHz, every part on a sampler: a bass in all but nine, an acoustic piano in
   half, a kit in all but 22, one to five parts at once, each part's stem and MIDI file
   beside the mix, with its beats, chords and keys. It only measures: notes, lines,
@@ -285,15 +292,16 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **MusicNet's train split:** 320 recordings of classical pieces, 33.7 hours, 15.2
   of them solo piano and 6.7 string quartets, with their aligned scores' notes,
   labeled as its test recordings are, its strings that train by MusicNetEM (below):
-  16.0 hours train, 4.2 only measure, and the rest stay out.
+  16.5 hours train, 4.2 only measure, and the rest stay out.
   - Public domain, training:
-    - Paul Pitman, 8.67 h, solo piano, a violin sonata and a trio; the sonata and the
-      trio, 0.68 h, stay out.
+    - Paul Pitman, 8.67 h, solo piano, a trio for clarinet, cello and piano and a
+      violin sonata; the sonata, 0.27 h, stays out.
     - Musopen, 4.42 h, solo piano and string quartets.
     - Kimiko Ishizaka, 1.33 h, solo piano.
     - Karine Gilanyan, 0.08 h, solo piano.
     - Chris Borovas and Georgia Tsolaki, 0.44 h, a violin sonata.
     - Timothy Jones, 0.15 h, a violin sonata.
+    - The Skidmore Wind Ensemble, 0.13 h, a wind sextet.
   - Creative Commons Attribution, training:
     - John Garner, 0.14 h, solo violin: CC BY 3.0.
   - Non-commercial, training:
@@ -317,10 +325,12 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
   solos of their own, each take as the guitar's direct input and its amplifier's
   microphone, its notes MIDI from a pickup that reads each string, which its record
   says may lie up to 100 ms off the audio. Its takes train, some held out to measure.
-- **Vienna 4x22:** 22 pianists on a Bösendorfer SE290 grand, 2.6 hours at 44.1 kHz,
+- **Vienna 4x22** (unused so far): 22 pianists on a Bösendorfer SE290 grand, 2.6 hours at
+  44.1 kHz,
   its notes the piano's own MIDI, set on the audio by each take's first onset, marked
   by hand. It is to train, some pianists held out to measure.
-- **The pedaling set:** notes, repeats, trills, triads and arpeggios that a Yamaha
+- **The pedaling set** (unused so far): notes, repeats, trills, triads and arpeggios that
+  a Yamaha
   Disklavier played from MIDI files, without the sustain pedal and with it, 2.5 hours
   at 44.1 kHz, to train; the four pieces it replayed from Saarland Music Data stay out.
 - **KRAISLER:** a pianist and a violinist recorded live in two rooms, 25 minutes, each
@@ -333,16 +343,19 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **Annotated Hardanger Fiddle:** three fiddlers on the Norwegian fiddle with
   sympathetic strings, 21 tunes, 20 of them in five moods, at 44.1 kHz, two
   hours of them with notes the players marked themselves, starts, ends and
-  pitch, mostly two strings at once. Not tuned to A440: a take's tuning is
-  taken off first, and a pitch both strings play is one note.
+  pitch, mostly two strings at once. Not tuned to A440: a take's own tuning, -29 to
+  +19 cents, is taken off before a pitch becomes a key and stays in the sound, and a
+  pitch both strings play is one note. All 69 takes with notes train.
 - **Expressive Solo Violin:** one violinist, 13 minutes with notes at 44.1 kHz,
-  through a near, a high and a stereo microphone.
-- **MDS:** its Random subset, 2.4 hours of sequences of up to 24 notes at once on a
+  through a near, a high and a stereo microphone. Fifteen of its sixteen takes
+  with notes train, on all three.
+- **MDS** (unused so far): its Random subset, 2.4 hours of sequences of up to 24 notes at
+  once on a
   Disklavier, only measures.
 
 These non-commercial sets train, the weights that heard a share-alike one (MusicNetEM,
-Sayuri Yano's recordings in MusicNet, MAESTRO, MAPS, Saarland Music Data) under CC
-BY-NC-SA 4.0:
+Sayuri Yano's recordings in MusicNet, Virtuoso Strings, CCOM-HuQin, the Children's Song
+Dataset, MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
 
 - **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
   standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
@@ -351,8 +364,9 @@ BY-NC-SA 4.0:
 - **MusicNetEM:** notes for 323 of MusicNet's 330 recordings, a MIDI file each, a
   line an instrument (two violins share one) and what is plucked on a line of its
   own, every velocity 127, the starts on a grid of 32 ms. They label MusicNet's 15
-  public-domain string quartets (1.7 hours), a cello sonata with piano (0.5),
-  movements of three violin sonatas (0.8) and four for violin alone (0.2). Read
+  public-domain string quartets (1.7 hours), a cello sonata with piano (0.5), a trio
+  for clarinet, cello and piano (0.4), two movements of a wind sextet (0.1), movements
+  of three violin sonatas (0.8) and four for violin alone (0.2). Read
   against the sound their starts hold within about 58 ms, where MusicNet's own do
   not; the ends among several players stay loose; the quartets and the violin sonatas
   take their notes' lengths from MusicNet's own labels.
@@ -360,31 +374,51 @@ BY-NC-SA 4.0:
   kHz, the instruments' MIDI aligned within about 3 ms, 101 GB taken a year's folder at
   a time. Its train split, 159.2 hours, trains, and its validation and test splits
   measure.
-- **PianoVAM:** ten amateur pianists' practice on a Disklavier, 21 hours at 44.1 kHz
+- **Virtuoso Strings:** a professional string quartet, a clip-on microphone on each
+  player, 746 recordings at 44.1 kHz, 12 hours counted a player at a time, 410 of
+  them with their notes' starts marked by hand. The keys and the ends are made
+  here, from the sound and from all takes of a part together. 67 minutes of the
+  quartet, 21 of duets and 40 of one player alone, three short excerpts played many
+  times over and one movement whole; its trio, played in chords, stays out.
+- **CCOM-HuQin:** Chinese bowed fiddles, the erhu, the gaohu, four sizes of banhu and
+  the zhuihu, 57 excerpts, 1.3 hours at 48 kHz, their notes' starts, pitch and length
+  and a pitch track annotated. The 28 lively excerpts train, 30 minutes, less
+  the places where the music slides from note to note; the slow ones stay out, and so
+  do its single clips and its videos.
+- **Children's Song Dataset:** one singer, 100 songs with words in two keys each,
+  200 recordings at 44.1 kHz, 4.9 hours, sung plainly along with a backing track
+  that is not heard; 30,256 notes, a note a syllable, several where a syllable
+  changes pitch. 8 of its starts and 10 of its ends in 100 are mended here, from
+  the sound. Half of the songs share a tune with another of them: the ten held out,
+  in both their keys, share theirs with none.
+- **PianoVAM** (unused so far): ten amateur pianists' practice on a Disklavier, 21 hours
+  at 44.1 kHz
   through one microphone, its MIDI the notes, 6.7 GB without its video. Its train
   split is to train, its test split to measure.
 - **RWC:** pop, jazz, classical, royalty-free and genre pieces recorded for the
   database, 328 of them, 23.4 hours of whole mixes, most with guitar, bass, piano,
   drums and voices, some players live and others sequenced, its notes karaoke
   transcribers' MIDI aligned to the audio in 2026, placed rather than exact (a
-  recording's starts, below). Its mixes are to train, some pieces held out to measure.
-- **MAPS:** a Yamaha Disklavier playing random and usual chords and pieces from MIDI
+  recording's starts, below). Nine of its recordings train: three whose notes read
+  right against the sound, six whose starts were placed on it note by note.
+- **MAPS** (unused so far): a Yamaha Disklavier playing random and usual chords and
+  pieces from MIDI
   files, heard close and from the room, 9.5 hours, labeled within about 10 ms. Its
   chords and pieces are to train; its isolated notes and its seven software pianos stay
   out.
-- **Saarland Music Data:** 50 performances by students on a Yamaha Disklavier, 4.7
+- **Saarland Music Data** (unused so far): 50 performances by students on a Yamaha
+  Disklavier, 4.7
   hours at 44.1 kHz, its MIDI the notes, to train, some held out to measure; its
   synthesized renders stay out.
 
 ### Arranged loops
 
-Every loop that is not an overlap is arranged; the word `gen` is read and says
-nothing. The arranger (`arrange.go`)
+Every loop that is not an overlap is arranged. The arranger (`arrange.go`)
 writes a loop's parts in steps, plays them as a player would, and lays them out as
 patterns the engine renders (audio's `Step.Late` holds an onset off its step). It
 draws from a stream of its own, its meter and its start from another (`meters`), and
 each rule below has its test in `stapes_test.go` on the labels of `corpus <dir> 2000 4
-gen meters overlaps aug glide sampled <set> labels` over a set of four recorded
+meters overlaps aug glide sampled <set> labels` over a set of four recorded
 instruments, no render and no weights needed, its loops of two sections as drawn and
 not heard (rule 10 hears loops of its own). The figures are those 2,000 loops', 1,478
 of them arranged.
@@ -653,8 +687,8 @@ floor, from a stream of its own. Its test reads three such loops at -61.9, -65.3
 
 ### The words
 
-- Rules 1 to 8, 10's sections and 11 have no word, and `gen` is read and says
-  nothing: they are one arrangement, its parts, chords, motif, texture, bands,
+- Rules 1 to 8, 10's sections and 11 have no word: they are one arrangement, its parts,
+  chords, motif, texture, bands,
   rhythm, performance, sections and ringing drawn together, each from a stream of
   its own, and none alone is music with a real arrangement's textures.
 - `meters` is a word of its own: it moves every beat and bar line, so a run can keep
@@ -1025,9 +1059,10 @@ so a list heard twice at one seed is heard alike, take by take:
   after the drive; then `codec`, drawn by the loop's number alone.
 
 Its label says what was drawn: `drive` (`gain` in dB, `tight` and `speaker` in Hz,
-`bias`, `tone` in Hz and dB) and `room` (`gain`, `swell`, `low`, `bands`, `clip`,
-`squeeze`, `reverb`, `noise`, a part not drawn at 0, the clip at 1), which a labels
-pass writes again without hearing the recording. Under either word the sound heard
+`bias`, `tone` in Hz and dB), `room` (`gain`, `swell`, `low`, `bands`, `clip`,
+`squeeze`, `reverb`, `noise`, a part not drawn at 0, the clip at 1) and `codec` (`name`,
+`kbps`), which a labels pass writes again without hearing the recording. Under `drive` or
+`aug` the sound heard
 is written as the loop's WAV unless `nowav`, so a driven take can be laid in a mix
 (`mixes.py --sound`); a recording at another rate than 44.1 kHz is refused under
 them. Without them a loop's frames and label are what they were, byte for byte.
@@ -1698,9 +1733,10 @@ rise between them, the strike's a pitch at a time. Outside every stretch a place
 loop's frames are asked what any loop's are. A head's loss is the mean over the
 frames of their cells' (`rise_loss`): a stretch weighs one cell, at the weight its
 start's mark has most, `--again-weight` times more where its pitch still sounds just
-before it, and the strike's of a singer `--sung-weight` cells; a cell inside one is
-asked nothing but another event's mark, as a spliced clip's strike; a batch without a
-stretch asks every cell as the other heads are. A known start past its stretch, under
+before it, and the strike's of a singer `--sung-weight` cells, three in the passes of
+the models in use; a cell inside one is asked nothing but another event's mark, as a
+spliced clip's strike; a batch without a stretch asks every cell as the other heads are.
+A known start past its stretch, under
 one in twenty where the reach was measured, is asked silence where it is, as any frame
 outside one.
 
@@ -2138,7 +2174,7 @@ as long in seconds and not theirs.
 
 Audio's joint path alone (`grid_margin` -2) decides the tempo, the bar line and the meter as
 one path over the heads, in the corpus's seven meters. Read with no model, the cues the
-analysis's, on the 574 loops of 4 s or more of `corpus <dir> 600 4 aug gen meters seed
+analysis's, on the 574 loops of 4 s or more of `corpus <dir> 600 4 aug meters seed
 5`: with the labels as the heads, the decoders' ceiling, and with heads spoiled to the
 trained F1s, 0.778 and 0.839 (beats missed, thrice as often in the first second, weak
 beats and a compound bar's inner eighths lower, a simple bar's eighths at half and some

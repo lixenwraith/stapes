@@ -84,7 +84,6 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep   # the fit o
 | `LOOPS`, `BARS` | 20000, 4 | loops rendered, bars a loop; 200 loops is a smoke test |
 | `PARTS` | 1 | exports at once, each rendering every `PARTS`-th loop on a core of its own; a last export renders any loop they left and writes `corpus.json` |
 | `AUG` | `aug` | a room, a mix, voices redrawn near the registered ones in sound and no pedal, a soft clip in a third, a compressor and a noise floor in half, each loop rendered off A440 by up to a quarter tone; empty for clean renders |
-| `GEN` | `gen` | the word `gen`, which `corpus` reads and which says nothing: every loop but an overlap is arranged over the whole keyboard with or without it, a key and its chords, a line alone to six parts (drums, bass, a keyboard's two hands, a guitar's strokes, a pad, an arpeggio, a melody from its motif, its double, a counter-line), parts entering and dropping out, swing, triplets, rests and breaks, played with accents, swells, a feel off the grid and a drifting tempo ([Rip training §3](../../doc/rip-training.md#arranged-loops)); empty leaves the word out and changes nothing |
 | `METERS` | `meters` | the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4 by share, three in ten starting part-way into a bar; empty for 4/4 from a bar line |
 | `OVERLAPS` | `overlaps` | a quarter of the loops single notes of one to eight instruments overlapping in no meter and labeled with no beat; `overlaps <share>` for another share, empty for none |
 | `GLIDE` | empty | `glide`: a fifth of an arranged loop's melody, double, counter-line and bass notes bend into the note that follows, a seventh scoop into their pitch and three in ten of a loop's oscillator voices sway, each such note labeled with its cents at every frame, which is what teaches the notes model's cents head a glide |
@@ -167,7 +166,7 @@ tool/rip-train/pipeline.sh rows judge hold fit readback table keep
   fits them on those rows, into `$FIT/ripbars.toml`, beside the root and not
   in it, so the stages after read what they read before. `VOICES` is a corpus
   whose labels state every voice and that kept its audio, such as `corpus
-  <dir> 400 4 gen meters overlaps` (no `aug`, `glide` or `sampled`, whose lines
+  <dir> 400 4 meters overlaps` (no `aug`, `glide` or `sampled`, whose lines
   a fit hears otherwise or that state no voice), 400 loops or more; at the fit's
   sizes a loop takes 1.6 to 2.2 minutes on one core (11 to 14 hours for 400),
   its candidates scored on as many cores as a generation holds (16). The bars
@@ -305,7 +304,7 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   letter (`p`, `d`) in its conditions in the guitar's place (`p`, `pk`); a
   corpus hears a mix's guitar as its own recording or one of its sounds, drawn
   from a stream of its own. A part's label names its `sound` and keeps what its
-  take's label says it was heard through (`drive`, `room`).
+  take's label says it was heard through (`drive`, `room`, `codec`).
 - **The table's rows.** `MIXES=<list.tsv> pipeline.sh readback table` reads it
   and puts its rows first: a guitar's notes found, false notes a minute and
   ends right, alone, under a kit and under a kit and a singer, the same notes
@@ -369,9 +368,11 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
   them, and its own label; the list's row
   says `velocity` none, and `starts` placed where a take whose starts are placed
   is in it, the widest `reach` of those takes' corpora copied into the manifest.
-  Once stapes has written a batch, each loop's label marks every note `placed`
-  where its take's starts are and not where they were struck, a guitar's beside
-  a singer's ([Rip training §3](../../doc/rip-training.md#3-the-labels-loop_nnnjson-and-corpusjson)).
+  Once stapes has written a batch, each note of a loop's label is given its own
+  take's `cents`, or none where its take has none, since stapes finds a pitch
+  track by a note's key and start alone, whichever player holds the key; and it
+  is marked `placed` where its take's starts are and not where they were struck,
+  a guitar's beside a singer's ([Rip training §3](../../doc/rip-training.md#3-the-labels-loop_nnnjson-and-corpusjson)).
   `mixes.tsv` keeps each mix's parts, levels and takes, a kit brought as
   `<wav>*<share>`. `train.py` takes the
   corpus by `--extra`.
@@ -566,13 +567,14 @@ One is rendered again from this checkout:
    `tool/rip-lab/datasets/nsynth_families.py <audio> <n> 1 bass=all brass=all flute=all guitar=all keyboard=all mallet=all organ=all reed=all string=all synth_lead=all vocal=all`.
 2. **The build of its commit**: `git worktree add <tree> <commit>`, then
    `go -C <tree> build -o <build> ./cmd/stapes`.
-3. **The line in parts**: `STAPES=<build>`, `PARTS=3` and the knobs that write the
-   line, which `line` prints for a look first: `CORPUS`, `LOOPS` and `SEED` as it
-   says, `WAV=`, `SAMPLED=<n>` but for `engine-dad4f44`, and `AUG=` and
+3. **The line in parts**, by that tree's `pipeline.sh`, which writes the word `gen`
+   that this one's `corpus` refuses: `STAPES=<build>`, `PARTS=3` and the knobs that
+   write the line, which `line` prints for a look first: `CORPUS`, `LOOPS` and `SEED`
+   as it says, `WAV=`, `SAMPLED=<n>` but for `engine-dad4f44`, and `AUG=` and
    `OVERLAPS='overlaps 0.75'` for `clean-feaef3e`, the other corpus knobs unset.
 
 ```bash
-STAPES=<build> PARTS=3 CORPUS=<c>/gen-feaef3e-s30 LOOPS=10000 WAV= SAMPLED=<n> SEED=30 tool/rip-train/pipeline.sh corpus
+STAPES=<build> PARTS=3 CORPUS=<c>/gen-feaef3e-s30 LOOPS=10000 WAV= SAMPLED=<n> SEED=30 <tree>/tool/rip-train/pipeline.sh corpus
 ```
 
 A corpus on disk is shown to be its build's bytes in minutes, without its render
@@ -623,7 +625,7 @@ To write your own:
   recording will be ripped with; turn it off only to measure the clean case.
 - **Real recordings.** One with the MIDI file it was played from is a loop of
   its own: `corpus <dir> from <list.csv> [split <name>] [hours <h>] [drive]
-  [aug] [codec] [seed n]` reads a CSV with `audio_filename` and `midi_filename` columns (and `split`
+  [aug] [codec] [nowav] [seed n] [labels]` reads a CSV with `audio_filename` and `midi_filename` columns (and `split`
   and `duration`, as E-GMD's metadata has them, `family`, the family a
   recording's notes are played by: GuitarSet's guitar, a singer's voice,
   MusicNet's by its instrument labels, empty for a mix of families, and
@@ -682,7 +684,7 @@ The stages are three commands; the script only strings them together.
 ```bash
 dir=$HOME/.local/state/stapes/byhand   # outside the checkout: the corpus, the weights, a root to bench in
 mkdir -p "$dir/root" "$dir/bare"
-printf 'corpus corpus 20000 4 aug gen meters overlaps nowav\n' > "$dir/corpus.slab"   # read from the script's folder
+printf 'corpus corpus 20000 4 aug meters overlaps nowav\n' > "$dir/corpus.slab"   # read from the script's folder
 go build -o "$dir/stapes" ./cmd/stapes
 XDG_CONFIG_HOME="$dir/bare" "$dir/stapes" -headless -config-dir "$dir/bare" -s "$dir/corpus.slab"   # no model, no bank or override: the instruments alone
 python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin" --steps 20000 --batch 8 --every 1000 --holdout 200 --checkpoint "$dir/ripframe.pt"
@@ -709,7 +711,8 @@ the cosine and `--wide` making a pass swing wide ([Rip training
 streams while `--seed` keeps the starting weights; `average.py --pt next.pt --out
 next.bin [--trim 0.1] a.pt b.pt ...` is the merge. A builder holds memory of its own
 and, once it has drawn from every loop, a copy of the run's objects its reads
-write to, so each builder adds to a run's memory with the corpus's loops. The
+write to, so each builder adds to a run's memory with the corpus's loops; it
+forks before a window of the validation is made and holds none. The
 defaults are `ripmodels.FrameSpec`:
 two planes of 316 inputs, the fine plane's 315 bands in dB over the plane's
 mean and the mean itself, then the sharp plane's (`ripmodels.features`, derived
@@ -793,7 +796,7 @@ The path at a small size, which shows that it holds together and nothing of
 recordings:
 
 ```bash
-printf 'corpus corpus 1600 12 gen meters\n' > "$dir/corpus.slab"   # with its audio: the held-out loops are ripped
+printf 'corpus corpus 1600 12 meters\n' > "$dir/corpus.slab"   # with its audio: the held-out loops are ripped
 go run ./cmd/stapes -headless -s "$dir/corpus.slab"
 python3 tool/rip-train/train.py --corpus "$dir/corpus" --out "$dir/ripframe.bin" --checkpoint "$dir/ripframe.pt" \
     --steps 5000 --dim 128 --heads 4 --layers 4 --ffn 512 --pcen --holdout 160 --every 500
@@ -961,7 +964,8 @@ python3 tool/rip-train/judge.py --rows "$dir/rows" --leave-out guitar --out "$di
   cross-entropy against `right`; AdamW at 1e-3 with weight decay 1e-4 under
   PyTorch's `OneCycleLR` to a peak of 2e-3, which sets the rate at every step
   (from a twenty-fifth of the peak up, then down); batches of 2048, twelve
-  passes, seed 0. The held notes are left out of the reported stage.
+  passes, seed 0, on four threads whatever the shell gives, so the same rows give
+  the same file. The held notes are left out of the reported stage.
 - **Left out.** `--leave-out <condition>...` keeps conditions out of the fit
   and counts each by pitch and onset, as `truth`'s `notes` row counts, under
   the installed verdicts, under the judge's, and under a right verdict on

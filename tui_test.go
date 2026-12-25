@@ -1626,3 +1626,22 @@ func TestAPatternIsStarredForAVoiceOfAnotherDocumentAlone(t *testing.T) {
 		}
 	}
 }
+
+// TestADocumentIsSavedWhereItsFileHoldsIt: a file written over under another spelling of its
+// name, and that taken back: what is in hand is not saved, whatever a merge leaves as it was.
+func TestADocumentIsSavedWhereItsFileHoldsIt(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	whole, copied := filepath.Join(dir, "music.toml"), filepath.Join(dir, "copy.toml")
+	cwd, _ := os.Getwd()
+	short, err := filepath.Rel(cwd, whole)
+	if err != nil {
+		t.Skip("no short name for it")
+	}
+	for _, l := range []string{"new pattern mine", "save pattern " + copied, "save pattern " + whole, "builtin pattern", "save pattern " + short, "undo", "merge pattern " + copied} {
+		a.exec(l)
+	}
+	if !a.s.pats.has("mine") || !a.s.patsModified() || strings.Contains(fileText(t, whole), `"mine"`) {
+		t.Errorf("mine there %v, unsaved %v:\n%s", a.s.pats.has("mine"), a.s.patsModified(), logOf(a))
+	}
+}

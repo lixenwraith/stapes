@@ -822,9 +822,7 @@ func (a *tuiApp) noteKept(verb string) {
 			src, edited = a.s.sounds.src, a.s.soundsModified()
 		}
 		was, seen := a.kept[i][src]
-		if verb == "undo" || verb == "redo" { // the file may have been written since
-			seen = seen && (src == "" || a.disks[src] == diskOf(src))
-		}
+		seen = seen && (src == "" || a.disks[src] == diskOf(src)) // the file may have been written since, or be gone
 		held := seen && now == was || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" && !a.wasUnsaved[i] ||
 			verb == "save" && !edited // whose file holds an entry that will not load too
 		if held {

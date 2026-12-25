@@ -2604,6 +2604,12 @@ func TestADeletionOutlivesALookAtAnotherVersion(t *testing.T) {
 	if a.openRip("take"); len(a.lost("take")) > 0 {
 		t.Errorf("edited in the document that has it: %v", a.lost("take"))
 	}
+	for _, l := range []string{"builtin pattern", "load pattern " + one} { // by way of one with neither
+		a.exec(l)
+	}
+	if a.openRip("take"); !slices.Equal(a.lost("take"), []string{"take_beat_1"}) {
+		t.Errorf("edited, by way of the built-ins: %v\n%s", a.lost("take"), logOf(a))
+	}
 }
 
 // TestARecordingIsHeldOnce: the rips undo can give back of one recording, corrected and

@@ -460,8 +460,8 @@ func (a *tuiApp) noteAway(names []string) {
 	if a.away == nil {
 		a.away = map[string]bool{}
 	}
-	made := map[string]map[string]string{} // by the rip's name
-	for _, n := range names {
+	made := map[string]map[string]string{}                                                   // by the rip's name
+	for _, n := range slices.AppendSeq(slices.Clone(names), maps.Keys(maps.Clone(a.away))) { // those away before too, whose own document this may be
 		if a.s.has(n) {
 			continue
 		}

@@ -269,16 +269,25 @@ func (s *Session) keepRipRecords() error {
 	return nil
 }
 
-// ofAnother is whether the document in hand holds the patterns of its own record's rip as
-// they were made and not those of the rip in hand: a script opened it over that one's
+// ofAnother is whether the document in hand holds more of the patterns its own record's
+// rip made than of the rip in hand: a script opened it over that one's
 func (s *Session) ofAnother(name string, rp *ripped) bool {
 	doc, err := filepath.Abs(s.pats.src)
-	if err != nil || s.pats.src == "" || s.asWrote(name, rp) == len(rp.wrote) {
+	if err != nil || s.pats.src == "" {
 		return false
 	}
 	return slices.ContainsFunc(s.ripRecordFiles(name), func(f string) bool {
 		rec, err := readRipRecord(f)
-		return err == nil && rec.Doc == doc && s.holdsAll(name, rec)
+		if err != nil || rec.Doc != doc {
+			return false
+		}
+		held := 0
+		for n, sum := range rec.Made {
+			if _, _, own := ripNamed(n); own && sum != "" && s.entrySum(n) == sum {
+				held++
+			}
+		}
+		return held > s.asWrote(name, rp)
 	})
 }
 
@@ -559,7 +568,8 @@ func mostly(d, was *audio.PatternDef) bool {
 }
 
 // ripRecordOf is the record of the rip name the documents' entries are of, and its
-// file: of several, the one they hold most of. It refuses where they hold entries of
+// file: of several, the one they hold most of, of equals the one saved with the document
+// in hand, else the newest. It refuses where they hold entries of
 // the name and none is as any record's rip made it, unless the song names its file.
 func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	files := s.ripRecordFiles(name)
@@ -585,15 +595,12 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 			refused = cmp.Or(refused, fmt.Errorf("%s: %w", f, err))
 			continue
 		}
-		n := s.holds(name, rec, o.patternBars())
+		n := 2 * s.holds(name, rec, o.patternBars())
 		if n == 0 && rec.File == s.ripFrom(name) {
-			n = 1
+			n = 2
 		}
-		if s.savedWith(name, rec) {
-			n += 1 << 20
-		}
-		if s.holdsAll(name, rec) { // as after a merge of another document's
-			n += 1 << 21
+		if s.savedWith(name, rec) { // of equals the document's own
+			n++
 		}
 		if n > most {
 			best, path, most = rec, f, n

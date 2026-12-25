@@ -187,6 +187,7 @@ func (a *tuiApp) noteMade(f []string, failed bool) {
 			song = s.entrySum(name)
 		}
 		switch {
+		case (verb == "undo" || verb == "redo") && !s.ripHere(name): // of a document not in hand
 		case verb == "undo" || verb == "redo":
 			if by, known := m.songs[name][song]; known || song == "" {
 				rp.compress = song != "" && by == rp.rip

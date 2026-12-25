@@ -2191,3 +2191,70 @@ func TestAFitPutAwayOwesNoRecord(t *testing.T) {
 		t.Errorf("the fit put away: ^Q asks %q", rowOf(a, saidRow))
 	}
 }
+
+// TestAnUndoInAnotherDocumentLeavesARipItsSong: an edit taken back while another document
+// is in hand changes nothing of a rip whose patterns and song that one does not hold.
+func TestAnUndoInAnotherDocumentLeavesARipItsSong(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	music, other := filepath.Join(dir, "music.toml"), filepath.Join(dir, "other.toml")
+	runs(t, a, "new pattern mine", "save pattern "+other)
+	rp := madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("compress take")
+	settle(t, a)
+	rp.voices = "fitted"
+	a.exec("save pattern " + music)
+	line(a, "load pattern "+other)
+	line(a, "set mine.steps 32")
+	press(a, terminal.KeyCtrlZ, 0)
+	line(a, "load pattern "+music)
+	if got := a.s.rips["take"]; got != rp || !rp.compress || rp.voices != "fitted" || len(a.recordsOwed()) > 0 {
+		t.Errorf("in hand %v, its song its own %v, its voices %q, owed %v:\n%s", got == rp, rp.compress, rp.voices, a.recordsOwed(), logOf(a))
+	}
+}
+
+// TestACorrectionWithAHandsEditIsKept: a rip corrected, one of its patterns edited by hand
+// since, is what its document's record holds after a save, though the document holds all
+// that the record before it made.
+func TestACorrectionWithAHandsEditIsKept(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music, wav := filepath.Join(dir, "music.toml"), filepath.Join(dir, "take.wav")
+	a := rooted(t, 140, 30, root)
+	bare := playedRip(3, 1)
+	for b := range bare.Bars { // its beat turned off
+		bare.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
+	}
+	was := madeUp(t, a, "take", wav, bare)
+	a.exec("save pattern " + music)
+	rp := &ripped{x: was.x, rate: was.rate, channels: was.channels, sum: was.sum, file: wav, rip: playedRip(3, 1)}
+	rp.opts.again = true
+	if err := a.s.takeRip(wav, "take", rp, rp.opts.patternBars(), false); err != nil {
+		t.Fatal(err)
+	}
+	a.noteMade([]string{"rip", wav, "take"}, false)
+	a.exec("set take_beat_1.track.0.event.0.vel 0.3")
+	a.exec("save pattern")
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	if b.openRip("take"); b.s.rips["take"] == nil || b.s.rips["take"].wrote["take_beat_1"] == nil {
+		t.Errorf("the rip came back without its beat:\n%s", logOf(b))
+	}
+}
+
+// TestADocumentsOwnRecordHoldsItsSong: of a rip saved in one document and with its song in
+// another, the second's record is the one gone by there, one of the song's notes edited.
+func TestADocumentsOwnRecordHoldsItsSong(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("save pattern " + filepath.Join(dir, "one.toml"))
+	a.exec("compress take")
+	settle(t, a)
+	two := filepath.Join(dir, "two.toml")
+	a.exec("save pattern " + two)
+	a.exec("set take_melody_a.track.0.event.0.vel 0.3")
+	a.exec("save pattern")
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || rec.Doc != two || !rec.Compress || len(a.recordsOwed()) > 0 {
+		t.Errorf("the record gone by: %+v, %v, owed %v", rec, err, a.recordsOwed())
+	}
+}

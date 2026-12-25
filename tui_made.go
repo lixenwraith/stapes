@@ -450,7 +450,8 @@ func (a *tuiApp) noteEdited(kept bool) {
 		if a.s.ripHere(name) && a.s.hasRipRecord(name) {
 			entries := a.s.ripEntries(name)
 			made := slices.DeleteFunc(slices.Clone(entries), func(n string) bool { return !a.made.wrote[n][a.s.entrySum(n)] })
-			if err := a.s.markEdited(name, a.byHand(entries), made); err != nil {
+			edited := a.byHand(entries)
+			if err := a.s.markEdited(name, edited, made); err != nil && len(edited) > 0 {
 				fmt.Fprintf(a.log, "the record of %s does not say what was edited: %v\n", name, err)
 			}
 		}

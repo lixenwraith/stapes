@@ -43,6 +43,21 @@ func madeUp(t *testing.T, a *tuiApp, name, file string, r *audio.Rip) *ripped {
 	return rp
 }
 
+// otherRip is a rip none of whose patterns is near one of playedRip's: no beat, and its
+// notes a step later
+func otherRip(bars int) *audio.Rip {
+	r := playedRip(bars)
+	for b := range r.Bars {
+		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
+		for _, steps := range r.Bars[b].Lines {
+			for i := range steps {
+				steps[i].Pos++
+			}
+		}
+	}
+	return r
+}
+
 // TestAnEntryIsOfTheRipThatMadeIt: an entry is of the rip whose name it bears before a
 // part and a number, however names begin alike or hold a part's word; a name a hand
 // gave, the bank's and a MIDI file's song are of none.
@@ -1466,13 +1481,16 @@ func TestRecordsGoesByWhatBringsARipBack(t *testing.T) {
 // whose file is known, says of its record that it is kept, and not before that it is not.
 func TestTheSoundsSaveSaysNothingOfRecords(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
+	was := rooted(t, 140, 30, root) // another recording's record under the name
+	madeUp(t, was, "take", filepath.Join(dir, "other.wav"), otherRip(4))
+	was.exec("save pattern " + filepath.Join(dir, "other.toml"))
 	a := rooted(t, 140, 30, root)
 	runs(t, a, "new sound zap")
 	a.exec("save sound " + filepath.Join(dir, "sounds.toml"))
 	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
 	a.exec("set zap.duration 0.3")
 	press(a, terminal.KeyCtrlS, 0)
-	if a.mode != modePrompt || a.s.soundsModified() || strings.Contains(logOf(a), "is not kept") {
+	if a.mode != modePrompt || a.s.soundsModified() || strings.Contains(logOf(a), "is not kept") || strings.Contains(logOf(a), "does not say what was edited") {
 		t.Errorf("after the sounds: mode %d, unsaved %v\n%s", a.mode, a.s.soundsModified(), logOf(a))
 	}
 	answer(a, filepath.Join(dir, "music.toml"))
@@ -2019,16 +2037,7 @@ func TestARipOfNoRecordHereTakesNoneInHand(t *testing.T) {
 	root, dir := t.TempDir(), t.TempDir()
 	theirs := filepath.Join(dir, "theirs.toml")
 	a := rooted(t, 140, 30, t.TempDir())
-	r := playedRip(4)
-	for b := range r.Bars { // no beat, and other notes
-		r.Bars[b].Drums = [audio.DrumCount][]audio.Step{}
-		for _, steps := range r.Bars[b].Lines {
-			for i := range steps {
-				steps[i].Pos++
-			}
-		}
-	}
-	madeUp(t, a, "take", filepath.Join(dir, "theirs.wav"), r)
+	madeUp(t, a, "take", filepath.Join(dir, "theirs.wav"), otherRip(4))
 	a.exec("save pattern " + theirs)
 	b := rooted(t, 140, 30, root)
 	madeUp(t, b, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))

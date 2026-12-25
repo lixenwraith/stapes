@@ -534,6 +534,16 @@ func (a *tuiApp) execQ(line string) error {
 			err = Execute(a.s, line)
 			a.markUnapplied(false) // so that a slot given what came back applies it
 		})
+	} else if len(f) > 0 && f[0] == "merge" {
+		was := map[string]string{}
+		for _, n := range a.names() {
+			was[n] = a.s.entrySum(n)
+		}
+		err = Execute(a.s, line)
+		over := slices.DeleteFunc(a.names(), func(n string) bool { sum, had := was[n]; return !had || sum == a.s.entrySum(n) })
+		if said, _, _ := a.log.newest(); err == nil && len(over) > 0 {
+			fmt.Fprintf(a.log, "%s · in the place of your %s, which ^Z brings back\n", said, listOf(over, 2))
+		}
 	} else {
 		song, slots := a.s.song, a.slots()
 		if err = Execute(a.s, line); song != nil && a.s.song == nil { // its next bar's go with it, what a key asked for stays

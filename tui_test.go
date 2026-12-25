@@ -1548,3 +1548,18 @@ func TestADocumentsFileGoneTakesNoEntry(t *testing.T) {
 		t.Error("^Q leaves with the document on no disk")
 	}
 }
+
+// TestAMergeNamesWhatItTookThePlaceOf: entries of one's own that a merged file has the
+// names of are named as it comes in, with the way back.
+func TestAMergeNamesWhatItTookThePlaceOf(t *testing.T) {
+	a := newApp(t, 140, 30)
+	file := filepath.Join(inFolder(t, a), "friend.toml")
+	writeFile(t, file, "[[pattern]]\nname = \"cc\"\nsteps = 16\n\n[[pattern]]\nname = \"beat\"\nsteps = 32\n")
+	runs(t, a, "new pattern beat", "new pattern mine")
+	line(a, "merge pattern "+file)
+	shows(t, a, "the row", saidRow, "2 pattern(s) loaded · in the place of your beat, which ^Z brings back")
+	line(a, "merge pattern "+file)
+	if row := rowOf(a, saidRow); strings.Contains(row, "in the place of") {
+		t.Errorf("the same again: %q", row)
+	}
+}

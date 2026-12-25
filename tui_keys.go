@@ -69,6 +69,7 @@ type keysState struct {
 type lentSlot struct {
 	slot   int
 	held   string
+	ours   bool // a pattern of the documents
 	tracks trackMutes
 	ran    bool
 }
@@ -330,7 +331,7 @@ func (a *tuiApp) giveBack() {
 	case playing: // one that was stopped meanwhile has no bar line to come
 		at = " 250 q"
 	}
-	if l.held == a.ed.name || a.exec(fmt.Sprintf("slot %d %s%s", l.slot, l.held, at)) != nil {
+	if l.held == a.ed.name || l.ours && !a.s.pats.has(l.held) || a.exec(fmt.Sprintf("slot %d %s%s", l.slot, l.held, at)) != nil {
 		a.exec(fmt.Sprintf("slot %d -%s", l.slot, at)) // what it held is gone since
 	}
 	for n := range audio.MaxPatternTracks { // the mutes its pattern went under, which the slot forgot
@@ -340,7 +341,9 @@ func (a *tuiApp) giveBack() {
 			}
 		}
 	}
-	fmt.Fprintf(a.log, "%s is out of the mix again, slot %d as it was · space hears it alone\n", a.ed.name, l.slot)
+	if a.s.pats.has(a.ed.name) { // else what became of the take is the last word
+		fmt.Fprintf(a.log, "%s is out of the mix again, slot %d as it was · space hears it alone\n", a.ed.name, l.slot)
+	}
 }
 
 // cmpInts orders by pairs of ints in turn, (x0, y0) first

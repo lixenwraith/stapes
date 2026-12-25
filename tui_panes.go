@@ -1097,9 +1097,17 @@ func velGlyph(v float64) rune { return meterGlyph(v, 1, 0) }
 
 // logLines wraps the log to width w, oldest first
 func (a *tuiApp) logLines(w int) []string {
+	if a.wrapW != w || len(a.wraps) > 2*logLines {
+		a.wrapW, a.wraps = w, map[string][]string{}
+	}
 	var out []string
 	for _, l := range a.log.Lines() {
-		out = append(out, wrapped(l, max(w, 1))...)
+		rows, known := a.wraps[l]
+		if !known {
+			rows = wrapped(l, max(w, 1))
+			a.wraps[l] = rows
+		}
+		out = append(out, rows...)
 	}
 	return out
 }

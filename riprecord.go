@@ -166,6 +166,12 @@ func (s *Session) ripEntries(name string) []string {
 	return out
 }
 
+// ripHere is whether the documents hold a pattern or the song of the rip name: its drums
+// and voices stand in the sounds' document, which may be any
+func (s *Session) ripHere(name string) bool {
+	return slices.ContainsFunc(s.ripEntries(name), func(n string) bool { return s.pats.has(n) || s.songs.has(n) })
+}
+
 // entrySum is the checksum of an entry as a document writes it, a song's before
 // another's of the name; "" for none
 func (s *Session) entrySum(n string) string {
@@ -208,7 +214,7 @@ func (s *Session) keepRipRecords() error {
 	}
 	var kept []string
 	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
-		if len(s.ripEntries(name)) == 0 {
+		if !s.ripHere(name) {
 			continue
 		}
 		if err := s.keepRipRecord(name, s.rips[name]); err != nil {
@@ -292,8 +298,9 @@ func (s *Session) madeOf(name string, rp *ripped) map[string]string {
 }
 
 // recordPlace is the file a record of the rip name goes into: over the one of the same
-// recording and document, else the name's own where that is free or of the same rip, else
-// one beside it, so that no save takes another rip's
+// recording and document, else the name's own where that is free, or of a version that
+// names no document and of what the one in hand holds, else one beside it, so that no
+// save takes another document's
 func (s *Session) recordPlace(name string, rec *ripRecord) string {
 	own := s.ripRecordPath(name)
 	same := func(was *ripRecord) bool { return was.Sum == rec.Sum || was.Sum == "" && was.File == rec.File }
@@ -305,11 +312,15 @@ func (s *Session) recordPlace(name string, rec *ripRecord) string {
 	beside := func(mark string) string { return strings.TrimSuffix(own, "json") + mark[:8] + ".json" }
 	was, err := readRipRecord(own)
 	switch {
-	case errors.Is(err, fs.ErrNotExist), err == nil && same(was) && (was.Doc == "" || maps.Equal(was.Made, rec.Made)):
+	case errors.Is(err, fs.ErrNotExist):
 		return own
 	case err != nil || !same(was):
 		if at := beside(rec.Sum); !fileThere(at) {
 			return at
+		}
+	case was.Doc == "":
+		if o, err := readRipWords(was.File, was.Words); err == nil && s.holds(name, was, o.patternBars()) > 0 {
+			return own
 		}
 	}
 	sum := sha256.Sum256([]byte(rec.Sum + rec.Doc))
@@ -348,13 +359,22 @@ func writeRipRecord(path string, rec *ripRecord) error {
 
 // markEdited notes in a rip's record the entries of it edited by hand, which a later
 // session asks about before it writes over them
-func (s *Session) markEdited(name string, edited []string) error {
+func (s *Session) markEdited(name string, edited, made []string) error {
 	rec, path, err := s.ripRecordOf(name)
 	if err != nil {
 		return err
 	}
+	was := maps.Clone(rec.Made)
 	for _, n := range edited {
 		rec.Made[n] = ""
+	}
+	for _, n := range made { // one marked before, and made again since
+		if rec.Made[n] == "" {
+			rec.Made[n] = s.entrySum(n)
+		}
+	}
+	if maps.Equal(was, rec.Made) {
+		return nil
 	}
 	return writeRipRecord(path, rec)
 }
@@ -482,7 +502,7 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 		return nil, "", refused
 	case most == 0 && len(files) > 1:
 		return nil, "", fmt.Errorf("%s names %d rips, of %s among them: load the patterns of the one meant first", name, len(files), best.File)
-	case most == 0 && len(s.ripEntries(name)) > 0:
+	case most == 0 && s.ripHere(name):
 		return nil, "", fmt.Errorf("the record of %s is of another rip, of %s: none of the documents' entries named of %s is that rip's", name, best.File, name)
 	}
 	return best, path, nil
@@ -632,12 +652,14 @@ func (s *Session) recordStands(name, path string) (string, bool) {
 		parts = append(parts, strings.TrimPrefix(ripPassesSaid(&ripped{passes: make([]ripPass, n)}), " "))
 	}
 	if fi, err := os.Stat(path); err == nil {
-		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly))
+		with := ""
+		if rec.Doc != "" {
+			with = " with " + filepath.Base(rec.Doc)
+		}
+		parts = append(parts, "kept "+fi.ModTime().Format(time.DateOnly)+with)
 	}
-	here := s.holds(name, rec, o.patternBars()) > 0
-	if _, best, err := s.ripRecordOf(name); err == nil && best == path && s.savedWith(name, rec) { // every note of it edited since
-		here = true
-	}
+	_, best, err := s.ripRecordOf(name) // of two of a name one, which reopen brings back
+	here := err == nil && best == path && (s.savedWith(name, rec) || s.holds(name, rec, o.patternBars()) > 0)
 	if here {
 		parts = append(parts, "its patterns are in hand")
 	} else {
@@ -684,12 +706,16 @@ func (s *Session) recordsOwed() []string {
 	var owed []string
 	for _, name := range slices.Sorted(maps.Keys(s.rips)) {
 		rp := s.rips[name]
-		if len(s.ripEntries(name)) == 0 {
+		if !s.ripHere(name) {
 			continue
 		}
 		rec, _, err := s.ripRecordOf(name)
+		if err != nil || rec.Voices != rp.voices || rec.Compress != rp.compress || len(rec.Passes) != len(rp.passes) {
+			owed = append(owed, name)
+			continue
+		}
 		at, _ := filepath.Abs(s.path(rp.file)) // a recording moved is ripped again from where it is
-		if err != nil || rec.Voices != rp.voices || rec.Compress != rp.compress || len(rec.Passes) != len(rp.passes) || rec.File != at {
+		if was, _ := filepath.Abs(s.path(rec.File)); was != at {
 			owed = append(owed, name)
 		}
 	}

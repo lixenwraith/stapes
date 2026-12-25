@@ -173,7 +173,9 @@ type tuiApp struct {
 	asks          string
 	askYes, askNo func()
 
-	logScroll int // lines the log is scrolled back by while the command line is open
+	logScroll int                 // lines the log is scrolled back by while the command line is open
+	wraps     map[string][]string // its lines as wrapped to wrapW cells
+	wrapW     int
 	logTotal  int // the lines it had as it was drawn last
 
 	keys  keysState
@@ -314,7 +316,11 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 		fmt.Fprintf(lb, "%s was running as the screen closed: a process that exits now cuts it short\n", a.busyArgs[0])
 	}
 	s.leave(a.busy, a.busyDone, a.busyUnkept)
-	if lost := a.unkept(); lost != "" {
+	lost := a.busyUnkept // of a verb that runs on, whose the session is
+	if a.busy == "" {
+		lost = a.unkept()
+	}
+	if lost != "" {
 		fmt.Fprintf(lb, "closed with %s unwritten\n", lost)
 	}
 	return nil
@@ -526,7 +532,10 @@ func (a *tuiApp) execQ(line string) error {
 			a.s.markUnapplied(false) // so that a slot given what came back applies it
 		})
 	} else {
-		err = Execute(a.s, line)
+		song, slots := a.s.song, a.slots()
+		if err = Execute(a.s, line); song != nil && a.s.song == nil { // its next bar's go with it, what a key asked for stays
+			a.settleSlots(slots)
+		}
 	}
 	said, _, _ := a.log.newest()
 	switch {
@@ -566,9 +575,11 @@ func (a *tuiApp) sameFile(x, y string) bool {
 	if x == "" || y == "" || x == y {
 		return x != "" && x == y
 	}
-	at, err := os.Stat(a.s.path(x))
-	of, err2 := os.Stat(a.s.path(y))
-	return err == nil && err2 == nil && os.SameFile(at, of)
+	x, _ = filepath.Abs(a.s.path(x))
+	y, _ = filepath.Abs(a.s.path(y)) // one gone is known by its path
+	at, err := os.Stat(x)
+	of, err2 := os.Stat(y)
+	return x == y || err == nil && err2 == nil && os.SameFile(at, of)
 }
 
 // overKept refuses a line that would write over what it cannot mean to: what a rip was
@@ -585,7 +596,16 @@ func (a *tuiApp) overKept(f []string) error {
 	}
 	file := f[len(f)-1]
 	wav, own := strings.EqualFold(filepath.Ext(file), ".wav"), ""
+	if f[0] != "write" && f[0] != "save" { // a sound or notes
+		if i := slices.IndexFunc(f[1:], func(w string) bool { return a.sameFile(w, a.s.pats.src) || a.sameFile(w, a.s.sounds.src) }); i >= 0 {
+			return fmt.Errorf("%s is a document's own file: name another", filepath.Base(f[i+1]))
+		}
+	}
 	switch {
+	case f[0] == "save" && len(f) == 2: // where its document came from
+		if file = a.s.pats.src; f[1] == kindWords[kindSound] {
+			file = a.s.sounds.src
+		}
 	case len(f) < 3:
 		return nil
 	case f[0] == "write" || f[0] == "save" && f[1] == kindWords[kindSound]:
@@ -596,9 +616,11 @@ func (a *tuiApp) overKept(f []string) error {
 		return nil
 	}
 	switch {
-	case !fileThere(a.s.path(file)):
+	case a.inBank(file):
+		return fmt.Errorf("%s is vif's bank, which no save lands in", filepath.Dir(file))
 	case a.sameFile(file, own) || f[0] == "write" && a.sameFile(file, a.s.sounds.src):
 		return fmt.Errorf("%s is a document's own file, which ^S saves whole: name another", filepath.Base(file))
+	case !fileThere(a.s.path(file)):
 	case wav || isMIDI(file) && f[0] == "save":
 		return fmt.Errorf("%s is a recording or a score, and %s would write a document over it: name a .toml", filepath.Base(file), f[0])
 	}
@@ -828,7 +850,7 @@ func (s *Session) markUnapplied(loaded bool) {
 		}
 		if id == audio.PatternMelodyGen && len(d.Track) > 0 { // its last track the sequencer writes, bar by bar
 			d = clonePatternDef(d)
-			d.Track = d.Track[:len(d.Track)-1]
+			d.Track[len(d.Track)-1].Event = nil
 		}
 		return d
 	}
@@ -847,9 +869,7 @@ func (s *Session) markUnapplied(loaded bool) {
 		if loaded && slices.ContainsFunc(s.pats.byName[n].Track, func(t audio.TrackDef) bool { return s.voices.isDirty(t.Instr) }) {
 			same = false
 		}
-		if !same || id != audio.PatternMelodyGen {
-			mark(s.pats.dirty, n, same)
-		}
+		mark(s.pats.dirty, n, same)
 	}
 }
 
@@ -877,17 +897,22 @@ func (a *tuiApp) requestQuit() {
 	case a.keys.rec && len(a.keys.take) > 0:
 		also := a.alsoLost()
 		if un := a.unsaved(); len(un) > 0 {
-			also = ", " + strings.Join(un, " and ") + " unsaved" + also
+			also = ", unsaved " + strings.Join(un, " and ") + also
 		}
-		a.quitArmed, a.quitAsk = true, plural(len(a.keys.take), "note")+" of a take not written"+also+": ^Q again quits without them · enter writes the take · any other key goes on"
-		a.logAsk("a take of %s is being recorded: enter writes it into %s; quit again to drop it%s", plural(len(a.keys.take), "note"), a.ed.name, also)
+		take := plural(len(a.keys.take), "note") + " of a take"
+		a.quitArmed, a.quitAsk = true, "^Q again quits without "+take+also+" · enter writes the take · any other key goes on"
+		a.logAsk("%s being recorded: enter writes it into %s; quit again to drop it%s", take, a.ed.name, also)
+	case (a.s.soundsModified() || a.s.patsModified()) && a.alsoLost() != "":
+		lost := "unsaved " + strings.Join(a.unsaved(), " and ") + a.alsoLost()
+		a.quitArmed, a.quitAsk = true, "^Q again quits without "+lost+save("saves them")+" · any other key stays"
+		a.logAsk("%s — ^S saves; quit again to discard", lost)
 	case a.s.soundsModified() || a.s.patsModified():
-		a.quitArmed, a.quitAsk = true, "unsaved "+strings.Join(a.unsaved(), " and ")+a.alsoLost()+": ^Q again quits without them"+save("saves them")+" · any other key stays"
-		a.logAsk("unsaved changes in %s%s — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard", a.s.unsavedWords(), a.alsoLost())
+		a.quitArmed, a.quitAsk = true, "unsaved "+strings.Join(a.unsaved(), " and ")+": ^Q again quits without them"+save("saves them")+" · any other key stays"
+		a.logAsk("unsaved changes in %s — ^S saves to provenance (:save sound|pattern <file> picks a path); quit again to discard", a.s.unsavedWords())
 	case len(a.recordsOwed()) > 0: // a pass that moved no note, a recording ripped again from where it is now
-		a.quitArmed, a.quitAsk = true, "the record of "+listOf(a.recordsOwed(), 2)+" is not kept as it stands: ^Q again quits without it"+save("keeps it")+" · any other key stays"
+		a.quitArmed, a.quitAsk = true, "^Q again quits without the record of "+listOf(a.recordsOwed(), 2)+save("keeps it")+" · any other key stays"
 	case a.fileGone() != "":
-		a.quitArmed, a.quitAsk = true, a.fileGone()+" is on no disk now: ^Q again quits without it"+save("writes it again")+" · any other key stays"
+		a.quitArmed, a.quitAsk = true, "^Q again quits without "+a.fileGone()+", on no disk now"+save("writes it again")+" · any other key stays"
 	default:
 		a.quit = true
 	}
@@ -1142,6 +1167,9 @@ func (a *tuiApp) promptSavePath(label, dir, path, own string, ends []string, sav
 		case folder:
 			fmt.Fprintf(a.log, "error: %s is a folder: type the file's name after it\n", typed)
 			again(typed)
+		case filepath.Base(file) == ext:
+			fmt.Fprintf(a.log, "error: %s names no file: type its name before the %s\n", typed, ext)
+			again(typed)
 		case !slices.Contains(ends, ext):
 			fmt.Fprintf(a.log, "error: %s: want a name ending in %s\n", filepath.Base(file), strings.Join(ends, " or "))
 			again(typed)
@@ -1164,7 +1192,7 @@ func (a *tuiApp) promptSavePath(label, dir, path, own string, ends []string, sav
 
 // inBank is whether a file is in a folder vif's bank is read from
 func (a *tuiApp) inBank(file string) bool {
-	return file != "" && slices.Contains(a.s.files.bankDirs, filepath.Dir(file))
+	return file != "" && slices.ContainsFunc(a.s.files.bankDirs, func(dir string) bool { return a.sameFile(dir, filepath.Dir(file)) })
 }
 
 // docEnds is what a document's file ends in
@@ -1531,10 +1559,20 @@ func (a *tuiApp) refit(on string, before []string) {
 // otherName is what a rename, or one taken back or made again, left an entry that is gone
 // under, none of those there before; "" for none
 func (a *tuiApp) otherName(n string, before []string) string {
-	for _, r := range slices.Backward(a.renames) {
-		for i := range r {
-			if to := r[1-i]; r[i] == n && !a.s.has(n) && a.s.has(to) && !slices.Contains(before, to) {
-				return to
+	if a.s.has(n) {
+		return ""
+	}
+	met := []string{n}
+	for k := 0; k < len(met); k++ { // through each name it had
+		for _, r := range slices.Backward(a.renames) {
+			for i := range r {
+				switch to := r[1-i]; {
+				case r[i] != met[k] || slices.Contains(met, to):
+				case a.s.has(to) && !slices.Contains(before, to):
+					return to
+				case !a.s.has(to):
+					met = append(met, to)
+				}
 			}
 		}
 	}
@@ -1562,12 +1600,15 @@ func (a *tuiApp) undoes(ev terminal.Event) bool {
 // andSlots runs what may take patterns from the document and clears the slots of
 // those it does, as no row of the list would be left to take them out of the mix by
 func (a *tuiApp) andSlots(undone bool, run func()) {
-	had, names := map[string]bool{}, slices.Clone(a.s.pats.order)
-	for _, id := range a.s.slots {
-		had[patName(id)] = a.s.pats.has(patName(id))
-	}
+	names := slices.Clone(a.s.pats.order)
 	run()
 	a.s.closeEdit(true) // undo gives back the documents, and no slot
+	a.outOfMix(names, undone)
+}
+
+// outOfMix takes out of the mix the patterns gone from the document since it held names,
+// but where an undo or a redo gave one back under another
+func (a *tuiApp) outOfMix(names []string, undone bool) {
 	said, _, _ := a.log.newest()
 	other := func(n string) string { // the name a rename taken back, or made again, gave it, "" for none
 		if to := a.otherName(n, names); undone && a.s.pats.has(to) {
@@ -1580,14 +1621,19 @@ func (a *tuiApp) andSlots(undone bool, run func()) {
 	}
 	var out []string
 	for slot, id := range a.s.slots {
-		if n := patName(id); had[n] && !a.s.pats.has(n) {
-			if to := other(n); to != "" {
-				a.renamed(n, to)
-				continue
-			}
-			a.vacate(slot, "")
-			out = append(out, n)
+		n, sounds := patName(id), patName(a.sig.slots[slot])
+		if !slices.Contains(names, n) || a.s.pats.has(n) {
+			continue
 		}
+		if to := other(n); to != "" {
+			a.renamed(n, to)
+			continue
+		}
+		if slices.Contains(names, sounds) && !a.s.pats.has(sounds) && a.otherName(sounds, nil) == "" { // gone as well
+			a.sig.slots[slot] = audio.PatternSilence
+		}
+		a.vacate(slot, "")
+		out = append(out, n)
 	}
 	if len(out) > 0 { // the last thing said is what the line did
 		fmt.Fprintf(a.log, "%s · %s out of the mix, in no document now\n", said, listOf(out, 2))
@@ -1605,6 +1651,8 @@ func (a *tuiApp) musicOn() bool {
 	switch {
 	case s.alone != nil: // for which it waits
 		return false
+	case s.song != nil: // from the moment it is asked for, over another it may be
+		return true
 	case s.eng.IsMusicPlaying():
 		return asked || time.Since(a.stopAsked) > stopTakes
 	}
@@ -1683,7 +1731,7 @@ func (a *tuiApp) tick() {
 		a.still = false
 	case !a.still || a.stood != a.s.slots: // stopped by any way there is
 		a.still, a.stood = true, a.s.slots
-		a.settleSlots(false)
+		a.settleSlots(a.s.slots)
 	}
 	if a.tooSmall() {
 		return
@@ -1833,11 +1881,14 @@ func (a *tuiApp) finishBusy(err error) {
 	}
 	a.tapGiven = nil
 	a.settled(f, err)
+	if f[0] == "run" || loadsScript(f) {
+		a.s.closeEdit(true) // undo gives back what it did, and no slot
+		a.outOfMix(a.busyNames, false)
+	}
 	a.refit(a.busyOn, a.busyNames)
 	if f[0] == "run" && len(f) > 1 || loadsScript(f) {
 		over, now := loadsOver(a.s.path(f[1]), 4), a.s.docTexts()
 		a.noteAway(a.busyNames)
-		a.s.closeEdit(true)
 		if over[kindPattern] && a.busyText[kindPattern] != now[kindPattern] {
 			a.letGo()
 		}
@@ -2019,7 +2070,7 @@ func (a *tuiApp) deleteSel() {
 		where = "a song, its patterns stay in the list"
 	case len(by) > 0:
 		del += ", which " + listOf(by, 2) + map[bool]string{true: " plays", false: " play"}[len(by) == 1]
-		where = map[bool]string{true: "it", false: "they"}[len(by) == 1] + " will not play without it"
+		where = map[bool]string{true: "it lacks", false: "they lack"}[len(by) == 1] + " it from the next start"
 		if a.shipped(n) {
 			where = "the built-in of the name plays there from the next start"
 		}
@@ -2096,7 +2147,6 @@ func (a *tuiApp) hearSel() {
 	if row, _ := a.selRow(); row.song {
 		if a.s.song != nil && a.s.song.name == n {
 			a.exec("hear stop")
-			a.settleSlots(true)
 			return
 		}
 		a.playSongOf(n)
@@ -2336,8 +2386,15 @@ func (a *tuiApp) placeInSlot(slot int, n string) {
 // vacate takes a slot's pattern out, at once or, as at says, at its bar line; where it
 // only waited there for what sounds to end, that plays on
 func (a *tuiApp) vacate(slot int, at string) {
-	if now := a.sig.slots[slot]; a.waits(slot) && a.s.pats.has(patName(now)) {
-		a.exec(fmt.Sprintf("slot %d %s 250 q", slot, patName(now)))
+	now, waits := a.sig.slots[slot], a.waits(slot)
+	switch moved := slices.Contains(a.s.slots[:], now); { // to another slot, which it goes over to at the bar line
+	case !waits || now == audio.PatternSilence:
+	case moved:
+		at = " 250 q"
+	default: // under the name it has now, or where an edit of it does not apply, as it sounds
+		if a.exec(fmt.Sprintf("slot %d %s 250 q", slot, cmp.Or(a.otherName(patName(now), nil), patName(now)))) != nil {
+			a.s.setSlot(slot, now, 0, true)
+		}
 		return
 	}
 	a.exec(fmt.Sprintf("slot %d -%s", slot, at))
@@ -2358,7 +2415,7 @@ func (a *tuiApp) stopIfClear() {
 	}
 	if a.musicOn() {
 		a.exec("music stop")
-		a.settleSlots(false) // empty, though a song had them
+		a.settleSlots(a.s.slots)
 		fmt.Fprintln(a.log, "every slot clear — transport stopped; :music reset zeroes the bar count")
 	}
 }
@@ -2366,19 +2423,15 @@ func (a *tuiApp) stopIfClear() {
 // stopMusic stops the transport, and has a slot whose change waited for a bar line take
 // it now: the line will not come, and the mix would start on what it no longer shows
 func (a *tuiApp) stopMusic() {
-	song := a.s.song != nil
 	a.exec("music stop")
-	a.settleSlots(song)
+	a.settleSlots(a.s.slots)
 }
 
-// settleSlots takes the changes that waited for a bar line as the mix stops: at once
-// what a key asked for, and none of what a song asked for its next bar
-func (a *tuiApp) settleSlots(song bool) {
-	for slot, id := range a.s.slots {
-		if now := a.s.eng.SlotPattern(slot); now != id {
-			if song {
-				id = now
-			}
+// settleSlots has each slot hold its pattern of want at once, none waiting for a bar line
+// that a stopped mix does not come to
+func (a *tuiApp) settleSlots(want [audio.MusicSlots]audio.PatternID) {
+	for slot, id := range want {
+		if a.s.slots[slot] != id || a.s.eng.SlotPattern(slot) != id {
 			a.s.setSlot(slot, id, 0, false)
 		}
 	}

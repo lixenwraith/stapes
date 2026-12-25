@@ -106,11 +106,11 @@ func (a *tuiApp) mixRestart() {
 
 // mixPattern is the pattern a slot's rows are of: the one it sounds, or takes up next
 func (a *tuiApp) mixPattern(slot int) audio.PatternID {
-	asked := a.s.slots[slot]
-	if id := a.sig.slots[slot]; id != audio.PatternSilence && (a.s.pats.has(patName(id)) || !a.s.pats.has(patName(asked))) {
-		return id
+	id, asked := a.sig.slots[slot], a.s.slots[slot]
+	if id == audio.PatternSilence || patName(asked) == a.otherName(patName(id), nil) { // one renamed sounds under its old name to the bar line
+		return asked
 	}
-	return asked // of one renamed, which sounds under its old name to the bar line, the new
+	return id
 }
 
 // mixEnter is Enter in the mix: the slot's pattern in hand, on the cursor's track, or in

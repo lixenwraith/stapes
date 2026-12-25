@@ -1050,9 +1050,16 @@ func (a *tuiApp) fitRip(rp *ripped, verb string) {
 		fmt.Fprintf(a.log, "song %s is an earlier rip's: c compresses this one in its place, and then F refines it\n", name)
 		return
 	}
+	run := func() { a.exec(verb + " " + name) }
+	own := a.ownVoices(name)
+	for _, l := range ripLines(rp.rip) {
+		if n := name + "_" + l.word + "_voice"; slices.Contains(own, n) {
+			a.ask(n+" is a voice of your own, and the fit's takes its place · enter "+verb+"s · esc keeps it", run, nil)
+			return
+		}
+	}
 	made := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !writes(verb, name, n) })
-	a.overLost(a.byHand(made), "it was made", map[string]string{"fit": "fits the voices over the edits", "refine": "refines the song over the edits"}[verb],
-		func() { a.exec(verb + " " + name) }, nil)
+	a.overLost(a.byHand(made), "it was made", map[string]string{"fit": "fits the voices over the edits", "refine": "refines the song over the edits"}[verb], run, nil)
 }
 
 // move takes the keys that move about a rip's stack: t, the cursor in time,

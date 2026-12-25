@@ -510,7 +510,7 @@ func TestDeleteSaysWhoPlaysIt(t *testing.T) {
 	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 100, Root: 40, Scale: "major", Bars: [][]string{{"one", "", "", ""}}}, true)
 	a.cursorTo("one")
 	press(a, terminal.KeyDelete, 0)
-	shows(t, a, "del on a song's pattern", saidRow, "del again deletes one, which tune plays · it will not play without it")
+	shows(t, a, "del on a song's pattern", saidRow, "del again deletes one, which tune plays · it lacks it from the next start")
 	a.listCursor[kindPattern] = 1
 	press(a, terminal.KeyDelete, 0)
 	press(a, terminal.KeyDelete, 0)
@@ -1126,6 +1126,15 @@ func TestRenamesUndoneOneByOne(t *testing.T) {
 	name("a4", false)
 	press(a, terminal.KeyCtrlZ, 0)
 	name("a2", false)
+	a = newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "slot 0 one", "music start")
+	waitFor(t, a.s.eng.IsMusicPlaying, "the mix must play")
+	line(a, "mv one two")
+	line(a, "mv two three")
+	line(a, "undo 2")
+	if n := patName(a.s.slots[0]); n != "one" || !a.s.eng.IsMusicPlaying() {
+		t.Errorf("both at once: slot 0 is asked for %s", n)
+	}
 }
 
 // TestStepsRefusedAreAskedForAgain: a length no pattern takes is refused over its line,

@@ -299,7 +299,18 @@ func (s *Session) ripEdited(name string) []string {
 // lost is what a rip under name in its place would write over that a hand made: its
 // patterns, and its voices
 func (a *tuiApp) lost(name string) []string {
-	return append(a.editedPats(name), a.byHand(ripVoices(name))...)
+	return slices.Concat(a.editedPats(name), a.byHand(ripVoices(name)), a.ownVoices(name))
+}
+
+// ownVoices are the voices named as a rip's that no verb is known to have written, where
+// the rip is played as heard or another of them is known to be a verb's
+func (a *tuiApp) ownVoices(name string) []string {
+	rp := a.s.rips[name]
+	made := func(n string) bool { return len(a.made.wrote[n]) > 0 }
+	if rp == nil || rp.voices != "" && !slices.ContainsFunc(ripVoices(name), made) {
+		return nil
+	}
+	return slices.DeleteFunc(ripVoices(name), func(n string) bool { return made(n) || !a.s.voices.has(n) })
 }
 
 // editedPats is the patterns of a rip a hand edited since, but one a fit or a record
@@ -363,7 +374,7 @@ func (a *tuiApp) recordsOwed() []string {
 // load gives it back. It returns their names.
 func (a *tuiApp) letGo() (gone []string) {
 	for name, rp := range a.s.rips {
-		if len(rp.wrote) == 0 || len(a.s.ripEntries(name)) == 0 {
+		if len(rp.wrote) == 0 || !a.s.ripHere(name) {
 			continue
 		}
 		if rec, _, err := a.s.ripRecordOf(name); err == nil && !rec.isOf(rp) {
@@ -398,8 +409,10 @@ func (s *Session) undoGives(name string) {
 // the next tries again
 func (a *tuiApp) noteEdited(kept bool) {
 	for name := range a.s.rips {
-		if edited := a.byHand(a.s.ripEntries(name)); len(edited) > 0 && a.s.hasRipRecord(name) {
-			if err := a.s.markEdited(name, edited); err != nil {
+		if a.s.ripHere(name) && a.s.hasRipRecord(name) {
+			entries := a.s.ripEntries(name)
+			made := slices.DeleteFunc(slices.Clone(entries), func(n string) bool { return !a.made.wrote[n][a.s.entrySum(n)] })
+			if err := a.s.markEdited(name, a.byHand(entries), made); err != nil {
 				fmt.Fprintf(a.log, "the record of %s does not say what was edited: %v\n", name, err)
 			}
 		}

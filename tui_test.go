@@ -479,7 +479,7 @@ func TestATakeOutlivesWhatIsPressedOverIt(t *testing.T) {
 	a.exec("save pattern")
 	take()
 	press(a, terminal.KeyCtrlQ, 0)
-	if a.quit || !strings.Contains(rowOf(a, saidRow), "2 notes of a take not written: ^Q again quits without them") {
+	if a.quit || !strings.Contains(rowOf(a, saidRow), "^Q again quits without 2 notes of a take · enter writes the take") {
 		t.Errorf("^Q over a take: quit %v\n%s", a.quit, screenOf(a))
 	}
 	press(a, terminal.KeyTab, 0)
@@ -829,11 +829,11 @@ func TestAQuitOffersOnlyWhatWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	press(a, terminal.KeyRune, '/')
-	if press(a, terminal.KeyCtrlQ, 0); strings.Contains(rowOf(a, saidRow), "^S") || !strings.Contains(rowOf(a, saidRow), "gone.toml is on no disk now") {
+	if press(a, terminal.KeyCtrlQ, 0); strings.Contains(rowOf(a, saidRow), "^S") || !strings.Contains(rowOf(a, saidRow), "gone.toml, on no disk now") {
 		t.Errorf("over a line, its file gone: %q", rowOf(a, saidRow))
 	}
 	press(a, terminal.KeyEscape, 0)
-	if press(a, terminal.KeyCtrlQ, 0); a.quit || !strings.Contains(rowOf(a, saidRow), "gone.toml is on no disk now: ^Q again quits without it") {
+	if press(a, terminal.KeyCtrlQ, 0); a.quit || !strings.Contains(rowOf(a, saidRow), "^Q again quits without gone.toml, on no disk now") {
 		t.Errorf("quit %v, said %q", a.quit, rowOf(a, saidRow))
 	}
 	press(a, terminal.KeyCtrlS, 0)
@@ -863,6 +863,10 @@ func TestAFolderTypedIsNoFilesName(t *testing.T) {
 	answer(a, dir+"/")
 	if a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), "is a folder") {
 		t.Errorf("with its slash: mode %d, said %q", a.mode, rowOf(a, saidRow))
+	}
+	answer(a, dir+"/.toml")
+	if a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), "names no file") {
+		t.Errorf("an ending alone: mode %d, said %q", a.mode, rowOf(a, saidRow))
 	}
 	answer(a, dir)
 	if files, _ := os.ReadDir(dir); a.mode != modePrompt || !strings.Contains(rowOf(a, saidRow), "is a folder: type the file's name after it") || slices.ContainsFunc(files, func(f os.DirEntry) bool { return f.Name() == ".toml" }) {
@@ -1090,7 +1094,7 @@ func TestAQuitOverATakeNamesTheUnsavedToo(t *testing.T) {
 	press(a, terminal.KeyEnter, 0)
 	press(a, terminal.KeyRune, 'z')
 	press(a, terminal.KeyCtrlQ, 0)
-	shows(t, a, "^Q over a take and a new pattern", saidRow, "1 note of a take not written, patterns unsaved: ^Q again quits without them")
+	shows(t, a, "^Q over a take and a new pattern", saidRow, "^Q again quits without 1 note of a take, unsaved patterns · enter writes the take")
 }
 
 // TestAScriptThatSeedsOrRunsALoadAsksFirst: Enter on a script that seeds the built-ins, or
@@ -1475,5 +1479,64 @@ func TestARenderOntoItsRecordingIsRefused(t *testing.T) {
 	was := fileText(t, wav)
 	if err := a.exec("render " + wav); err == nil || a.busy != "" || fileText(t, wav) != was {
 		t.Errorf("render onto it: %v, busy %q", err, a.busy)
+	}
+}
+
+// TestNoExportGoesOverADocument: a song, a pattern's notes and a sound are written over
+// neither document's own file.
+func TestNoExportGoesOverADocument(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	music, sounds := filepath.Join(dir, musicFile), filepath.Join(dir, soundsFile)
+	runs(t, a, "builtin pattern", "new sound zap", "save pattern "+music, "save sound "+sounds)
+	was := fileText(t, music) + fileText(t, sounds)
+	for _, l := range []string{"export zap " + music, "render " + sounds, "song tune " + music, "notes tune " + sounds} {
+		if err := a.exec(l); err == nil || !strings.Contains(err.Error(), "is a document's own file") {
+			t.Errorf("%s: %v", l, err)
+		}
+		settle(t, a)
+	}
+	if fileText(t, music)+fileText(t, sounds) != was {
+		t.Error("a document is written over")
+	}
+}
+
+// TestNoLineWritesIntoTheBank: vif's bank takes no save, whichever way its path is
+// written, nor by a bare save of its own document opened from there.
+func TestNoLineWritesIntoTheBank(t *testing.T) {
+	a := newApp(t, 100, 30)
+	bank := filepath.Join(inFolder(t, a), "bank")
+	os.Mkdir(bank, 0o755)
+	music := filepath.Join(bank, musicFile)
+	runs(t, a, "builtin pattern", "save pattern "+music, "load pattern "+music, "set beat_basic.steps 32")
+	was := fileText(t, music)
+	a.s.files.bankDirs = []string{bank}
+	cwd, _ := os.Getwd()
+	near, err := filepath.Rel(cwd, music)
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, l := range []string{"write beat_basic " + near, "save pattern " + near, "save pattern"} {
+		if err := a.exec(l); err == nil || !strings.Contains(err.Error(), "is vif's bank, which no save lands in") {
+			t.Errorf("%s: %v", l, err)
+		}
+	}
+	if fileText(t, music) != was {
+		t.Error("the bank is written over")
+	}
+}
+
+// TestADocumentsFileGoneTakesNoEntry: one entry written where a document's file was would
+// pass for the document, so it is refused though the file is gone.
+func TestADocumentsFileGoneTakesNoEntry(t *testing.T) {
+	a := newApp(t, 100, 30)
+	music := filepath.Join(inFolder(t, a), musicFile)
+	runs(t, a, "builtin pattern", "save pattern "+music)
+	os.Remove(music)
+	if err := a.exec("write beat_basic " + music); err == nil {
+		t.Error("written")
+	}
+	if a.requestQuit(); a.quit {
+		t.Error("^Q leaves with the document on no disk")
 	}
 }

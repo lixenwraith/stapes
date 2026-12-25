@@ -3,6 +3,7 @@ package stapes
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -650,5 +651,140 @@ func TestASongsPatternsTakenOutStayOut(t *testing.T) {
 		if a.s.slots != empty || a.sig.slots != empty {
 			t.Errorf("load %v: the slots are asked for %v and hold %v", load, a.s.slots, a.sig.slots)
 		}
+	}
+}
+
+// playingOne is a mix at a slow tempo in which one sounds in slot 0, two and three beside
+// it in the list
+func playingOne(t *testing.T) (a *tuiApp, one, two audio.PatternID) {
+	t.Helper()
+	a = newApp(t, 140, 30)
+	runs(t, a, "bpm 40", "new pattern one", "new pattern two", "new pattern three", "apply all", "slot 0 one", "music start")
+	one, two = audio.PatternIDByName("one"), audio.PatternIDByName("two")
+	ticks(t, a, "one must sound", func() bool { return a.sig.running && a.s.eng.SlotPattern(0) == one })
+	return a, one, two
+}
+
+// TestAKeysSlotStaysAsASongStops: a pattern a key put in a slot under a song is there when
+// the song is stopped before its bar line, and what the song asked for its next bar is not.
+func TestAKeysSlotStaysAsASongStops(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "new pattern two", "new pattern mine", "apply all")
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 40, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"two", "", "", ""}, {"one", "", "", ""}}}, true)
+	a.exec("song tune play")
+	settle(t, a)
+	one, two := audio.PatternIDByName("one"), audio.PatternIDByName("two")
+	ticks(t, a, "the song must ask its second bar", func() bool { return a.s.slots[0] == two && a.sig.slots[0] == one })
+	a.cursorTo("mine")
+	press(a, terminal.KeyRune, '1')
+	line(a, "music stop")
+	if a.s.slots != [audio.MusicSlots]audio.PatternID{one, audio.PatternIDByName("mine")} {
+		t.Errorf("the slots are asked for %v", a.s.slots)
+	}
+}
+
+// TestAScriptTakesWhatItLoadsAwayOutOfTheMix: a script that loads another document, or
+// deletes what plays, leaves no pattern playing that no list holds, and says so.
+func TestAScriptTakesWhatItLoadsAwayOutOfTheMix(t *testing.T) {
+	a, _, _ := playingOne(t)
+	script := filepath.Join(t.TempDir(), "t.slab")
+	writeFile(t, script, "del one\n")
+	a.exec("run " + script)
+	settle(t, a)
+	if a.s.slots[0] != audio.PatternSilence {
+		t.Errorf("slot 0 is asked for %s", patName(a.s.slots[0]))
+	}
+	a.render()
+	shows(t, a, "after it", saidRow, "one out of the mix, in no document now")
+}
+
+// TestWhatSoundsIsGivenBackOnce: a wait taken back gives the slot what sounds there under
+// the name it has now, but not one a key has moved to another slot, and one whose edit does
+// not apply as it sounds.
+func TestWhatSoundsIsGivenBackOnce(t *testing.T) {
+	a, one, two := playingOne(t)
+	a.cursorTo("one")
+	press(a, terminal.KeyRune, '2')
+	a.cursorTo("two")
+	press(a, terminal.KeyRune, '0')
+	press(a, terminal.KeyRune, '0')
+	if a.s.slots != [audio.MusicSlots]audio.PatternID{2: one} {
+		t.Errorf("moved to slot 2: the slots are asked for %v", a.s.slots)
+	}
+	a, _, two = playingOne(t)
+	a.cursorTo("two")
+	press(a, terminal.KeyRune, '0')
+	line(a, "mv one uno")
+	if a.s.slots[0] != two || a.sig.slots[0] == two {
+		t.Fatal("two does not wait")
+	}
+	press(a, terminal.KeyRune, '0')
+	if n := patName(a.s.slots[0]); n != "uno" {
+		t.Errorf("renamed meanwhile: slot 0 is asked for %s", n)
+	}
+	a, one, _ = playingOne(t)
+	a.cursorTo("two")
+	press(a, terminal.KeyRune, '0')
+	runs(t, a, "set one.track.0.event.0.pos 60")
+	press(a, terminal.KeyDelete, 0)
+	press(a, terminal.KeyDelete, 0)
+	if a.s.slots[0] != one || a.s.pats.has("two") {
+		t.Errorf("an edit that does not apply: slot 0 is asked for %s", patName(a.s.slots[0]))
+	}
+}
+
+// TestASlotLentGetsNoPatternThatIsGone: a take in a lent slot over which another document
+// is loaded ends with the slot empty and the take said to be dropped.
+func TestASlotLentGetsNoPatternThatIsGone(t *testing.T) {
+	a, one, _ := playingOne(t)
+	other := filepath.Join(t.TempDir(), "other.toml")
+	writeFile(t, other, "[[pattern]]\nname = \"alien\"\nsteps = 16\n")
+	runs(t, a, "set two.role rhythm", "apply two")
+	a.cursorTo("two")
+	press(a, terminal.KeyRune, 'e')
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	if a.keys.lent == nil || a.keys.lent.held != "one" {
+		t.Fatalf("no slot is lent: %+v", a.keys.lent)
+	}
+	press(a, terminal.KeyRune, 'z')
+	line(a, "load pattern "+other)
+	press(a, terminal.KeyEnter, 0)
+	if slices.Contains(a.s.slots[:], one) {
+		t.Errorf("one, in no document, is in the mix: %v", a.s.slots)
+	}
+	if said := rowOf(a, saidRow); strings.Contains(said, "as it was") {
+		t.Errorf("said %q", said)
+	}
+}
+
+// TestTheMixNamesWhatSoundsThoughInNoDocument: the row of a slot whose sounding pattern no
+// document holds, another waiting, names it on the line as it is drawn.
+func TestTheMixNamesWhatSoundsThoughInNoDocument(t *testing.T) {
+	a, _, _ := playingOne(t)
+	runs(t, a, "slot 0 two 250 q")
+	line(a, "del one")
+	onMix(t, a, mixRow{0, -1})
+	shows(t, a, "the line", lineRow, "one is in no document: del takes it out")
+}
+
+// TestASongStartedOverAnotherIsStoppedAtOnce: space stops the mix from the moment a song
+// is asked for, while the audio thread still stops the one before it.
+func TestASongStartedOverAnotherIsStoppedAtOnce(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply all")
+	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 60, Root: 40, Scale: "minor", Bars: [][]string{{"one", "", "", ""}, {"one", "", "", ""}}}, true)
+	a.exec("song tune play")
+	settle(t, a)
+	ticks(t, a, "the song must sound", func() bool { return a.s.eng.IsMusicPlaying() })
+	a.exec("song tune play")
+	settle(t, a)
+	for end := time.Now().Add(100 * time.Millisecond); time.Now().Before(end); {
+		if !a.musicOn() {
+			t.Fatal("the song just asked for is taken to be off")
+		}
+	}
+	if a.mixPlay(); a.s.song != nil {
+		t.Error("space did not stop it")
 	}
 }

@@ -845,7 +845,7 @@ func (a *tuiApp) editPlay() bool {
 	case a.s.song != nil && a.musicOn(): // it fills the slots bar by bar, and the take is played against it
 	case a.slotOf(n) != slot:
 		al := a.s.alone
-		a.keys.lent = &lentSlot{slot: slot, held: patName(a.s.slots[slot]), tracks: a.s.tracks[slot], ran: a.musicOn() || al != nil && al.resume}
+		a.keys.lent = &lentSlot{slot: slot, held: patName(a.s.slots[slot]), ours: a.s.pats.has(patName(a.s.slots[slot])), tracks: a.s.tracks[slot], ran: a.musicOn() || al != nil && al.resume}
 		a.placeInSlot(slot, n)
 	case !a.musicOn():
 		a.startMusic()

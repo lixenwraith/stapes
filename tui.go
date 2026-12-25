@@ -1517,8 +1517,15 @@ func (a *tuiApp) finishBusy(err error) {
 	if a.stopAsk {
 		a.endedAt = time.Now()
 	}
-	if f[0] == "run" && !slices.Equal(a.busyNames, a.names()) { // a script's loads land in the list
+	if f[0] == "run" && !slices.Equal(a.busyNames, a.names()) { // what a script loads or makes lands in its list
 		a.files.open = false
+		for kind, names := range [][]string{kindPattern: a.s.pats.order, kindSound: a.s.sounds.order, kindVoice: a.s.voices.order} {
+			if i := slices.IndexFunc(names, func(n string) bool { return !slices.Contains(a.busyNames, n) }); i >= 0 {
+				a.kind = kind
+				a.cursorTo(names[i])
+				break
+			}
+		}
 	}
 	a.stopAsk, a.stopSent, a.busyRip, a.busyFrame = false, false, "", nil
 	if said, _, _ := a.log.newest(); a.busyTold && strings.HasSuffix(said, busyWord) {

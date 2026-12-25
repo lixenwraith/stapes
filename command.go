@@ -272,7 +272,7 @@ var (
 	helpList = helpSection{"list", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends; / or ^F finds the next name containing a term"},
 		{"← →", "the list before, after: patterns, sounds, voices, files"},
-		{"space", "hear the row: a pattern alone, once through, while the mix waits for it; a song, which takes the slots, the tempo and the key; again stops either. A sound; middle C on a voice. An edit not applied yet is applied first"},
+		{"space", "hear the row: a pattern alone, once through, while the mix waits for it; a song, which takes the slots, the tempo and the key; again stops either. A sound, middle C on a voice, as edited; a pattern's edit is applied first"},
 		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; into a sound's or a voice's fields, which stand beside the list; a song's patterns, shown under it or folded away"},
 		{"0-3", "put the pattern in that slot, from the next bar line where the mix plays, which starts where it does not; or take it out, at once"},
 		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back as they were"},
@@ -283,7 +283,7 @@ var (
 		{"*, a v r", "an edit not applied: in the document, and not in what sounds. Apply it / validate it / revert it to what was applied last"},
 		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},
 		{"^D w", "duplicate under a name asked for, the next free one offered, the keys then in the copy's fields / write one to a file"},
-		{"+ / del del", "mix into another / delete, on the second press"},
+		{"+ / del del", "mix into another, = as + / delete, on the second press"},
 		{"p", "a new pattern of the tracks yanked in the grid"},
 	}}
 	helpMix = helpSection{"the mix", []keyHelp{
@@ -301,7 +301,7 @@ var (
 		{"enter", "edit the value on the line; fold or unfold a table or a list; add the first to an empty list"},
 		{"a", "add one to the list the cursor is on or in"},
 		{"del", "delete the list's entry the cursor is on, a track or a layer on the second press; :unset clears a value"},
-		{"space", "hear the entry, an edit applied first"},
+		{"space", "hear the entry as edited, a pattern's edit applied first"},
 		{"^Z ^Y", "undo the last edit / redo the last one undone, until an edit is made"},
 		{"esc", "back to the list"},
 	}}
@@ -356,11 +356,11 @@ var (
 		{"tab", "the other place: Synth, where patterns, sounds and voices are written and mixed, and Rip, where a recording becomes patterns"},
 		{"esc", "back a level; while a verb runs, asks to stop it where it can stop, and enter stops it at its next step"},
 		{"< >", "tempo down, up by 5 bpm; :bpm 96 sets one"},
-		{":", "the command line, the log over it; it stays open, line after line, until esc; help lists the commands; while a verb runs, the log alone, until : again"},
+		{":", "the command line, the log over it; it stays open, line after line, until esc, and PgUp PgDn move the log; help lists the commands; while a verb runs, the log alone, until : again"},
 		{"^O", "the files, Synth's last list: load or merge a document, merge a MIDI file, rip a recording or a score, run a script, save a document into a directory"},
 		{"? / ^Q", "these keys, ↑ ↓ PgUp PgDn moving through them / quit, as ^C does"},
 		{"^S", "save what is unsaved, the patterns and the sounds; the tempo and what the slots play are not kept, and a script run brings them back"},
-		{"on a line", "enter takes it, esc leaves it; ^U clears it, Home End and ← → move in it"},
+		{"on a line", "enter takes it, esc leaves it; ^U clears it, ^W takes the word before the cursor, ^K all after it; ← →, Home End or ^A ^E move in it"},
 		{"h j k l g G", "the arrows, Home and End, wherever those move; backspace is del, wherever that deletes"},
 	}}
 	helpRips = helpSection{"rips", []keyHelp{
@@ -378,7 +378,7 @@ var (
 		{"?", "a row that ends in ? and its bars is a span the rip is unsure of: lines, who plays some notes; grid, where the beat falls"},
 		{"^Z ^Y", "undo the last edit made in either place, a pass or a rip again among them, the rip then as it was with the patterns it wrote; make it again. Of a rip brought back, undo holds nothing from before"},
 		{"y", "help the cursor's row's ?, the recording heard from the bar before: on the lines, name on the line who plays the notes of no sure player; on the grid, b taps each beat, space plays it again, enter gives the taps to pass, esc drops them"},
-		{"= -", "zoom in, out: a cell a step, a beat or a bar"},
+		{"= -", "zoom in, + as =, or out: a cell a step, a beat or a bar"},
 		{"G", "while live hears a rip, follow its newest frozen bar again, or in the sound's row the sound heard last; any other move leaves the cursor where it is put"},
 		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the right end of the rip's title says which"},
 		{"r s n", "hear from the cursor, and have space play it after: the recording, the song from the bar that holds it, the notes on the root's recorded notes; each stops what sounds first"},

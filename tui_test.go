@@ -1001,3 +1001,21 @@ func TestATakeIsWrittenAsTheScreenCloses(t *testing.T) {
 		}
 	}
 }
+
+// TestAScriptLeavesTheKeysOnWhatItMade: a script run from the files comes back on the list
+// of what it made, the cursor on the first of it.
+func TestAScriptLeavesTheKeysOnWhatItMade(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	for file, want := range map[string]struct {
+		line, name string
+		kind       int
+	}{"zap.slab": {"new sound zap", "zap", kindSound}, "both.slab": {"new voice reed\nnew pattern tap", "tap", kindPattern}} {
+		os.WriteFile(filepath.Join(dir, file), []byte(want.line+"\n"), 0o644)
+		a.exec("run " + filepath.Join(dir, file))
+		settle(t, a)
+		if a.kind != want.kind || a.selName() != want.name || a.files.open {
+			t.Errorf("after %s: list %d on %q, files %v", file, a.kind, a.selName(), a.files.open)
+		}
+	}
+}

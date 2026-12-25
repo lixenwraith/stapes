@@ -312,7 +312,9 @@ proves wrong or that a document now states, and link the document instead.
   of what was last said cuts a path to its file (`shortPaths`), so a verb's
   words stay as they are.
 - Every frame goes to the terminal through `flush`, which lays wide runes in two
-  cells and drops what takes none; a test of a name's columns reads `a.cells`.
+  cells and drops what takes none; a test of a name's columns reads `a.cells`. A
+  row is measured by `columns` and cut by `fitEnd`, `fitStart` or `fitName`,
+  never by the terminal module's own, which count letters.
 - A flag that says how a rip stands (`ripped.compress`, `voices`) is not undone
   with the documents: the TUI keeps by checksum what each verb wrote
   (`noteMade`) and reads the flag back from what undo left. A verb new to

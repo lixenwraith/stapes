@@ -942,9 +942,11 @@ file filling its rows as it runs, as `live` does, which waits on the library
 saying how far each stage has come. The listener's passes stand, the beat
 tapped and who plays the notes, with their undo; what is owed of them: a tap
 is read as it is pressed less a mixer period, so the device's own latency is
-still in it, which the engine could say and the pass take off; the player's doubt is measured on the front
-end's word that it is unsure, checked here on made-up rips alone, and wants a
-listen on a real rip with the models; the beat's doubt, held to the rip's own
+still in it, which the engine could say and the pass take off; a pickup that
+starts before the recording is squeezed into its first second by any tapped
+beat, as the library's pinned grid holds no beat under 0 s; the player's doubt
+is measured on the front end's word that it is unsure, checked here on made-up
+rips alone, and wants a listen on a real rip with the models; the beat's doubt, held to the rip's own
 phase, flags 2 of 18 steady test loops and finds a shifted span on 1 of 18, so
 it wants a listen on real rips too (`doubts`, below). A rip's record is kept
 as its patterns are saved and brings it back whole, but not the undo of the

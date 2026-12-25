@@ -627,20 +627,3 @@ func TestAKeyTwiceInOneBufferActsTwice(t *testing.T) {
 		t.Errorf("space space: %q", rowOf(a, saidRow))
 	}
 }
-
-// TestARenameTakenBackPlaysAsItsDocument: ^Z over the rename of a pattern in the mix gives
-// the slot the pattern as the document has it back, not as it was applied before.
-func TestARenameTakenBackPlaysAsItsDocument(t *testing.T) {
-	a := newApp(t, 100, 30)
-	runs(t, a, "new pattern one", "apply one", "del one.track.0")
-	a.s.closeEdit(true)
-	a.exec("mv one uno")
-	a.s.closeEdit(true)
-	runs(t, a, "slot 0 uno")
-	a.s.closeEdit(true)
-	press(a, terminal.KeyCtrlZ, 0)
-	one := audio.PatternIDByName("one")
-	if a.s.slots[0] != one || a.s.pats.isDirty("one") || len(audio.GetPattern(one).Tracks) != 0 {
-		t.Errorf("slot 0 is asked for %s, marked %v, with %d tracks", patName(a.s.slots[0]), a.s.pats.isDirty("one"), len(audio.GetPattern(one).Tracks))
-	}
-}

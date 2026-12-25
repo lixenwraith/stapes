@@ -1300,3 +1300,54 @@ func TestAScriptsOwnSaveIsNoOtherProgramsChange(t *testing.T) {
 		t.Errorf("^S after it: mode %d, the line %q", a.mode, rowOf(a, lineRow))
 	}
 }
+
+// TestAnUndoMarksWhatSoundsOtherwiseAndNoOther: ^Z of an edit never applied leaves no star
+// on its entry, whose registry holds what came back; one applied since is starred.
+func TestAnUndoMarksWhatSoundsOtherwiseAndNoOther(t *testing.T) {
+	for _, applied := range []bool{false, true} {
+		a := newApp(t, 100, 30)
+		runs(t, a, "new pattern one", "new sound zap", "apply all")
+		a.s.closeEdit(true)
+		runs(t, a, "set one.steps 32")
+		if applied {
+			runs(t, a, "apply one")
+		}
+		a.s.closeEdit(true)
+		press(a, terminal.KeyCtrlZ, 0)
+		if a.s.pats.isDirty("one") != applied || a.s.sounds.isDirty("zap") {
+			t.Errorf("applied %v: one is marked %v, zap %v", applied, a.s.pats.isDirty("one"), a.s.sounds.isDirty("zap"))
+		}
+	}
+}
+
+// TestADocumentEmptiedIsUnsaved: every entry deleted from a document of no file is work to
+// save, as its seeding held them.
+func TestADocumentEmptiedIsUnsaved(t *testing.T) {
+	a := newApp(t, 100, 30)
+	a.exec("new sound zap")
+	a.keptNow()
+	a.s.sounds.modified = false
+	a.exec("del zap")
+	a.exec("redo") // whose error is no save
+	if !a.s.soundsModified() {
+		t.Error("the sounds, emptied, are said to be saved")
+	}
+}
+
+// TestALoadMarksWhatSoundsOtherwiseAlone: a document loaded again as it sounds has no star,
+// and in one loaded over it the entry that differs has.
+func TestALoadMarksWhatSoundsOtherwiseAlone(t *testing.T) {
+	a := newApp(t, 100, 30)
+	dir := inFolder(t, a)
+	one, two := filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	runs(t, a, "new pattern beat", "new pattern tune", "apply all", "save pattern "+one)
+	a.exec("load pattern " + one)
+	if a.s.pats.isDirty("beat") || a.s.pats.isDirty("tune") {
+		t.Errorf("loaded as it sounds:\n%s", screenOf(a))
+	}
+	runs(t, a, "set tune.steps 32", "save pattern "+two)
+	a.exec("load pattern " + two)
+	if a.s.pats.isDirty("beat") || !a.s.pats.isDirty("tune") {
+		t.Errorf("beat is marked %v, tune %v", a.s.pats.isDirty("beat"), a.s.pats.isDirty("tune"))
+	}
+}

@@ -251,7 +251,7 @@ type tuiApp struct {
 }
 
 func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
-	return &tuiApp{
+	a := &tuiApp{
 		s: s, log: lb, theme: defaultPalette, dirty: true,
 		exp:       tui.NewTreeExpansion(),
 		tree:      tui.NewTreeState(10),
@@ -260,6 +260,8 @@ func newTUIApp(s *Session, lb *LogBuffer) *tuiApp {
 		songOpen:  map[string]bool{},
 		keys:      newKeysState(),
 	}
+	a.keptNow()
+	return a
 }
 
 // RunTUI takes over term until the player quits, the host posts EventClosed (a
@@ -331,7 +333,7 @@ func (a *tuiApp) seed() {
 		}
 	}
 	a.noteDisk(nil)
-	a.kept = [2]map[string]string{kindPattern: {s.pats.src: s.docText(kindPattern)}, kindSound: {s.sounds.src: s.docText(kindSound)}}
+	a.keptNow()
 	s.markUnapplied()
 	a.sayLeftOut()
 	switch n := len(s.pats.dirty) + len(s.sounds.dirty) + len(s.voices.dirty); n {
@@ -616,7 +618,7 @@ func (s *Session) asItIs(f []string) (put func()) {
 // the documents' files stand, and whether each holds its document
 func (a *tuiApp) settled(f []string, err error) {
 	switch {
-	case f[0] == "builtin":
+	case f[0] == "builtin" || f[0] == "merge":
 		a.s.markUnapplied()
 	case f[0] == "mv" && len(f) == 3 && !a.s.has(f[1]) && a.s.has(f[2]):
 		if a.renames = append(a.renames, [2]string{f[1], f[2]}); a.s.pats.has(f[2]) {
@@ -636,6 +638,7 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
+		a.s.markUnapplied()
 		a.letGo()
 	case f[0] == "pass" && err == nil && len(f) > 1:
 		a.passOf = f[1]
@@ -726,6 +729,12 @@ func (a *tuiApp) stillNamed(n string) []string {
 // an entry put back from the registry, a seeding, a load or an undone edit
 var keepVerbs = map[string]bool{"save": true, "load": true, "merge": true, "builtin": true, "revert": true, "undo": true, "redo": true}
 
+// keptNow takes each document as it stands for what its file, or its seeding, holds
+func (a *tuiApp) keptNow() {
+	s := a.s
+	a.kept = [2]map[string]string{kindPattern: {s.pats.src: s.docText(kindPattern)}, kindSound: {s.sounds.src: s.docText(kindSound)}}
+}
+
 // noteKept sets whether each document is unsaved by what its file holds, or its
 // seeding held where none does: a voice a rip registered, or an entry reverted, no
 // edit marked, and an edit undone leaves nothing to save
@@ -736,12 +745,9 @@ func (a *tuiApp) noteKept(verb string) {
 			src, edited = a.s.sounds.src, a.s.soundsModified()
 		}
 		was, seen := a.kept[i][src]
-		held := now == was && (seen || src == "") || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" && !a.wasUnsaved[i] ||
+		held := seen && now == was || src != "" && now == a.s.fileText(i, src) || src == "" && verb == "builtin" && !a.wasUnsaved[i] ||
 			verb == "save" && !edited // whose file holds an entry that will not load too
 		if held {
-			if a.kept[i] == nil {
-				a.kept[i] = map[string]string{}
-			}
 			a.kept[i][src] = now
 		}
 		if i == kindSound {
@@ -790,9 +796,14 @@ func (s *Session) fileText(kind int, src string) string {
 	return string(data)
 }
 
-// markUnapplied marks each entry the registry holds otherwise than its document,
-// which an edit that applied what it wrote leaves so once it is undone
+// markUnapplied marks each entry the registry holds otherwise than its document, which
+// an edit that applied what it wrote leaves so once it is undone, and no other
 func (s *Session) markUnapplied() {
+	mark := func(dirty map[string]bool, n string, same bool) {
+		if delete(dirty, n); !same {
+			dirty[n] = true
+		}
+	}
 	byHandOf := func(id audio.PatternID, d *audio.PatternDef) *audio.PatternDef {
 		if made, err := d.Pattern(); err == nil { // as the registry writes it, a meter of 4/4 left out
 			d = made.Def()
@@ -805,19 +816,18 @@ func (s *Session) markUnapplied() {
 	}
 	for _, n := range s.pats.order {
 		id := audio.PatternIDByName(n)
-		if p := audio.GetPattern(id); !s.pats.isDirty(n) && (p == nil || !sameCanonical(audio.MarshalPatternDefs, byHandOf(id, s.pats.byName[n]), byHandOf(id, p.Def()))) {
-			s.pats.dirty[n] = true
+		p := audio.GetPattern(id)
+		if same := p != nil && sameCanonical(audio.MarshalPatternDefs, byHandOf(id, s.pats.byName[n]), byHandOf(id, p.Def())); !same || id != audio.PatternMelodyGen {
+			mark(s.pats.dirty, n, same)
 		}
 	}
 	for _, n := range s.sounds.order {
-		if d := audio.SoundDefByName(n); !s.sounds.isDirty(n) && (d == nil || !sameCanonical(audio.MarshalSounds, s.sounds.byName[n], d)) {
-			s.sounds.dirty[n] = true
-		}
+		d := audio.SoundDefByName(n)
+		mark(s.sounds.dirty, n, d != nil && sameCanonical(audio.MarshalSounds, s.sounds.byName[n], d))
 	}
 	for _, n := range s.voices.order {
-		if d := audio.VoiceDefByName(n); !s.voices.isDirty(n) && (d == nil || !sameCanonical(audio.MarshalVoices, s.voices.byName[n], d)) {
-			s.voices.dirty[n] = true
-		}
+		d := audio.VoiceDefByName(n)
+		mark(s.voices.dirty, n, d != nil && sameCanonical(audio.MarshalVoices, s.voices.byName[n], d))
 	}
 }
 
@@ -2070,29 +2080,41 @@ func (a *tuiApp) hearAlone(n string) {
 		}
 		return
 	}
-	d, ok := a.s.pats.get(n)
-	pattern := ok && !a.s.sounds.has(n) && !a.s.voices.has(n)
-	switch {
-	case !pattern || !a.noteless(n):
-	case audio.PatternIDByName(n) == audio.PatternMelodyGen:
-		fmt.Fprintf(a.log, "%s holds no note of its own: the sequencer writes them as it plays in slot %d\n", n, keysSlot)
-		return
-	default:
-		fmt.Fprintf(a.log, "%s holds no note yet: nothing to hear\n", n)
-		return
-	}
-	if pattern && len(d.Track) > 0 && !slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool {
-		_, known := audio.InstrumentByName(t.Instr)
-		return known || a.s.voices.has(t.Instr)
-	}) {
-		var voices []string
-		for _, t := range d.Track {
-			voices = append(voices, t.Instr)
-		}
-		fmt.Fprintf(a.log, "%s is silent: this session lacks its voices, %s\n", n, listOf(voices, 2))
+	if why := a.silent(n); why != "" && !a.s.sounds.has(n) && !a.s.voices.has(n) {
+		fmt.Fprintf(a.log, "%s %s\n", n, why)
 		return
 	}
 	a.exec("play " + n)
+}
+
+// silent is why a pattern heard alone would sound nothing, "" where it sounds
+func (a *tuiApp) silent(n string) string {
+	d, ok := a.s.pats.get(n)
+	noted := func(t audio.TrackDef) bool { return len(t.Event) > 0 }
+	voiced := func(t audio.TrackDef) bool {
+		_, known := audio.InstrumentByName(t.Instr)
+		return known || a.s.voices.has(t.Instr)
+	}
+	switch {
+	case !ok:
+		return ""
+	case !slices.ContainsFunc(d.Track, noted) && audio.PatternIDByName(n) == audio.PatternMelodyGen:
+		return fmt.Sprintf("holds no note of its own: the sequencer writes them as it plays in slot %d", keysSlot)
+	case !slices.ContainsFunc(d.Track, noted):
+		return "holds no note yet: nothing to hear"
+	case slices.ContainsFunc(d.Track, voiced):
+		return ""
+	}
+	var voices []string
+	for _, t := range d.Track {
+		if t.Instr != "" {
+			voices = append(voices, t.Instr)
+		}
+	}
+	if len(voices) == 0 {
+		return "is silent: its tracks name no voice, and t in its grid gives one"
+	}
+	return "is silent: this session lacks its voices, " + listOf(voices, 2)
 }
 
 // mixSlot is the slot the selected pattern plays in; -1, said in the log, when

@@ -1457,20 +1457,14 @@ func (a *tuiApp) editLine() string {
 	return enter + " · " + a.hearWords(d.Name)
 }
 
-// noteless is whether a pattern's document holds no note or hit: there is nothing to hear
-func (a *tuiApp) noteless(n string) bool {
-	d, ok := a.s.pats.get(n)
-	return ok && !slices.ContainsFunc(d.Track, func(t audio.TrackDef) bool { return len(t.Event) > 0 })
-}
-
 // hearWords says what Space does on the pattern in hand, as editHear does it
 func (a *tuiApp) hearWords(n string) string {
 	al := a.s.alone
 	switch playing := a.s.eng.IsMusicPlaying(); {
 	case !a.inMix(n) && al != nil && al.name == n:
 		return "space stops it"
-	case !a.inMix(n) && a.noteless(n):
-		return "no note to hear yet"
+	case !a.inMix(n) && a.silent(n) != "":
+		return "nothing of it to hear yet"
 	case !a.inMix(n) && a.unapplied(n) && a.registered(n):
 		return "space applies the edit and hears " + n + " alone"
 	case !a.inMix(n):
@@ -1644,7 +1638,7 @@ func (a *tuiApp) listLine() (string, color.RGB) {
 	hear := " · space hears it alone"
 	if al := a.s.alone; al != nil && al.name == n {
 		hear = " · space stops it"
-	} else if ok && !row.song && a.kind == kindPattern && a.noteless(n) {
+	} else if ok && !row.song && a.kind == kindPattern && a.silent(n) != "" {
 		hear = ""
 	} else if ok && !row.song && a.unapplied(n) && a.registered(n) {
 		hear = " · space hears it as edited · a applies it"

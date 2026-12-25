@@ -365,6 +365,30 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 	return best, path, nil
 }
 
+// recordPasses are the passes a record holds of the rip a rip again takes the place
+// of, where that is of an earlier session and not brought back: passAgain gives them
+// to the new one as it does a rip's in hand
+func (s *Session) recordPasses(f []string) (passes []ripPass) {
+	if len(f) < 4 || f[0] != "rip" || !slices.Contains(f[3:], "again") || s.rips[f[2]] != nil {
+		return nil
+	}
+	rec, _, err := s.ripRecordOf(f[2])
+	if err != nil {
+		return nil
+	}
+	return rec.passes()
+}
+
+// passes are a record's, each of the recording the record is of
+func (rec *ripRecord) passes() (passes []ripPass) {
+	var of [sha256.Size]byte
+	hex.Decode(of[:], []byte(rec.Sum))
+	for _, p := range rec.Passes {
+		passes = append(passes, ripPass{what: p.What, from: p.From, to: p.To, line: p.Line, says: p.Says, at: p.At, of: of})
+	}
+	return passes
+}
+
 // cmdReopen brings back a rip of an earlier session from its record, the
 // recording read again and known by its checksum; the documents as they are
 func cmdReopen(s *Session, a []string) error {
@@ -404,9 +428,7 @@ func cmdReopen(s *Session, a []string) error {
 		}
 		rp.x, rp.rate, rp.channels, rp.sum = x, rate, channels, sum
 	}
-	for _, p := range rec.Passes {
-		rp.passes = append(rp.passes, ripPass{what: p.What, from: p.From, to: p.To, line: p.Line, says: p.Says, at: p.At, of: rp.sum})
-	}
+	rp.passes = rec.passes()
 	rp.wrote = map[string]*audio.PatternDef{}
 	for _, d := range rec.Rip.Patterns(name, o.patternBars()) {
 		rp.wrote[d.Name] = d

@@ -83,8 +83,10 @@ func newKeysState() keysState {
 	return keysState{oct: 3, vel: 0.8, dur: 2, instr: audio.InstrPiano, lit: map[int]int{}}
 }
 
-// decay dims the lit keys by a tick, reporting whether any was lit
+// decay dims the lit keys by a tick, reporting whether any was lit before it: the last
+// one going out is drawn too
 func (k *keysState) decay() bool {
+	lit := len(k.lit) > 0
 	for n, t := range k.lit {
 		if t <= 1 {
 			delete(k.lit, n)
@@ -92,7 +94,7 @@ func (k *keysState) decay() bool {
 			k.lit[n] = t - 1
 		}
 	}
-	return len(k.lit) > 0
+	return lit
 }
 
 // keysKey plays the keyboard; the editor took its own keys first

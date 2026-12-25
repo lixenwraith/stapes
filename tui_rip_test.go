@@ -536,3 +536,79 @@ func TestTheGridSaysTheTempoItsBeatsFallAt(t *testing.T) {
 		t.Errorf("beats at another: %s", got)
 	}
 }
+
+// TestARipAgainIsGivenItsRecordsPasses: a rip again typed over the rip of an earlier
+// session, not brought back first, is given the passes its record holds, and a save
+// then keeps them.
+func TestARipAgainIsGivenItsRecordsPasses(t *testing.T) {
+	dir := t.TempDir()
+	a := rooted(t, 100, 30, t.TempDir())
+	wav, pats := filepath.Join(dir, "take.wav"), filepath.Join(dir, "take.toml")
+	shortTake(t, a.s, wav)
+	ripIn(t, a, wav, "take")
+	rp := a.s.rips["take"]
+	bpb := rp.rip.Meter.Steps() / rp.rip.Meter.Beat()
+	taps := slices.Clone(rp.rip.Beats[bpb : 2*bpb])
+	rp.passes = []ripPass{{what: doubtBeat, from: 1, to: 2, line: "pass take beat 2 2", at: taps, of: rp.sum}}
+	runs(t, a, "save pattern "+pats)
+	delete(a.s.rips, "take") // as the next day finds it
+	a.exec("rip " + wav + " take again")
+	settle(t, a)
+	if got := a.s.rips["take"]; got == nil || got == rp || len(got.passes) != 1 || got.passes[0].what != doubtBeat || got.passes[0].from != 1 {
+		t.Fatalf("the rip again's passes: %+v\n%s", got, logOf(a))
+	}
+	press(a, terminal.KeyCtrlZ, 0)
+	if a.s.rips["take"] != nil || strings.Contains(logOf(a), "nothing to undo") {
+		t.Errorf("^Z took back no more than a part of the rip again:\n%s", logOf(a))
+	}
+	press(a, terminal.KeyCtrlY, 0)
+	runs(t, a, "save pattern "+pats)
+	if rec, _, err := a.s.ripRecordOf("take"); err != nil || len(rec.Passes) != 1 {
+		t.Errorf("the record kept after it: %v, %+v", err, rec)
+	}
+}
+
+// TestAScriptsRipIsReadAgain: a rip a script made of a file named from the script's own
+// folder is corrected from Rip as any other.
+func TestAScriptsRipIsReadAgain(t *testing.T) {
+	dir := t.TempDir()
+	scoreFile(t, filepath.Join(dir, "tune.mid"))
+	writeFile(t, filepath.Join(dir, "go.slab"), "rip tune.mid tune\n")
+	a := rooted(t, 100, 30, t.TempDir())
+	a.exec("run " + filepath.Join(dir, "go.slab"))
+	settle(t, a)
+	press(a, terminal.KeyTab, 0)
+	press(a, terminal.KeyRune, '6')
+	settle(t, a)
+	if rp := a.s.rips["tune"]; rp == nil || !rp.opts.nodrums || strings.Contains(logOf(a), "error:") {
+		t.Errorf("6 on a script's rip:\n%s", logOf(a))
+	}
+}
+
+// TestASongStandsThoughItsScoreFails: a song compress wrote before it could not score
+// it, a score of under four seconds, is its rip's own, and Rip plays it.
+func TestASongStandsThoughItsScoreFails(t *testing.T) {
+	mid := filepath.Join(t.TempDir(), "riff.mid")
+	a := newApp(t, 100, 30)
+	runs(t, a, "bpm 200", "new pattern p", "set p.steps 32", "add p.track.0.event", "set p.track.0.event.1.pos 16", "write p "+mid)
+	ripIn(t, a, mid, "riff")
+	press(a, terminal.KeyRune, 'c')
+	settle(t, a)
+	log := logOf(a)
+	if !strings.Contains(log, "error: rip: the recording is shorter than four seconds") || !a.s.songs.has("riff") {
+		t.Fatalf("c on a short score:\n%s", log)
+	}
+	if !a.s.rips["riff"].compress || strings.Contains(screenOf(a), "an earlier rip's") || !strings.HasSuffix(log, "the song riff stands all the same, with no score") {
+		t.Errorf("the song it made is not its own:\n%s\n%s", log, screenOf(a))
+	}
+}
+
+// TestASoundsLineSaysWhatIsKnown: a stream's recording, whose channels came mixed, is
+// said to have no number of them.
+func TestASoundsLineSaysWhatIsKnown(t *testing.T) {
+	for channels, want := range map[int]string{0: "1.0s · 44.1 kHz", 1: "1.0s · 44.1 kHz · one channel", 2: "1.0s · 44.1 kHz · two channels heard as one", 6: "1.0s · 44.1 kHz · 6 channels heard as one"} {
+		if got := soundLine(&ripped{x: make([]float64, 44100), rate: 44100, channels: channels}); got != want {
+			t.Errorf("%d channels: %q, want %q", channels, got, want)
+		}
+	}
+}

@@ -647,3 +647,15 @@ func TestATakeGivesTheSlotBack(t *testing.T) {
 		}
 	}
 }
+
+// TestALitKeyGoesOut: the tick that puts the last lit key out is drawn, with nothing
+// else on the screen to draw.
+func TestALitKeyGoesOut(t *testing.T) {
+	k := newKeysState()
+	k.lit[60] = 2
+	for i, want := range []bool{true, true, false} {
+		if got := k.decay(); got != want {
+			t.Errorf("tick %d draws the keyboard: %v, %d keys lit after it", i+1, got, len(k.lit))
+		}
+	}
+}

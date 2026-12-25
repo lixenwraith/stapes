@@ -487,16 +487,18 @@ func mostWhy(marks []ripMark) string {
 }
 
 // soundLine is the recording a rip heard: how long, at what rate, and how many
-// channels heard as one
+// channels heard as one, where that is known: a stream gives them mixed
 func soundLine(rp *ripped) string {
-	ch := "one channel"
+	ch := ""
 	switch {
+	case rp.channels == 1:
+		ch = " · one channel"
 	case rp.channels == 2:
-		ch = "two channels heard as one"
+		ch = " · two channels heard as one"
 	case rp.channels > 2:
-		ch = fmt.Sprintf("%d channels heard as one", rp.channels)
+		ch = fmt.Sprintf(" · %d channels heard as one", rp.channels)
 	}
-	return fmt.Sprintf("%s · %s kHz · %s", clock(rp.seconds()), strconv.FormatFloat(float64(rp.rate)/1000, 'g', 4, 64), ch)
+	return fmt.Sprintf("%s · %s kHz%s", clock(rp.seconds()), strconv.FormatFloat(float64(rp.rate)/1000, 'g', 4, 64), ch)
 }
 
 // levelLane is the sound's peak a step, what the sound's row draws; a step of

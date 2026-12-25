@@ -7,6 +7,7 @@ package stapes
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -89,6 +90,29 @@ type madeState struct {
 
 // makeVerbs write entries of a rip, which are then as a verb left them
 var makeVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "compress": true, "fit": true, "fits": true, "refine": true, "tune": true, "run": true, "reopen": true}
+
+// songStands takes a song a compress wrote before it failed, as it scores the song
+// last, for its rip's own
+func (a *tuiApp) songStands(name string) {
+	rp := a.s.rips[name]
+	if rp == nil || rp.compress || !a.s.songs.has(name) || a.s.entrySum(name) == a.busySong {
+		return
+	}
+	rp.compress = true
+	fmt.Fprintf(a.log, "the song %s stands all the same, with no score\n", name)
+}
+
+// scriptRips gives the rips a script made of files it names from its own folder their
+// whole paths, by which a rip again, a pass and a record read them from any
+func (a *tuiApp) scriptRips(script string) {
+	for name, rp := range a.s.rips {
+		if at := filepath.Join(filepath.Dir(script), rp.file); rp != a.busyRips[name] && rp.file != "" && !filepath.IsAbs(rp.file) && fileThere(at) {
+			if rp.file = at; !filepath.IsAbs(at) {
+				rp.file, _ = filepath.Abs(at)
+			}
+		}
+	}
+}
 
 // noteMade keeps what the documents hold of each rip after a verb as made, or after
 // undo or redo reads back from it how the rip's song and voices stand

@@ -205,6 +205,8 @@ type tuiApp struct {
 	busyW     int
 	busyOn    string   // the entry the list was on
 	busyNames []string // the patterns, songs, sounds and voices there were
+	busyRips  map[string]*ripped
+	busySong  string // the checksum of the song a compress found of its name
 	busyRip   string
 	ripBack   ripPlace
 	tapGiven  *tapPass // the taps a beat's pass was given, until it stands
@@ -397,6 +399,11 @@ func (a *tuiApp) execQ(line string) error {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
 		a.busyOn, a.busyNames = a.selName(), a.names()
+		a.busyRips, a.busySong = maps.Clone(a.s.rips), ""
+		if f[0] == "compress" && len(f) > 1 && a.s.songs.has(f[1]) {
+			a.busySong = a.s.entrySum(f[1])
+		}
+		passes := a.s.recordPasses(f)
 		a.setAside(f)
 		// Rip shows a rip being made, where it comes up when it ends
 		if (f[0] == "rip" || f[0] == "live") && len(f) > 2 {
@@ -424,7 +431,13 @@ func (a *tuiApp) execQ(line string) error {
 					done <- fmt.Errorf("%s stopped inside: %v; the session goes on, what it was making perhaps half made", f[0], p)
 				}
 			}()
-			done <- Execute(a.s, line)
+			err := Execute(a.s, line)
+			if err == nil && len(passes) > 0 { // in the rip's own edit
+				a.s.beginLine("pass")
+				a.s.passAgain(f[2], passes)
+				a.s.endLine()
+			}
+			done <- err
 		}()
 		return nil
 	}
@@ -452,6 +465,10 @@ func (a *tuiApp) settled(f []string) {
 		a.renamed(f[1], f[2])
 	case f[0] == "fill" && len(f) == 2:
 		a.fillOn = f[1] == "on"
+	case f[0] == "compress" && len(f) > 1:
+		a.songStands(f[1])
+	case f[0] == "run" && len(f) > 1 || loadsScript(f):
+		a.scriptRips(f[1])
 	}
 	if f[0] == "undo" || f[0] == "redo" || makeVerbs[f[0]] {
 		a.noteMade(f[0])

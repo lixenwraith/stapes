@@ -327,6 +327,7 @@ func (a *tuiApp) seed() {
 	a.noteDisk(nil)
 	a.kept = [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}
 	s.markUnapplied()
+	a.sayLeftOut()
 	switch n := len(s.pats.dirty) + len(s.sounds.dirty) + len(s.voices.dirty); n {
 	case 0:
 	case 1:
@@ -477,6 +478,9 @@ func (a *tuiApp) execQ(line string) error {
 			case gone && f[0] == "builtin":
 				fmt.Fprintf(a.log, "%s · ^Z brings back what they took the place of\n", said)
 			}
+		}
+		if err == nil && f[0] == "load" {
+			a.sayLeftOut()
 		}
 	} else {
 		err = Execute(a.s, line)
@@ -902,16 +906,35 @@ func (a *tuiApp) saveInTurn(kinds ...string) {
 	})
 }
 
+// leftOut is why the sound document's file holds what no load takes, which takes the
+// rest; "" for one that loads whole
+func (s *Session) leftOut() string {
+	src := s.sounds.src
+	if src == "" {
+		return ""
+	}
+	f, err := audio.LoadSoundsFS(os.DirFS(filepath.Dir(src)), filepath.Base(src))
+	if f == nil || err == nil {
+		return ""
+	}
+	return strings.ReplaceAll(err.Error(), "\n", " · ")
+}
+
+// sayLeftOut says after a load what the file holds that is not in the lists
+func (a *tuiApp) sayLeftOut() {
+	if why := a.s.leftOut(); why != "" {
+		fmt.Fprintf(a.log, "error: %s holds what did not load: %s\n", filepath.Base(a.s.sounds.src), why)
+	}
+}
+
 // askInvalid goes on to a save of the kind at once, or asks first where the sound
 // document holds what no load takes, which would be gone from it the next time
 func (a *tuiApp) askInvalid(kind string, save func()) {
 	var bad []string
 	if kind == "sound" {
-		if src := a.s.sounds.src; src != "" { // which a load took what it could of
-			if f, err := audio.LoadSoundsFS(os.DirFS(filepath.Dir(src)), filepath.Base(src)); f != nil && err != nil {
-				a.ask(filepath.Base(src)+" holds what did not load, and a save drops it · enter saves all the same · esc goes back · "+err.Error(), save, nil)
-				return
-			}
+		if why := a.s.leftOut(); why != "" {
+			a.ask(filepath.Base(a.s.sounds.src)+" holds what did not load, and a save drops it · enter saves all the same · esc goes back · "+why, save, nil)
+			return
 		}
 		for _, n := range slices.Concat(a.s.sounds.order, a.s.voices.order) {
 			if a.s.validateName(n) != nil {

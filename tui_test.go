@@ -1042,3 +1042,23 @@ func TestNoTypedLineWritesADocumentOverARecording(t *testing.T) {
 		t.Error("a document is written over a score, or the recording")
 	}
 }
+
+// TestALoadSaysWhatItLeftOut: a sound file that holds one sound no load takes loads the
+// rest, and says which it left out, in the files as at the start.
+func TestALoadSaysWhatItLeftOut(t *testing.T) {
+	a := newApp(t, 120, 30)
+	file := filepath.Join(inFolder(t, a), "s.toml")
+	runs(t, a, "new sound zap", "write zap "+file)
+	os.WriteFile(file, []byte(fileText(t, file)+strings.Replace(strings.Replace(fileText(t, file), `"zap"`, `"gong"`, 1), `kind = "osc"`, `kind = "osk"`, 1)), 0o644)
+	a.exec("load sound " + file)
+	a.render()
+	shows(t, a, "a load of a file with a sound that does not validate", saidRow, `error: s.toml holds what did not load: sound "gong"`)
+	if !a.s.sounds.has("zap") || a.s.sounds.has("gong") {
+		t.Errorf("sounds %v", a.s.sounds.order)
+	}
+	b := newApp(t, 120, 30)
+	runs(t, b, "load sound "+file)
+	b.seed()
+	b.render()
+	shows(t, b, "the start over it", saidRow, `error: s.toml holds what did not load: sound "gong"`)
+}

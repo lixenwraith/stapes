@@ -6854,6 +6854,58 @@ func redrawsOfEach(t *testing.T, perWave int) []redrawn {
 	return out
 }
 
+// TestALabelsPassDrawsTheVoicesItsExportPlayed: a loop not rendered registers
+// none of its redrawn voices, where a rendered one registers each before it draws
+// the next, and both draw the same voices, families and stream after them: a part
+// under a string's lowest key, drawn after a string redrawn on another wave
+func TestALabelsPassDrawsTheVoicesItsExportPlayed(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	focusVoices(t, s)
+	registered := audio.RegisteredVoices()
+	var strung, low []audio.InstrumentType // by family both are given keys under stringLowest
+	for _, v := range registered {
+		i, _ := audio.InstrumentByName(v.Name)
+		if voiceKeys(v.Name, nil)[0] >= stringLowest {
+			continue
+		}
+		if v.Wave == "string" {
+			strung = append(strung, i)
+		} else {
+			low = append(low, i)
+		}
+	}
+	if len(strung) == 0 || len(low) == 0 {
+		t.Fatalf("%d string(s) and %d other voice(s) of a low family", len(strung), len(low))
+	}
+	crossed := 0
+	for k := range 60 {
+		a, b := strung[k%len(strung)], low[k%len(low)]
+		spans := map[audio.InstrumentType]span{a: {40, 52, 0}, b: {stringLowest - 1, stringLowest + 11, 0}}
+		draw := func(render bool) (map[string]*audio.VoiceDef, map[string]int, uint64) {
+			rng := rand.New(rand.NewPCG(uint64(k), 1))
+			voices, families, restore := s.loopVoices([]audio.InstrumentType{a, b}, spans, true, rng, nil, render)
+			restore()
+			return voices, families, rng.Uint64()
+		}
+		voices, families, next := draw(true)
+		labeled, named, then := draw(false)
+		if next != then || !maps.Equal(families, named) || !reflect.DeepEqual(voices, labeled) {
+			t.Errorf("seed %d: %s then %s, drawn otherwise where none is rendered", k, audio.InstrumentName(a), audio.InstrumentName(b))
+		}
+		if voices[audio.InstrumentName(a)].Wave != "string" {
+			crossed++
+		}
+		if !slices.Equal(registered, audio.RegisteredVoices()) {
+			t.Fatalf("seed %d left a voice redrawn", k)
+		}
+	}
+	if crossed == 0 {
+		t.Error("no string was redrawn on another wave")
+	}
+}
+
 // played is v's note alone at key, vel and dur, its rise held to dur as a loop
 // holds it to the part's shortest note, and tail more seconds of its release
 func played(v *audio.VoiceDef, key int, vel, dur, tail float64) []float64 {

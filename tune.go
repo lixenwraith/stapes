@@ -820,7 +820,7 @@ func redraw(v *audio.VoiceDef, registered []*audio.VoiceDef, sp span, rng *rand.
 	if rng.Float64() < 0.3 {
 		waves, donors := []string{cmp.Or(v.Wave, "sine")}, map[string][]*audio.VoiceDef{}
 		for _, d := range registered {
-			w, keys := cmp.Or(d.Wave, "sine"), familyKeys(d.Name)
+			w, keys := cmp.Or(d.Wave, "sine"), voiceKeys(d.Name, d)
 			if w != waves[0] && keys[0] <= sp.lo && sp.hi <= keys[1] {
 				if donors[w] == nil {
 					waves = append(waves, w)
@@ -879,12 +879,16 @@ func redraw(v *audio.VoiceDef, registered []*audio.VoiceDef, sp span, rng *rand.
 // familyKeys is the lowest and highest keys the arranger gives a voice: its
 // family's, a voice it does not know playing all of them, a string's from
 // stringLowest
-func familyKeys(name string) [2]int {
+func familyKeys(name string) [2]int { return voiceKeys(name, audio.VoiceDefByName(name)) }
+
+// voiceKeys is familyKeys of name with v as its voice: a loop's redraws ask it
+// of the voices read before any was redrawn, which a labels pass registers none of
+func voiceKeys(name string, v *audio.VoiceDef) [2]int {
 	r, ok := familyRanges[voiceFamilies[name]]
 	if !ok {
 		r = familyRanges["unknown"]
 	}
-	if v := audio.VoiceDefByName(name); v != nil && v.Wave == "string" {
+	if v != nil && v.Wave == "string" {
 		r[0] = max(r[0], stringLowest)
 	}
 	return r

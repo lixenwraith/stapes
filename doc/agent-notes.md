@@ -734,11 +734,14 @@ proves wrong or that a document now states, and link the document instead.
 - `corpus ... labels` plays nothing, so nothing a label holds may wait on the
   mixer: `DefineVoice` queues a command and fails once 256 wait unplayed. The
   pass checks a voice with `ValidateVoice` and registers none, so the registered
-  voices stay as they are and need no restoring. A label takes nothing from the
-  render: its length is counted from the loop's samples (`loopFrames`), which a
-  render checks against the frames it heard, and a `.bands` header of another
-  width (`bandsLength`) counts as no frames on disk. A field a label gains must
-  be drawn before the render, or the pass cannot write it.
+  voices stay as they are and need no restoring. A render registers each redrawn
+  voice before it draws the loop's next, so a draw asks of the voices as they were
+  read before the first (`voiceKeys`), never of the registry: one that asked it
+  gave 1 loop in 120 another tuning and other families in the pass. A label takes
+  nothing from the render: its length is counted from the loop's samples
+  (`loopFrames`), which a render checks against the frames it heard, and a
+  `.bands` header of another width (`bandsLength`) counts as no frames on disk. A
+  field a label gains must be drawn before the render, or the pass cannot write it.
 - A disk that compresses only what looks worth it writes a `.bands` as it is:
   three of a value's four bytes are noise, and a btrfs mounted `compress=zstd`
   takes the file for that. Made to (`compress-force`, or `btrfs filesystem

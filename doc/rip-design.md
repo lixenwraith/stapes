@@ -132,9 +132,10 @@ flowchart TD
      and the bass up to A3.
    - **The lines.** Each note goes to its player's line, the family the notes
      model says plays it most, as many lines as are heard, a bass's the bass
-     (`players`); where that family holds few of the notes about it, three or
-     3% within 10 s, the note goes to the player it was said to be next, a
-     singer's alone staying (`foldThin`). Where none is told, the melody
+     (`players`); where that family holds one of the notes within 10 s of it,
+     or 1%, or a few, eight or 8%, that sound little of the time and are named
+     unsurely, the note goes to the player it was said to be next, a singer's
+     alone staying (`foldThin`). Where none is told, the melody
      register's notes are parted into two by what a line keeps, its pitch
      from note to note, its notes' length and strength and no two at once
      (`streams`). The lead is the line a rule names, by default the singer's,
@@ -212,7 +213,9 @@ flowchart TD
    melody, bass) the bars that stand for the others, each a one-bar pattern
    (`<name>_<part>_a`, `_b`, ...), and the song, which bar plays which at the
    recording's tempo, key and tuning, on drums matched to its own (`SongDef`, a
-   `[[song]]` in the pattern document; `Rip.Kit`). A bar is matched to a member
+   `[[song]]` in the pattern document; `Rip.Kit`). Its tempos are whole beats a
+   minute, so a bar names another where the song would stray from the recording's
+   time (audio's `Rip.Song`). A bar is matched to a member
    by `BarDistance`, the steps two bars do not share over the steps either
    has, a hit by drum, step and length and a note by step and pitch, its
    accidental included.

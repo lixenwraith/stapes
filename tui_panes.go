@@ -642,6 +642,9 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 	case in && r.W < wideW:
 		a.renderFields(rest.Sub(1, 0, rest.W-2, rest.H))
 		return
+	case a.focus == focusMix && r.W < wideW:
+		a.renderMix(rest.Sub(0, 0, rest.W-1, rest.H), 0)
+		return
 	case r.W < wideW:
 		if a.kind == kindPattern { // the heads, the entries or the word that there are none, a blank row
 			rest = a.stackBelow(rest, max(len(a.listRows()), 2)+2)
@@ -651,12 +654,11 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 	}
 	listR, sideR := tui.Dock(rest, tui.SideLeft, min(max(r.W*2/5, 30), 52)-2)
 	a.renderList(listR)
-	side := sideR.Sub(1, 0, sideR.W-1, sideR.H)
-	if in || a.kind != kindPattern && a.selName() != "" {
-		a.renderFields(side)
+	if in || a.kind != kindPattern && a.selName() != "" && a.focus != focusMix {
+		a.renderFields(sideR.Sub(1, 0, sideR.W-1, sideR.H))
 		return
 	}
-	a.renderMix(side, a.mixFrom())
+	a.renderMix(sideR, a.mixFrom())
 }
 
 // column is one fixed-width field of a list row after the name
@@ -697,6 +699,10 @@ func (a *tuiApp) renderList(r tui.Region) {
 	a.listCursor[a.kind] = c
 	a.listPageH = list.H
 	a.listScroll[a.kind] = tui.AdjustScroll(c, a.listScroll[a.kind], list.H, len(items))
+	if a.focus == focusMix { // which has the one cursor
+		list.List(items, -1, a.listScroll[a.kind], tui.ListOpts{Theme: th.widgets()})
+		return
+	}
 	cur := th.FocusBg
 	if a.focus == focusMain {
 		cur = th.CursorBg
@@ -838,11 +844,13 @@ var slotRoles = [audio.MusicSlots]string{"rhythm", "melody", "fill", "bass"}
 
 // renderMix shows what each slot sounds on one timeline, under a line that says
 // whether the mix plays: as many bars of the sequencer's four-bar cycle as fit,
-// around the playhead. It is always drawn and takes no keys. Its rows, each
-// slot's title and tracks, part the slots by a blank row where they fit, and
-// else start at the title that leaves slot from whole on screen.
+// around the playhead. Its rows, each slot's title and tracks, part the slots by a
+// blank row where they fit, and else start at the title that leaves slot from whole on
+// screen, or where the keys are in it follow its cursor, those out of view counted.
 func (a *tuiApp) renderMix(r tui.Region, from int) {
 	th := &a.theme
+	margin := r.Sub(0, 1, 1, r.H-1) // the cursor's mark, the titles taking their whole column
+	r = r.Sub(1, 0, r.W-1, r.H)
 	if r.H < 2 || r.W < mixLabW+4 {
 		return
 	}
@@ -855,14 +863,20 @@ func (a *tuiApp) renderMix(r tui.Region, from int) {
 	case a.sig.running:
 		state = "playing"
 	}
-	r.Text(0, 0, "the mix", th.HeaderFg, th.Bg, terminal.AttrBold)
-	r.Text(8, 0, tui.Truncate("· "+state, r.W-8), th.HintFg, th.Bg, terminal.AttrNone)
+	if a.view == viewList && a.focus == focusMain {
+		state += " · x for its keys"
+	}
 	body := r.Sub(0, 1, r.W, r.H-1)
-	rows := a.mixRows()
+	rows, at := a.mixOn()
 	top, spare := 0, 0
-	if len(rows) <= body.H {
+	in := a.view == viewList && a.focus == focusMix
+	switch {
+	case len(rows) <= body.H:
 		spare = min((body.H-len(rows))/audio.MusicSlots, 1)
-	} else {
+	case in:
+		a.mixTop = tui.AdjustScroll(at, a.mixTop, body.H, len(rows))
+		top = a.mixTop
+	default:
 		// From the first slot's title that leaves the slot wanted whole on screen
 		end := len(rows)
 		if from+1 < audio.MusicSlots {
@@ -872,12 +886,21 @@ func (a *tuiApp) renderMix(r tui.Region, from int) {
 			top = slices.Index(rows, mixRow{s, -1})
 		}
 	}
+	if below := len(rows) - top - body.H; below > 0 || top > 0 {
+		state = fmt.Sprintf("↑%d ↓%d rows · ", top, max(below, 0)) + state
+	}
+	r.Text(0, 0, "the mix", th.HeaderFg, th.Bg, terminal.AttrBold)
+	r.Text(8, 0, fitParts("· "+state, r.W-8), th.HintFg, th.Bg, terminal.AttrNone)
 	tl := fitTimeline(body.W-mixLabW, a.sig.meter)
 	for i, y := top, 0; i < len(rows) && y < body.H; i, y = i+1, y+1 {
 		if rows[i].trk < 0 && i > top {
 			y += spare
 		}
-		a.drawMixRow(body.Sub(0, y, body.W, 1), rows[i], tl)
+		cur := in && i == at
+		if cursor := margin.Sub(0, y, 1, 1); cur {
+			cursor.Cell(0, 0, '›', th.Selected, th.CursorBg, terminal.AttrBold)
+		}
+		a.drawMixRow(body.Sub(0, y, body.W, 1), rows[i], tl, cur)
 	}
 }
 
@@ -943,12 +966,17 @@ func fitTimeline(w int, m audio.Meter) timeline {
 
 // drawMixRow draws a row of the mix: a slot's number and role with what it plays,
 // whether it is muted, and under which group, motif and tiers, or one of its
-// tracks along the timeline, the pattern repeating as it plays
-func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
+// tracks along the timeline, the pattern repeating as it plays; the cursor's marked
+func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline, cursor bool) {
 	g, th := a.sig, &a.theme
 	pat := audio.GetPattern(g.slots[row.slot])
+	labBg := th.Bg
+	if cursor {
+		labBg = th.CursorBg
+		r.Sub(0, 0, mixLabW-1, 1).Fill(labBg)
+	}
 	if row.trk < 0 {
-		r.Text(0, 0, fmt.Sprintf("slot %d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, th.Bg, terminal.AttrBold)
+		r.Text(0, 0, fmt.Sprintf("slot %d %s", row.slot, slotRoles[row.slot]), th.HeaderFg, labBg, terminal.AttrBold)
 		x := mixLabW
 		put := func(s string, fg color.RGB, attr terminal.Attr) {
 			s = tui.Truncate(s, r.W-x)
@@ -1004,9 +1032,9 @@ func (a *tuiApp) drawMixRow(r tui.Region, row mixRow, tl timeline) {
 		labFg = th.Selected
 	}
 	if !sounds {
-		r.Cell(1, 0, '×', labFg, th.Bg, terminal.AttrNone)
+		r.Cell(1, 0, '×', labFg, labBg, terminal.AttrNone)
 	}
-	r.Text(2, 0, tui.TruncateMiddle(fmt.Sprintf("%d %s", row.trk, a.voiceWord(audio.InstrumentName(tr.Instr), pat.Name)), mixLabW-3), labFg, th.Bg, terminal.AttrNone)
+	r.Text(2, 0, tui.TruncateMiddle(fmt.Sprintf("%d %s", row.trk, a.voiceWord(audio.InstrumentName(tr.Instr), pat.Name)), mixLabW-3), labFg, labBg, terminal.AttrNone)
 	bar := tl.m.Steps()
 	_, per := tl.m.Felt()
 	span := tl.bars * bar
@@ -1239,7 +1267,7 @@ func (a *tuiApp) stackBelow(r tui.Region, want int) tui.Region {
 		return r
 	}
 	top, mix := tui.Dock(r, tui.SideTop, want)
-	a.renderMix(mix.Sub(1, 0, mix.W-2, mix.H), a.mixFrom())
+	a.renderMix(mix.Sub(0, 0, mix.W-1, mix.H), a.mixFrom())
 	return top
 }
 
@@ -1417,10 +1445,14 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		}
 	case a.view == viewEdit && a.focus == focusKeys:
 		keys, back = a.keysBar(), "grid"
+	case a.view == viewEdit && a.ed != nil && a.ed.back == focusMix:
+		keys, back = a.gridBar(), "mix"
 	case a.view == viewEdit:
 		keys, back = a.gridBar(), "list"
 	case a.focus == focusFields:
 		keys, back = a.fieldsBar(), "list"
+	case a.focus == focusMix:
+		keys, back = a.mixBar(), "list"
 	default:
 		keys = a.listBar()
 	}
@@ -1463,12 +1495,12 @@ func (a *tuiApp) listBar() []keyHelp {
 		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "patterns"}, {"n", "new"}, {"del del", "delete"},
 			{"^Z", "undo"}, {"^S", "save"}, {"/", "find"}, {"^Y", "redo"}}
 	case a.kind == kindPattern:
-		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"m", "mute"},
-			{"0-3", "a slot"}, {"s", "solo"}, {"del del", "delete"}, {"^Z", "undo"}, {"^S", "save"}, {"f", "fields"}, {"^D", "duplicate"},
+		return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "mix"}, {"e", "write"}, {"n", "new"}, {"x", "the mix"},
+			{"m", "mute"}, {"0-3", "a slot"}, {"s", "solo"}, {"del del", "delete"}, {"^Z", "undo"}, {"^S", "save"}, {"f", "fields"}, {"^D", "duplicate"},
 			{"/", "find"}, {"^Y", "redo"}}
 	}
 	return []keyHelp{{"↑↓", "move"}, {"←→", "lists"}, {"space", "hear"}, {"enter", "fields"}, {"n", "new"}, {"^D", "duplicate"},
-		{"del del", "delete"}, {"^Z", "undo"}, {"/", "find"}, {"^S", "save"}, {"^Y", "redo"}}
+		{"del del", "delete"}, {"^Z", "undo"}, {"/", "find"}, {"^S", "save"}, {"x", "the mix"}, {"^Y", "redo"}}
 }
 
 // enterLine says what Enter does where the keys are, the line above them; in Rip,
@@ -1488,6 +1520,8 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 		return a.editLine(), th.Fg
 	case a.focus == focusFields:
 		return a.fieldsLine()
+	case a.focus == focusMix:
+		return a.mixLine()
 	}
 	return a.listLine()
 }

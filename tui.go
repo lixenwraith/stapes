@@ -27,6 +27,7 @@ const (
 	focusKeys                    // the keyboard of the pattern in hand
 	focusGrid                    // its grid
 	focusFields                  // a row's fields beside the list: Enter or f puts the keys there, Esc back
+	focusMix                     // the mix beside the list: x puts the keys there, Esc back
 )
 
 // view is what the body shows. Two places hold everything, a Tab apart: Synth,
@@ -143,6 +144,8 @@ type tuiApp struct {
 	listScroll [kindCount]int
 	listPageH  int             // rows the list showed last render, a page for PgUp/PgDn
 	songOpen   map[string]bool // the songs whose patterns the list shows under them
+	mixAt      mixRow          // the row of the mix the keys are on, while they are in it
+	mixTop     int             // its first row shown
 	search     string          // the last / term, prefilled so / again finds the next
 
 	exp    *tui.TreeExpansion
@@ -1363,11 +1366,14 @@ func (a *tuiApp) normalKey(ev terminal.Event) {
 	if ev.Key == terminal.KeyRune {
 		r = ev.Rune
 	}
-	if a.focus == focusFields {
+	switch a.focus {
+	case focusFields:
 		a.fieldsKey(ev, r)
-		return
+	case focusMix:
+		a.mixKey(ev, r)
+	default:
+		a.listKey(ev, r)
 	}
-	a.listKey(ev, r)
 }
 
 // listKey takes the keys of Synth's list. Enter does the row's main thing, which
@@ -1401,6 +1407,8 @@ func (a *tuiApp) listKey(ev terminal.Event, r rune) {
 		a.promptSearch()
 	case r == 'n':
 		a.promptNew()
+	case r == 'x':
+		a.openMix()
 	case isDelete(ev):
 		a.deleteSel()
 	case r == 'p' && a.kind == kindPattern:
@@ -1590,24 +1598,21 @@ func (a *tuiApp) mixSlot() int {
 // muteSel is m: the slot the selected pattern plays in goes quiet, or sounds
 // again; it plays on in time
 func (a *tuiApp) muteSel() {
-	slot := a.mixSlot()
-	if slot < 0 {
-		return
+	if slot := a.mixSlot(); slot >= 0 {
+		a.muteSlot(slot)
 	}
-	mute := "on"
-	if a.s.eng.IsSlotMuted(slot) {
-		mute = "off"
-	}
-	a.exec(fmt.Sprintf("mute slot %d %s", slot, mute))
 }
 
-// soloSel is s: the selected pattern's slot sounds alone, the others muted, and
-// on a slot that already does, the others are as they were before it did
+// soloSel is s: the slot the selected pattern plays in sounds alone, or no longer
 func (a *tuiApp) soloSel() {
-	slot := a.mixSlot()
-	if slot < 0 {
-		return
+	if slot := a.mixSlot(); slot >= 0 {
+		a.soloSlot(slot)
 	}
+}
+
+// soloSlot has a slot sound alone, the others muted, and where it already does the
+// others are as they were before it did
+func (a *tuiApp) soloSlot(slot int) {
 	var now, to [audio.MusicSlots]bool
 	alone := [audio.MusicSlots]bool{0: true, 1: true, 2: true, 3: true}
 	alone[slot] = false
@@ -2035,23 +2040,48 @@ func findNext(names []string, at int, term string) int {
 // its fields. Either says it is new until it closes.
 func (a *tuiApp) promptNew() {
 	kind := kindWord(a.kind)
-	name := "new_1"
-	for i := 2; a.s.has(name); i++ {
-		name = fmt.Sprintf("new_%d", i)
+	if a.kind == kindPattern {
+		a.promptNewIn(-1)
+		return
 	}
-	a.askName("new "+kind+" name: ", name, func(name string) error {
+	a.askName("new "+kind+" name: ", a.newName(), func(name string) error {
 		if err := a.exec("new " + kind + " " + name); err != nil {
 			return err
 		}
 		a.cursorTo(name)
-		if kind != "pattern" {
-			a.focus, a.fresh = focusFields, name
-			return nil
+		a.focus, a.fresh = focusFields, name
+		return nil
+	})
+}
+
+// newName is the first of new_1, new_2 … that no entry holds
+func (a *tuiApp) newName() string {
+	name := "new_1"
+	for i := 2; a.s.has(name); i++ {
+		name = fmt.Sprintf("new_%d", i)
+	}
+	return name
+}
+
+// promptNewIn asks for a new pattern's name and opens it, playing along in slot, or
+// under 0 in its home slot
+func (a *tuiApp) promptNewIn(slot int) {
+	label, back := "new pattern name: ", a.focus
+	if slot >= 0 {
+		label = fmt.Sprintf("new pattern in slot %d: ", slot)
+	}
+	a.askName(label, a.newName(), func(name string) error {
+		if err := a.exec("new pattern " + name); err != nil {
+			return err
 		}
+		a.cursorTo(name)
 		a.exec(fmt.Sprintf("del %s.track.0", name)) // its seed hit; a new pattern starts empty
 		a.openEditor(name, focusGrid)
-		a.fresh = name
-		slot, where := a.homeSlot(name), "beside what plays"
+		a.fresh, a.ed.back = name, back
+		where := "beside what plays"
+		if slot < 0 {
+			slot = a.homeSlot(name)
+		}
 		if held := a.s.slots[slot]; held != audio.PatternSilence {
 			where = "in place of " + patName(held)
 		}

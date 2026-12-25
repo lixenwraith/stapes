@@ -1,0 +1,185 @@
+package stapes
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/lixenwraith/audio"
+	"github.com/lixenwraith/terminal"
+)
+
+// onMix presses x in the list and goes to a row of the mix
+func onMix(t *testing.T, a *tuiApp, row mixRow) {
+	t.Helper()
+	if a.focus != focusMix {
+		press(a, terminal.KeyRune, 'x')
+	}
+	a.mixAt = row
+	press(a, terminal.KeyNone, 0)
+	if a.mixAt != row || a.focus != focusMix {
+		t.Fatalf("no row %v in the mix, or its keys are elsewhere (%d):\n%s", row, a.focus, screenOf(a))
+	}
+}
+
+// ticks presses nothing until cond holds, as the frame's ticker does
+func ticks(t *testing.T, a *tuiApp, what string, cond func() bool) {
+	t.Helper()
+	waitFor(t, func() bool { press(a, terminal.KeyNone, 0); return cond() }, what)
+}
+
+// marks are the rows of the screen a › stands on
+func marks(a *tuiApp) (rows []int) {
+	for y, l := range strings.Split(screenOf(a), "\n") {
+		if strings.Contains(l, "›") {
+			rows = append(rows, y)
+		}
+	}
+	return rows
+}
+
+// TestTheMixTakesTheKeys: x in the list puts the keys in the mix, where Space stops and
+// starts the whole of it, r starts it over, m and s mute and solo the slot or the
+// track the cursor is on, Enter opens it to edit and in an empty slot makes a new one,
+// del takes it out, and Esc goes back to the list on the slot's pattern.
+func TestTheMixTakesTheKeys(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern pp", "set pp.track.0.instr kick", "add pp.track", "set pp.track.1.instr snare", "apply pp",
+		"new pattern qq", "apply qq", "slot 0 pp", "slot 2 qq")
+	ticks(t, a, "the slots were never taken up", func() bool { return a.s.eng.SlotPattern(2) == audio.PatternIDByName("qq") })
+	press(a, terminal.KeyRune, 'x')
+	if a.focus != focusMix || len(marks(a)) != 1 {
+		t.Fatalf("x put the keys at %d, the cursor's marks on rows %v:\n%s", a.focus, marks(a), screenOf(a))
+	}
+	press(a, terminal.KeyRune, ' ')
+	ticks(t, a, "space must start the mix", a.s.eng.IsMusicPlaying)
+	shows(t, a, "a mix playing", lineRow, "space stops the mix")
+	press(a, terminal.KeyRune, 'r')
+	press(a, terminal.KeyRune, ' ')
+	ticks(t, a, "space must stop the mix", func() bool { return !a.s.eng.IsMusicPlaying() })
+	if log := logOf(a); !strings.Contains(log, "> music start") || !strings.Contains(log, "> music reset") || !strings.Contains(log, "> music stop") {
+		t.Errorf("space, r and space ran:\n%s", log)
+	}
+
+	onMix(t, a, mixRow{0, 1})
+	shows(t, a, "a track's row", lineRow, "enter opens pp on track 1 · space starts the mix")
+	press(a, terminal.KeyRune, 'm')
+	press(a, terminal.KeyRune, 's')
+	if got := a.s.tracks[0]; got.muted != 1<<1 || got.soloed != 1<<1 {
+		t.Errorf("m and s on track 1 of slot 0: muted %b soloed %b", got.muted, got.soloed)
+	}
+	press(a, terminal.KeyDelete, 0)
+	if a.s.slots[0] != audio.PatternIDByName("pp") || !strings.Contains(rowOf(a, saidRow), "del on slot 0's own row") {
+		t.Errorf("del on a track's row: %q", rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyEnter, 0)
+	if a.view != viewEdit || a.ed.name != "pp" || a.ed.trk != 1 {
+		t.Fatalf("enter on track 1 opened %+v", a.ed)
+	}
+	press(a, terminal.KeyEscape, 0)
+	if a.focus != focusMix || a.mixAt != (mixRow{0, 1}) {
+		t.Errorf("esc went to %d, the mix's row %v", a.focus, a.mixAt)
+	}
+
+	press(a, terminal.KeyRune, '2')
+	press(a, terminal.KeyRune, 's')
+	waitFor(t, func() bool { return a.s.eng.IsSlotMuted(0) && !a.s.eng.IsSlotMuted(2) }, "s on slot 2 must mute the others")
+	press(a, terminal.KeyRune, 's')
+	waitFor(t, func() bool { return !a.s.eng.IsSlotMuted(0) }, "s again must let them sound")
+	press(a, terminal.KeyDelete, 0)
+	if a.s.slots[2] != audio.PatternSilence || !a.s.pats.has("qq") || !strings.Contains(rowOf(a, saidRow), "qq is out of the mix · 2 on its row") {
+		t.Errorf("del on slot 2: %v in it, qq in the document %v, said %q", patName(a.s.slots[2]), a.s.pats.has("qq"), rowOf(a, saidRow))
+	}
+
+	onMix(t, a, mixRow{3, -1})
+	shows(t, a, "an empty slot", lineRow, "enter makes a new pattern in slot 3")
+	press(a, terminal.KeyRune, 'm')
+	if a.s.eng.IsSlotMuted(3) || !strings.Contains(rowOf(a, saidRow), "slot 3 is empty") {
+		t.Errorf("m on an empty slot muted it: %q", rowOf(a, saidRow))
+	}
+	press(a, terminal.KeyEnter, 0)
+	answer(a, "deep")
+	if a.view != viewEdit || a.slotOf("deep") != 3 {
+		t.Fatalf("a new pattern in slot 3 stands in %d:\n%s", a.slotOf("deep"), logOf(a))
+	}
+	press(a, terminal.KeyEscape, 0)
+	press(a, terminal.KeyEscape, 0)
+	if a.focus != focusMain || a.selName() != "deep" {
+		t.Errorf("esc from the mix went to %d on %q", a.focus, a.selName())
+	}
+}
+
+// TestTheMixHasTheWidthOfANarrowScreen: under 80 columns x brings the mix up in the
+// list's place, whole or a window that follows its cursor, the rows out of it counted,
+// from a list of sounds too, and Esc puts the list back.
+func TestTheMixHasTheWidthOfANarrowScreen(t *testing.T) {
+	for _, size := range [][2]int{{minW, minH}, {79, 24}} {
+		a := newApp(t, size[0], size[1])
+		runs(t, a, "new sound ss")
+		for slot := range audio.MusicSlots {
+			n := fmt.Sprintf("p%d", slot)
+			runs(t, a, "new pattern "+n)
+			for trk := 1; trk < 4; trk++ {
+				runs(t, a, "add "+n+".track", fmt.Sprintf("set %s.track.%d.instr kick", n, trk))
+			}
+			runs(t, a, "apply "+n, fmt.Sprintf("slot %d %s", slot, n))
+		}
+		ticks(t, a, "the slots were never taken up", func() bool { return len(a.mixRows()) == 20 })
+		a.kind = kindSound
+		press(a, terminal.KeyRune, 'x')
+		shown := map[string]bool{}
+		for i, row := range a.mixRows() {
+			y := marks(a)
+			want := fmt.Sprintf("slot %d", row.slot)
+			if row.trk >= 0 {
+				want = fmt.Sprintf("%d kick", row.trk)
+			}
+			lines := strings.Split(screenOf(a), "\n")
+			if a.mixAt != row || len(y) != 1 || !strings.Contains(lines[y[0]], want) {
+				t.Fatalf("%v, row %d (%v): the cursor's marks on rows %v:\n%s", size, i, row, y, screenOf(a))
+			}
+			if !strings.Contains(lines[2], "the mix · ") || a.h == minH && !strings.Contains(lines[2], "rows · ") {
+				t.Fatalf("%v: the mix's line %q", size, lines[2])
+			}
+			for _, l := range lines[3 : a.h-footH] {
+				if strings.HasPrefix(strings.TrimLeft(l, " ›"), "slot ") {
+					shown[strings.TrimLeft(l, " ›")[:6]] = true
+				}
+			}
+			press(a, terminal.KeyDown, 0)
+		}
+		if len(shown) != audio.MusicSlots {
+			t.Errorf("%v: down the rows the mix showed %v", size, shown)
+		}
+		press(a, terminal.KeyEscape, 0)
+		if a.focus != focusMain || a.kind != kindSound || a.selName() != "ss" || strings.Contains(screenOf(a), "the mix · ") {
+			t.Errorf("%v: esc went to %d, list %d, on %q", size, a.focus, a.kind, a.selName())
+		}
+	}
+}
+
+// TestTheMixsCursorStaysOnItsSlot: a slot that takes up another pattern over the
+// cursor's, with more tracks or fewer, leaves the cursor where it was, and one whose own
+// track goes puts it on the slot's last, a mark on the screen all along.
+func TestTheMixsCursorStaysOnItsSlot(t *testing.T) {
+	a := newApp(t, 100, 30)
+	runs(t, a, "new pattern one", "apply one", "new pattern three", "add three.track", "set three.track.1.instr snare", "add three.track", "set three.track.2.instr hihat", "apply three",
+		"slot 0 one", "slot 2 three")
+	ticks(t, a, "the slots were never taken up", func() bool { return len(a.mixRows()) == 8 })
+	onMix(t, a, mixRow{2, 2})
+	at := func(what string, row mixRow) {
+		t.Helper()
+		if y := marks(a); a.mixAt != row || len(y) != 1 {
+			t.Errorf("%s: the cursor on %v, want %v, its marks on rows %v:\n%s", what, a.mixAt, row, y, screenOf(a))
+		}
+	}
+	runs(t, a, "slot 0 three")
+	ticks(t, a, "slot 0 was never taken up", func() bool { return len(a.mixRows()) == 10 })
+	at("slot 0 with two tracks more", mixRow{2, 2})
+	runs(t, a, "slot 2 one")
+	ticks(t, a, "slot 2 was never taken up", func() bool { return len(a.mixRows()) == 8 })
+	at("slot 2 with one track", mixRow{2, 0})
+	runs(t, a, "slot 2 -")
+	ticks(t, a, "slot 2 was never cleared", func() bool { return len(a.mixRows()) == 7 })
+	at("slot 2 empty", mixRow{2, -1})
+}

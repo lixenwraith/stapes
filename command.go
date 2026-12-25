@@ -275,7 +275,8 @@ var (
 		{"space", "hear the row: a pattern alone, once through, while the mix waits for it; a song, which takes the slots, the tempo and the key; again stops either. A sound; middle C on a voice. An edit not applied yet is applied first"},
 		{"enter", "the row's main thing, said on the line above the keys: a pattern into the mix, in its slot, or out of it; into a sound's or a voice's fields, which stand beside the list; a song's patterns, shown under it or folded away"},
 		{"0-3", "put the pattern in that slot, from the next bar line where the mix plays, which starts where it does not; or take it out, at once"},
-		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back"},
+		{"m s", "mute the slot the pattern plays in, or let it sound / solo it, the other slots muted, and back as they were"},
+		{"x", "into the mix, which has the width under 80 columns: its slots and tracks to mute, solo and open, the whole of it to stop and start"},
 		{"e", "write: a pattern as its grid, in the list's place; a sound in its fields"},
 		{"n", "new: a pattern opens as its grid, empty, in the mix in a free slot; a sound in its fields"},
 		{"f", "into the row's fields, beside the list; esc back"},
@@ -284,6 +285,15 @@ var (
 		{"^D w", "duplicate under a name asked for, the next free one offered, the keys then in the copy's fields / write one to a file"},
 		{"+ / del del", "mix into another / delete, on the second press"},
 		{"p", "a new pattern of the tracks yanked in the grid"},
+	}}
+	helpMix = helpSection{"the mix", []keyHelp{
+		{"↑ ↓", "a slot or one of its tracks; PgUp PgDn a slot, 0-3 to that one, Home End the ends"},
+		{"space", "stop the whole mix, or start it"},
+		{"enter", "open the slot's pattern to edit, on the track the cursor is on; in an empty slot make a new one"},
+		{"m s", "mute the slot, or on a track's row the track, or let it sound / solo it, and back"},
+		{"r", "start over from bar 1"},
+		{"del", "take the pattern out of the slot, at once; it stays in the list"},
+		{"esc x", "back to the list, on the slot's pattern"},
 	}}
 	helpFields = helpSection{"fields", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},
@@ -405,6 +415,8 @@ func (a *tuiApp) helpFor() []helpSection {
 		return []helpSection{helpRip}
 	case a.focus == focusFields:
 		return []helpSection{helpFields}
+	case a.focus == focusMix && a.view == viewList:
+		return []helpSection{helpMix, helpNames}
 	case a.view != viewEdit || a.ed == nil:
 		return []helpSection{helpList}
 	case a.focus == focusKeys:
@@ -415,7 +427,7 @@ func (a *tuiApp) helpFor() []helpSection {
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpList, helpFields, helpGrid, helpEditor, helpKeys, helpNames, helpFiles, helpRips, helpRip, helpGlobal} {
+		for _, sec := range []helpSection{helpList, helpMix, helpFields, helpGrid, helpEditor, helpKeys, helpNames, helpFiles, helpRips, helpRip, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)

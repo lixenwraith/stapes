@@ -29,12 +29,13 @@ var chances = []float64{1, 0.75, 0.5, 0.25}
 type editState struct {
 	name      string
 	trk, step int
-	roll      bool // the cursor's tonal track as a piano roll
-	pitch     int  // the roll's cursor: octave*len(scale) + degree
-	top       int  // the first track row shown, or the roll's highest pitch
-	left      int  // the first step shown when the pattern is wider than the view
-	rh        int  // rows a track takes, more on a tall screen
-	onName    bool // the cursor is on its track's name, left of the steps
+	roll      bool      // the cursor's tonal track as a piano roll
+	pitch     int       // the roll's cursor: octave*len(scale) + degree
+	top       int       // the first track row shown, or the roll's highest pitch
+	left      int       // the first step shown when the pattern is wider than the view
+	rh        int       // rows a track takes, more on a tall screen
+	onName    bool      // the cursor is on its track's name, left of the steps
+	back      focusArea // where Esc goes from it: the list, or the mix it was opened in
 	// what the next note placed takes, carried from the last one touched
 	deg, oct, acc, dur int
 }
@@ -67,7 +68,7 @@ func (a *tuiApp) closeEditor() {
 	if d, ok := a.s.pats.get(a.ed.name); ok && !gridSteps(d) { // closed on it by a line
 		fmt.Fprintf(a.log, "%q: steps %d — set %s.steps to 1 to %d to open it\n", d.Name, d.Steps, d.Name, audio.MaxPatternLen)
 	}
-	a.view, a.focus, a.ed, a.fresh = viewList, focusMain, nil, ""
+	a.view, a.focus, a.ed, a.fresh = viewList, a.ed.back, nil, ""
 }
 
 // editDelete deletes the pattern in hand, asked for twice, and takes it out of

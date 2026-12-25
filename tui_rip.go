@@ -1240,7 +1240,7 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	}
 	if len(out) > 0 {
 		said, _, _ := a.log.newest()
-		fmt.Fprintf(a.log, "%s · the song has the slots, and %s out of the mix\n", said, listOf(out, 3)+map[bool]string{true: " is", false: " are"}[len(out) == 1])
+		fmt.Fprintf(a.log, "%s out of the mix, whose slots the song has · %s\n", listOf(out, 3)+map[bool]string{true: " is", false: " are"}[len(out) == 1], said)
 	}
 }
 

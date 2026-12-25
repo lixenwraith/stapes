@@ -1271,7 +1271,7 @@ func TestTheRipsSongSaysWhoseSlotsItTook(t *testing.T) {
 	offers(true)
 	runs(t, a, "new pattern mine", "apply mine", "slot 0 mine")
 	press(a, terminal.KeyRune, 's')
-	shows(t, a, "s", saidRow, "the song has the slots, and mine is out of the mix")
+	shows(t, a, "s", saidRow, "mine is out of the mix, whose slots the song has")
 }
 
 // TestAFitTakenBackLeavesTheRipsVoicesToo: a song made after ^Z took a fit back is on the

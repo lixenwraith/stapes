@@ -1615,8 +1615,11 @@ func (a *tuiApp) enterLine() (string, color.RGB) {
 func (a *tuiApp) fieldsLine() (string, color.RGB) {
 	th := &a.theme
 	m, full := a.curMeta()
-	at := func(lead, tail string) string {
-		return lead + fitStart(full, max(a.w-2-columns(lead)-columns(tail), 1)) + tail
+	at := func(lead, tail string) string { // the tail goes before the name is cut
+		if columns(lead)+columns(full)+columns(tail) > a.w-2 {
+			tail = ""
+		}
+		return lead + fitStart(full, max(a.w-2-columns(lead), 1)) + tail
 	}
 	switch {
 	case m == nil:

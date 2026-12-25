@@ -704,6 +704,13 @@ func TestAScriptTakesWhatItLoadsAwayOutOfTheMix(t *testing.T) {
 	settle(t, a)
 	a.render()
 	shows(t, a, "a load of a script's over unsaved patterns", saidRow, "^Z brings back what was not saved", "one out of the mix")
+	a, _, _ = playingOne(t)
+	writeFile(t, script, "mv one uno\n")
+	a.exec("run " + script)
+	settle(t, a)
+	if n := patName(a.s.slots[0]); n != "uno" || !a.musicOn() {
+		t.Errorf("renamed by a script: slot 0 is asked for %s, the mix plays %v", n, a.musicOn())
+	}
 }
 
 // TestASongEndsWithItsDocument: a song whose patterns a load takes away stops, no pattern
@@ -793,6 +800,10 @@ func TestTheMixNamesWhatSoundsThoughInNoDocument(t *testing.T) {
 	line(a, "del one")
 	onMix(t, a, mixRow{0, -1})
 	shows(t, a, "the line", lineRow, "one is in no document: del takes it out")
+	onMix(t, a, mixRow{0, 0})
+	if row := rowOf(a, lineRow); !strings.Contains(row, "one is in no document") || strings.Contains(row, "del takes it out") {
+		t.Errorf("on its track's row, where del takes nothing out: %q", row)
+	}
 }
 
 // TestASongStartedOverAnotherIsStoppedAtOnce: space stops the mix from the moment a song

@@ -1426,6 +1426,11 @@ func TestAPatternOnAnotherDocumentsVoiceIsStarred(t *testing.T) {
 	if a.exec("apply reed"); a.s.pats.isDirty("tune") {
 		t.Error("the voice applied, tune is marked still")
 	}
+	line(a, "load sound "+at("one.toml"))
+	a.exec("apply all")
+	if press(a, terminal.KeyCtrlZ, 0); !a.s.pats.isDirty("tune") {
+		t.Error("^Z of the load brings back a voice that is not the one applied: tune is not marked")
+	}
 }
 
 // TestALoadUndoneOverAFileWrittenSinceIsUnsaved: ^Z of a load whose document's file was
@@ -1561,5 +1566,18 @@ func TestAMergeNamesWhatItTookThePlaceOf(t *testing.T) {
 	line(a, "merge pattern "+file)
 	if row := rowOf(a, saidRow); strings.Contains(row, "in the place of") {
 		t.Errorf("the same again: %q", row)
+	}
+}
+
+// TestAFieldsNameIsWholeAtTheLeastSize: on the fields of an entry whose edit is not
+// applied, the line over the keys drops what a does before it cuts the field's name.
+func TestAFieldsNameIsWholeAtTheLeastSize(t *testing.T) {
+	a := newApp(t, minW, minH)
+	runs(t, a, "new pattern a_pattern", "apply all", "set a_pattern.steps 32")
+	a.cursorTo("a_pattern")
+	press(a, terminal.KeyRune, 'f')
+	shows(t, a, "the line", lineRow, "enter edits a_pattern.desc")
+	if row := rowOf(a, lineRow); strings.Contains(row, "…") {
+		t.Errorf("cut: %q", row)
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lixenwraith/audio"
@@ -118,8 +119,47 @@ func ripRecordName(file string) string {
 // hasRipRecord says whether the root keeps a record of the rip name
 func (s *Session) hasRipRecord(name string) bool { return len(s.ripRecordFiles(name)) > 0 }
 
-// readRipRecord reads a record, refusing one of a later version by it
+// recordsRead are the records read last, each parsed once while its file stands as it was:
+// a save or a quit asks for one several times, and a long recording's is megabytes
+var recordsRead struct {
+	sync.Mutex
+	of   map[string]readRecord
+	size int64
+}
+
+type readRecord struct {
+	at  diskState
+	rec *ripRecord
+}
+
+// recordsReadMost is how many bytes of records are held parsed
+const recordsReadMost = 32 << 20
+
+// readRipRecord is a record as its file stands, its rip shared with whoever read it last:
+// parseRipRecord gives one to keep
 func readRipRecord(path string) (*ripRecord, error) {
+	m, at := &recordsRead, diskOf(path)
+	m.Lock()
+	defer m.Unlock()
+	was, held := m.of[path]
+	if !held || was.at != at || at.size == 0 {
+		rec, err := parseRipRecord(path)
+		if err != nil {
+			return nil, err
+		}
+		if m.size += at.size; m.of == nil || m.size > recordsReadMost {
+			m.of, m.size = map[string]readRecord{}, at.size
+		}
+		was = readRecord{at, rec}
+		m.of[path] = was
+	}
+	rec := *was.rec
+	rec.Made, rec.Passes = maps.Clone(rec.Made), slices.Clone(rec.Passes)
+	return &rec, nil
+}
+
+// parseRipRecord reads a record, refusing one of a later version by it
+func parseRipRecord(path string) (*ripRecord, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -387,6 +427,9 @@ func writeRipRecord(path string, rec *ripRecord) error {
 		os.Remove(tmp)
 		return err
 	}
+	recordsRead.Lock() // two writes may fall in one tick of the file's clock
+	delete(recordsRead.of, path)
+	recordsRead.Unlock()
 	return os.Rename(tmp, path)
 }
 
@@ -549,6 +592,9 @@ func (s *Session) ripRecordOf(name string) (*ripRecord, string, error) {
 		if s.savedWith(name, rec) {
 			n += 1 << 20
 		}
+		if s.holdsAll(name, rec) { // as after a merge of another document's
+			n += 1 << 21
+		}
 		if n > most {
 			best, path, most = rec, f, n
 		}
@@ -595,7 +641,11 @@ func cmdReopen(s *Session, a []string) error {
 	if s.rips[name] != nil {
 		return fmt.Errorf("%s is ripped in this session already", name)
 	}
-	rec, path, err := s.ripRecordOf(name)
+	_, path, err := s.ripRecordOf(name)
+	if err != nil {
+		return err
+	}
+	rec, err := parseRipRecord(path) // its rip is the session's from here
 	if err != nil {
 		return err
 	}

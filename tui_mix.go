@@ -138,7 +138,11 @@ func (a *tuiApp) mixTakeOut(row mixRow) {
 	case a.s.slots[row.slot] == audio.PatternSilence:
 		fmt.Fprintf(a.log, "slot %d is empty\n", row.slot)
 	case row.trk >= 0:
-		fmt.Fprintf(a.log, "del on slot %d's own row takes its pattern out; m here mutes track %d, and enter opens it to edit\n", row.slot, row.trk)
+		opens := ""
+		if a.s.pats.has(patName(now)) {
+			opens = ", and enter opens it to edit"
+		}
+		fmt.Fprintf(a.log, "del on slot %d's own row takes its pattern out; m here mutes track %d%s\n", row.slot, row.trk, opens)
 	case a.s.song != nil && a.sig.running: // which fills the slot again as it changes
 		fmt.Fprintf(a.log, "%s fills the slots bar by bar: space stops it, and then del takes a pattern out\n", a.s.song.name)
 	default:
@@ -172,7 +176,7 @@ func (a *tuiApp) mixLine() (string, color.RGB) {
 	switch {
 	case a.mixPattern(row.slot) == audio.PatternSilence:
 		enter = fmt.Sprintf("enter makes a new pattern in slot %d", row.slot)
-	case !a.s.pats.has(n) && a.s.song != nil && a.sig.running: // which fills its slot again
+	case !a.s.pats.has(n) && (row.trk >= 0 || a.s.song != nil && a.sig.running): // del is the slot's row's, or the song fills it again
 		enter = n + " is in no document"
 	case !a.s.pats.has(n):
 		enter = n + " is in no document: del takes it out"

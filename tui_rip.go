@@ -1210,11 +1210,8 @@ func (a *tuiApp) ripRecording(name string) string {
 // lastEdit is the verbs of the edit undo would take back, the one in the making among
 // them
 func (s *Session) lastEdit() []string {
-	edits := func(verb string) bool {
-		return !slices.Contains(strings.Fields("hear play song music slot mute solo apply"), verb)
-	}
 	switch h := &s.hist; {
-	case h.open && slices.ContainsFunc(h.verbs, edits):
+	case h.open && (s.pats.edit != nil || s.songs.edit != nil || s.sounds.edit != nil || s.voices.edit != nil):
 		return h.verbs
 	case len(h.edits) > 0:
 		return h.edits[len(h.edits)-1].verbs

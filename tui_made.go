@@ -329,7 +329,7 @@ func (a *tuiApp) ownVoices(name string) []string {
 func (a *tuiApp) editedPats(name string) []string {
 	return slices.DeleteFunc(a.s.ripEdited(name), func(n string) bool {
 		now := a.s.entrySum(n)
-		return now == "" && a.away[n] || a.made.wrote[n][now]
+		return now == "" && a.away[n] || now != "" && a.made.wrote[n][now]
 	})
 }
 
@@ -430,12 +430,13 @@ func (e *edit) undoGives(s *Session, name string, rp *ripped) {
 	}
 }
 
-// ofItsLoad has undo of the load that brought the patterns in hand take away the rip of
-// name with them, which was brought back for them
+// ofItsLoad has undo of the load or the merge that brought the patterns in hand take away
+// the rip of name with them, which was brought back for them
 func (s *Session) ofItsLoad(name string) {
 	for i := range slices.Backward(s.hist.edits) {
 		e := &s.hist.edits[i]
-		if slices.ContainsFunc(e.docs, func(u undoer) bool { d, pats := u.(*docEdit[*audio.PatternDef]); return pats && d.srcSet }) {
+		merge := slices.Contains(e.verbs, "merge")
+		if slices.ContainsFunc(e.docs, func(u undoer) bool { d, pats := u.(*docEdit[*audio.PatternDef]); return pats && (d.srcSet || merge) }) {
 			e.undoGives(s, name, nil)
 			return
 		}

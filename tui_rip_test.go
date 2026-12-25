@@ -2095,3 +2095,55 @@ func TestAPassGivenAnewIsOwed(t *testing.T) {
 		t.Errorf("another document: %q", rowOf(a, saidRow))
 	}
 }
+
+// TestAMergedRipIsKnownByItsPatterns: a document's rip, corrected in a copy, is the
+// copy's once that is merged onto it, in hand and from its record, and undo of the merge
+// gives the first back.
+func TestAMergedRipIsKnownByItsPatterns(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	wav, one, two := filepath.Join(dir, "take.wav"), filepath.Join(dir, "one.toml"), filepath.Join(dir, "two.toml")
+	for doc, r := range map[string]*audio.Rip{one: otherRip(3), two: playedRip(3, 1)} {
+		a := rooted(t, 140, 30, root)
+		rp := madeUp(t, a, "take", wav, r)
+		if doc == two {
+			rp.passes = []ripPass{{what: doubtBeat, from: 1, to: 2, line: "pass take beat 2 2 2.0 2.5", at: []float64{2, 2.5}, of: rp.sum}}
+		}
+		a.exec("save pattern " + doc)
+	}
+	a := rooted(t, 140, 30, root)
+	line(a, "load pattern "+one)
+	a.openRip("take")
+	first := a.s.rips["take"]
+	if first == nil || len(first.passes) != 0 {
+		t.Fatalf("one's rip is not back:\n%s", logOf(a))
+	}
+	line(a, "merge pattern "+two)
+	if a.s.rips["take"] == first {
+		t.Error("one's rip is in hand over two's patterns")
+	}
+	if a.openRip("take"); a.s.rips["take"] == nil || len(a.s.rips["take"].passes) != 1 {
+		t.Errorf("two's rip does not come:\n%s", logOf(a))
+	}
+	a.s.closeEdit(true)
+	if press(a, terminal.KeyCtrlZ, 0); a.s.rips["take"] != first {
+		t.Errorf("^Z of the merge does not give one's rip back:\n%s", logOf(a))
+	}
+}
+
+// TestAnEditedPatternDeletedTheNextDayIsAskedAbout: a rip's pattern edited by hand and
+// saved, then deleted by a later session, is asked about before a correction brings it back.
+func TestAnEditedPatternDeletedTheNextDayIsAskedAbout(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	music := filepath.Join(dir, "music.toml")
+	a := rooted(t, 140, 30, root)
+	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
+	a.exec("set take_melody_1.track.0.event.0.vel 0.3")
+	a.exec("save pattern " + music)
+	b := rooted(t, 140, 30, root)
+	b.exec("load pattern " + music)
+	b.openRip("take")
+	b.exec("del take_melody_1")
+	if got := b.lost("take"); !slices.Contains(got, "take_melody_1") {
+		t.Errorf("a hand's: %v\n%s", got, logOf(b))
+	}
+}

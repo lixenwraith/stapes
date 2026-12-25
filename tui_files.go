@@ -252,7 +252,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 			return
 		}
 		run := func() { a.exec("run " + quotePath(path)) } // behind the screen, the files left where it made something
-		if docs := a.unsaved(); len(docs) > 0 && loadsOver(path) {
+		if docs := a.unsaved(); len(docs) > 0 && loadsOver(path, 4) {
 			a.ask("unsaved "+strings.Join(docs, " and ")+" may give way to what "+row.name+" loads · enter runs it · esc keeps them", run, nil)
 			return
 		}
@@ -262,12 +262,19 @@ func (a *tuiApp) filesEnter(merge bool) {
 	}
 }
 
-// loadsOver is whether a script loads a document, in the place of the one in hand
-func loadsOver(script string) bool {
+// loadsOver is whether a script loads a document or the built-ins, in the place of the
+// one in hand, or runs another that does, as many deep
+func loadsOver(script string, deep int) bool {
 	text, err := os.ReadFile(script)
 	return err == nil && slices.ContainsFunc(strings.Split(string(text), "\n"), func(l string) bool {
 		f := lineArgs(l)
-		return len(f) > 1 && f[0] == "load"
+		switch {
+		case len(f) < 2:
+			return false
+		case f[0] == "run" || loadsScript(f): // from the folder of this one, or of the first
+			return deep > 0 && (loadsOver(filepath.Join(filepath.Dir(script), f[1]), deep-1) || loadsOver(f[1], deep-1))
+		}
+		return f[0] == "load" || f[0] == "builtin"
 	})
 }
 

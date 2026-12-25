@@ -635,7 +635,11 @@ func (a *tuiApp) renderSynth(r tui.Region) {
 	if docs := a.unsaved(); len(docs) > 0 {
 		var last tui.Region
 		last, rest = tui.Dock(rest, tui.SideBottom, 1)
-		last.Text(1, 0, fitEnd("● unsaved "+strings.Join(docs, " and ")+" · ^S saves", last.W-2), th.Warning, th.Bg, terminal.AttrNone)
+		say := "● unsaved " + strings.Join(docs, " and ")
+		if a.mode == modeNormal {
+			say += " · ^S saves"
+		}
+		last.Text(1, 0, fitEnd(say, last.W-2), th.Warning, th.Bg, terminal.AttrNone)
 	}
 	in := a.focus == focusFields
 	switch {

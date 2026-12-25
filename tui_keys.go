@@ -316,7 +316,7 @@ func (a *tuiApp) finishRecording() {
 func (a *tuiApp) giveBack() {
 	l := a.keys.lent
 	a.keys.lent = nil
-	if l == nil || a.ed == nil || a.s.slots[l.slot] != audio.PatternSilence && a.slotOf(a.ed.name) != l.slot {
+	if l == nil || a.ed == nil || a.slotOf(a.ed.name) != l.slot && (a.s.slots[l.slot] != audio.PatternSilence || a.s.pats.has(a.ed.name)) {
 		return
 	}
 	a.s.closeEdit(true) // the take's, which undo names by what it wrote

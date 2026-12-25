@@ -1078,3 +1078,30 @@ func TestAQuitOverATakeNamesTheUnsavedToo(t *testing.T) {
 	press(a, terminal.KeyCtrlQ, 0)
 	shows(t, a, "^Q over a take and a new pattern", saidRow, "1 note of a take not written, patterns unsaved: ^Q again quits without them")
 }
+
+// TestAScriptThatSeedsOrRunsALoadAsksFirst: Enter on a script that seeds the built-ins, or
+// runs another that loads, asks over unsaved work as one that loads does; one that loads,
+// typed, says afterwards that ^Z brings the work back.
+func TestAScriptThatSeedsOrRunsALoadAsksFirst(t *testing.T) {
+	for name, text := range map[string]string{"seed.slab": "builtin pattern\n", "outer.slab": "bpm 100\nrun inner.slab\n"} {
+		a := newApp(t, 100, 30)
+		dir := inFolder(t, a)
+		runs(t, a, "new pattern other", "save pattern "+filepath.Join(dir, "other.toml"), "del other", "new pattern mine")
+		os.WriteFile(filepath.Join(dir, "inner.slab"), []byte("load pattern "+filepath.Join(dir, "other.toml")+"\n"), 0o644)
+		os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644)
+		press(a, terminal.KeyCtrlO, 0)
+		a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == name })
+		press(a, terminal.KeyEnter, 0)
+		if !a.s.pats.has("mine") || a.busy != "" || !strings.Contains(rowOf(a, lineRow), "unsaved patterns may give way to what "+name+" loads") {
+			t.Errorf("enter on %s: %q", name, rowOf(a, lineRow))
+		}
+		if scr := screenOf(a); strings.Contains(scr, "^S saves") {
+			t.Errorf("^S is offered at the question:\n%s", scr)
+		}
+		press(a, terminal.KeyEscape, 0)
+		a.exec("run " + filepath.Join(dir, "inner.slab"))
+		settle(t, a)
+		a.render()
+		shows(t, a, "a script that loads, typed", saidRow, "^Z brings back what was not saved")
+	}
+}

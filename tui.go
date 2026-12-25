@@ -418,6 +418,7 @@ func (a *tuiApp) execQ(line string) error {
 		fmt.Fprintf(a.log, "error: %v\n", err)
 		return err
 	}
+	a.wasUnsaved = [2]bool{kindPattern: a.s.patsModified(), kindSound: a.s.soundsModified()}
 	if isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
@@ -467,7 +468,6 @@ func (a *tuiApp) execQ(line string) error {
 	put := a.s.asItIs(f)
 	var err error
 	rips := maps.Clone(a.s.rips)
-	a.wasUnsaved = [2]bool{kindPattern: a.s.patsModified(), kindSound: a.s.soundsModified()}
 	if len(f) > 0 && (f[0] == "load" || f[0] == "builtin") {
 		was, names := [2]string{a.s.docText(kindPattern), a.s.docText(kindSound)}, a.names()
 		a.andSlots(func() { err = Execute(a.s, line) })
@@ -1618,6 +1618,10 @@ func (a *tuiApp) finishBusy(err error) {
 	a.tapGiven = nil
 	a.settled(f)
 	a.refit(a.busyOn)
+	if gone := slices.ContainsFunc(a.busyNames, func(n string) bool { return !a.s.has(n) }); gone && f[0] == "run" && a.wasUnsaved != [2]bool{} && len(a.unsaved()) == 0 {
+		said, _, _ := a.log.newest()
+		fmt.Fprintf(a.log, "%s · ^Z brings back what was not saved\n", said)
+	}
 	switch {
 	case rip != "" && err == nil && a.s.rips[rip] != nil:
 		a.kind, a.files.open = kindPattern, false

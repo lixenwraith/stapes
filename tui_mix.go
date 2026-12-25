@@ -166,6 +166,8 @@ func (a *tuiApp) mixLine() (string, color.RGB) {
 	switch {
 	case a.mixPattern(row.slot) == audio.PatternSilence:
 		enter = fmt.Sprintf("enter makes a new pattern in slot %d", row.slot)
+	case !a.s.pats.has(n):
+		enter = n + " is in no document: del takes it out"
 	case row.trk >= 0:
 		enter = fmt.Sprintf("enter opens %s on track %d", n, row.trk)
 	}
@@ -201,8 +203,11 @@ func (a *tuiApp) mixBar() []keyHelp {
 	case row.trk >= 0:
 		keys[3].what, keys[4].what, drop = "mute track", "solo track", "del"
 	}
-	if a.s.slots == [audio.MusicSlots]audio.PatternID{} && !a.sig.running {
+	if (a.s.slots == [audio.MusicSlots]audio.PatternID{} || a.sig.musicMuted) && !a.sig.running {
 		drop += " space r"
+	}
+	if n := patName(a.mixPattern(row.slot)); n != "" && a.mixPattern(row.slot) != audio.PatternSilence && !a.s.pats.has(n) {
+		drop += " enter"
 	}
 	return slices.DeleteFunc(keys, func(k keyHelp) bool { return slices.Contains(strings.Fields(drop), k.keys) })
 }

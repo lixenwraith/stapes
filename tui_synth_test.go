@@ -1063,3 +1063,17 @@ func TestAnEntryThatDidNotRegisterIsMarkedAtTheStart(t *testing.T) {
 		t.Errorf("mine marked %v, bad marked %v", a.unapplied("mine"), a.unapplied("bad"))
 	}
 }
+
+// TestASlotALineEmptiedInATakeStaysEmpty: a slot lent for a take that a line empties
+// meanwhile is left as the line put it when the take ends.
+func TestASlotALineEmptiedInATakeStaysEmpty(t *testing.T) {
+	a := inGrid(t, 100, 30, "new pattern was", "set was.role rhythm", "apply was", "slot 0 was", "music start", "new pattern p", "set p.role rhythm", "apply p")
+	press(a, terminal.KeyRune, 'i')
+	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyRune, 'z')
+	runs(t, a, "slot 0 -")
+	press(a, terminal.KeyEnter, 0)
+	if a.s.slots[0] != audio.PatternSilence {
+		t.Errorf("slot 0 holds %s after the take", patName(a.s.slots[0]))
+	}
+}

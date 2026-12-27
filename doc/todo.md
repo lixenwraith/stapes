@@ -665,6 +665,18 @@ its flag, its code and its paragraph go.
   passed by no script and no pass of the lines in use. Each named by the pass
   that reads it, or gone by 2027-01-31.
 
+### Read a pass on what a label cannot tell
+
+- Priority: P2
+- Affected files: `tool/rip-train/train.py` (`unasked_spans`, `blanked`, `hushed`),
+  its README, `doc/rip-training.md` (§3, §5, §6)
+
+A corpus's `unasked.tsv` names the frames that ask nothing ([Rip training
+§3](rip-training.md#what-a-label-cannot-tell)), and nothing here writes one. Close it
+by a pass of each model on corpora that hold one, read on held-out takes of GOAT and
+Guitar-TECHS and on the guitars of held-out bands. Unread by 2026-12-31, whether it is
+kept is decided again.
+
 ### Train a start made wider, or delete it
 
 - Priority: P2

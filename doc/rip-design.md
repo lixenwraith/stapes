@@ -121,7 +121,9 @@ flowchart TD
      strike's partial, within `strike_gap` of the start of the pitch's last
      note, or under `strike_again` on a pitch still ringing, a pitch struck
      twice within `min_note` is one note, from the surer strike, and the bass
-     line's own path adds notes where no strike sounds.
+     line's own path adds notes where no strike sounds. No note is shorter than
+     `min_note`, or than `min_piano` or `min_sung` where the notes model says a
+     piano or a singer plays it and the set names one (0 names none).
      With the cents head a note's sound is followed frame by frame across
      cells (`glides`): two cells naming one frequency within the errors the
      head states are one sound; it rests where its pitch moves less than a

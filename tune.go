@@ -3076,6 +3076,8 @@ var modelGenes = []func(*audio.RipParams) *float64{
 	func(p *audio.RipParams) *float64 { return &p.Release },
 	func(p *audio.RipParams) *float64 { return &p.Voicing },
 	func(p *audio.RipParams) *float64 { return &p.MinNote },
+	func(p *audio.RipParams) *float64 { return &p.MinPiano },
+	func(p *audio.RipParams) *float64 { return &p.MinSung },
 	func(p *audio.RipParams) *float64 { return &p.Jump },
 	func(p *audio.RipParams) *float64 { return &p.Switch },
 	func(p *audio.RipParams) *float64 { return &p.Retrigger },

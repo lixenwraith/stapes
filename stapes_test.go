@@ -6183,9 +6183,11 @@ func TestAFittedRipCompressesToASong(t *testing.T) {
 			}
 		}
 	}
-	// two bars at 110 bpm, little over the four seconds a rip takes at least,
-	// since every judge of the refinement renders and hears the whole song
-	buf, err := s.eng.RenderMusic(slots, 110, audio.Meter{}, 2, audio.DefaultRootNote, audio.ScalePhrygian, nil, 1)
+	// two bars, little over the four seconds a rip takes at least, since every
+	// judge of the refinement renders and hears the whole song, at a tempo the
+	// harness reads as two whatever voices ring at their end: 96 to 100 bpm are,
+	// where a few faster ones gain a third
+	buf, err := s.eng.RenderMusic(slots, 98, audio.Meter{}, 2, audio.DefaultRootNote, audio.ScalePhrygian, nil, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

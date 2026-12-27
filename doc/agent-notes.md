@@ -729,11 +729,11 @@ proves wrong or that a document now states, and link the document instead.
 
 ## Corpus and bench
 
-- The corpus is judged by ear, as music: measure what is heard before
-  changing the generator. The bank's drums and bass put 82 to 89% of a
-  loop's energy under 250 Hz, a white floor a recording's mix would cover
-  sits bare over a synthesizer's empty treble, and a reverb after the clip
-  passes full scale.
+- The corpus is judged by ear, as music: measure what is heard before changing
+  the generator. Over half the energy of the middle loop of 120 lies under 250
+  Hz (56%, over 73% in one of four), the drums' and the bass's, a white floor a
+  recording's mix would cover sits bare over a synthesizer's empty treble, and a
+  reverb after the clip passes full scale.
 - Loops under four seconds give `bench` no rip and stop `tune` (a two-bar loop
   at 176 bpm is 2.7 s): size a test's loops by bars, not loops, and read the
   count `bench` prints; `bench ... verbose` names each loop that gave none.

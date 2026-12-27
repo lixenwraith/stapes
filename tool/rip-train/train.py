@@ -73,6 +73,8 @@ class Label:
     (window), so memory holds the events and not a row per frame: a corpus of
     recordings runs to tens of millions of frames."""
 
+    blank = None  # the stretches of frames that ask nothing, from and to a row, where its corpus has an unasked.tsv
+
     def __init__(self, label: dict, frames: int, manifest: dict, left=()):
         ev = label["events"]
         self.frames, self.manifest = frames, manifest
@@ -332,6 +334,30 @@ def left_out(d: str) -> dict:
     return out
 
 
+def unasked_spans(d: str, loops: int) -> dict:
+    """the stretches of frames a corpus of so many loops asks nothing of, by loop: its unasked.tsv's rows, loop, from and
+    to frame, none without one: where a recording sounds what its label cannot tell, as a note two readers differ about,
+    no head is asked; a file whose header lacks one of the three, or with a row that names no such stretch, is refused"""
+    out: dict = {}
+    path, fields = os.path.join(d, "unasked.tsv"), ("loop", "from frame", "to frame")
+    if os.path.exists(path):
+        named = {f"loop_{i:03d}" for i in range(loops)}
+        with open(path) as f:
+            head = f.readline().rstrip("\n").split("\t")
+            if lacks := [k for k in fields if k not in head]:
+                raise SystemExit(f"{path}: its header names no {', no '.join(lacks)}")
+            at = [head.index(k) for k in fields]
+            for n, row in enumerate(f, 2):
+                row = row.rstrip("\n").split("\t")
+                loop, a, b = (row[i] if i < len(row) else "" for i in at)
+                if loop not in named:
+                    raise SystemExit(f"{path}: line {n}: {loop!r} is no loop of the corpus")
+                if not (a.isdecimal() and b.isdecimal() and int(a) < int(b)):
+                    raise SystemExit(f"{path}: line {n}: from frame {a!r} to frame {b!r}, not two whole numbers, the first under the second")
+                out.setdefault(loop, []).append((int(a), int(b)))
+    return out
+
+
 def load_corpus(d: str):
     """a corpus's manifest and its loops, each its frames and its label; a corpus of frames of another layout, or of
     none, is refused by name, and one of placed starts whose manifest states no reach by how to measure it"""
@@ -341,7 +367,7 @@ def load_corpus(d: str):
         raise SystemExit(ripmodels.refused(f"{d}: its manifest", manifest.get("layout")) + ": export it again")
     if manifest.get("families", list(ripmodels.FAMILIES)) != list(ripmodels.FAMILIES):
         raise SystemExit(f"{d}: families {manifest['families']}, the model's {list(ripmodels.FAMILIES)}")
-    loops, unnamed, left, hits = [], 0, left_out(d), 0
+    loops, unnamed, left, hits, blank, silent = [], 0, left_out(d), 0, unasked_spans(d, manifest["loops"]), 0
     skip = set(open(os.path.join(d, "skip.txt")).read().split()) if os.path.exists(os.path.join(d, "skip.txt")) else set()
     for i in range(manifest["loops"]):
         if f"loop_{i:03d}" in skip:
@@ -358,7 +384,12 @@ def load_corpus(d: str):
         lab = Label(label, len(fr), manifest, left.get(f"loop_{i:03d}", ()))
         unnamed += int((lab.name == FAMILY_HOLDOUT).sum()) if FAMILY_HOLDOUT is not None else 0
         hits += len(left.get(f"loop_{i:03d}", ()))
+        if spans := blank.get(f"loop_{i:03d}"):
+            lab.blank = np.array(sorted(spans), np.int64)
+            silent += int(sum(max(min(z, len(fr)) - max(a, 0), 0) for a, z in lab.blank))
         loops.append((fr, lab))
+    if silent:
+        print(f"{silent} frames of {d} ask nothing: the {sum(map(len, blank.values()))} stretches of its unasked.tsv")
     if hits:
         print(f"{hits} hits of {d} left out of its labels: {sum(len(lab.left) for _, lab in loops)} frames ask what hears a strike nothing")
     if unnamed:
@@ -436,7 +467,8 @@ def edged(stretch: np.ndarray) -> np.ndarray:
 
 
 def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) -> dict:
-    """the targets of the window of `window` frames from start, the frames past the loop's end masked out"""
+    """the targets of the window of `window` frames from start, the frames past the loop's end and those its corpus asks
+    nothing of masked out"""
     b = min(start + window, len(fr))
     t, pad = lab.window(start, b, with_strikes), window - (b - start)
 
@@ -459,6 +491,29 @@ def targets(fr, lab: Label, start: int, window: int, with_strikes: bool = True) 
     out.update(strike=strike, release=release, velocity=velocity, heard=heard, placed=take(np.full(b - start, lab.placed, np.uint8)),
                kit=take(np.full(b - start, lab.kit, np.uint8)), keyed=take(np.full(b - start, lab.keyed, np.uint8)))
     out["valid"] = np.concatenate([np.ones(window - pad, np.float32), np.zeros(pad, np.float32)])
+    if lab.blank is not None:
+        dark = blanked(lab, start, window) > 0
+        out["valid"][dark] = 0
+        out["stretch"], out["pitchstretch"] = hushed(out["stretch"], dark), hushed(out["pitchstretch"], dark)
+    return out
+
+
+def hushed(stretch: np.ndarray, dark: np.ndarray) -> np.ndarray:
+    """a window's stretches, a column a pitch where they are a pitch's, 1 over each that has a frame in dark: a placed
+    start asked anywhere within its reach may lie in what asks nothing, so it asks no rise"""
+    s = stretch.reshape(len(stretch), -1)
+    inside = s > 0
+    first = inside & ~np.concatenate([np.zeros_like(inside[:1]), inside[:-1]])
+    run = np.cumsum(first.T.ravel()).reshape(inside.T.shape).T * inside  # each run of a column by its own number
+    met = np.unique(run[dark[:, None] & inside])
+    return np.where(np.isin(run, met) & inside, np.minimum(s, 1), s).astype(stretch.dtype).reshape(stretch.shape)
+
+
+def blanked(lab: Label, start: int, n: int) -> np.ndarray:
+    """of n frames from start, those its corpus asks nothing of"""
+    out = np.zeros(n, np.uint8)
+    for x, y in lab.blank[(lab.blank[:, 1] > start) & (lab.blank[:, 0] < start + n)] if lab.blank is not None else ():
+        out[max(x - start, 0):min(y - start, n)] = 1
     return out
 
 
@@ -490,6 +545,10 @@ def shuffled(pick, window: int, planes: int, rng, channel=None):
         out = {k: np.maximum(ta[k], tb[k]) for k in ("onset", "stretch", "starts", "pitchstretch", "pitchstarts", "pitchsung", "drums", "pieces", "struck", "struckvel", "struckask", "left", "pitch",
                                                      "voicing", "strike", "release", "velocity", "heard", "valid", "placed", "kit")}
         out["keyed"] = np.minimum(ta["keyed"], tb["keyed"])
+        if la.blank is not None or lb.blank is not None:  # what one of the two cannot tell is not known of their sum
+            dark = np.maximum(blanked(la, sa, CHUNK), blanked(lb, sb, CHUNK)) > 0
+            out["valid"][dark] = 0
+            out["stretch"], out["pitchstretch"] = hushed(out["stretch"], dark), hushed(out["pitchstretch"], dark)
         out.update(wave=np.full(CHUNK, -1, np.int64), family=np.full(CHUNK, -1, np.int64), voice=np.zeros_like(ta["voice"]), voiced=np.zeros_like(ta["voiced"]))
         out.update({k: np.zeros(CHUNK, np.uint8) for k in ("beat", "downbeat", "metered")})  # a splice of two clips has neither's grid
         # a cell is asked its cents where one clip alone sounds within a semitone of it
@@ -552,6 +611,9 @@ def sample(fr, lab: Label, start: int, window: int, planes: int, over=None, rng=
         e[at:at + n] += d
         unasked = olab.unasked(ofrom, ofrom + n) + at - first
         out["left"][unasked[(unasked >= 0) & (unasked < window)]] = 1
+        if olab.blank is not None:
+            dark = np.flatnonzero(blanked(olab, ofrom, n)) + at - first
+            out["valid"][dark[(dark >= 0) & (dark < window)]] = 0
         for f, drum, _ in olab.hits(ofrom, ofrom + n):
             i = f - ofrom
             w = i + at - first

@@ -653,9 +653,12 @@ To write your own:
   Both draw a recording by its length, so a minutes-long one
   counts for its minutes, and a corpus's `skip.txt`, a loop's name
   (`loop_123`) a line, lists those the trainer leaves out, such as recordings
-  whose MIDI sits off their audio. A batch run into the same directory joins
-  it, numbered after the loops there, so a batch's recordings can be deleted
-  once it is in.
+  whose MIDI sits off their audio. A corpus's `unasked.tsv` names the stretches
+  of a loop's frames that ask no head anything, a row each under `loop`, `from
+  frame`, `to frame` and `why`, such as a note whose start two readers put apart
+  ([Rip training](../../doc/rip-training.md#what-a-label-cannot-tell) §3). A
+  batch run into the same directory joins it, numbered after the loops there,
+  so a batch's recordings can be deleted once it is in.
   Weights trained on a corpus carry its credits ([CREDITS](../../CREDITS.md)).
   A recording without its MIDI is held out, judged by ear and by the
   two-witness check (two recordings of one piece, their transcripts compared).

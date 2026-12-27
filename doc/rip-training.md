@@ -1196,6 +1196,21 @@ one's rise and stays; a room's tails lift silence's rise; a hit laid 40 dB under
 velocity one is about as often left as kept; and the bound is the engine's kits',
 read back on no recorded kit yet ([todo](todo.md)).
 
+### What a label cannot tell
+
+A recording can hold what no reader can label: a start two readers put apart, a muted
+chord. A corpus names such stretches in an `unasked.tsv` beside its loops, tab-separated
+under the header `loop`, `from frame`, `to frame`, `why`: a row a stretch of one loop's
+own frames, up to and without the second, cut at the loop's end. No head is asked
+anything there (§5), and the rest of the loop trains, where `skip.txt` leaves a loop out
+whole and `left.tsv` asks nothing of what hears a strike alone. A run says how many
+frames ask nothing. No verb or script here writes the file; whoever checks a corpus's
+labels does.
+
+A file that cannot be read stops the run by its path and line: a header without one of
+the first three names, a row whose loop is none of the corpus's, or one whose frames are
+not two whole numbers, the first under the second.
+
 ### A recording's starts
 
 A `from` list's `starts` column says how its notes' starts were found, a row a word
@@ -1300,8 +1315,9 @@ glide's pitch target walks the cells it crosses.
 - `stretch`: a placed start's reach either side of it and its mark's frame past
   that, `t-reach-1 <= frame < t+reach+2`, where the onset's loss asks a rise
   somewhere (§8); stretches that touch are one, asking one rise at least. 2 where
-  the window holds it whole, 1 where the window's first or last frame cuts it,
-  whose start may lie past the edge, so it asks nothing.
+  the window holds it whole, 1 where the window's first or last frame cuts it or
+  a frame of it asks nothing (§3), whose start may lie past the edge or there, so
+  it asks nothing.
 - `starts`: a placed start's mark, asked nothing: the onset head's peaks are read
   against it within the reach (§8).
 - `drums[d]`: the same as the onset, for that drum's hits; asked nothing on a loop whose
@@ -1414,7 +1430,7 @@ ending on the last beat's mark, and stapes' find a kick within a frame of every 
 line an arranged loop's drums play over.
 
 A window running past a loop's end is padded with zero frames, which a `valid` mask
-leaves out of every loss.
+leaves out of every loss, as it does the frames its label cannot tell (§3).
 
 ## 6. What may change a window's frames
 
@@ -1450,7 +1466,8 @@ A strike, a line's hit or one of no line, joins the onset and struck targets, an
 its drum's, only where it can be heard: what it adds, over its best ten bands of the
 sharp plane, must top everything else sounding (`stands_out`), judged after the channel,
 a strike in a placed start's stretch as anywhere, the stretches kept. How hard and a kit's
-pieces go unasked, and a hit the drums' label leaves out asks nothing where it falls (`left`).
+pieces go unasked, and a hit the drums' label leaves out asks nothing where it falls (`left`),
+as the frames their label cannot tell (§3) do.
 The window is asked no beat and no bar line: the drums laid under it keep
 their own.
 
@@ -1461,10 +1478,10 @@ their own.
 from random places summed, the second at -6 to +6 dB of the first's power. Notes keep their
 labels, a placed start its stretches where they fall in its chunk, cut by the chunk's edges as
 by a window's, a strike counts where it stands out of the other clip, as a laid one does, a
-hit either clip's label leaves out asks nothing where it falls, a
-chunk of a kit's loop asks no drums, a chunk asks a kit's pieces only where both its clips'
-labels name their hits' keys, and how hard, wave, voice,
-family, the beat and the bar line go unasked.
+hit either clip's label leaves out asks nothing where it falls, nor do the frames either's
+label cannot tell (§3), a chunk of a kit's loop asks no drums, a chunk asks a kit's pieces
+only where both its clips' labels name their hits' keys, and how hard, wave, voice, family,
+the beat and the bar line go unasked.
 
 **`--sung dir:share`** draws that share of the chunks from a corpus of solo singing.
 

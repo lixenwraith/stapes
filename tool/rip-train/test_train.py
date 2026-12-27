@@ -2414,6 +2414,141 @@ class ThePlacedStart(unittest.TestCase):
         self.assertEqual((laid["onset"][37:40].tolist(), int(plain["onset"].sum())), ([1, 1, 1], 0))
 
 
+def unasked(d, *rows, head="loop\tfrom frame\tto frame\twhy"):
+    """a corpus's unasked.tsv, a row a stretch: its loop, its first frame, the frame past its last and why"""
+    with open(os.path.join(d, "unasked.tsv"), "w") as f:
+        f.write("".join(line + "\n" for line in (head, *("\t".join(map(str, row)) for row in rows))))
+
+
+class WhatALabelCannotTell(unittest.TestCase):
+    """The stretches of frames a corpus's unasked.tsv names, where no head is asked anything"""
+
+    def loaded(self, d) -> tuple:
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            return train.load_corpus(d)[1], said.getvalue()
+
+    def test_the_frames_a_corpus_names_ask_nothing_and_every_other_target_stands(self):
+        """The frames of a loop's stretches are asked nothing in every window that holds one, at its edges and at the loop's
+        end, where a stretch that reaches past it is cut; every other target there, and all of a loop the file does not
+        name, is what it is without the file. A run says how many frames ask nothing."""
+        events = [note(4, 20, 60, "piano"), note(18, 40, 64, "guitar"), note(41, 63, 40, "bass"), hit(30, 0), hit(52, 1)]
+        with tempfile.TemporaryDirectory() as d:
+            corpus(d, [{"events": events}] * 2)
+            plain, silent = self.loaded(d)
+            unasked(d, ("loop_001", 50, 90, "two readers differ"), ("loop_001", 10, 20, "a muted chord"))
+            dark, said = self.loaded(d)
+        self.assertEqual((silent, said), ("", f"24 frames of {d} ask nothing: the 2 stretches of its unasked.tsv\n"))
+        asked = [1.0] * 10 + [0.0] * 10 + [1.0] * 30 + [0.0] * 14
+        for start, window in ((0, 64), (0, 16), (15, 16), (19, 16), (20, 30), (40, 32), (49, 32), (56, 32)):
+            with self.subTest(start=start, window=window):
+                (one, other), (was, now) = ([train.targets(*loop, start, window) for loop in loops] for loops in zip(plain, dark))
+                self.assertEqual(now["valid"].tolist(), (asked + [0.0] * window)[start:start + window])
+                self.assertEqual(was["valid"].tolist(), ([1.0] * 64 + [0.0] * window)[start:start + window])
+                self.assertEqual(was.keys(), now.keys())
+                for k in was:
+                    np.testing.assert_array_equal(one[k], other[k], k)
+                    if k != "valid":
+                        np.testing.assert_array_equal(was[k], now[k], k)
+
+    def test_a_label_wrong_where_nothing_is_asked_moves_no_loss(self):
+        """A label with a wrong note, name and hit inside a stretch gives a frame model and a notes model every loss the right
+        one gives, to the bit; the same mistake outside it gives another. The starts are struck, then placed, a placed
+        one asked anywhere within its reach."""
+        right = [note(4, 20, 60, "piano"), note(31, 45, 64, "guitar"), note(70, 90, 40, "bass")]
+        wrong = {"inside": right[:1] + [note(33, 44, 66, "strings"), hit(38, 1)] + right[2:], "outside": right[:2] + [note(72, 88, 42, "strings"), hit(80, 1)]}
+        for placed in (False, True):
+            said = {}
+            for name, events in {"right": right, **wrong}.items():
+                with tempfile.TemporaryDirectory() as d:
+                    corpus(d, [{"events": events, **({"placed": True} if placed else {})}], 100, reach=3)
+                    unasked(d, ("loop_000", 26, 52, "two readers differ"))
+                    x, t = train.stack([train.sample(*self.loaded(d)[0][0], 0, 100, 2)])
+                for model in (Heard(100), Said(100)):
+                    y = torch.randn(1, 100, model.cfg.out_size, generator=torch.Generator().manual_seed(1))
+                    said[name, type(model)] = {k: v.item() for k, v in train.losses(model, x, t, y).items()}
+            for model in (Heard, Said):
+                with self.subTest(placed=placed, model=model.__name__):
+                    self.assertEqual(said["inside", model], said["right", model])
+                    self.assertNotEqual(said["outside", model]["total"], said["right", model]["total"])
+
+    def test_a_placed_start_whose_stretch_touches_one_asks_no_rise(self):
+        """A placed start's own stretch that holds a frame that asks nothing asks no rise, over all of it and at its pitch
+        alone, as its start may lie there; another start's, and another pitch's beside it, asks its own."""
+        lab = label([note(20, 40, 60, "voice"), note(26, 40, 64, "voice"), note(60, 80, 62, "voice")], 100, reach=3, placed=True)
+        plain = train.targets(Frames(100), lab, 0, 100)
+        lab.blank = np.array([[14, 17]])
+        t = train.targets(Frames(100), lab, 0, 100)
+        rise = lambda t: [(k, int(p), sorted(set(c[c > 0].tolist()))) for k, a in (("onset", t["stretch"][:, None]), ("strike", t["pitchstretch"]))
+                          for p, c in ((p, a[:, p]) for p in np.flatnonzero(a.any(0)))]
+        self.assertEqual(rise(plain), [("onset", 0, [2])] + [("strike", p - LOW, [2]) for p in (60, 62, 64)])
+        self.assertEqual(rise(t), [("onset", 0, [1, 2])] + [("strike", p - LOW, [k]) for p, k in ((60, 1), (62, 2), (64, 2))])
+        self.assertEqual(np.flatnonzero(t["stretch"] == 1).tolist(), list(range(16, 31)))  # the first two starts' stretches touch, and are one
+        for k in ("stretch", "pitchstretch"):
+            np.testing.assert_array_equal(t[k] > 0, plain[k] > 0, k)
+
+    def test_a_splice_is_asked_nothing_where_either_clip_cannot_tell(self):
+        """In a shuffled window the frames either of a chunk's two clips cannot tell ask nothing of their sum, and a placed
+        start of one whose stretch touches the other's asks no rise; every other target is what it is without them."""
+        n = train.CHUNK  # a chunk long: every clip of a loop is the whole loop
+        struck, sung = label([note(5, 30, 50, "guitar"), hit(40, 0)], n), label([note(30, 50, 60, "voice"), note(70, 80, 62, "voice")], n, reach=3, placed=True)
+
+        def spliced():
+            turn = itertools.cycle([(Frames(n), struck), (Frames(n), sung)])
+            return train.shuffled(lambda rng: next(turn), 2 * n, 2, random.Random(1))[1]
+        plain = spliced()
+        struck.blank, sung.blank = np.array([[20, 28]]), np.array([[55, 60]])
+        t = spliced()
+        dark = [f + at for at in (0, n) for f in (*range(20, 28), *range(55, 60))]
+        self.assertEqual((np.flatnonzero(t["valid"] == 0).tolist(), plain["valid"].tolist()), (dark, [1.0] * (2 * n)))
+        for k in ("stretch", "pitchstretch"):
+            np.testing.assert_array_equal(t[k] > 0, plain[k] > 0, k)
+        self.assertEqual([t["stretch"][at:at + n][[30, 70]].tolist() for at in (0, n)], [[1, 2]] * 2)
+        self.assertEqual([t["pitchstretch"][at:at + n][[30, 70], [60 - LOW, 62 - LOW]].tolist() for at in (0, n)], [[1, 2]] * 2)
+        for k in t.keys() - {"valid", "stretch", "pitchstretch"}:
+            np.testing.assert_array_equal(t[k], plain[k], k)
+
+    def test_drums_laid_over_a_loop_take_their_stretches_with_them(self):
+        """Drums laid over a window ask nothing in the frames their own corpus names, wherever they are laid."""
+        drums, kit = Frames(40), label([hit(10, 0)], 40)
+        e = np.zeros((40, ripmodels.VALUES))
+        e[10:12, ripmodels.BANDS + 150:ripmodels.BANDS + 180] = 100.0
+        drums.fr[:] = np.log1p(e)
+        kit.blank = np.array([[20, 26]])
+        quiet = Frames(100)
+        quiet.fr[:] = 0.01
+        places = set()
+        for seed in range(8):
+            _, t = train.sample(quiet, label([], 100), 0, 100, 2, (drums, kit, 0.0), random.Random(seed))
+            at = int(np.flatnonzero(t["struck"])[1]) - 10  # where the drums' first frame fell, by their hit's
+            places.add(at)
+            self.assertEqual(np.flatnonzero(t["valid"] == 0).tolist(), list(range(at + 20, at + 26)))
+        self.assertGreater(len(places), 1)
+
+    def test_a_file_that_cannot_be_read_stops_the_run_by_name(self):
+        """An unasked.tsv whose header lacks one of its three names, or with a row whose loop is none of the corpus's or
+        whose frames are not two whole numbers, the first under the second, is refused by its path, the line and why."""
+        good = ("loop_001", 5, 9, "a muted chord")
+        with tempfile.TemporaryDirectory() as d:
+            corpus(d, [{"events": []}] * 2)
+
+            def refused(*rows, **more):
+                unasked(d, *rows, **more)
+                with self.assertRaises(SystemExit) as err:
+                    train.load_corpus(d)
+                said = str(err.exception)
+                self.assertTrue(said.startswith(os.path.join(d, "unasked.tsv") + ": "), said)
+                return said
+            for head, lacks in (("from frame\tto frame", "loop"), ("loop\tfrom\tto frame", "from frame"), ("loop\tfrom frame", "to frame"), ("", "loop, no from frame, no to frame")):
+                self.assertTrue(refused(good, head=head).endswith(f": its header names no {lacks}"), head)
+            for loop in ("loop_002", "loop_1", ""):
+                self.assertIn(f"line 3: {loop!r} is no loop of the corpus", refused(good, (loop, 5, 9, "")))
+            for a, b in ((9, 5), (5, 5), (-5, 9), ("5.0", 9), (5, "nine"), ("", 9), (5, "")):
+                self.assertIn(f"line 3: from frame '{a}' to frame '{b}', not two whole numbers", refused(good, ("loop_000", a, b, "")))
+            self.assertIn("to frame ''", refused(("loop_000", 5)))
+            unasked(d, ("why not", 9, 5, "loop_001"), head="why\tto frame\tfrom frame\tloop")  # its columns are told by their names
+            self.assertEqual([None if lab.blank is None else lab.blank.tolist() for _, lab in self.loaded(d)[0]], [None, [[5, 9]]])
+
+
 class Drawn:
     """a stream whose every draw lies at one share of its range"""
 

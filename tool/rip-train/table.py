@@ -124,8 +124,10 @@ GUITARS = "g" + "".join(mixes.SOUNDS.values())  # a list's letters for a guitar:
 # a mixes list's condition: its parts in mixes.py's order and the one part a mix is read against, its draw, how laid
 MIX = re.compile(rf"^((?=[{GUITARS}nobkv])[{GUITARS}]{{0,2}}n{{0,2}}o{{0,2}}b?k?v{{0,2}}(?::[{GUITARS}nobv])?)\|([^|]+)\|(time|free)$")
 # a company the fixed rows do not hold, a band's, is named from its letters, one that stands twice as two of a kind
-WORDS = {"g": ("a guitar", "two guitars"), "p": ("a guitar's pickup", "two pickups"), "d": ("a driven guitar", "two driven guitars"), "n": ("a piano", "two pianos"),
+WORDS = {"g": ("a guitar", "two guitars"), "p": ("a guitar's pickup", "two pickups"), "d": ("a driven guitar", "two driven guitars"),
+         "e": ("a guitar through effects", "two guitars through effects"), "n": ("a piano", "two pianos"),
          "o": ("another player", "two other players"), "b": ("a bass", ""), "k": ("a kit", ""), "v": ("a singer", "two singers")}
+PITCHED = {p for k, p in mixes.PARTS.items() if k not in "ok"}  # the players a stretch of a label's unasked names beside other and the kit
 FIXED = {whole for _, _, _, rows in BLOCKS for _, _, whole in rows}
 
 
@@ -236,6 +238,12 @@ def table(paths: list[str] | dict[str, str], base: str | None = None) -> str:
     return "\n".join(out) + "\n"
 
 
+def asked(lab: dict) -> list[dict]:
+    """a label's events but those of a part inside a stretch it asks nothing of that part in (its `unasked`), as truth counts it"""
+    part = lambda e: "kit" if e["drum"] >= 0 or not e.get("midi", 0) else e["instr"] if e.get("instr") in PITCHED else "other"
+    return [e for e in lab["events"] if not any(u["part"] == part(e) and u["from"] <= e["frame"] < u["to"] for u in lab.get("unasked", ()))]
+
+
 def recordings(listfile: str, log: str) -> dict[str, dict]:
     """each mix condition's counts: its log's, and what its label gives and its recording lasts, each count the log's
     F1 recomputed from to the third place, or the table refuses the log"""
@@ -251,8 +259,7 @@ def recordings(listfile: str, log: str) -> dict[str, dict]:
             r, lab = dict(rows[cond]), json.load(f)
         with wave.open(wav) as w:
             r["minutes"] = w.getnframes() / w.getframerate() / 60
-        ev = lab["events"]
-        r["given"] = sum(1 for e in ev if e["drum"] < 0 and e.get("midi", 0) > 0)
+        r["given"] = sum(1 for e in asked(lab) if e["drum"] < 0 and e.get("midi", 0) > 0)
         r["hits given"] = sum(v[1] for v in r["by drum"].values()) if "by drum" in r else 0
         r["lines"], r["beats"] = len(lab.get("downbeats", [])), len(lab.get("beats", [])) if lab.get("downbeats") else 0
         r["on line"], r["on beat"] = round(r.get("on line share", 0) * r["lines"]), round(r.get("on beat share", 0) * r["beats"])

@@ -298,10 +298,11 @@ python3 tool/rip-train/mixes.py lists <out> --name <list> --guitar <list> | --pi
 - **A guitar's sounds.** `--sound <name>=<list>` names a guitar take's other
   recordings, a list line by line with `--guitar`'s, each take's label holding
   its guitar take's frames, notes and beats or the list is refused: `pickup`,
-  its six strings summed (`tool/rip-lab`'s `labels/pickup.py`), and `driven`, a
-  take heard through `corpus <dir> from`'s `drive`. A list writes each draw again
+  its six strings summed (`tool/rip-lab`'s `labels/pickup.py`), `driven`, a
+  take heard through `corpus <dir> from`'s `drive`, and `effects`, one played
+  through a board of effects. A list writes each draw again
   with the guitar heard so, on the same cut at the same level, the sound's
-  letter (`p`, `d`) in its conditions in the guitar's place (`p`, `pk`); a
+  letter (`p`, `d`, `e`) in its conditions in the guitar's place (`p`, `pk`); a
   corpus hears a mix's guitar as its own recording or one of its sounds, drawn
   from a stream of its own. A part's label names its `sound` and keeps what its
   take's label says it was heard through (`drive`, `room`, `codec`).

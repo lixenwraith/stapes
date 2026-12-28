@@ -57,7 +57,7 @@ PROGRAMS = {"g": (0, 25), "n": (2, 0), "v": (1, 52), "o0": (3, 0), "o1": (8, 25)
 SPARE = (2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15)  # channels a note goes to where its key still sounds on its part's
 LINE_KEYS = (36, 38, 42)  # a kick's, a snare's and a hihat's key where a label names none
 # a guitar take's other recordings: the word its part's label says, and the letter a list's condition puts in the guitar's
-SOUNDS = {"pickup": "p", "driven": "d"}
+SOUNDS = {"pickup": "p", "driven": "d", "effects": "e"}
 DRAWN = ("drive", "room", "codec")  # what a take's label says its sound was heard through, carried into a mix's label
 
 

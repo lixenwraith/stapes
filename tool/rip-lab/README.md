@@ -399,9 +399,9 @@ tool/rip-lab/readings` runs them on readings their test makes.
   loudness) has no figure under it and is said `NOT PAIRED` at the end. Its
   columns are read by position (title 34, row 28, figure 22), so they stay as
   they are, and a band whose name is longer stands there by its condition's
-  letters (`nobk`, `under nob`): `g` a guitar, `p` its pickup, `d` it driven, `n` a
-  piano, `o` another player, `b` a bass, `k` a kit, `v` a singer, a letter that
-  stands twice two of a kind.
+  letters (`nobk`, `under nob`): `g` a guitar, `p` its pickup, `d` it driven, `e`
+  it through effects, `n` a piano, `o` another player, `b` a bass, `k` a kit, `v` a
+  singer, a letter that stands twice two of a kind.
 - **`stages.py <reading>...`**: for each row of notes, read on its part's own
   label, then for every other company the list holds, a band's or two of a kind,
   the notes lost by the stage that lost them, those lost at the strikes by their

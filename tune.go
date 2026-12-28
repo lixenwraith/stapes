@@ -1336,6 +1336,7 @@ type corpusLoop struct {
 	Beats     []int         `json:"beats,omitempty"`
 	Downbeats []int         `json:"downbeats,omitempty"`
 	Chords    []corpusChord `json:"chords,omitempty"`
+	Unasked   []openStretch `json:"unasked,omitempty"` // stretches of its frames in which truth asks nothing of a part (open); no corpus writes one
 }
 
 // corpusPiece is a piece of a loop's kit as its label holds it: the genes it
@@ -1354,9 +1355,16 @@ type leftHit struct {
 	Frame     int     `json:"frame"`
 	Key       int     `json:"key"`
 	Drum      int     `json:"drum"`
+	MIDI      int     `json:"midi,omitempty"` // a note's pitch, where a mix's label leaves a note out
 	Vel       float64 `json:"vel"`
 	Why       string  `json:"why"`
 	sec, rise float64
+}
+
+// event is h as the event its label leaves out: a note where it names its pitch,
+// else a strike
+func (h leftHit) event() corpusEvent {
+	return corpusEvent{Frame: h.Frame, End: h.Frame, Drum: h.Drum, MIDI: h.MIDI, Vel: h.Vel, Key: h.Key}
 }
 
 // corpusChord is the chord an arranged loop sounds from a frame on: its pitch
@@ -1461,8 +1469,11 @@ func (l corpusLoop) strikes() []audio.RipHit {
 	return out
 }
 
-func (l corpusLoop) hits() []audio.RipHit {
-	return slices.DeleteFunc(l.strikes(), func(h audio.RipHit) bool { return h.Drum < 0 })
+func (l corpusLoop) hits() []audio.RipHit { return lineHits(l.strikes()) }
+
+// lineHits is the strikes that are a drum's
+func lineHits(strikes []audio.RipHit) []audio.RipHit {
+	return slices.DeleteFunc(slices.Clone(strikes), func(h audio.RipHit) bool { return h.Drum < 0 })
 }
 
 // grid is a label's beats and bar lines in seconds
@@ -3624,6 +3635,7 @@ type truthTake struct {
 	pieces         bool            // its hits are read by a kit's five drums where its keys name a piece (byPiece)
 	judge          *audio.RipJudge // what rules its rip's strikes, nil for the installed scores
 	said           *labelSaid      // a label's key and chords, nil for a truth that is no label
+	open           *openTruth      // what a label asks nothing of, nil for nothing (corpusLoop.open)
 	sounding       []audio.RipNote // a label's notes at the pitch their cents sound at, nil where none moves (corpusLoop.sounding)
 	moved          int             // the notes it moves
 	// kinds are the sets a root holds for a kind of sound, and kind what its
@@ -3762,6 +3774,9 @@ func (l truthLine) take(sum [sha256.Size]byte, fe audio.RipFrontEnd, frames, wei
 		}
 		beats, downbeats := lab.grid()
 		notes := lab.notes()
+		if lab, t.open, err = lab.open(); err != nil {
+			return nil, fmt.Errorf("%s: %w", l.truth, err)
+		}
 		t.truth, t.hits, t.strikes, t.beats, t.lines, t.said = func(*audio.Rip) ([]audio.RipNote, error) { return notes, nil }, lab.hits(), lab.strikes(), beats, downbeats, lab.said()
 		t.sounding, t.moved = lab.sounding()
 		t.drums = true // a label holds every event of its loop, so no hit there is none played
@@ -3873,13 +3888,17 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	if err != nil {
 		return missed, fmt.Errorf("%s: %w", t.truthFile, err)
 	}
+	if t.open != nil {
+		given = t.open.asked
+	}
 	ag, counted := matchHeard(r, given, t.timed)
+	ag = t.open.notes(ag)
 	ag = ag.Until(float64(len(snd.x)) / audio.RipRate) // nothing heard ends past the recording
 	c := truthCount{notes: everyNote(ag), lines: len(t.lines), drummed: missed.drummed, drumless: missed.drumless, droppedBy: dropped,
 		unsaid: unsaid(ag, counted), byLoud: byLoudness(ag, counted)}
 	if t.sounding != nil {
 		as, _ := matchHeard(r, t.sounding, t.timed)
-		c.sounding, c.moved = everyNote(as), t.moved
+		c.sounding, c.moved = everyNote(t.open.notes(as)), t.moved
 	}
 	if t.kind != nil {
 		c.kinds = map[string]int{cmp.Or(*t.kind, "no kind"): 1}
@@ -3893,12 +3912,12 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	var hg *audio.HitsAgreement
 	tol := 30 / float64(r.BPM) / audio.StepsPerBeat
 	if t.drums {
-		hg = new(audio.MatchHits(heard(), t.hits, tol, t.timed))
+		hg = new(t.open.hits(audio.MatchHits(heard(), t.hits, tol, t.timed), t.open.left(t.pieces), tol))
 		for d, l := range hg.Drums {
 			c.drums, c.byDrum[d] = c.drums.plus(noteCount{l.Matched, l.B, l.A}), noteCount{l.Matched, l.B, l.A}
 		}
 		if t.pieces {
-			apart := audio.MatchHits(r.Hits(), eachCymbal(t.hits), tol, t.timed)
+			apart := t.open.hits(audio.MatchHits(r.Hits(), eachCymbal(t.hits), tol, t.timed), eachCymbal(t.open.left(true)), tol)
 			for d := range cymbalKeys {
 				l := apart.Drums[d]
 				c.byCymbal[d] = noteCount{l.Matched, l.B, l.A}
@@ -3906,7 +3925,7 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 		}
 	}
 	if t.drums || len(t.strikes) > 0 {
-		c.struck = countStruck(r, t.strikes, tol, t.timed, float64(len(snd.x))/audio.RipRate/60)
+		c.struck = countStruck(r, t.strikes, t.open, tol, t.timed, float64(len(snd.x))/audio.RipRate/60)
 	}
 	c.stages = audio.ReadStages(r, ag, hg, tol)
 	c.paths[r.Path]++
@@ -4130,18 +4149,26 @@ type struckCount struct {
 }
 
 // countStruck is r's strikes and its lines' hits against the strikes given, none
-// where r's front end hears no strike: what is heard alone where none is given
-func countStruck(r *audio.Rip, given []audio.RipHit, tol float64, timed bool, minutes float64) struckCount {
+// where r's front end hears no strike: what is heard alone where none is given,
+// and nothing of what open asks nothing of
+func countStruck(r *audio.Rip, given []audio.RipHit, open *openTruth, tol float64, timed bool, minutes float64) struckCount {
 	if r.Struck == nil {
 		return struckCount{}
 	}
-	count := func(heard, given []audio.RipHit) noteCount {
-		l := audio.MatchStruck(heard, given, tol, timed)
+	oneDrum := func(hits []audio.RipHit) []audio.RipHit { // by their time alone, as audio's MatchStruck matches them
+		hits = slices.Clone(hits)
+		for i := range hits {
+			hits[i].Drum = audio.InstrKick
+		}
+		return hits
+	}
+	count := func(heard, given, left []audio.RipHit) noteCount {
+		l := open.hits(audio.MatchHits(oneDrum(heard), oneDrum(given), tol, timed), oneDrum(left), tol).Drums[audio.InstrKick]
 		return noteCount{l.Matched, l.B, l.A}
 	}
 	at := func(hits []audio.RipHit) []audio.RipHit { return audio.Instants(hits, r.Params.OnsetGap) }
-	hits := r.Hits()
-	c := struckCount{by: count(at(r.Struck), at(given)), lines: count(at(hits), at(given)), own: count(r.Struck, given), linesOwn: count(hits, given), read: 1}
+	hits, left := r.Hits(), open.struck()
+	c := struckCount{by: count(at(r.Struck), at(given), at(left)), lines: count(at(hits), at(given), at(left)), own: count(r.Struck, given, left), linesOwn: count(hits, given, left), read: 1}
 	if len(given) > 0 {
 		c.minutes = minutes
 	} else {

@@ -35,13 +35,11 @@ func cmdAgree(s *Session, a []string) error {
 	return nil
 }
 
-// cmdTruth scores a rip's transcript against one given as text in the notes
-// verb's own form, as a MIDI file, whose drum channel scores the drums, or as a
-// corpus loop's label: the notes given it heard by pitch and onset, then line by
-// line, and the hits; a MIDI file's bars, a label's and a JAMS file's beats, a
-// truth of beats alone, score its bar lines, and a label's readings what it says
-// past them; a label's or a MIDI file's strikes score what the rip heard struck.
-// Timed, the truth's seconds are the recording's: no map is fitted.
+// cmdTruth scores a rip's transcript against notes given as text in the notes
+// verb's own form, a MIDI file, a corpus loop's label or a JAMS file's beats: its
+// notes by pitch and onset, then line by line, its hits, strikes and bars, and a
+// label's readings, each where the file gives it, and nothing where a label is left
+// open. Timed, the truth's seconds are the recording's: no map is fitted.
 func cmdTruth(s *Session, a []string) error {
 	rp, ok := s.rips[a[0]]
 	if !ok {
@@ -65,6 +63,7 @@ func cmdTruth(s *Session, a []string) error {
 	var hits, strikes []audio.RipHit
 	var score *audio.MIDIScore
 	var lab *corpusLoop
+	var open *openTruth // what a label asks nothing of
 	switch {
 	case isMIDI(a[1]):
 		if score, err = audio.ReadMIDI(bytes.NewReader(data)); err == nil {
@@ -73,6 +72,7 @@ func cmdTruth(s *Session, a []string) error {
 	case label:
 		lab = new(corpusLoop)
 		if err = json.Unmarshal(data, lab); err == nil {
+			*lab, open, err = lab.open()
 			truth, hits, strikes = lab.notes(), lab.hits(), lab.strikes()
 		}
 	case strings.EqualFold(filepath.Ext(a[1]), ".jams"):
@@ -88,12 +88,16 @@ func cmdTruth(s *Session, a []string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", a[1], err)
 	}
+	if open != nil {
+		fmt.Fprintf(s.out, "the label asks nothing at %d note(s) and %d strike(s) it leaves out, nor in %d stretch(es): what %s has there and nothing given answers is counted nowhere\n",
+			len(open.out), len(open.strikes), len(open.pitched)+len(open.kitPlaying), a[0])
+	}
 	// a score's bars are placed on the recording as its notes matched, or with
 	// none as its hits did
 	var at func(float64) float64
 	var ag audio.Agreement
 	if len(truth) > 0 {
-		ag = audio.MatchNotes(rp.rip.Notes, truth, timed)
+		ag = open.notes(audio.MatchNotes(rp.rip.Notes, truth, timed))
 		if rp.x != nil { // nothing heard ends past the recording
 			ag = ag.Until(float64(len(rp.x)) / float64(rp.rate))
 		}
@@ -117,13 +121,13 @@ func cmdTruth(s *Session, a []string) error {
 	}
 	var hg *audio.HitsAgreement
 	if len(hits) > 0 {
-		hg = new(reportHits(s.out, a[0], rp.rip, hits, timed))
+		hg = new(reportHits(s.out, a[0], rp.rip, hits, open, timed))
 		if at == nil {
 			at = func(sec float64) float64 { return hg.Stretch*sec + hg.Offset }
 		}
 	}
 	if lab != nil || len(strikes) > 0 {
-		reportStruck(s.out, a[0], rp, strikes, timed)
+		reportStruck(s.out, a[0], rp, strikes, open, timed)
 	}
 	if score != nil {
 		beats, downbeats := score.Beats(at)
@@ -448,6 +452,155 @@ func matchHeard(r *audio.Rip, given []audio.RipNote, timed bool) (audio.Agreemen
 	return audio.MatchNotes(r.Notes, heard, timed), heard
 }
 
+// openStretch is a stretch of a label's frames, from one up to and without
+// another, in which it asks nothing of a part (openParts), and why
+type openStretch struct {
+	From *int   `json:"from"`
+	To   *int   `json:"to"`
+	Part string `json:"part"`
+	Why  string `json:"why"`
+}
+
+// openParts are the parts a stretch may hold for: a note's by who plays it, its
+// instr, other whoever is none of the four named, and the kit's what is struck
+var openParts = []string{"guitar", "bass", "piano", "voice", "other", "kit"}
+
+// partOf is an event's part, of openParts
+func partOf(e corpusEvent) string {
+	switch {
+	case e.Drum >= 0 || e.MIDI == 0:
+		return "kit"
+	case slices.Contains(openParts[:4], e.Instr):
+		return e.Instr
+	}
+	return "other"
+}
+
+// openTruth is what a label asks nothing of, on its own clock: the notes and the
+// strikes it leaves out or that lie in its stretches of their part, and the
+// stretches of a pitched part and of the kit. A rip's note or hit that pairs with
+// nothing given is neither found nor false at one of those or in one of these;
+// asked is the notes the label still gives. A nil one takes nothing out.
+type openTruth struct {
+	asked, out          []audio.RipNote
+	strikes             []audio.RipHit
+	pitched, kitPlaying [][2]float64
+}
+
+// open parts a label into what it asks and what it asks nothing of, nil where it
+// leaves nothing open: a stretch that names no part of openParts, or whose
+// frames are not two whole numbers with the first under the second, is refused
+func (l corpusLoop) open() (corpusLoop, *openTruth, error) {
+	if len(l.Left)+len(l.Unasked) == 0 {
+		return l, nil, nil
+	}
+	o, given, left := &openTruth{}, l, corpusLoop{}
+	for i, u := range l.Unasked {
+		switch {
+		case !slices.Contains(openParts, u.Part):
+			return l, nil, fmt.Errorf("unasked row %d: %q is no part, want one of %s", i+1, u.Part, strings.Join(openParts, ", "))
+		case u.From == nil || u.To == nil || *u.From < 0 || *u.From >= *u.To:
+			return l, nil, fmt.Errorf("unasked row %d: want from and to, two whole frames, the first under the second", i+1)
+		}
+		in := &o.pitched
+		if u.Part == "kit" {
+			in = &o.kitPlaying
+		}
+		*in = append(*in, [2]float64{float64(*u.From) * audio.RipFrameSec, float64(*u.To) * audio.RipFrameSec})
+	}
+	given.Events = nil
+	for _, e := range l.Events {
+		if slices.ContainsFunc(l.Unasked, func(u openStretch) bool { return u.Part == partOf(e) && *u.From <= e.Frame && e.Frame < *u.To }) {
+			left.Events = append(left.Events, e)
+		} else {
+			given.Events = append(given.Events, e)
+		}
+	}
+	for _, h := range l.Left {
+		left.Events = append(left.Events, h.event())
+	}
+	o.asked, o.out, o.strikes = given.notes(), left.notes(), left.strikes()
+	return given, o, nil
+}
+
+// inStretch is whether second sec lies in one of the stretches, each placed by at,
+// to half a frame, as a rip's times sit on the frame grid
+func inStretch(stretches [][2]float64, at func(float64) float64, sec float64) bool {
+	return slices.ContainsFunc(stretches, func(s [2]float64) bool {
+		return at(s[0])-audio.RipFrameSec/2 <= sec && sec < at(s[1])-audio.RipFrameSec/2
+	})
+}
+
+// notes is ag without the notes heard that pair with nothing given where o asks
+// nothing: one that begins in a stretch of a pitched part, and one at a note left
+// out, by the matcher's own pitch and window. What ag matched stands.
+func (o *openTruth) notes(ag audio.Agreement) audio.Agreement {
+	if o == nil {
+		return ag
+	}
+	var free, rest, left []audio.RipNote
+	for _, n := range ag.All.OnlyA {
+		if inStretch(o.pitched, ag.At, n.Start) {
+			free = append(free, n)
+		} else {
+			rest = append(rest, n)
+		}
+	}
+	for _, n := range o.out {
+		left = append(left, audio.RipNote{Start: ag.At(n.Start), MIDI: n.MIDI + ag.Shift})
+	}
+	for _, p := range audio.MatchNotes(rest, left, true).All.Pairs {
+		free = append(free, p[0])
+	}
+	without := func(l audio.LineAgreement) audio.LineAgreement {
+		only := slices.DeleteFunc(slices.Clone(l.OnlyA), func(n audio.RipNote) bool { return slices.Contains(free, n) })
+		l.A, l.OnlyA = l.A-len(l.OnlyA)+len(only), only
+		return l
+	}
+	ag.All, ag.Register = without(ag.All), without(ag.Register)
+	for i, l := range ag.Lines {
+		ag.Lines[i] = without(l)
+	}
+	return ag
+}
+
+// hits is hg without the hits heard that pair with nothing given where o asks
+// nothing: one in a stretch of the kit, and one within tol of a hit of its drum
+// among those left out. What hg matched stands.
+func (o *openTruth) hits(hg audio.HitsAgreement, left []audio.RipHit, tol float64) audio.HitsAgreement {
+	if o == nil {
+		return hg
+	}
+	at := func(sec float64) float64 { return hg.Stretch*sec + hg.Offset }
+	left = slices.Clone(left)
+	for i := range left {
+		left[i].Start = at(left[i].Start)
+	}
+	for d, l := range hg.Drums {
+		only := slices.DeleteFunc(slices.Clone(l.OnlyA), func(h audio.RipHit) bool { return inStretch(o.kitPlaying, at, h.Start) })
+		only = audio.MatchHits(only, left, tol, true).Drums[d].OnlyA
+		hg.Drums[d].A, hg.Drums[d].OnlyA = l.A-len(l.OnlyA)+len(only), only
+	}
+	return hg
+}
+
+// struck is the strikes left out
+func (o *openTruth) struck() []audio.RipHit {
+	if o == nil {
+		return nil
+	}
+	return o.strikes
+}
+
+// left is the hits left out, by a kit's five drums where pieces, else on its
+// three lines
+func (o *openTruth) left(pieces bool) []audio.RipHit {
+	if pieces {
+		return byPiece(o.struck())
+	}
+	return lineHits(o.struck())
+}
+
 // transcript reads notes given as text against a rip: at its tempo, and a rhythm
 // tapped out without a start from where its melody register first sounds
 func transcript(text string, r *audio.Rip) ([]audio.RipNote, error) {
@@ -478,8 +631,9 @@ func reportBars(w io.Writer, name string, r *audio.Rip, beats, downbeats []float
 // reportHits prints each drum's count of a rip's hits against the hits given,
 // matched within half a step, and the hits only one side has; timed, the hits
 // given are on the recording's own clock and no map is fitted
-func reportHits(w io.Writer, name string, r *audio.Rip, given []audio.RipHit, timed bool) audio.HitsAgreement {
-	hg := audio.MatchHits(r.Hits(), given, 30/float64(r.BPM)/audio.StepsPerBeat, timed)
+func reportHits(w io.Writer, name string, r *audio.Rip, given []audio.RipHit, open *openTruth, timed bool) audio.HitsAgreement {
+	tol := 30 / float64(r.BPM) / audio.StepsPerBeat
+	hg := open.hits(audio.MatchHits(r.Hits(), given, tol, timed), open.left(false), tol)
 	if timed {
 		fmt.Fprintf(w, "%s against %d hit(s) given on the recording's own clock: no map fitted\n", name, len(given))
 	} else {
@@ -511,12 +665,12 @@ func reportHits(w io.Writer, name string, r *audio.Rip, given []audio.RipHit, ti
 // reportStruck prints how a rip's strikes answer those given by their time alone,
 // its lines' hits counted beside them, or how many it heard where none is given;
 // nothing for a rip that heard none
-func reportStruck(w io.Writer, name string, rp *ripped, given []audio.RipHit, timed bool) {
+func reportStruck(w io.Writer, name string, rp *ripped, given []audio.RipHit, open *openTruth, timed bool) {
 	r, minutes := rp.rip, 0.0
 	if rp.rate > 0 {
 		minutes = float64(len(rp.x)) / float64(rp.rate) / 60
 	}
-	c := countStruck(r, given, 30/float64(r.BPM)/audio.StepsPerBeat, timed, minutes)
+	c := countStruck(r, given, open, 30/float64(r.BPM)/audio.StepsPerBeat, timed, minutes)
 	switch {
 	case c.read == 0:
 	case len(given) > 0:

@@ -34,22 +34,29 @@ by stretches, and failed note by note.
 | Set | Its labels are good for | Leave out, or mend first | Do not use for |
 |---|---|---|---|
 | VocalSet | which notes are sung, from the exercise sheets | `male9`'s long tones, an octave under the sheet | the time of a note without an alignment of your own: the set has none |
-| GuitarSet | starts, ends and keys, close to exact | nothing whole; 2 to 3 notes in a hundred are missing | proof that an unlabeled note is not played |
-| NSynth | single notes, by name | of the training split's 289,205 recordings the 15,965 an octave or two off, or with the octave below beside them; 1,061 half a semitone or more off, and 3,015 that may be; 1,305 silent within 0.15 s; some 7,800 more with nothing at their key, silence first, or another key sounding with theirs; `bass_synthetic_102`, `_012` and `_125` | instruments held out, unless their doubles under other names are held out too |
-| E-GMD | hits, once a take's lag is off | eleven pads that are not the drum their key names, all the toms of `Custom3` among them; seven silent recordings; the first hit where it falls before the recording; strokes too soft to hear, 4 in 100, one in five of the closed hat's on the bow | a split by kit: every test kit plays in training |
+| GuitarSet | starts, ends and keys, close to exact | the fourteen takes with the most muted chords, named below; short muted strokes and some ends elsewhere; 2 to 3 notes in a hundred are missing | proof that an unlabeled note is not played |
+| NSynth | single notes, by name | of the training split's 289,205 recordings the 15,965 an octave or two off, or with the octave below beside them; 1,061 half a semitone or more off, and 3,015 that may be; 1,305 silent within 0.15 s; some 7,800 more with nothing at their key, silence first, or another key sounding with theirs; `bass_synthetic_102`, `_012` and `_125`; what lies over a real bass's or guitar's last fret; **a note's start and end from its sound, not from the file: 13 in 100 begin 17 ms and more into it, and a third die before the key is let go** | instruments held out, unless their doubles under other names are held out too |
+| E-GMD | hits, once a take's lag is off | eleven pads that are not the drum their key names, all the toms of `Custom3` among them; seven silent recordings; the first hit where it falls before the recording; strokes too soft to hear, 4 in 100, one in five of the closed hat's on the bow; quick hits the sound does not show, 13 in 100 of the snare's and 11 of the kick's | a split by kit: every test kit plays in training |
 | **MusicNet** | which keys sound in the solo piano | `2204`, `2382`, and the stretches named | **the time of any note by the set's own labels, in training or in measuring; its string quartets by them at all.** MusicNetEM's labels, below, hold for them |
-| MusicNetEM | starts and keys, to about 58 ms, of MusicNet's 15 Musopen string quartets, bowed and plucked, of a cello with piano and of a violin with piano (`2330`, `2501`, `2502`, `2570` to `2573`), of a clarinet with a cello and a piano (`2318` to `2320`) and of clarinets, horns and bassoons in pairs (`2415`, `2417`; a horn's starts only 56 % within 58 ms); starts, keys and ends of a violin alone | `1933` from 90 to 100 and from 250 to 260 s; a key written for two players at one start, and one still written as it is struck again; in training, what it holds of MusicNet's ten test recordings | the end of a note among several players; which of two violins plays; loudness; a strike to a frame |
-| Guitar-TECHS | starts and keys once mended; ends in 83 % | touches, lifts, brushed and muted strings written as notes; slides fret by fret; three takes moved; 142 late starts, most in player 2's chords | bends; velocities between takes |
-| GOAT | keys; starts to about 50 ms | notes the aligned file lays on their neighbor; twins, muted strokes, ends that come early, items 20, 27, 40, 54, 72, 95, 119 and 122; twelve stretches in items 32, 36, 55, 56, 79, 157, 167 and 170; the low strings of long chords | velocities; bends; strike times to a frame |
+| MusicNetEM | starts and keys, to about 58 ms, of MusicNet's 15 Musopen string quartets, bowed and plucked, of a cello with piano and of a violin with piano (`2330`, `2501`, `2502`, `2570` to `2573`), of a clarinet with a cello and a piano (`2318` to `2320`) and of clarinets, horns and bassoons in pairs (`2415`, `2417`; a horn's starts only 56 % within 58 ms); starts, keys and ends of a violin alone, and, its broken chords mended, of a cello alone (`2217` to `2222`, `2293` to `2298`) | `1933` from 90 to 100 and from 250 to 260 s; a key written for two players at one start, and one still written as it is struck again; the double notes of `2186`; short notes beside a longer one that nothing bears out; in training, what it holds of MusicNet's ten test recordings | the end of a note among several players; which of two violins plays; loudness; a strike to a frame |
+| Guitar-TECHS | starts and keys once mended; ends in 83 % | touches, lifts, brushed and muted strings written as notes; slides fret by fret; three takes moved; 142 late starts, most in player 2's chords; notes missing from its chords, and the stub of a strike; player 2's pinched harmonics | bends; velocities between takes |
+| GOAT | the unaligned MIDI and the text tablature, which agree: keys, strings, and starts once the take's click is laid on the sound | items 62 and 110; item 96 from 68 s on; muted strokes; the chords the player strikes otherwise than written | the finely aligned MIDI, whose notes lie on whatever strike a search found; velocities |
 | MAESTRO | starts, keys, velocities and pedal, exact | nothing | the end of a note's sound, without its pedal |
 | ChoraleBricks | starts, ends and keys | three notes of one trombone; `VulpiusChris-03_bar` whole | nothing known |
-| KRAISLER | starts and keys of the violin and the piano | cut 12 whole; the run at 53 s of cut 08; the chords of three and four named below | the upper note of an octave, which cannot be told; the piano of cut 02 without its shift |
+| KRAISLER | starts and keys of the violin and the piano | cut 12 whole; the run at 53 s of cut 08; the chords of three and four named below; the ends that stand while the bow still holds | the upper note of an octave, which cannot be told; the piano of cut 02 without its shift |
 | Expressive Solo Violin | starts, ends and keys of the eight exaggerated takes, 12 ms taken off; the eight normal ones once their keys are laid in | `06_normal`; ten short stretches of the normal takes; 68 places more, 73 s, where a note is missing, two stand under one label, or a stroke falls inside one | the nine flat takes and excerpt 08, which have no notes; loudness |
 | Annotated Hardanger Fiddle | starts, ends and keys of the 60 takes of `P`, the eight usual takes of `S1` and `S2`, and `Baggen_dry` | `Baggen.wav`; the students' remastered copies, which are their takes again | the students' takes in the four moods, which have no notes; a key where the music plays between two; loudness |
 | Virtuoso Strings | the starts of 110 takes, a player at a time, close to exact | keys and ends: its tables hold starts alone; the trio, which plays chords under one start; the cello of `Q-JH-VN1-SP-1` | counting its takes as so much music: three excerpts of a minute or two and one movement, over and over |
 | CCOM-HuQin | the times of notes in its 57 excerpts; starts and keys to 58 ms in the 28 lively ones | the 29 slow excerpts, whose notes slide; in the others the notes that do | one key a note where the music slides |
 | Children's Song Dataset | keys, but for 7 in 1,000; starts where the voice comes in, 84 to 90 of 100 within 58 ms; ends, which hold the last consonant | 146 stretches, 38 s, where the key is neither clear nor held, or two keys stand under one label | more than one singer: it has one |
 | **RWC** | **47 of its 328 tracks as they are mended: 41 right in every line, nearly all piano alone, and `C012`, `C041`, `J007`, `J008`, `J010` and `J014`, their starts moved note by note; no part as shipped** | the whole section below; `C041` from 122.5 to 125.4 s, `J007` from 110 to 170 s | any other track, until its lines are read note by note |
+| JazzSAMBA: its first part | the drums and the piano as played, by their MIDI, once the drums' keys are named by their sound and the piano is moved by its lag; bars, by the click's grid | the piano's pedal; one drum stroke in ten | the machine's notes of the bass, the trumpet and the saxophones as a label; the mixture as shipped as a band in time, in 28 of its 50 songs |
+| MDB Drums | which drum is struck, in 21 kinds, and when, to a hundredth of a second | `80sRock`: clipped, and its strokes look laid over by one sound | how hard a stroke is, which it does not say; its whole mixes as labeled music, whose other players have no notes |
+| Six recorded drum kits: DRSKit, MuldjordKit, Naked Drums, Big Rusty Drums, Swirly Drums, Virtuosity Drums | one stroke at a time: which drum or cymbal, by which way of striking, and which of two is the harder | 238 strokes with a fault; the ways a folder's name hides, both below | how loud one piece is beside another, or one kit beside another; how hard a stroke of Naked Drums is, by its loudness |
+| Nine sets of recorded basses: Karoryfer Samples' eight and D. Smolken's Double Bass | the key of a single note, by its file's name, an octave over the sound in six of them | 537 files of 4,483; all of Black And Blue's `btb`; releases, noises, ghost notes and looped bowings | when a note ends, which no set says |
+| Irish Tin Whistle | it ships no notes; by a reading of our own keys, starts and ends of 283 notes, one player on two whistles | its cuts and taps, 20 to 50 ms, too short to place; every take lies off A440, by -4 to +36 cents: bring it there first | loudness; ornaments as notes; a person whistling, which it does not sound like |
+| VCSL | the pitch class in a file's name | 21 files that hold the end of a note alone | the octave in a name: each of the 206 sounds an octave over it; loudness, of which it has one |
+| The instrument sounds of RWC | how many notes a file holds, its instrument, its loudness and its way of playing | 20 of the pan flute's notes, and the 14 files of trills, flutters and slides, which were not read; every note lies up to 50 cents off its key, a pan flute's beginning up to 60 cents under where it settles: bring what is played there first | its table's range as a key, for the soprano and the tenor recorder; a tuning |
 | vocadito | nothing is on record | | a figure that rests on it alone |
 
 ## VocalSet v1.2
@@ -198,6 +205,15 @@ Worth knowing:
   on a string and written nowhere, heard in the string's own pickup and in the microphone (`03_BN3-154-E_solo` at 3.67
   s, key 68), and 85 more that die within 0.15 s. The reading passes a quarter of the notes planted as missing, so
   some 2 to 3 in a hundred are likely missing in all.
+- **Muted chords are in no annotation** (27 December 2026): a strum with the strings damped, a beat of the music with
+  little or no pitch in it. By the strings' own pickups, a strike on one string and more where the annotation has
+  none, 2,812 of them in 264 of the 276 takes read. Most stand in the comping takes in funk: from 20 to 180 a minute
+  in the fourteen that hold the most (`01_Funk1-114-Ab_comp` 180, `01_Funk2-119-G_comp` 160). A model that writes a
+  note there is counted wrong, and one trained on it learns that a strum may be silence.
+- **Three small faults more, found by ear and then asked of every take** (26 December 2026, 276 takes, by the string's
+  own pickup and by the microphone, which have to agree): 661 short strokes that sound at a pitch, a string struck and
+  damped at once, stand nowhere; 611 notes end while their string rings on at its key, a tenth of a second and more;
+  67 are a string the strum only brushed. For 734 more the microphone cannot tell.
 - **Few ends come early, and few starts are loose** (22 December 2026): 247 of 39,021 notes (0.6 %) end over 70 ms
   before their string stops where a rest follows, a median 0.29 s; 3.8 % of the starts lie over 35 ms from the
   string's own strike, 0.7 % over 93.
@@ -265,6 +281,41 @@ Found wrong:
       - `organ_electronic_107`: right to 66, 12 under from 76 (138 of 305).
   - A label taken from these names asks a key an octave or two over what sounds. A user of the set would want to refuse
     those files, or name them by their sound.
+- **The octave over the key can stand 9 to 25 dB over the key itself, and the note is still heard at its key** (26
+  December 2026; it takes the place of an entry of that morning, which had called 900 low recordings an octave off).
+  Of 3,963 recordings that a balance of odd and even partials, and the wave's period, put an octave off their name, a
+  second witness (are the key's own partials there at all?) and an ear on 48 of them leave 131 wrong and 285 unsure;
+  3,528 are right.
+- **Many files begin with silence, or with a finger's noise, and a label at the file's first sample is early** (27
+  December 2026, every file of the three splits). Of the training recordings 13 of 100 begin to sound, or are plucked,
+  17 ms and more after their file does, 6 by 29 and more. **In 20 and more of the electric basses the pluck comes 40
+  ms into the file at every key,** behind a noise 17 to 25 dB under it; in some electric guitars 20 to 40 ms; winds
+  and brass creep up over as long. Whoever plays a file from its first sample and labels the note there writes it
+  early.
+- **Most of its synth basses are nearer a piano than a bass** (27 December 2026). Of the 128 that play up to G4, 60
+  hardly fall in their first second and 16 are gone sooner than any string, where real plucked basses fall by 5 to 24
+  dB. By their sound 98 are better called a synth; 30 both die like a string and lie nearer a bass.
+- **A recording often dies long before its key is let go** (26 December 2026): 79,115 of 256,086 are 40 dB under their
+  loudest before three seconds are over, 1,588 are 30 dB down within a tenth of a second. A label that lasts as long
+  as the key asks for a note where nothing sounds.
+- **One label, several strokes** (the same day). In thirteen synthetic or electronic instruments the one note a file
+  holds is a row of strokes, gates or echoes, or its pitch and color jump while the key is held: `bass_synthetic_007`,
+  `_040`, `_065`, `_066`, `_104`, `_124` and `_150`, `guitar_electronic_042`, `keyboard_electronic_087`,
+  `mallet_synthetic_000` and `_001`, `synth_lead_synthetic_001` and `_003`. In six more some keys or layers do it:
+  high keys of `vocal_synthetic_007`, `_010` and `_012` burst into noise, the hardest strokes of
+  `guitar_electronic_004` dive off their pitch, `synth_lead_synthetic_005` leaves noise from key 89 up,
+  `bass_synthetic_111` breaks off and comes back. An even tremolo is not counted. `brass_acoustic_025` is a fall,
+  sliding off its pitch at once.
+- **An instrument is sampled over keys it does not have** (the same day). Synthetic basses run to key 108, guitars
+  from 21 to 108. Over a bass's last fret (67) or a guitar's (88) what sounds is a pure tone, a blip or a screech, the
+  same under many names: 23,596 recordings. To the ear the high ones are synths, whatever the set calls them, and a
+  guitar under E1 a bass; a quarter of them are noisy, change while they sound or are a tick.
+- **Names that are not the sound's,** by ear (26 and 27 December 2026): `guitar_acoustic_007` is a piano synth at
+  every key and `_034` a piano synth; `guitar_synthetic_007`, `guitar_electronic_002` (its A5, `-081-025`, a machine's
+  beep), `bass_synthetic_027` and `_146` and `mallet_acoustic_051` a synth; `guitar_acoustic_019` a banjo or a plucked
+  instrument of Asia. Forty more of its guitars were heard, two notes each: 33 pass, `guitar_acoustic_004` and `_032`
+  and `guitar_electronic_036` and `_043` are synths, three cannot be told (`guitar_acoustic_027`,
+  `guitar_electronic_019` and `_034`). 29 are not heard.
 - **Instruments that sound an octave or two over the pitch their files name** (16 December 2026; the training split).
   - **The measure:** the power at the multiples of the named pitch that such a sound does not have (1, 3 and 5 for an
     octave; 1, 2, 3, 5, 6 and 7 for two) against that at those it has (2, 4 and 6; 4 and 8), in half a second from 0.1
@@ -299,10 +350,10 @@ Worth knowing:
   read, 23 December 2026). The lab's own takes had labeled 1.1 % of the synths' notes and one in a thousand of the
   winds', strings' and basses' to the end they were written to, up to 11 s; they end at three seconds since that day.
   In the generated loops 33 notes that play a recording are written 0.1 to 0.5 s past it.
-- **A sound may die before its key is let go** (23 December 2026, every recording the lab's made takes play, 32,364): in
-  1 to 2 of a hundred of their notes the recording has fallen 40 dB under its loudest 0.3 to 0.8 s before the note's
-  written end; most in `synth_lead_synthetic_007`, which sounds 0.8 s, and `_011`, 1.4 to 2 s. The label says when the
-  key is let go, as a piano's does.
+- **A sound may die before its key is let go** (a first count, 23 December 2026; the whole of it is under "Found
+  wrong"; every recording the lab's made takes play, 32,364): in 1 to 2 of a hundred of their notes the recording has
+  fallen 40 dB under its loudest 0.3 to 0.8 s before the note's written end; most in `synth_lead_synthetic_007`, which
+  sounds 0.8 s, and `_011`, 1.4 to 2 s. The label says when the key is let go, as a piano's does.
 - A note's velocity is in its timbre and not in its level: over 400 pairs of an instrument and a pitch with three
   velocity layers or more, the loudest 50 ms of the hardest layer sat a median 0.1 dB from the softest's.
 - **Two synthetic basses start on another pitch than their name's** (16 December 2026), which is the patch's sound and
@@ -323,6 +374,18 @@ Worth knowing:
   54 synthetic instruments that are no bass: 15 it calls a vocal, 13 a guitar, 12 a keyboard, 7 a flute, 5 a mallet and 2 a
   reed. A model taught by those names is taught that a synthesizer is a singer or a piano: of the notes a singer plays in
   the generated loops and single notes one in five is such a sound's (1,962 of 10,513).
+- **The set's `string` family holds bowed and plucked sounds, and plucked double basses among them** (26 December 2026,
+  by how a note falls in the half second after its loudest: 15 dB or more plucked, 3 to 6 held): of the training split's
+  85 string sounds 28 are plucked, seven of them down to a double bass's keys. `string_acoustic_028`, `_062` and `_068`
+  play nothing else (keys 24 to 65 and 67), and so does `string_acoustic_014` of the held-out splits; `_000`, `_002`,
+  `_027` and `_038` run on to key 96 and over. A model that is taught a recorded double bass as a bass calls these four
+  one too. To our ear it is right: here they are named a bass.
+- **The lowest keys of two of those double basses sound an octave up** (26 December 2026): `string_acoustic_062` at keys
+  24 to 28 in every layer, and `string_acoustic_068` at keys 24 to 30 in its strongest two or three, 41 recordings: the
+  odd multiples of the named pitch lie 12 to 26 dB under the even ones, and the wave repeats after half the named period
+  about as well as after the whole of it. A measure of the period alone reads them right, since a tone an octave up
+  repeats at the named period too. Of fifteen more, of these two and of `string_acoustic_028` at keys 25 to 33, neither
+  measure tells which octave sounds.
 - **More recordings sound an octave or two off their names** (22 December 2026): of 92,933 training recordings read
   one by one by two measures that share nothing (the power at the odd multiples of half the named pitch, or at the odd
   multiples alone; and the recording's own period), 5,127 of 184 instruments are off by both: 1,579 an octave or two
@@ -372,6 +435,13 @@ Worth knowing:
   `keyboard_electronic_002`, `_003` and `_098`, `vocal_acoustic_000`, `organ_electronic_113`, `mallet_acoustic_056`,
   `guitar_electronic_028`.
 - **Some low notes of `bass_electronic_013` sound 8 dB or more over the rest,** a loud buzz to the ear (21 December 2026).
+- **The two held-out splits, one recording at a time** (25 December 2026, by the two measures of the octave and the
+  two of the tuning the training split was read with): of the test split's 4,096 recordings 177 sound an octave or two
+  under their names or hold the octave below with it, and 51 an octave or two over, by both octave measures, 15 more
+  by one; 16 sound half a semitone or more off their key by both tuning measures and 29 by one; 10 hold no sound from
+  0.15 to 0.55 s. 45 of them are `keyboard_synthetic_000`'s, of its 108. In the validation split the same reading
+  finds 129 recordings beside those named above, 71 of them `vocal_synthetic_003`'s, which sounds 61 to 72 cents over
+  its key in about one recording of four, in either split.
 
 ## E-GMD v1.0.0
 
@@ -395,6 +465,14 @@ Worth knowing:
     `drummer1/session2/74_punk_144_fill_4-4_8` after.
   - In 188 the two halves' offsets lie over 10 ms apart. In 13 no offset stands clear of another, and in 108 too few hits
     draw a rise to tell.
+- **Soft snares and rides at which nothing new is heard, some 19,000 of 1.25 million strokes** (27 December 2026, by
+  ear on seventeen strokes). Of nine by lot, 30 to 42 dB under their take's loud strokes, every hi-hat is heard, and
+  of three snares and three rides all but one snare are no new hit. How soft a stroke is does not tell them apart; how
+  far the sound rises at it, in the band where it rises most, did: the hats by 12 dB and more, the unheard by 7 to 11.
+  Counted are the strokes 30 dB and more under at which the sound rises by under 12 dB for a snare, a ride or a crash,
+  and by under 6 for a hat, a kick or a tom. Of eight more rides, 32 to 39 dB under and rising by 8 to 12, four are no
+  new hit, three are and one cannot be told, five of the eight heard at full speed alone; neither figure parts those.
+  Rides 17 to 30 dB under were called ringing in one take and are not read yet.
 - **A soft kick or snare may not be heard where a hi-hat as soft is.** In `drummer5/session2/11_soul_96_beat_4-4_37`, the
   kicks and snares at 0.21, 2.4, 10.1, 10.78, 12.37 and 17.04 s (struck at 11 to 21 of 127, one snare at 30) are heard as
   nothing, and 25 hi-hats struck at 18 to 37 are all heard. By ear on that recording alone, 4 December 2026.
@@ -429,9 +507,37 @@ Worth knowing:
   `Unplugged` and `Warmer Funk` and the middle one's (47) of `Unplugged` by two readings, the high one's (50) of
   `Custom3` and the low one's of `Compact Lite (w/ Tambourine HH)` by one. By ear none of the five is a tom: the low
   rim of `Compact Lite` is a hi-hat, those of `Unplugged` and `Warmer Funk` two sticks or a snare's edge.
+- **In 18 of the 43 kits a playing's MIDI file holds other keys than in the other 25** (25 December 2026), whose files
+  are alike hit by hit: the module wrote what a pad plays in that kit, not which pad was struck. All the hi-hat's pads
+  are a tambourine (54) in `Compact Lite (w/ Tambourine HH)` and `Dark Hybrid`, the open ones in `Deep Daft`. The middle
+  tom's rim (47) is a cowbell (56) in four kits, a clap (39) in four, a closed hat (42) in two, a snare (38) in one. The
+  cross-stick (37) is the snare's rim (40) in seven. In `Big Room (Layered)` the snare's rim is its head, the high tom's
+  rim a clap and the low tom's a kick. Read over all 1,059 playings; which pad a drummer struck is told by the 25.
 - **The toms of the kit `Custom3` are no drums** (23 December 2026). Heads and rims alike are a synthesizer's or a
   pad's electric sound, a laser's, by ear on the high tom (keys 48 and 50); the three heads are one steady tone at
   three pitches (48, 45 and 43 at 267, 200 and 133 Hz). Its rims 47 and 58 were not heard by themselves.
+- **Quick hits of one drum that the sound does not show** (25 December 2026, by ear first: a listener called 43 of 45 such
+  hits extra on drummers' playings from the set, and the other two are the loud first strokes of two rolls). A stick left to
+  bounce, a drag, a roll or a pad that fires twice writes two to six hits of one drum 20 to 80 ms apart, and at the soft ones
+  among them the sound does not rise: they lie in the ring of what sounds already.
+  - **How it was read:** at each hit that lies under 80 ms from another of its drum, the most of 12 ms windows from 2 ms
+    before the blow to 25 after it over the mean of those just before it, nine bands weighed as the ear does at 80 phon. The
+    hits called extra rise by 6 dB at most, the loud strokes their runs end in by 13 to 33. Where in the sound a recording's
+    blows begin was found for each from its lone hits, since the MIDI lies some milliseconds off it.
+  - **More of the kind,** on a second listening: a foot's hat 23 to 47 ms before a stick's is one hat to the ear, and a soft
+    hit that trails a loud one is not heard where none of its drum's own bands rises by 4 dB. Of a group of quick hits one
+    is heard where the blow as a whole rises in the drum's bands: its strongest.
+  - **What it says:** of 1,723,152 hits of 5,102 recordings 238,677 are quick, and 169,224 hits (9.8 %) are not shown by the
+    sound: 14 % of the snare's, 10 % of the kick's (a kick's second hit comes some 56 ms after the first, struck at 12 of 127
+    in the middle: a beater's bounce), 9 % of the hi-hat's, 6 % of the ride's, 2 to 6 % of every other drum's.
+  - **Strokes under all else:** some 41,000 more stand 10 dB and more under what else sounds at their moment in every one of
+    nine bands, by their pad's own level: a foot's hat under a snare or a kick most.
+- **A flam is written as two strokes** (26 December 2026, by ear first: ten snares of
+  `drummer1/session2/9_jazz-march_120_beat_4-4` that nobody hears as played, each the second of two): a soft stroke 19
+  to 40 ms before a harder one of the same drum, one blow played with both sticks. Of the 1.5 million strokes that
+  stand after the entries above, 7,685 lie under 40 ms behind another of their drum, nine in ten of them snares. A
+  model taught both writes a drum twice. Two strokes alike in strength from some 35 ms apart, a buzz's, are heard as
+  two.
 - **One playing of the test split sounds 58 to 70 ms after its MIDI** (23 December 2026) on each of the three kits
   read: `drummer5/eval_session/7_pop-groove7_138_beat_4-4_3`, `_31` and `_32`, 265 hits each.
 
@@ -546,6 +652,11 @@ Found wrong, 23 December 2026:
   ms added to every start mends it.
 - **Ten seconds that cannot be told:** `1933` (Dvorak's Op. 96, its last movement) from 250 to 260 s, where 2 of 26
   notes show a strike at all; from 90 to 100 s one note in six is heard at its key.
+- **One recording writes notes twice** (26 December 2026): `2186`, a violin alone, holds 127 notes at one key and one
+  moment written twice, most from 19 to 50 s.
+- **Short notes that neither the score nor the sound bears out,** beside a longer one of the same player or by
+  themselves (the same day): 135 stretches, 73 s, in the cello suites, the cello with a piano and the violin with a
+  piano.
 
 Found wrong, 24 December 2026, in the 30 recordings that train or may:
 
@@ -578,12 +689,24 @@ Worth knowing:
 - **How far a piano's own partials ring says nothing of where its note ends:** in MAESTRO, whose ends are exact, the sound
   goes on for 0.4 s in the middle past the end of a short note, by the same reading that finds 0.2 s here.
 - **One recording wants its starts as shipped:** `2186`, a violin alone, stood within 5 ms of its sound before 16 ms were
-  added to every start, and stands some 20 ms late with them; the other 28 are right with them (24 December 2026).
+  added to every start, and stands some 20 ms late with them; the other 28 are right with them (24 December 2026). It
+  sounds 27 cents sharp throughout.
+- **A cello alone** (25 December 2026): Bach's third and fourth suites, `2217` to `2222` and `2293` to `2298`, 49.5 minutes,
+  read note by note. In time and in tune, but for:
+  - **Its broken chords.** The bow takes the low strings first and rolls on to the upper ones 0.3 to 0.7 s later. The labels
+    write many a chord with every note at the upper stroke, and leave low notes out: of 112 chords 41 starts belong to the
+    first stroke, 25 notes of the score were missing, 35 second starts were none.
+  - **`2297` sounds some 30 cents sharp throughout,** up to 49 in its last minute.
+  - **Trills the player adds are in no label.** 11 could be read, on the higher partials; below key 55 that reading is
+    all but blind, so there are more.
+  - **103 s in 134 stretches are in doubt,** 3 in 100 of the music: a note that sounds and is not written, or one that is
+    written and denied by more tools than bear it out. Of 104 notes that the score has and the labels leave out the sound
+    shows 21.
 - **Seven recordings have no labels:** `2194`, `2211`, `2227`, `2230`, `2292`, `2305`, `2310`.
 - **It labels MusicNet's ten test recordings as well.** Who keeps them for measuring must take them out.
 
 Nothing else: no note starts after its recording ends, none is written twice for one player, none is left hanging, and
-each of the 22 recordings sounds within 25 cents of its keys.
+each of the 22 recordings sounds within 25 cents of its keys; but for `2186`, in both.
 
 ## Guitar-TECHS
 
@@ -635,6 +758,11 @@ Found wrong, 10 December 2026:
 
 Worth knowing:
 
+- **A held chord dies away long before it is stopped,** by some 30 dB in three seconds, and is then damped where the
+  MIDI's note ends: a reader that takes the dying for the end calls right ends late. Where a string's stop can be told
+  (2,135 of 15,110 notes) 97 of 100 of the ends lie within 0.12 s of it (26 December 2026).
+- **217 starts lie 23 ms and more from their string's strike,** 37 of them over 58, most in player 2's chords (26
+  December 2026).
 - **The formats differ by take.** 102 takes are at 48 kHz, and player 1's `Bendings` and `Vibrato` at 44.1. Player 1's
   other takes are mono, and these two and players 2's and 3's are stereo. Direct input is 24-bit and the microphone
   16-bit.
@@ -652,6 +780,24 @@ Found wrong, 22 December 2026, in what the set's pickup wrote as notes (its MIDI
   them in player 1's `Drop3_7` and `Drop3_m7`. In 99 no pitch is heard.
 - **A slide written fret by fret.** In player 3's ten pieces of music: 46 slides, each step a note of 30 to 80 ms, none
   struck but the first.
+
+Found wrong, 26 December 2026:
+
+- **The moment a string is struck is written as a note of its own in some fifty places:** a note of 50 to 150 ms at a
+  wrong key, or the right key written twice, the first for a tenth of a second. In the natural harmonics the label
+  often has only that moment, at the open string's key, and the harmonic that rings on for three seconds is not
+  written (9 places; of the pinched harmonics 12).
+- **Its chords have notes missing and notes too many.** Each of the 55 chord takes keeps to one kind of chord with a
+  fixed number of notes in three or four shapes, so each chord tells what it should have. Of some 2,160 chords 43 lack
+  a note that rings as loud as the others, 11 one that is hardly heard; about 50 have a stub of 0.05 to 0.6 s where
+  the pick brushed a string; in three a key is a semitone off. The test hears 96.9 of 100 notes known to be there and
+  none of 1,081 known not to be.
+- **In a slow strum a string's start can be out by 50 to 480 ms:** 37 such, most of them player 2's lowest string,
+  which is struck last and written first.
+- **Of player 2's chords 37 of 100 notes end in the label while their string still rings,** and 210 of all its notes
+  go on a tenth of a second and more after the hand has stopped theirs.
+- **Player 2's pinched harmonics are not to be used:** of 132 strokes 17 have no note and 13 a stub, and the squeal
+  that rings is not the key that is written.
 
 ## GOAT
 
@@ -697,6 +843,34 @@ Found wrong, 10 December 2026:
   too short to tell; it was too harsh, for the same reading fails exactly labeled takes where the strumming is dense,
   and they stand but for the stretches named. In `item_55` (10 to 30 s), `item_56` (25 to 35 and 105 to 115 s) and
   `item_167` (5 to 15 and 105 to 120 s) the label is 46 to 70 ms late.
+- **The finely aligned file is not the tablature brought to the sound; it is the tablature broken by a search** (26
+  December 2026, every note of 67 direct inputs; it is the cause of three entries above: the notes the file drops, one
+  pitch written twice at one start, takes loose over a stretch or their whole length). It holds the unaligned file's
+  notes key for key and in order, but it lays them on whatever strike its search found: of the 43,578 notes of 67
+  items 2,261 lie on the chord before or after or beside their own, 75 to 430 ms off; 385 are missing; and a chord
+  struck again is laid on the instant of the next, so that one pitch stands there twice. The shorter of two such notes
+  is no truer: it is the stroke before, which has no label where it sounds.
+- **The unaligned file is right as it stands, but for one straight line.** Every take was played to a click: recording
+  time is the file's time over one tempo ratio (1.0000, 1.0250, 1.0583, 1.1000, 1.2000, 1.5000 and the like) plus 0 to
+  28 ms, in all 67 items and in 83 of the other 85 that have an aligned file. The player strays from the click by 14
+  ms at the middle, by over 43 in 5 of 100 chords. So the timing of items 27, 40, 119 and 122 is the aligned file's
+  looseness and not the player's.
+- **The text tablature has the same notes in the same order** in 65 of the 67, with string, fret and marks (dead,
+  hammer, slide, bend, palm mute, let ring): which string a note is on says when it must stop.
+- **The player does not keep to the tablature by the letter** (134 takes, 5.1 hours). Of 100 chords about one is
+  played a stroke earlier or later than it is written (items 87, 109, 114 and 153 most); some 4,200 strikes as strong
+  as the take's own are written nowhere, a hand's noise or a string struck once more; and a chord written again is now
+  and then not struck at all.
+- **A muted stroke is a strike the notes do not show:** some 1,800 strokes of the 134 takes are marked dead in the
+  tablature, many with some pitch in them.
+- **A string rings open for a tenth of a second after a stopped note,** weaker and lower, as the finger leaves it
+  (item 31 at 43.4 s; item 4 throughout).
+- **A chord rolled slowly is written on one moment:** 0.1 to 0.3 s from its first string to its last in 7 of 100 of
+  the held chords, most in items 9, 104, 36, 114 and 109.
+- **Its aligned file stands late:** the label's start comes 22 ms after the string is plucked, by the wave itself, at
+  the middle; GuitarSet's exact labels 7 by its microphone and 13 by its pickups, Guitar-TECHS' 8 and 10.
+- **The tablature is not what is played** in items 62 (another tuning, one note in four at another pitch) and 110
+  (half), and in item 96 from 68 s on.
 - **A long chord is written at the end of its roll** (the same day): in chords of three strings or more held a second
   or more (2,069 of 46,769 notes) one string in six is struck over 58 ms before its label, the lowest first, 46 ms at
   the middle and the top one on time. In GuitarSet's chords of that kind 2 % read so.
@@ -766,10 +940,13 @@ Worth knowing:
 - **Keys 89 and up have no dampers** (2.4 % of the notes; 22 December 2026): 0.6 s after the key is let go 73 % still
   stand within 20 dB of what they were, against 40 % at keys 85 to 88. At 51 to 63 of 127, the half pedal, 36 % of the
   notes have no clear stop.
-- **Some presses make no sound:** at most 0.2 %, all struck under 10 of 127.
+- **Some presses make no sound:** at most 0.2 %, all struck under 10 of 127. Read again on 233 recordings (25 December 2026):
+  5,988 notes struck under 10 of 127 rise in their key's own partials by 3.4 dB in the middle, places where the key was not
+  pressed by 4.3, ordinary notes by 13.9. As a group they are not in the sound; one by one that reading tells little.
 - **Some keys are only brushed** (23 December 2026): of the 1,392,290 notes of 2004's and 2018's 173 training
   recordings 3,533 (0.25 %) are held under 11.6 ms by the key in the set's MIDI, struck at a median 35 of 127, nine in
-  ten under 59. A label in frames of that length gives the 1,555 of them that no pedal holds no length at all.
+  ten under 59. A label in frames of that length gives the 1,555 of them that no pedal holds no length at all; those struck
+  under 35 rise no more than places without a press, and of those struck at 50 and more half are heard.
 - **Three of the 504 are clipped,** for a moment: 2006's `18_R1 ... Track04` (a run of 6) and `24_R1 ... Track05` (3),
   2014's `16-18_R1 ... 16_R1--1` (5).
 
@@ -850,20 +1027,31 @@ Found wrong, 16 December 2026:
   in cut 08 at 41.1 and 45.6 s; at 48.8 s the upper two begin 0.2 s after theirs; one note of cut 08's chords at 47.9
   and at 50.0 s and the lower note of an octave in cut 20 at 58.9 s are hardly heard.
 
+- **Ten starts, or groups of them, are written 128 to 232 ms from the sound** (found 26 December 2026, by two or more of
+  four readings, in the eleven cuts for a violin alone): in cut 01 at 4.2 and 52.5 s, 04 at 0.8, 07 at 54.7, 56.0 and
+  57.8, 10 at 1.5, 16 at 40.7 and 43.3, and 20 at 10.3 s.
+
+- **A quarter of its ends before a gap come while the violin is at its full level** (26 December 2026): cut 04 writes
+  stubs of 50 to 70 ms for notes the bow holds for 0.2 to 0.3 s, cuts 08 and 20 end many a note early by as much; and
+  at 13 notes the wave stands a key or two from the one written (cuts 04, 06, 08, 16 and 20).
+
 Nothing else: no recording is held twice (by hash), none is clipped (the highest peak is -0.9 dB), the nine recordings
 of a cut are of one length, every path of the metadata is there, and no note of the violin outlasts its recording.
 
 Worth knowing:
 
-- **A violin note's start lies some 25 ms before the sound changes, and in one cut after it.** At 1,815 places where
-  one note follows another with no third near, the first three harmonics of the new key take over from the old one's a
-  median 25 ms after the labeled start, within 65 ms of it in nine in ten. By cut the median runs from 0 to 45 ms, but
-  for cut 20, where the sound changes 25 ms before (77 places). At 19 of the 1,815 no such moment was found within 0.2
-  s, at most three in a cut. Double stops are on their keys (23 December 2026): in the eleven cuts read for a violin
-  alone about one note in nine sounds together with another for 58 ms or more, and by each note's partials that the
-  other does not share, 94 % of those that can be told stand highest at the key written, 93 % of single notes; a
-  second reading, of 50 notes that share 0.14 s or more, finds none higher at a neighboring key. The upper note of an
-  octave has no partial of its own and cannot be told.
+- **Each cut's table has a lag of its own, and it wanders inside a cut** (26 December 2026; the ten cuts read for a
+  violin alone, 1,482 notes, by each note's own partials and by when the wave comes to its period): the sound comes 8
+  to 30 ms after the labeled start in cuts 01, 04, 06, 07, 10, 11, 15 and 16, 13 ms before it in cut 08 and 35 before
+  it in cut 20, there 40 ms from 10 to 30 s and none at 45. A first count had said some 25 ms for all: at 1,815 places
+  where one note follows another with no third near, the first three harmonics of the new key take over from the old
+  one's a median 25 ms after the labeled start, within 65 ms of it in nine in ten. By cut the median runs from 0 to 45
+  ms, but for cut 20, where the sound changes 25 ms before (77 places). At 19 of the 1,815 no such moment was found
+  within 0.2 s, at most three in a cut. Double stops are on their keys (23 December 2026): in the eleven cuts read for
+  a violin alone about one note in nine sounds together with another for 58 ms or more, and by each note's partials
+  that the other does not share, 94 % of those that can be told stand highest at the key written, 93 % of single
+  notes; a second reading, of 50 notes that share 0.14 s or more, finds none higher at a neighboring key. The upper
+  note of an octave has no partial of its own and cannot be told.
 - **A violin note's end is mostly the next note's start:** 1,906 of the 3,428 end within a millisecond of it, so such
   an end is the score's and was not taken from the sound.
 - **The violin's table is nearly the score's part, not quite.** Counted by key, whatever the order, with tied notes as
@@ -973,6 +1161,15 @@ Worth knowing:
 - The students' other 32 takes have notes in the set's older release, whose license is not stated.
 - **The remastered copies run in step with the takes they come from,** 39 of 40; `Valdresspringar`'s begins 1.045 s
   later in the playing, so its take's table lies that much late on it.
+- **The first notes of three takes stand before their recording's playing begins** (25 December 2026): `Klunkelatten`,
+  played sad, is played from 2.45 s, and four notes are written from 2.03 s on (keys 75, 74 and 73 twice; the first of
+  them, to 3.67 s, does sound from 2.45); `Spretten`, sad, from 2.08 s, four from 1.52 (72, 83, 84, 83); `Spretten`,
+  tender, from 1.25 s, four from 0.95 (the same keys). Before the playing the recordings hold their room alone, 45 to
+  60 dB under full scale. Asked of every take of the set by its first notes.
+- **A note of ten seconds that nobody plays** (25 December 2026): `Spretten`, played angry, key 85 from 1.01 to 10.90
+  s, begins 0.9 s before the playing, and from there on its key lies 8 to 35 dB under the keys beside it at every
+  place asked, one each half second; the longest other note of the take lasts 0.8 s. No other note of 0.8 s and more
+  in the set's takes read so.
 
 Nothing else: no label starts after its recording ends, and no recording is held twice (by hash); of the remastered
 copies see above.
@@ -1032,7 +1229,7 @@ Zenodo record 4916302, version 1.1: 50 songs in English and 50 in Korean by one 
 each song in two keys: 200 recordings of 44.1 kHz in stereo, 4.9 hours, 30,256 notes made by hand, a syllable a note.
 Read whole against its sound on 24 December 2026, every note of every take.
 
-Found wrong, and mended in the lab's tables:
+Found wrong, 24 December 2026, each by how many were put right:
 
 - **A take's own lag:** 89 of the 200 takes lie to one side of their sound by 15 ms or more, the most by 60.
 - **Starts:** 2,529 of the 30,256 moved to where the voice comes in; as shipped 84 of 100 in English and 90 in Korean
@@ -1129,9 +1326,196 @@ guitars there too: not shown wrong, and not shown right.
   at 197.34 s.
 - **Muted strokes of a bass are written as notes:** in `J014` 193 of its 259 notes under a tenth of a second have
   nothing at their key (the same day).
+- **A fade-out is written to its end** (25 December 2026): `J014` fades from about 274 s on, and of the 39 notes
+  written from 274.67 to 278.06 s, 37 to 64 dB under the piece's loud sound, 23 are not heard at their key. In `C013`
+  one note, key 60 at 331.56 s, is not heard either.
 - **What let faults through here:** a share taken from the middle of a line's notes, which gave a line with a tight
   core and strays 100 %; and a clip of 22 s heard as right in seven tracks a fifth or more of whose starts, in one
   line at least, lie over 58 ms off.
+
+## JazzSAMBA v2, its first part
+
+Zenodo record 24626406, CC BY-NC-SA 4.0: 50 jazz standards, two takes each, 11.2 hours, five players at once, each on
+a track of their own at 48 kHz and 16 bit, and their mixture: a double bass, a piano, a trumpet, an alto or a tenor
+saxophone, and electronic drums. Read whole on 25 and 26 December 2026.
+
+Found wrong:
+
+- **The piano sounds late in 28 of the 50 songs,** by 55 to 80 ms, most by some 75, behind its own MIDI and behind the
+  whole band, in both takes and the same from beginning to end. In the other 22 it is on time. The mixture as shipped
+  has it late as well.
+- **The piano's pedal is in the MIDI and not in the sound.** A note falls as its MIDI ends as often with the pedal
+  down (70 to 81 of 100) as up (77).
+- **Four of the drums' 15 keys are not what General MIDI calls them.** Key 45, the most played but for the snare's, is
+  a ride and no low tom (93,570 strokes); 51 and 59 are a crash and no ride; 55 is the edge of a crash and no splash.
+  22 and 26, which General MIDI does not name, are a closed and an open hat.
+- **The machine's notes of the bass, the trumpet and the saxophones are no label.** It marks the winds' starts 35 to
+  40 ms early, holds 55,588 notes of the bass where some 92,000 can be read, leaves some songs' bass nearly out
+  (`03-all_of_me`), and writes one in ten of the winds' notes into their rests.
+- **One drum stroke in ten cannot be heard:** 31,032 of 311,457, doubled hits of a pad, soft strokes under loud ones,
+  a foot's hat under a snare.
+
+Worth knowing:
+
+- **The alto plays 21 cents sharp** in all its fifty takes (14 to 27), the trumpet 6 over A440 and the tenor 3.
+- **One click a song:** both takes lie on one grid, the piano's MIDI within 12 ms of it at the middle.
+- `05-au_privave`, alternate, has one drum track on both sides.
+
+Read and found right: no track holds another player; none is clipped; each mixture is the plain sum of its tracks.
+
+## MDB Drums
+
+The drums alone of 23 pieces, 21.8 minutes, with 7,994 strokes in 21 kinds. Every stroke read against its sound on
+25 December 2026: right as it stands, but for one piece.
+
+- **`80sRock` is doubtful.** 12 of its 26 strokes that fall alone have a twin 0.995 alike and more, as when one drum
+  sound is laid over another; and it is the one file that is clipped, 11 samples in a row at full scale.
+- **About one strike in a hundred has no stroke written near it:** 90 in the set.
+- **It does not say how hard a stroke is.** In its whole mixes the other players have no notes.
+
+A mended table of it is made since, by ear and by two measures of the wave (25 December 2026): of 7,891 strokes in 22 pieces
+7,531 stand, 42 are moved, 24 come in and 318 ask nothing, most of them hats closed in their own wash and quick second hits.
+The piece `Beatles` has twenty such second hits, on a snare and a tom, in 36 s.
+
+Read and found right, the same day: the sound rises within 32 ms of the written start at 7,092 of the 7,136 strokes that
+could be told, with no lag to take off; of 5,288 strokes that fall alone and could be told 5,137 sound as the drum they
+are named, and the tool that doubts the others is wrong about 8 right ones in 100. Not told: 2,706 strokes that fall
+together with others, a hat from a cymbal, a snare from a tom, and which soft strokes nobody can hear.
+
+## Six recorded drum kits
+
+DRSKit and MuldjordKit (DrumGizmo), Naked Drums (Wilkinson Audio), Big Rusty Drums and Swirly Drums (Karoryfer Samples),
+Virtuosity Drums: 5,685 strokes in 28,043 files, each blow in two to sixteen microphones. Every stroke read on
+25 December 2026; 5,447 are sound.
+
+What a folder's name hides:
+
+- **Big Rusty Drums:** `rc`, `sc` and `tc` are clicks on the rim, the shell and the tom holder, and the hi-hat's `perc`
+  one on its shaft; the snare's ways that begin with `t` have a concert tom laid on it and those with `p` a tambourine;
+  a ride's `ed` is a ride crashed.
+- **Virtuosity Drums:** the hi-hat's `34` is three quarters open, the low tom's `crossstick` a click on its rim, and
+  `halfopen` on a drum a blow half muted by the hand.
+- **MuldjordKit's `Trigger` files** hold the bass drums' trigger, no microphone's sound; the kit has no hi-hat closed by
+  the foot. **DRSKit's `Snare_rim`** is a click on the rim, 17 dB under its snare, and no rimshot.
+- **Naked Drums has two snares,** told apart by its own map alone.
+
+Worth knowing:
+
+- **Naked Drums' maker brought its strengths to about one level,** all but the kick's: its softest snare, hat, crash or
+  ride lies 0 to 6 dB under its hardest and a tom 5 to 9, where the other kits' lie 10 to 40 apart. How hard a stroke
+  was is in its tone alone. The maker's map lays five strengths on 1 to 27, 28 to 52, 53 to 77, 78 to 102 and 103 to 127.
+- **Levels lie as each maker left them.** In the overheads the loudest kick peaks at -42 dB in MuldjordKit, -35 in Naked
+  Drums, -26 in DRSKit and Virtuosity, -14 in Big Rusty and Swirly.
+- **Strengths are the maker's own count.** DRSKit and MuldjordKit number a piece's strokes by strength and hold no repeat.
+- **The blow comes at the file's start,** 4 to 6 ms behind it in Virtuosity, whose foot hi-hat's pedal is heard 25 to 50 ms
+  before the cymbals meet.
+
+Strokes with a fault, 238: 129 end before they have fallen 40 dB, in 75 a near microphone begins 40 ms and more after the
+first, 16 are clipped in a microphone, 12 sound as another piece of their kit, 10 are held twice, 6 are silent or empty,
+2 are out of their strength. Four of Naked Drums' kicks (`center`, strengths 20, 20, 30 and 50, their repeats 10, 7, 10
+and 4) hold the pedal's return 0.2 s behind the blow, 26 to 31 dB under it.
+
+## Nine sets of recorded basses
+
+Seven electric basses in six sets of Karoryfer Samples (Big Little Bass, Black And Blue Basses, Fashionbass, Growlybass,
+Pastabass, Swagbass), and one double bass, one player's, in Meatbass, Sneakybass and D. Smolken's Double Bass. 4,483
+notes read on 25 December 2026, each octave by the wave's own period; 3,946 stand.
+
+- **Six sets name a note an octave over its sound,** as a score writes a bass: Big Little Bass, Black And Blue Basses,
+  Growlybass, Pastabass, Sneakybass and Swagbass. Three name what sounds: Double Bass, Fashionbass, Meatbass.
+- **Sneakybass's `finger` files are no notes,** all 148: fingering noise by its maker's own label, 10 to 24 dB under the same
+  keys plucked. Its `mute` ones sound a thump over the open low string.
+- **184 files more hold no pitch that can be read,** 156 of them Sneakybass's, 27 Growlybass's, 1 Meatbass's.
+- **112 are clipped:** Growlybass 55, Pastabass 40, Fashionbass 15, Double Bass 1, Meatbass 1.
+- **55 lie over 35 cents off their key in their first 1.6 s,** 28 of them Fashionbass's: a slack string struck hard begins
+  sharp and comes down, the F#0 from 143 cents over. 38 more sound another key than their name, or are doubted by two tools.
+- **What is plucked behind the bridge** (`btb`, 168 files of Black And Blue Basses) sounds between E5 and F5 or no key at
+  all, whatever its name says.
+- **No set says when a note ends.** A plucked note falls 30 dB in 4.0 to 4.8 s in the middle, and the files run on for up to
+  6 s more: a label to the file's end asks for a bass where nobody hears one.
+
+## Irish Tin Whistle, and the whistle of the Celtic Constellation Reference Sessions
+
+Two sets, both Preview v0.9, by Blake Pullen (Harmonic Frontier Audio) on Hugging Face, at the commits `87078c75` and
+`269d13c7`. Taken: the twelve recordings of the whistle in D, 192 s, 96 kHz, 24 bits, one channel, and the dry stem of
+a whistle in A, 22 s, two channels. Their demonstration tracks and finished mixes were not fetched. Read on 25
+December 2026, every note.
+
+Found wrong:
+
+- **One recording is named otherwise in the set's own table:** `HFA_IrishWhistleD_Tonguing_G_Lower Octave.wav` stands
+  there as `HFA_IrishWhistleD_Tonguing_G_LowerOctave.wav`.
+
+Worth knowing:
+
+- **It ships no notes.** Its table names a recording's kind and, for the ornaments and repeats, the key they are
+  played on; those keys are right.
+- **The whistle in A is not at A440.** The sessions' table gives A = 447.9 Hz, 31 cents over; its notes read 34 over
+  in the middle, and by A440 one in four of them would fall between two keys. The whistle in D's takes lie from 4
+  under to 36 over, each by itself.
+- **Ornaments part a held note.** A cut or a tap lasts 20 to 50 ms, and the note after it is struck anew: 41 of them
+  in the takes named for them. In the jig nearly every repeated key is parted so.
+- None is clipped, and none is held twice.
+
+## VCSL, the Versilian Community Sample Library: its recorders and ocarinas
+
+`sgossner/VCSL` on GitHub at the commit `c1ea7bcc`: 206 recordings of single notes, two channels: four baroque
+recorders (141, 48 kHz, 16 bits) and two ocarinas (65, 44.1 kHz, 24 bits), 21 of them the ends of the larger ocarina's
+notes alone. Read on 25 December 2026, every note.
+
+Found wrong:
+
+- **Every file is named an octave under what sounds,** the ocarinas' too: `SopRecorder_Sus_C4` sounds C5,
+  `BassRecorder_Stac_F2` F3. 206 of 206, by the partials and by the wave's period alike. Players write a recorder so;
+  whoever takes a name for its key is an octave off.
+- **One recording squeaks** (26 December 2026): `BassRecorder_SusVib_B2_rr1_Main`, which sounds B3, begins with an A4
+  for a tenth of a second.
+
+Worth knowing:
+
+- **Six long notes with vibrato of the bass and the tenor recorder begin with breath,** the tone 58 ms and more behind
+  it: they are labeled where the tone comes.
+- **A held note's fundamental fades for a moment,** by 15 to 28 dB, in one channel at one time and in the other at
+  another, most of all with vibrato: the tone and its echoes cancel at the microphone. The tone as a whole does not
+  stop, and the note is one note.
+- **It is quiet:** 31 of the 206 peak under -30 dB of full scale, the lowest at -43.6. None is clipped, and none is
+  held twice.
+- Its keys are in tune: the middle of each instrument lies within 2 cents of A440's.
+
+## The instrument sounds of RWC (RWC-MDB-I-2001): its recorders and its pan flute
+
+<https://zenodo.org/records/17170844>: 50 recordings, 1.08 hours, 44.1 kHz, 16 bits, one channel, each a climb by
+semitones on one instrument at one loudness (soft, medium, loud) in one way of playing, with a second of silence after
+each note: instruments 34 (soprano, alto and tenor recorder) and 33 (the pan flute). Read on 25 December 2026: every
+note of the 36 recordings that are plain, short or with vibrato. The 9 of trills, 3 of slides and 2 of flutter-tongue
+hold no single notes; they were not read and stay out.
+
+Found wrong:
+
+- **The tenor recorder's range is written an octave too high** in the set's table: C4 to C6 in its own naming, where
+  C3 is the middle C; it sounds C3 to C5 there, the middle C and two octaves over it.
+- **The soprano recorder sounds a semitone under its written range,** 72 to 98 cents, B4 to B6 for C5 to C7: an
+  instrument at the old pitch.
+- **Two recordings hold one note fewer than is written:** `341RCSTM` 24 of 25, its lowest, B4, is not there and the
+  file begins in the attack of the next; `333PNSTF` 37 of 38, and which is missing its drifting pitch does not say.
+
+Worth knowing:
+
+- **The silence between its notes is digital,** exact zeros. A rule that sets a start by the level before it goes
+  wrong there: half way up in dB is 75 dB under the tone, and starts came 40 to 60 ms early until that was bounded. A
+  reader that sets a note against the keys beside it finds no strike at a breathy start, since every frequency rises
+  at once: lay a faint hiss under it.
+- **A loud note is sharper than a soft one,** in the middle of all notes, loud, medium and soft: soprano +28, +17 and
+  +2 cents off the nearest key, alto +19, +7 and -9, tenor +19, +8 and -6. A pan flute's semitones are made by tilting
+  it, so its single notes wander more, and its tuning drifts from a third of a semitone sharp at its lowest note to a
+  whole one at its highest: it follows its keys note by note, by no one tuning.
+- **One note is not the one that was meant:** in `333PNSTF`, at 8.0 s, the pipe jumped to the twelfth. The climb has
+  F#4 there, and C#6 sounds, 8 to 25 dB over it; it is labeled C#6.
+- **The pan flute's breath comes up to 0.4 s before its tone.** A note is labeled where its tone comes.
+- **Its vibrato is made by the breath and nearly stops the tone:** 30 notes of the pan flute fall by over 25 dB and
+  come back. Fifteen are labeled as the one note the set counts; at the others no two tools agree where the note ends,
+  and they are left out.
+- None is clipped, and none is held twice.
 
 ## Read and found right
 
@@ -1145,7 +1529,8 @@ list ends. An entry above is not repeated here.
   which 358 hold (the two others are named above); the pickups' clock against the microphone's in all 360. 15 November
   to 8 December 2026.
 - **NSynth:** the training split's 289,205 notes are all there, each of one size, and the same bytes as the archive's
-  (15 November 2026), and each has been read for its octave and its tuning (23 December 2026). Of its 953 instruments,
+  (15 November 2026), and each has been read for its octave and its tuning (23 December 2026), as have the validation
+  split's 12,678 and the test split's 4,096 (25 December 2026). Of its 953 instruments,
   745 hold no note an octave or more under its name (4 December), and all but the 25 named above hold under three in
   ten that sound an octave or two over theirs (up to 60 notes of each, 16 December). Of the 344 reed, brass, flute,
   string and bass instruments, 272 sound within 35 cents of their names in 0.85 or more of the notes read, by two
@@ -1191,7 +1576,7 @@ Not read yet, so that nobody takes silence for a clean result:
 - **E-GMD:** the recordings past the 6,102 read for level and hash, and past the takes named above for their hits.
 - **Labels against the sound, note by note:** MusicNet's training recordings but for the quartets and the cuts named
   above, of which no start is to be trusted before it is read; MAESTRO's other years, its test split, and 2006, 2009
-  and 2014 but by two cuts a recording; NSynth's test split.
+  and 2014 but by two cuts a recording.
 - **MusicNetEM:** its other 289 recordings against their sound, most of the winds and of the solo piano among them.
 - **A single note's key** in a held pedal (MAESTRO) or among four bowed strings (MusicNet).
 - **RWC:** 939 lines too covered by other players to be timed, 150 of too few notes, the drums but by the middle of a

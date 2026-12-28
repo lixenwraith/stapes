@@ -2430,14 +2430,14 @@ class WhatALabelCannotTell(unittest.TestCase):
     def test_the_frames_a_corpus_names_ask_nothing_and_every_other_target_stands(self):
         """The frames of a loop's stretches are asked nothing in every window that holds one, at its edges and at the loop's
         end, where a stretch that reaches past it is cut; every other target there, and all of a loop the file does not
-        name, is what it is without the file. A run says how many frames ask nothing."""
+        name, is what it is without the file. A run says how many frames ask nothing, one two rows name counted once."""
         events = [note(4, 20, 60, "piano"), note(18, 40, 64, "guitar"), note(41, 63, 40, "bass"), hit(30, 0), hit(52, 1)]
         with tempfile.TemporaryDirectory() as d:
             corpus(d, [{"events": events}] * 2)
             plain, silent = self.loaded(d)
-            unasked(d, ("loop_001", 50, 90, "two readers differ"), ("loop_001", 10, 20, "a muted chord"))
+            unasked(d, ("loop_001", 50, 90, "two readers differ"), ("loop_001", 10, 20, "a muted chord"), ("loop_001", 15, 18, "a slap"))
             dark, said = self.loaded(d)
-        self.assertEqual((silent, said), ("", f"24 frames of {d} ask nothing: the 2 stretches of its unasked.tsv\n"))
+        self.assertEqual((silent, said), ("", f"24 frames of {d} ask nothing: the 3 stretches of its unasked.tsv\n"))
         asked = [1.0] * 10 + [0.0] * 10 + [1.0] * 30 + [0.0] * 14
         for start, window in ((0, 64), (0, 16), (15, 16), (19, 16), (20, 30), (40, 32), (49, 32), (56, 32)):
             with self.subTest(start=start, window=window):
@@ -2507,22 +2507,39 @@ class WhatALabelCannotTell(unittest.TestCase):
         for k in t.keys() - {"valid", "stretch", "pitchstretch"}:
             np.testing.assert_array_equal(t[k], plain[k], k)
 
+    def test_a_stretch_past_a_short_loops_end_asks_the_other_clip(self):
+        """In a shuffled window a loop shorter than a chunk has its stretch cut at its end, so the frames past it are asked
+        what the chunk's other clip says of them."""
+        n = train.CHUNK
+        short, long = label([note(5, 30, 50, "guitar")], 60), label([note(65, 80, 60, "piano")], n)
+        short.blank = np.array([[50, 75]])
+        for clips in ((60, short), (n, long)), ((n, long), (60, short)):
+            turn = itertools.cycle([(Frames(frames), lab) for frames, lab in clips])
+            t = train.shuffled(lambda rng: next(turn), n, 2, random.Random(1))[1]
+            self.assertEqual(np.flatnonzero(t["valid"] == 0).tolist(), list(range(50, 60)))
+
     def test_drums_laid_over_a_loop_take_their_stretches_with_them(self):
-        """Drums laid over a window ask nothing in the frames their own corpus names, wherever they are laid."""
+        """Drums laid over a window ask nothing in the frames their own corpus names, wherever they are laid, and a placed
+        start beneath whose reach touches one asks no rise, where every other asks its own."""
         drums, kit = Frames(40), label([hit(10, 0)], 40)
         e = np.zeros((40, ripmodels.VALUES))
         e[10:12, ripmodels.BANDS + 150:ripmodels.BANDS + 180] = 100.0
         drums.fr[:] = np.log1p(e)
         kit.blank = np.array([[20, 26]])
-        quiet = Frames(100)
+        quiet, sung = Frames(100), label([note(f, f + 8, p, "voice") for f, p in ((30, 60), (45, 64), (70, 62))], 100, reach=3, placed=True)
         quiet.fr[:] = 0.01
-        places = set()
+        places, rises = set(), set()
         for seed in range(8):
-            _, t = train.sample(quiet, label([], 100), 0, 100, 2, (drums, kit, 0.0), random.Random(seed))
+            _, t = train.sample(quiet, sung, 0, 100, 2, (drums, kit, 0.0), random.Random(seed))
             at = int(np.flatnonzero(t["struck"])[1]) - 10  # where the drums' first frame fell, by their hit's
             places.add(at)
             self.assertEqual(np.flatnonzero(t["valid"] == 0).tolist(), list(range(at + 20, at + 26)))
+            asked = [1 if f - 4 < at + 26 and at + 20 < f + 5 else 2 for f in (30, 45, 70)]  # a start's stretch is its reach and its mark's frame either side
+            self.assertEqual([sorted(set(t["stretch"][f - 4:f + 5].tolist())) for f in (30, 45, 70)], [[k] for k in asked])
+            self.assertEqual([sorted(set(t["pitchstretch"][f - 4:f + 5, p - LOW].tolist())) for f, p in ((30, 60), (45, 64), (70, 62))], [[k] for k in asked])
+            rises |= set(asked)
         self.assertGreater(len(places), 1)
+        self.assertEqual(rises, {1, 2})
 
     def test_a_file_that_cannot_be_read_stops_the_run_by_name(self):
         """An unasked.tsv whose header lacks one of its three names, or with a row whose loop is none of the corpus's or
@@ -2857,11 +2874,23 @@ class TheMixesTable(unittest.TestCase):
         want = {"a harmonic": 1, "rung again": 1, "beside": 0, "at C6 or over": 0, "the rest": 0}
         self.assertEqual([rows["g|a|free"]["unsaid"], rows["g|b|free"]["unsaid"]], [want, want])
 
+    def test_a_note_in_a_stretch_its_label_asks_nothing_in_is_none_given(self):
+        """A label's `unasked` takes its part's events inside a stretch out of what the table takes as given, as truth does:
+        a player of none of the four names is other's, a hit the kit's, and one at the stretch's second frame stands."""
+        events = [{"frame": f, "end": f + 9, "drum": -1, "midi": 60, "instr": who} for f in (10, 20, 30) for who in ("guitar", "winds")] + [{"frame": 20, "end": 20, "drum": 0, "midi": 0, "instr": "kit"}]
+        left = lambda *spans: [(e["frame"], e["instr"]) for e in table.asked({"events": events, "unasked": [{"from": a, "to": b, "part": p, "why": ""} for a, b, p in spans]})]
+        every = [(e["frame"], e["instr"]) for e in events]
+        self.assertEqual(table.asked({"events": events}), events)
+        for part, who in (("guitar", "guitar"), ("other", "winds"), ("kit", "kit"), ("bass", None)):
+            self.assertEqual(left((20, 30, part)), [x for x in every if x != (20, who)], part)
+        self.assertEqual(left((0, 20, "guitar"), (20, 31, "other")), [(10, "winds"), (20, "guitar"), (30, "guitar"), (20, "kit")])
+
     def test_a_company_the_fixed_rows_do_not_hold_has_rows_named_from_its_letters(self):
         """A band's condition, one of two of a kind too, has its notes, its players' own lines and its kit under the rest of
         it behind the fixed rows, each named in words; a list without one has the fixed rows alone."""
-        self.assertEqual([table.company(c) for c in ("gbk", "ggbkv", "vv", "nobk")],
-                         ["a guitar, a bass and a kit", "two guitars, a bass, a kit and a singer", "two singers", "a piano, another player, a bass and a kit"])
+        self.assertEqual([table.company(c) for c in ("gbk", "ggbkv", "vv", "nobk", "ebk")],
+                         ["a guitar, a bass and a kit", "two guitars, a bass, a kit and a singer", "two singers", "a piano, another player, a bass and a kit", "a guitar through effects, a bass and a kit"])
+        self.assertLessEqual(set(mixes.SOUNDS.values()), table.WORDS.keys())
         self.assertIs(table.rows_of(["g|a|free", "gkv|a|time", "gkv:v|a|time"]), table.BLOCKS)
         rows = {title: rows for title, _, _, rows in table.rows_of(["gk|a|free", "gbk|a|free", "gbkv|a|free"])}
         self.assertEqual([r[0] for r in rows["a band's notes, every player's"]], ["a guitar, a bass and a kit", "a guitar, a bass, a kit and a singer"])

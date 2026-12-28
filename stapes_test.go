@@ -5371,6 +5371,140 @@ func TestATruthCountsNoNoteOutsideTheRipsPitches(t *testing.T) {
 	}
 }
 
+// TestATruthAsksNothingWhereItsLabelIsLeftOpen: what a rip has at a note or a hit
+// its label leaves out, one a place, or in a stretch that asks nothing of a part is
+// neither found nor false; what is given is matched first and stands, a stretch is
+// its own part's among what is given, and a row left out that names no pitch is a
+// strike's, whatever its key. A label that leaves nothing open is read as before.
+func TestATruthAsksNothingWhereItsLabelIsLeftOpen(t *testing.T) {
+	sec := func(frame int) float64 { return float64(frame) * audio.RipFrameSec }
+	note := func(frame, midi int, instr string) corpusEvent {
+		return corpusEvent{Frame: frame, End: frame + 20, Drum: -1, MIDI: midi, Instr: instr}
+	}
+	at := func(frame int) *int { return &frame }
+	bare := corpusLoop{Frames: 900, Events: []corpusEvent{note(100, 60, "guitar"), note(400, 64, "guitar"), note(450, 67, "guitar"), note(460, 40, "bass"), note(600, 62, "guitar"),
+		{Frame: 100, Key: 36}, {Frame: 450, Drum: 1, Key: 38}, {Frame: 600, Drum: 2, Key: 42}}}
+	left := bare
+	left.Left = []leftHit{{Frame: 200, Drum: -1, Key: 60, MIDI: 60}, {Frame: 200, Drum: 1, Key: 38}, {Frame: 300, Drum: -1, Key: 45}}
+	both := left
+	both.Unasked = []openStretch{{at(400), at(500), "guitar", "two readers differ"}, {at(440), at(500), "kit", "a roll"}}
+	r := &audio.Rip{BPM: 120, Params: audio.RipParams{OnsetGap: 0.05}}
+	for _, n := range [][2]int{{100, 60}, {203, 60}, {207, 60}, {200, 61}, {300, 45}, {398, 64}, {450, 67}, {460, 40}, {480, 70}, {500, 70}, {399, 71}} {
+		r.Notes = append(r.Notes, audio.RipNote{Start: sec(n[0]), End: sec(n[0] + 20), MIDI: n[1], Bass: n[1] < audio.RipBassTop})
+	}
+	for _, h := range [][2]int{{100, 0}, {200, 0}, {202, 1}, {206, 1}, {300, int(audio.InstrTom)}, {450, 1}, {470, 2}, {500, 2}, {600, 2}} {
+		r.Drums = append(r.Drums, audio.RipHit{Start: sec(h[0]), Drum: audio.InstrumentType(h[1])})
+		r.Struck = append(r.Struck, audio.RipHit{Start: sec(h[0]), Drum: -1})
+	}
+	for _, c := range []struct {
+		name                          string
+		lab                           corpusLoop
+		notes, lines, pieces, instant noteCount
+	}{
+		{"nothing left open", bare, noteCount{4, 5, 11}, noteCount{3, 3, 9}, noteCount{3, 3, 9}, noteCount{3, 3, 8}},
+		{"left", left, noteCount{4, 5, 10}, noteCount{3, 3, 8}, noteCount{3, 3, 7}, noteCount{3, 3, 6}},
+		{"left and unasked", both, noteCount{2, 3, 7}, noteCount{2, 2, 6}, noteCount{2, 2, 5}, noteCount{2, 2, 4}},
+	} {
+		lab, open, err := c.lab.open()
+		if err != nil || (open == nil) != (c.name == "nothing left open") {
+			t.Fatalf("%s: opened as %+v, %v", c.name, open, err)
+		}
+		ag := audio.MatchNotes(r.Notes, lab.notes(), true)
+		asked := open.notes(ag)
+		if got := everyNote(asked); got != c.notes || len(asked.All.OnlyA) != got.heard-got.hits || !reflect.DeepEqual(asked.All.Pairs, ag.All.Pairs) {
+			t.Errorf("%s: notes %+v with %d false, want %+v", c.name, got, len(asked.All.OnlyA), c.notes)
+		}
+		if got := agreed(asked); got != c.notes {
+			t.Errorf("%s: line by line %+v, want %+v", c.name, got, c.notes)
+		}
+		for pieces, want := range map[bool]noteCount{false: c.lines, true: c.pieces} {
+			var got noteCount
+			for _, l := range open.hits(audio.MatchHits(r.Hits(), lab.hits(), 0.05, true), open.left(pieces), 0.05).Drums {
+				if got = got.plus(noteCount{l.Matched, l.B, l.A}); len(l.OnlyA) != l.A-l.Matched {
+					t.Errorf("%s: %d hits heard, %d matched and %d false", c.name, l.A, l.Matched, len(l.OnlyA))
+				}
+			}
+			if got != want {
+				t.Errorf("%s: hits, by piece %v, %+v, want %+v", c.name, pieces, got, want)
+			}
+		}
+		if got := countStruck(r, lab.strikes(), open, 0.05, true, 1).by; got != c.instant {
+			t.Errorf("%s: strikes by instant %+v, want %+v", c.name, got, c.instant)
+		}
+	}
+}
+
+// TestTruthAndTuneTruthPassOverWhatALabelLeavesOut: a rip against a label of its own
+// notes and hits less one of each has one false note and one false hit, and none
+// where the label's left names them, by both verbs, its stages too; a stretch that
+// names none is refused by both, by the label's name, its row and why.
+func TestTruthAndTuneTruthPassOverWhatALabelLeavesOut(t *testing.T) {
+	var out bytes.Buffer
+	s := newTestSession(t, &out)
+	defer teardown(t, s)
+	list, r, lab := crescendoTruth(t, s)
+	s.rip = audio.DefaultRipParams()
+	dir := filepath.Dir(list)
+	n := slices.IndexFunc(lab.Events, func(e corpusEvent) bool { return e.MIDI > 0 })
+	h := slices.IndexFunc(lab.Events, func(e corpusEvent) bool { return e.Drum == int(audio.InstrSnare) })
+	closed, open := lab, lab
+	closed.Events = nil
+	for i, e := range lab.Events {
+		if i != n && i != h {
+			closed.Events = append(closed.Events, e)
+		}
+	}
+	open.Events = closed.Events
+	open.Left = []leftHit{{Frame: lab.Events[n].Frame, Drum: -1, MIDI: lab.Events[n].MIDI}, {Frame: lab.Events[h].Frame, Drum: lab.Events[h].Drum, Key: 38}}
+	for name, l := range map[string]corpusLoop{"closed.json": closed, "open.json": open} {
+		if err := writeJSON(filepath.Join(dir, name), l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, list, "loop.wav\tclosed.json\tclosed\ttimed\nloop.wav\topen.json\topen\ttimed\n")
+	takes, _, err := readTruthList(list, analysisEar{}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.rips["loop"] = &ripped{rip: r}
+	for i, extra := range []int{1, 0} {
+		snd, err := takes[i].sound()
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := takes[i].count(snd, s.rip, s.lead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		notes, hits := len(closed.notes()), len(closed.hits())
+		if c.notes != (noteCount{notes, notes, notes + extra}) || c.drums != (noteCount{hits, hits, hits + extra}) || total(c.stages.Added) != extra || total(c.stages.HitsAdded) != extra {
+			t.Errorf("%s: notes %+v, hits %+v, by stage %v and %v, want %d and %d found and %d false of each", takes[i].truthFile, c.notes, c.drums, c.stages.Added, c.stages.HitsAdded, notes, hits, extra)
+		}
+		out.Reset()
+		runOrFatal(t, s, &out, fmt.Sprintf("truth loop %s timed\n", filepath.Join(dir, takes[i].truthFile)))
+		if want := fmt.Sprintf("notes  %d heard as given, given %d, loop %d, ", notes, notes, notes+extra); !strings.Contains(out.String(), want) || strings.Contains(out.String(), "the label asks nothing at 1 note(s) and 1 strike(s)") != (extra == 0) {
+			t.Errorf("no %q, or what the label asks nothing of unsaid, of %s:\n%s", want, takes[i].truthFile, out.String())
+		}
+	}
+	for row, why := range map[string]string{
+		`{"from":1,"to":9,"part":"drums","why":""}`:   `unasked row 2: "drums" is no part, want one of guitar, bass, piano, voice, other, kit`,
+		`{"from":9,"to":9,"part":"kit","why":""}`:     "unasked row 2: want from and to, two whole frames, the first under the second",
+		`{"from":-1,"to":9,"part":"kit","why":""}`:    "unasked row 2: want from and to",
+		`{"start":1,"to":9,"part":"kit","why":""}`:    "unasked row 2: want from and to",
+		`{"from":1.5,"to":9,"part":"kit","why":""}`:   "cannot unmarshal number 1.5",
+		`{"from":"one","to":9,"part":"kit","why":""}`: "cannot unmarshal string",
+	} {
+		writeFile(t, filepath.Join(dir, "bad.json"), `{"frames":90,"events":[],"unasked":[{"from":0,"to":5,"part":"other","why":""},`+row+`]}`)
+		writeFile(t, list, "loop.wav\tbad.json\tbad\ttimed\n")
+		if _, _, err := readTruthList(list, analysisEar{}, "", ""); err == nil || !strings.HasPrefix(err.Error(), "bad.json: ") || !strings.Contains(err.Error(), why) {
+			t.Errorf("a list's label with %s: %v, want it refused: %s", row, err, why)
+		}
+		if err := Execute(s, "truth loop "+filepath.Join(dir, "bad.json")+" timed"); err == nil || !strings.Contains(err.Error(), "bad.json: ") || !strings.Contains(err.Error(), why) {
+			t.Errorf("truth of a label with %s: %v, want it refused: %s", row, err, why)
+		}
+	}
+}
+
 // TestAFalseNoteIsReadByWhatItSoundsBeside: a note heard that no note given
 // answers is read against the notes given sounding as it starts: a harmonic over
 // one, one's pitch rung again, a semitone or two beside, at C6 or over, else the rest.

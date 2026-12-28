@@ -2874,6 +2874,17 @@ class TheMixesTable(unittest.TestCase):
         want = {"a harmonic": 1, "rung again": 1, "beside": 0, "at C6 or over": 0, "the rest": 0}
         self.assertEqual([rows["g|a|free"]["unsaid"], rows["g|b|free"]["unsaid"]], [want, want])
 
+    def test_a_note_in_a_stretch_its_label_asks_nothing_in_is_none_given(self):
+        """A label's `unasked` takes its part's events inside a stretch out of what the table takes as given, as truth does:
+        a player of none of the four names is other's, a hit the kit's, and one at the stretch's second frame stands."""
+        events = [{"frame": f, "end": f + 9, "drum": -1, "midi": 60, "instr": who} for f in (10, 20, 30) for who in ("guitar", "winds")] + [{"frame": 20, "end": 20, "drum": 0, "midi": 0, "instr": "kit"}]
+        left = lambda *spans: [(e["frame"], e["instr"]) for e in table.asked({"events": events, "unasked": [{"from": a, "to": b, "part": p, "why": ""} for a, b, p in spans]})]
+        every = [(e["frame"], e["instr"]) for e in events]
+        self.assertEqual(table.asked({"events": events}), events)
+        for part, who in (("guitar", "guitar"), ("other", "winds"), ("kit", "kit"), ("bass", None)):
+            self.assertEqual(left((20, 30, part)), [x for x in every if x != (20, who)], part)
+        self.assertEqual(left((0, 20, "guitar"), (20, 31, "other")), [(10, "winds"), (20, "guitar"), (30, "guitar"), (20, "kit")])
+
     def test_a_company_the_fixed_rows_do_not_hold_has_rows_named_from_its_letters(self):
         """A band's condition, one of two of a kind too, has its notes, its players' own lines and its kit under the rest of
         it behind the fixed rows, each named in words; a list without one has the fixed rows alone."""

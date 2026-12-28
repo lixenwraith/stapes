@@ -254,7 +254,7 @@ an entry here that names one links there.
 
 ## U
 
-**unasked stretch** (also: `unasked.tsv`, what a label cannot tell, `unasked_spans`, `blank`, `blanked`, `hushed`) — Frames of a loop where its label cannot be told, as where two readers put a note's start apart, which a corpus's `unasked.tsv` names a row a stretch: no head is asked anything there, nor in a **shuffled window** where either clip has one, nor where drums laid **over** a loop bring one, and a placed start whose reach touches one of its own loop's asks no rise. A file that cannot be read stops the run by name. See also **skip list**, **silent hit**. [Rip training §3](rip-training.md#what-a-label-cannot-tell) · `tool/rip-train` `load_corpus`, `targets`, `shuffled`, `sample`
+**unasked stretch** (also: `unasked.tsv`, what a label cannot tell, `unasked_spans`, `blank`, `blanked`, `hushed`) — Frames of a loop where its label cannot be told, as where two readers put a note's start apart, which a corpus's `unasked.tsv` names a row a stretch: no head is asked anything there, nor in a **shuffled window** where either clip has one, nor where drums laid **over** a loop bring one, and a placed start whose reach touches one asks no rise. A file that cannot be read stops the run by name. See also **skip list**, **silent hit**. [Rip training §3](rip-training.md#what-a-label-cannot-tell) · `tool/rip-train` `load_corpus`, `targets`, `shuffled`, `sample`
 
 ## V
 

@@ -1467,7 +1467,8 @@ its drum's, only where it can be heard: what it adds, over its best ten bands of
 sharp plane, must top everything else sounding (`stands_out`), judged after the channel,
 a strike in a placed start's stretch as anywhere, the stretches kept. How hard and a kit's
 pieces go unasked, and a hit the drums' label leaves out asks nothing where it falls (`left`),
-as the frames their label cannot tell (§3) do.
+as the frames their label cannot tell (§3) do, nor does a placed start whose stretch touches
+one of those.
 The window is asked no beat and no bar line: the drums laid under it keep
 their own.
 

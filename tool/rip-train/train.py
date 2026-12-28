@@ -386,7 +386,7 @@ def load_corpus(d: str):
         hits += len(left.get(f"loop_{i:03d}", ()))
         if spans := blank.get(f"loop_{i:03d}"):
             lab.blank = np.array(sorted(spans), np.int64)
-            silent += int(sum(max(min(z, len(fr)) - max(a, 0), 0) for a, z in lab.blank))
+            silent += int(blanked(lab, 0, len(fr)).sum())
         loops.append((fr, lab))
     if silent:
         print(f"{silent} frames of {d} ask nothing: the {sum(map(len, blank.values()))} stretches of its unasked.tsv")
@@ -510,10 +510,10 @@ def hushed(stretch: np.ndarray, dark: np.ndarray) -> np.ndarray:
 
 
 def blanked(lab: Label, start: int, n: int) -> np.ndarray:
-    """of n frames from start, those its corpus asks nothing of"""
-    out = np.zeros(n, np.uint8)
-    for x, y in lab.blank[(lab.blank[:, 1] > start) & (lab.blank[:, 0] < start + n)] if lab.blank is not None else ():
-        out[max(x - start, 0):min(y - start, n)] = 1
+    """of n frames from start, those its corpus asks nothing of, none past the loop's end"""
+    out, last = np.zeros(n, np.uint8), min(lab.frames - start, n)
+    for x, y in lab.blank[(lab.blank[:, 1] > start) & (lab.blank[:, 0] < start + last)] if lab.blank is not None else ():
+        out[max(x - start, 0):min(y - start, last)] = 1
     return out
 
 
@@ -612,8 +612,10 @@ def sample(fr, lab: Label, start: int, window: int, planes: int, over=None, rng=
         unasked = olab.unasked(ofrom, ofrom + n) + at - first
         out["left"][unasked[(unasked >= 0) & (unasked < window)]] = 1
         if olab.blank is not None:
-            dark = np.flatnonzero(blanked(olab, ofrom, n)) + at - first
-            out["valid"][dark[(dark >= 0) & (dark < window)]] = 0
+            lies, dark = np.flatnonzero(blanked(olab, ofrom, n)) + at - first, np.zeros(window, bool)
+            dark[lies[(lies >= 0) & (lies < window)]] = True
+            out["valid"][dark] = 0
+            out["stretch"], out["pitchstretch"] = hushed(out["stretch"], dark), hushed(out["pitchstretch"], dark)
         for f, drum, _ in olab.hits(ofrom, ofrom + n):
             i = f - ofrom
             w = i + at - first

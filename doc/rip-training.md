@@ -352,10 +352,24 @@ no script in [rip-lab](../tool/rip-lab/README.md) lists or labels what trains of
 - **MDS** (unused so far): its Random subset, 2.4 hours of sequences of up to 24 notes at
   once on a
   Disklavier, only measures.
+- **The acoustic kits:** DRSKit, MuldjordKit, Naked Drums, Virtuosity Drums, Big Rusty
+  Drums and Swirly Drums, six kits recorded stroke by stroke, each piece at many
+  strengths and several times at each, 6.4 GB in some 28,000 sounds, a file a
+  microphone. No drummer plays through a song on them.
+- **The recorded basses:** eight basses recorded note by note, seven electric and a
+  double bass bowed and plucked, 6,158 sounds at 44.1 kHz, 3.65 GB, most notes at
+  several strengths and several times at each. Nobody plays through a song on them.
+- **VCSL's recorders and ocarinas:** 206 single notes at one loudness, held, short and
+  with vibrato, each sounding an octave over the key in its name. The small ocarina is
+  held out to measure.
+- **MOSA's violins** (unused so far): 15 violinists alone, one to three takes each of fourteen
+  excerpts from Bach to Elgar and Deng Yu-Hsien, some 19 hours at 44.1 kHz by a later
+  paper's count; the score's notes laid on the sound by a model and corrected by hand.
 
 These non-commercial sets train, the weights that heard a share-alike one (MusicNetEM,
 Sayuri Yano's recordings in MusicNet, Virtuoso Strings, CCOM-HuQin, the Children's Song
-Dataset, MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
+Dataset, MAESTRO, MAPS, Saarland Music Data, MDB Drums, JazzSAMBA) under CC BY-NC-SA
+4.0:
 
 - **GOAT:** electric guitars' direct input, several guitars and players, 5.2 hours in
   standard tuning and 44 minutes in others, its notes Guitar Pro tablatures checked
@@ -410,6 +424,21 @@ Dataset, MAESTRO, MAPS, Saarland Music Data) under CC BY-NC-SA 4.0:
   Disklavier, 4.7
   hours at 44.1 kHz, its MIDI the notes, to train, some held out to measure; its
   synthesized renders stay out.
+- **MDB Drums:** 23 pieces, 21.8 minutes at 44.1 kHz, 7,994 strokes in six classes
+  and 21 kinds and the beats marked, each piece as the drums alone, the whole mix and
+  its tracks.
+- **Irish Tin Whistle:** one player, 13 recordings at 96 kHz, 3.6 minutes: a whistle in
+  D, and 22 seconds of a whistle in A. No notes come with it.
+- **RWC's recorders and pan flute:** 50 recordings at 44.1 kHz, 65 minutes with the
+  gaps: three recorders and a pan flute, played up the instrument a key at a time at
+  three loudnesses, plain, short, trilled, fluttered, slid and with vibrato. No times
+  of its notes come with it: they are measured here from the sound. The alto recorder
+  is held out to measure.
+- **JazzSAMBA's first part:** a jazz combo of six players, five at a time, in 50
+  standards, two takes each, 11.2 hours: drums and piano on two tracks, bass, trumpet
+  and an alto or a tenor saxophone on one, at 48 kHz, each recorded alone, with the
+  mix. The piano's and the drums' MIDI come with it, and bars, chords and sections;
+  the other players' notes are a machine's.
 
 ### Arranged loops
 

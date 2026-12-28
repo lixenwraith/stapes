@@ -27,11 +27,14 @@ weights that heard a share-alike one under CC BY-NC-SA 4.0
 
 E-GMD, StemGMD, VocalSet, NSynth, GuitarSet, MusicNet, CocoChorales,
 Guitar-TECHS, the Vienna 4x22 Piano Corpus, the pedaling set, KRAISLER,
-ChoraleBricks, the Annotated Hardanger Fiddle, Expressive Solo Violin and the
+ChoraleBricks, the Annotated Hardanger Fiddle, Expressive Solo Violin, DRSKit,
+MuldjordKit, Naked Drums, Virtuosity Drums, Big Rusty Drums, Swirly Drums,
+Karoryfer Samples' basses, D. Smolken's Double Bass, VCSL, MOSA and the
 non-commercial GOAT, RWC, MusicNetEM, Virtuoso Strings, CCOM-HuQin, the
-Children's Song Dataset, PianoVAM, MAESTRO, MAPS and Saarland Music Data train the
-models, their held-out parts measuring them, while vocadito, AAM and MDS only
-measure; a set unused so far says so.
+Children's Song Dataset, PianoVAM, MAESTRO, MAPS, Saarland Music Data, MDB Drums,
+the tin whistle, the RWC Instruments Database and JazzSAMBA train the models,
+their held-out parts measuring them, while vocadito, AAM and MDS only measure; a
+set unused so far says so.
 [Rip training](doc/rip-training.md) says how the corpora take them:
 
 - **The Expanded Groove MIDI Dataset (E-GMD)** v1.0.0, by Lee Callender,
@@ -202,14 +205,15 @@ measure; a set unused so far says so.
 - **Virtuosity Drums**, by Versilian Studios, played by Austin McMahon at Virtuosity
   Musical Instruments in Boston, recorded by Samuel A. Gossner, mapped by Drogomir
   Smolken, <https://github.com/sfzinstruments/virtuosity_drums>, dedicated to the
-  public domain (CC0 1.0). A jazz kit, each piece struck alone with sticks.
+  public domain (CC0 1.0). A jazz kit, each piece struck alone with sticks. Its two
+  rides train, the rest held out to measure.
 - **Big Rusty Drums**, by Karoryfer Samples,
   <https://github.com/sfzinstruments/karoryfer.big-rusty-drums>, dedicated to the
   public domain (CC0 1.0). A kit struck alone, piece by piece, with sticks, brushes
   and mallets.
 - **Swirly Drums**, by Karoryfer Samples, recorded by Drogomir Smolken and Adam
   Sobolewski, <https://github.com/sfzinstruments/karoryfer.swirly-drums>, dedicated to
-  the public domain (CC0 1.0). A kit struck and stirred with brushes.
+  the public domain (CC0 1.0). A kit struck and stirred with brushes. Unused so far.
 - **Karoryfer Samples' basses**, by Karoryfer Samples and D. Smolken: Black And Blue
   Basses, Pastabass, Growlybass, Fashionbass, Swagbass, Big Little Bass, Meatbass and
   Sneakybass, eight repositories of <https://github.com/sfzinstruments>, dedicated to
@@ -223,17 +227,17 @@ measure; a set unused so far says so.
   dedicated to the public domain (CC0 1.0): the same double bass, bowed and plucked. It
   asks for no credit.
 - **The Versilian Community Sample Library (VCSL)**, by Versilian Studios LLC,
-  <https://github.com/sgossner/VCSL>, dedicated to the public domain (CC0 1.0). Of its
-  instruments the four baroque recorders, soprano to bass, and the two ocarinas are
-  here, single notes. It asks for no credit.
+  <https://github.com/sgossner/VCSL>, dedicated to the public domain (CC0 1.0). Taken of
+  its instruments: the four baroque recorders, soprano to bass, and the two ocarinas,
+  single notes. It asks for no credit.
 - **MOSA**, the Music mOtion with Semantic Annotation dataset, by Yu-Fen Huang, Nikki
   Moran, Simon Coleman, Jon Kelly, Shun-Hwa Wei, Po-Yin Chen, Yun-Hsin Huang,
   Tsung-Ping Chen, Yu-Chia Kuo, Yu-Chi Wei, Chih-Hsuan Li, Da-Yu Huang, Hsuan-Kai Kao,
   Ting-Wei Lin and Li Su, <https://doi.org/10.5281/zenodo.11393449>, CC BY 4.0,
   introduced in "MOSA: Music Motion with Semantic Annotation Dataset for Multimedia
   Analysis and Generation" (IEEE/ACM Transactions on Audio, Speech and Language
-  Processing, 2024, <https://doi.org/10.1109/TASLP.2024.3407529>). Its violinists
-  alone are what is wanted of it here.
+  Processing, 2024, <https://doi.org/10.1109/TASLP.2024.3407529>). Unused so
+  far: its violinists alone are to train.
 
 The sets below are non-commercial:
 
@@ -344,16 +348,16 @@ The sets below are non-commercial:
 - **RWC Instruments Database** (RWC-MDB-I-2001), by Masataka Goto, Stefan Balke and
   Meinard Müller, <https://doi.org/10.5281/zenodo.17170844>, CC BY-NC 4.0, introduced
   in "RWC Music Database: Music Genre Database and Musical Instrument Sound Database"
-  (Goto, Hashiguchi, Nishimura and Oka, ISMIR 2003). Of its fifty instruments three
-  recorders, soprano, alto and tenor, and a pan flute are here, single notes by
-  professional players.
+  (Goto, Hashiguchi, Nishimura and Oka, ISMIR 2003). Taken of its fifty
+  instruments: three recorders, soprano, alto and tenor, and a pan flute, single notes
+  by professional players.
 - **JazzSAMBA** v2, by Phillip Long, Jacob Nguyen, Jace Hosto, Gage Hosto, Jett
   Takazawa, Fares Nofal, Sebastian Stade, Nithya Shikarpur, Julian McAuley,
   Cheng-Zhi Anna Huang, Stephen Brade and Aleksandra Ma,
   <https://doi.org/10.5281/zenodo.24626406>, CC BY-NC-SA 4.0, released as
   "JazzSAMBA: A Synchronous and Asynchronous Multi-take Band Audio Dataset of Jazz
-  Standards for Live Music Models" (2026). Its first part is here: 50 jazz standards
-  in two takes, each of its players recorded alone.
+  Standards for Live Music Models" (2026). Taken of it: its first part, 50 jazz
+  standards in two takes, each of its players recorded alone.
 
 ## The engine's sounds
 

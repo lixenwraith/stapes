@@ -188,6 +188,52 @@ measure; a set unused so far says so.
   doi:10.1186/s13636-025-00428-z). Unused so far: its Random subset,
   generated sequences of up to 24 notes at once played by a Yamaha Disklavier,
   is only to measure.
+- **DRSKit** v1.0, by Lars Muldjord and Bent Bisballe Nyeng of the DrumGizmo team
+  with Jes Eiler of DRSDrums, its SFZ version mapped by kinwie,
+  <https://github.com/sfzinstruments/DrumGizmo.DRSKit>, CC BY 4.0. A handmade drum
+  kit, each piece struck alone at many strengths.
+- **MuldjordKit** v1.0, by Lars Muldjord, its SFZ version mapped by kinwie,
+  <https://github.com/sfzinstruments/DrumGizmo.MuldjordKit>, CC BY 4.0. A Tama
+  Superstar kit, each piece struck alone at many strengths.
+- **Naked Drums**, by Wilkinson Audio, its SFZ version by kinwie,
+  <https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums>, CC BY 4.0. A Yamaha
+  Recording Custom kit, each piece struck alone, ten times at each of up to five
+  strengths.
+- **Virtuosity Drums**, by Versilian Studios, played by Austin McMahon at Virtuosity
+  Musical Instruments in Boston, recorded by Samuel A. Gossner, mapped by Drogomir
+  Smolken, <https://github.com/sfzinstruments/virtuosity_drums>, dedicated to the
+  public domain (CC0 1.0). A jazz kit, each piece struck alone with sticks.
+- **Big Rusty Drums**, by Karoryfer Samples,
+  <https://github.com/sfzinstruments/karoryfer.big-rusty-drums>, dedicated to the
+  public domain (CC0 1.0). A kit struck alone, piece by piece, with sticks, brushes
+  and mallets.
+- **Swirly Drums**, by Karoryfer Samples, recorded by Drogomir Smolken and Adam
+  Sobolewski, <https://github.com/sfzinstruments/karoryfer.swirly-drums>, dedicated to
+  the public domain (CC0 1.0). A kit struck and stirred with brushes.
+- **Karoryfer Samples' basses**, by Karoryfer Samples and D. Smolken: Black And Blue
+  Basses, Pastabass, Growlybass, Fashionbass, Swagbass, Big Little Bass, Meatbass and
+  Sneakybass, eight repositories of <https://github.com/sfzinstruments>, dedicated to
+  the public domain (CC0 1.0). Seven electric basses and a double bass of 1958 by Otto
+  Rubner, note by note. Black And Blue Basses, a Washburn AB95 and a bass of parts, are
+  recorded by Drogomir Smolken; Pastabass is a Squier Bass VI recorded by spacecoyote,
+  Growlybass a Squier Jazz Bass, Big Little Bass a Washburn AB95; Fashionbass, Swagbass,
+  Meatbass and Sneakybass are played by Smolken, Meatbass recorded by Ludwik Zamenhof.
+  They ask for no credit.
+- **D. Smolken's Double Bass**, by D. Smolken, <https://github.com/sfzinstruments>,
+  dedicated to the public domain (CC0 1.0): the same double bass, bowed and plucked. It
+  asks for no credit.
+- **The Versilian Community Sample Library (VCSL)**, by Versilian Studios LLC,
+  <https://github.com/sgossner/VCSL>, dedicated to the public domain (CC0 1.0). Of its
+  instruments the four baroque recorders, soprano to bass, and the two ocarinas are
+  here, single notes. It asks for no credit.
+- **MOSA**, the Music mOtion with Semantic Annotation dataset, by Yu-Fen Huang, Nikki
+  Moran, Simon Coleman, Jon Kelly, Shun-Hwa Wei, Po-Yin Chen, Yun-Hsin Huang,
+  Tsung-Ping Chen, Yu-Chia Kuo, Yu-Chi Wei, Chih-Hsuan Li, Da-Yu Huang, Hsuan-Kai Kao,
+  Ting-Wei Lin and Li Su, <https://doi.org/10.5281/zenodo.11393449>, CC BY 4.0,
+  introduced in "MOSA: Music Motion with Semantic Annotation Dataset for Multimedia
+  Analysis and Generation" (IEEE/ACM Transactions on Audio, Speech and Language
+  Processing, 2024, <https://doi.org/10.1109/TASLP.2024.3407529>). Its violinists
+  alone are what is wanted of it here.
 
 The sets below are non-commercial:
 
@@ -282,6 +328,32 @@ The sets below are non-commercial:
   asks to be cited. Students of the Hochschule für Musik Saar on a Yamaha
   Disklavier, its MIDI the notes. Unused so far: its recordings are to
   train, some held out to measure; its synthesized renders stay out.
+- **MDB Drums**, by Carl Southall, Chih-Wei Wu, Alexander Lerch and Jason
+  Hockman, <https://github.com/CarlSouthall/MDBDrums>, CC BY-NC-SA 4.0,
+  introduced in "MDB Drums: An Annotated Subset of MedleyDB for Automatic Drum
+  Transcription" (ISMIR 2017). The drums of 23 pieces of MedleyDB ("MedleyDB: A
+  Multitrack Dataset for Annotation-Intensive MIR Research", Bittner, Salamon,
+  Tierney, Mauch, Cannam and Bello, ISMIR 2014), every stroke marked, in 21
+  kinds.
+- **Irish Tin Whistle** (Whistle in D), preview v0.9, played, recorded and produced by
+  Blake Pullen for Harmonic Frontier Audio, <https://doi.org/10.5281/zenodo.17299039>,
+  CC BY-NC 4.0, with the dry whistle in A from the same maker's Celtic Constellation
+  Reference Sessions, preview v0.9, <https://doi.org/10.5281/zenodo.22088584>,
+  CC BY-NC 4.0. A tin whistle alone: scales, tongued notes, cuts and taps, a phrase
+  of a tune.
+- **RWC Instruments Database** (RWC-MDB-I-2001), by Masataka Goto, Stefan Balke and
+  Meinard Müller, <https://doi.org/10.5281/zenodo.17170844>, CC BY-NC 4.0, introduced
+  in "RWC Music Database: Music Genre Database and Musical Instrument Sound Database"
+  (Goto, Hashiguchi, Nishimura and Oka, ISMIR 2003). Of its fifty instruments three
+  recorders, soprano, alto and tenor, and a pan flute are here, single notes by
+  professional players.
+- **JazzSAMBA** v2, by Phillip Long, Jacob Nguyen, Jace Hosto, Gage Hosto, Jett
+  Takazawa, Fares Nofal, Sebastian Stade, Nithya Shikarpur, Julian McAuley,
+  Cheng-Zhi Anna Huang, Stephen Brade and Aleksandra Ma,
+  <https://doi.org/10.5281/zenodo.24626406>, CC BY-NC-SA 4.0, released as
+  "JazzSAMBA: A Synchronous and Asynchronous Multi-take Band Audio Dataset of Jazz
+  Standards for Live Music Models" (2026). Its first part is here: 50 jazz standards
+  in two takes, each of its players recorded alone.
 
 ## The engine's sounds
 

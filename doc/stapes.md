@@ -260,7 +260,11 @@ Over the library's rip (library
   theirs (`corpusLoop.notes`), its key where its root is over MIDI 0, as no
   recording's or overlap's is, and its chords each to the next one's frame, the
   last to the loop's end (`corpusLoop.said`); a velocity of -1 and a note in no
-  part give none, and a last line names what the label gives none of. Every truth ends with
+  part give none, and a last line names what the label gives none of. What it leaves
+  open, a note or a hit in its `left` and a part's stretch in its `unasked`, is parted
+  from what it asks (`corpusLoop.open`), and once what it asks is matched, the rip's
+  notes and hits left over there are taken out of the agreement (`openTruth`); `tune
+  ... truth` counts by the same. Every truth ends with
   the rip's stages read against it (audio's `ReadStages` over `Rip.Stages`,
   which the session's rips keep, `stageLines`): the notes lost by stage, why the
   strikes refused those they lost, the notes added, the ends wrong and the hits

@@ -542,8 +542,6 @@ genes were built and are in no tree now. What remains, each read before the next
   them, and no strike.
 - How hard a recorded strike was: no label in use states one, so no reading counts it,
   and `struckvel` is taught on rendered loops alone.
-- A strike heard where a label leaves a hit out counts false in the reading, where the
-  trainer asks nothing: a truth that knows the hit would count it neither way.
 - The count of 200 loops with the word, by `corpuscount.py` and `corpusheard.py`,
   and a listening sample of kits of two, five and ten pieces.
 - The places: a grouping of the bands, which the count's share of same-frame strikes

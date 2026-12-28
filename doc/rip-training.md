@@ -91,7 +91,14 @@ A label is UTF-8 JSON, with no whitespace as stapes writes it. The loop's fields
   hits, which its hits and beats are moved by; `skip`, in its place, why none could
   be told, the loop being in `skip.txt` (a recording's lag, below). Absent otherwise.
 - `left`: in a recording put on its sound, the hits its events leave out as drawing
-  none (a hit that draws no sound, below). Absent where none is.
+  none (a hit that draws no sound, below); in a mix's label also a note taken out of
+  its events, its pitch its `midi`, where any other row is a strike's by its `key`.
+  `truth` asks nothing at one. Absent where none is.
+- `unasked`: stretches of the label's own frames in which `truth` asks nothing of a
+  part, each `{"from":f,"to":f,"part":p,"why":w}`, up to and without `to`, the part
+  `guitar`, `bass`, `piano`, `voice`, `other` (a note whose `instr` is none of those)
+  or `kit` (what is struck). No verb or script here writes one, and the trainer reads
+  a corpus's `unasked.tsv` instead (what a label cannot tell, below).
 - `drive`, `room`: in a recording heard through either, what was drawn (a recording's
   drive and room, below). Absent otherwise.
 - `codec`: in a loop of a coded corpus that went through a codec and back, as a third

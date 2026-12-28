@@ -124,7 +124,8 @@ GUITARS = "g" + "".join(mixes.SOUNDS.values())  # a list's letters for a guitar:
 # a mixes list's condition: its parts in mixes.py's order and the one part a mix is read against, its draw, how laid
 MIX = re.compile(rf"^((?=[{GUITARS}nobkv])[{GUITARS}]{{0,2}}n{{0,2}}o{{0,2}}b?k?v{{0,2}}(?::[{GUITARS}nobv])?)\|([^|]+)\|(time|free)$")
 # a company the fixed rows do not hold, a band's, is named from its letters, one that stands twice as two of a kind
-WORDS = {"g": ("a guitar", "two guitars"), "p": ("a guitar's pickup", "two pickups"), "d": ("a driven guitar", "two driven guitars"), "n": ("a piano", "two pianos"),
+WORDS = {"g": ("a guitar", "two guitars"), "p": ("a guitar's pickup", "two pickups"), "d": ("a driven guitar", "two driven guitars"),
+         "e": ("a guitar through effects", "two guitars through effects"), "n": ("a piano", "two pianos"),
          "o": ("another player", "two other players"), "b": ("a bass", ""), "k": ("a kit", ""), "v": ("a singer", "two singers")}
 FIXED = {whole for _, _, _, rows in BLOCKS for _, _, whole in rows}
 

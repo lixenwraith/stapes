@@ -2860,8 +2860,9 @@ class TheMixesTable(unittest.TestCase):
     def test_a_company_the_fixed_rows_do_not_hold_has_rows_named_from_its_letters(self):
         """A band's condition, one of two of a kind too, has its notes, its players' own lines and its kit under the rest of
         it behind the fixed rows, each named in words; a list without one has the fixed rows alone."""
-        self.assertEqual([table.company(c) for c in ("gbk", "ggbkv", "vv", "nobk")],
-                         ["a guitar, a bass and a kit", "two guitars, a bass, a kit and a singer", "two singers", "a piano, another player, a bass and a kit"])
+        self.assertEqual([table.company(c) for c in ("gbk", "ggbkv", "vv", "nobk", "ebk")],
+                         ["a guitar, a bass and a kit", "two guitars, a bass, a kit and a singer", "two singers", "a piano, another player, a bass and a kit", "a guitar through effects, a bass and a kit"])
+        self.assertLessEqual(set(mixes.SOUNDS.values()), table.WORDS.keys())
         self.assertIs(table.rows_of(["g|a|free", "gkv|a|time", "gkv:v|a|time"]), table.BLOCKS)
         rows = {title: rows for title, _, _, rows in table.rows_of(["gk|a|free", "gbk|a|free", "gbkv|a|free"])}
         self.assertEqual([r[0] for r in rows["a band's notes, every player's"]], ["a guitar, a bass and a kit", "a guitar, a bass, a kit and a singer"])

@@ -1154,8 +1154,10 @@ proves wrong or that a document now states, and link the document instead.
   lag is looked for within half the usual gap between strikes, and a rise at
   the reach's edge is no peak. A kit's own rise sits up to a frame from its
   hit by its length and its tone, which is most of `lagBound`. After a change
-  to the measure run `TestARecordedKitsHitsAreMovedOntoTheirSound` with `-v`,
-  set the constants it fits and write the documents' figures from its log;
+  to the measure or the engine's drums run
+  `TestARecordedKitsHitsAreMovedOntoTheirSound` with `-v` and write the documents'
+  figures from its log; set the constants it fits only where it fails, a step or
+  more off, since every recorded kit's labels move with them;
   two thirds of its seconds are the kits' renders, three a kit. Its takes are
   laid at a drawn level before their room: the frames read a take's peak at
   one, but `degrade`'s soft clip is driven by the level it comes at, and at the

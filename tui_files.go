@@ -159,6 +159,8 @@ func (a *tuiApp) filesKey(ev terminal.Event) {
 		a.filesPlay()
 	case r == 'r':
 		a.filesRip()
+	case r == 'N':
+		a.filesLabel()
 	case r == 'm':
 		a.filesEnter(true)
 	case r == 's':
@@ -445,7 +447,7 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"↑↓", "move"}, {"space", "play"}, {"enter", "open"}, {"r", "rip"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+var filesBar = []keyHelp{{"↑↓", "move"}, {"space", "play"}, {"enter", "open"}, {"r", "rip"}, {"bksp", "up"}, {"m", "merge"}, {"N", "lay notes on a recording"}, {"s", "save patterns here"}, {"S", "sounds"},
 	{"←→", "lists"}, {"^S", "save"}, {"/", "find"}, {"^Z", "undo"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on, whose name is
@@ -472,13 +474,26 @@ func (a *tuiApp) filesLine() string {
 	case isSound(row.name):
 		return does("enter opens ", " in Rip, to hear it · space plays it here · r rips it")
 	case isMIDI(row.name):
-		return does("enter rips ", " · m merges its patterns and song in")
+		return does("enter rips ", " · m merges its patterns and song in"+a.laysOn())
 	case ext == ".toml":
 		return does("enter loads ", " in the document's place · m merges it in")
 	case ext == ".slab":
 		return does("enter runs ", "")
 	}
+	if on := a.laysOn(); givesNotes(row.name) && on != "" {
+		return does("", on)
+	} else if givesNotes(row.name) {
+		return does("", " gives notes, perhaps, of a recording: open one, and N here lays them on it")
+	}
 	return does("", " is not a document, a recording, a score or a script")
+}
+
+// laysOn says that N lays a file's notes on the recording Rip shows, nothing for none
+func (a *tuiApp) laysOn() string {
+	if rp := a.labelRecording(); rp != nil {
+		return " · N lays its notes on " + filepath.Base(rp.file)
+	}
+	return ""
 }
 
 // renderFiles lays the directory out where Synth's lists stand, the width its

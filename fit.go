@@ -99,6 +99,7 @@ type ripped struct {
 	voices   string               // how its lines' voices stand: "" as heard, fitted or refined
 	compress bool                 // the song of its name is its own, compress made it of this rip
 	plain    bool                 // a recording opened to be heard, with no rip of it
+	given    *given               // the notes are a file's, not heard: nil for a rip
 	recalled bool                 // what was kept of how it is heard has been read
 	mix      map[string]channel   // how each line and drum is heard, by its lane, none as it is
 	waves    map[string][]float32 // the peaks of what is drawn of it

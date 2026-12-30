@@ -40,18 +40,13 @@ var ownPlayers = map[string]string{
 }
 
 // channelsOf are the lines and the drums of a rip in the order its lanes stand
-func channelsOf(r *audio.Rip) []string {
-	lanes, _, _ := ripLanes(r, 0)
+func channelsOf(rp *ripped) []string {
+	lanes, _, _ := ripLanes(rp, 0)
 	names := make([]string, len(lanes))
 	for i, l := range lanes {
 		names[i] = l.name
 	}
 	return names
-}
-
-func isDrum(name string) bool {
-	i, ok := audio.InstrumentByName(name)
-	return ok && i.IsDrum()
 }
 
 // gain is how loud a channel is heard, by itself and the solos beside it
@@ -86,18 +81,14 @@ func (s *Session) setChannels() {
 // a voice of stapes' own where the set, nil for none, holds neither. It says which.
 func (s *Session) noteTracks(name string, rp *ripped, set *sampleSet) (audio.DeckSound, []string, map[string]string, error) {
 	r := rp.rip
-	names := channelsOf(r)
+	names := channelsOf(rp)
 	parts := make([]notePart, len(names))
 	plays := map[string]string{}
 	for i, n := range names {
 		p := &parts[i]
 		p.name = n
-		if isDrum(n) {
-			for _, h := range r.Hits() {
-				if audio.InstrumentName(h.Drum) == n {
-					p.hits = append(p.hits, h)
-				}
-			}
+		if hits, ok := rp.drum(n); ok {
+			p.hits = hits
 			if p.sound, plays[n] = s.drumSound(name, rp, n); p.sound == nil {
 				return audio.DeckSound{}, nil, nil, fmt.Errorf("no sound %q to play its hits on", n)
 			}
@@ -204,20 +195,28 @@ func (s *Session) linePlayer(name string, rp *ripped, line, who string, set *sam
 	return nil, nil, v, v.Name
 }
 
-// ownVoices is whether every line of a transcript made plays on a voice of stapes' own,
-// as where the root holds no recorded notes
-func (s *Session) ownVoices(m madeSound) bool {
-	for line, on := range m.plays {
-		if !isDrum(line) && audio.VoiceDefByName(on) == nil && !s.voices.has(on) {
+// ownVoices is whether every line of a rip's transcript as it was made plays on a voice
+// of stapes' own, as where the root holds no recorded notes
+func (s *Session) ownVoices(rp *ripped) bool {
+	for line, on := range rp.made[hearsNotes].plays {
+		if _, drum := rp.drum(line); !drum && audio.VoiceDefByName(on) == nil && !s.voices.has(on) {
 			return false
 		}
 	}
 	return true
 }
 
+// drumsLike are the sounds the hits of a drum play on that no sound is named for, by a
+// word of its name, the last any other's
+var drumsLike = [...]struct{ word, sound string }{
+	{"kick", "kick"}, {"snare", "snare"}, {"hat", "hihat"}, {"tom", "tom"}, {"bell", "ridebell"}, {"ride", "ride"},
+	{"crash", "crash"}, {"cymbal", "crash"}, {"clap", "clap"}, {"", "snare"},
+}
+
 // drumSound is the sound a drum's hits play on, its channel's or its own
 func (s *Session) drumSound(name string, rp *ripped, drum string) (*audio.SoundDef, string) {
-	for _, n := range []string{rp.mix[drum].Plays, drum} {
+	like := drumsLike[slices.IndexFunc(drumsLike[:], func(d struct{ word, sound string }) bool { return strings.Contains(strings.ToLower(drum), d.word) })].sound
+	for _, n := range []string{rp.mix[drum].Plays, drum, like} {
 		if n == "" {
 			continue
 		}
@@ -239,7 +238,7 @@ func (s *Session) channelSounds(name string, rp *ripped, line string) []string {
 			out = append(out, n)
 		}
 	}
-	if isDrum(line) {
+	if _, drum := rp.drum(line); drum {
 		add(line)
 		if n := name + "_" + line; s.sounds.has(n) { // the song's own, matched to the recording
 			add(n)
@@ -430,7 +429,7 @@ func (s *Session) songTracks(name string, rp *ripped, d *audio.SongDef, at float
 	if err != nil {
 		return audio.DeckSound{}, nil, err
 	}
-	names := channelsOf(rp.rip)
+	names := channelsOf(rp)
 	first := ""
 	if len(rp.rip.Lines) > 0 {
 		first = rp.rip.Lines[0].Name
@@ -475,15 +474,15 @@ func (s *Session) songTracks(name string, rp *ripped, d *audio.SongDef, at float
 
 // cmdChannel sets how a line or a drum of a rip is heard, or lists them
 func cmdChannel(s *Session, a []string) error {
-	name := a[0]
-	rp := s.rips[name]
-	if rp == nil {
+	name := s.heardName(a[0])
+	rp := s.heardAs(name)
+	if rp == nil || rp.plain {
 		return fmt.Errorf("%q: nothing ripped under that name this session (rip first)", name)
 	}
 	if !rp.recalled {
 		s.recall(name, rp)
 	}
-	names := channelsOf(rp.rip)
+	names := channelsOf(rp)
 	if len(a) == 1 {
 		for _, n := range names {
 			fmt.Fprintf(s.out, "%-10s %s\n", n, s.channelWords(name, rp, n))
@@ -551,7 +550,7 @@ func cmdChannel(s *Session, a []string) error {
 		s.setChannels()
 	}
 	kept := ""
-	if err := s.keepListened(rp, func(l *listened) { l.setMix(name, rp.mix) }); err != nil {
+	if err := s.keepListened(rp, func(l *listened) { l.setMix(recordingWord(name), rp.mix) }); err != nil {
 		kept = " · not kept past this session: " + err.Error()
 	}
 	fmt.Fprintf(s.out, "%s %s%s\n", line, s.channelWords(name, rp, line), kept)
@@ -655,7 +654,7 @@ func (s *Session) recall(name string, rp *ripped) {
 		}
 		return
 	}
-	rp.mix = maps.Clone(l.Mix[name])
+	rp.mix = maps.Clone(l.Mix[recordingWord(name)])
 }
 
 // keepListened changes what is kept of a recording, written whole beside it and put in

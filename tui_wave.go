@@ -58,7 +58,7 @@ func (rv *ripView) zoomWord(rp *ripped) string {
 		word = fmt.Sprintf("%.3g ms", 1000*held)
 	}
 	switch {
-	case rp.plain:
+	case !rp.barred():
 		return word
 	case rv.zoom == 0:
 		return "step"
@@ -341,7 +341,7 @@ func (n chosenNote) String() string {
 
 // noteLanes is whether the opened row's lanes are notes and hits, which can be chosen
 func (rv *ripView) noteLanes() bool {
-	return rv.open && (rv.rows[rv.rowAt()].name == rowLines || rv.rows[rv.rowAt()].name == rowBars)
+	return rv.open && notesRow(rv.rows[rv.rowAt()].name)
 }
 
 // chose is whether a lane's mark is chosen
@@ -388,8 +388,8 @@ func (a *tuiApp) chooseNote(rp *ripped, lane int, at float64, more bool) bool {
 func (a *tuiApp) stepNote(rp *ripped, back bool) {
 	rv := &a.rv
 	lanes := rv.curLanes()
-	if !rv.noteLanes() || rv.lane >= len(lanes) {
-		fmt.Fprintln(a.log, "( and ) step through a line's notes: enter on the lines or the bars opens their lanes")
+	if !rv.noteLanes() && rv.rows[rv.rowAt()].name != rowBeside || rv.lane >= len(lanes) {
+		fmt.Fprintln(a.log, "( and ) step through a line's notes, or what differs: enter on their row opens its lanes")
 		return
 	}
 	l := &lanes[rv.lane]

@@ -35,7 +35,7 @@ func (a *tuiApp) mouse(ev terminal.Event) {
 	if a.busy != "" || a.mode != modeNormal || a.help || a.view != viewRip || a.rv.tap != nil || rp == nil {
 		return
 	}
-	rv.layout(rp)
+	a.lay(rp)
 	m := rp.rip.Meter
 	cs := rv.cellSteps(m)
 	col := ev.MouseX - d.x

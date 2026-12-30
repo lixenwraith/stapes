@@ -114,7 +114,7 @@ func (a *tuiApp) hearKey(rp *ripped, r rune) bool {
 func (a *tuiApp) channelHere() string {
 	rv := &a.rv
 	if lanes := rv.curLanes(); rv.lane < len(lanes) {
-		if row := rv.rows[rv.rowAt()].name; row == rowLines || row == rowBars {
+		if notesRow(rv.rows[rv.rowAt()].name) {
 			return lanes[rv.lane].name
 		}
 	}
@@ -129,7 +129,7 @@ func (a *tuiApp) channelKey(rp *ripped, r rune) {
 		fmt.Fprintf(a.log, "%c is a key of a line or a drum: enter on the lines or the bars opens their lanes\n", r)
 		return
 	}
-	set := func(words string) error { return a.execQ("channel " + a.rv.name + " " + line + " " + words) }
+	set := func(words string) error { return a.execQ("channel " + a.hearName() + " " + line + " " + words) }
 	onOff := map[bool]string{true: "on", false: "off"}
 	switch c := rp.mix[line]; r {
 	case 'm':
@@ -252,6 +252,9 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	case rp.plain && what != hearsRecording:
 		fmt.Fprintf(a.log, "%s is not ripped, and a recording alone is all there is to hear: 0 rips it\n", name)
 		return
+	case rp.given != nil && what == hearsSong:
+		fmt.Fprintf(a.log, "%s is notes a file gives, which no song is made of: n plays them\n", name)
+		return
 	case rp.x == nil && (what == hearsRecording || what == hearsBoth):
 		fmt.Fprintf(a.log, "%s is a score: no recording to hear; s plays the song, n the notes\n", name)
 		return
@@ -315,7 +318,7 @@ func (a *tuiApp) hearHint(rp *ripped) string {
 	if a.playing(rp) {
 		parts[0] = "▶ " + what
 	}
-	if n := rp.made[hearsNotes]; (what == hearsNotes || what == hearsBoth && h.beside == hearsNotes) && n.tracks != nil && a.s.ownVoices(n) {
+	if n := rp.made[hearsNotes]; (what == hearsNotes || what == hearsBoth && h.beside == hearsNotes) && n.tracks != nil && a.s.ownVoices(rp) {
 		parts = append(parts, "own voices")
 	}
 	if what == hearsBoth && h.beside != "" {
@@ -340,13 +343,19 @@ func (a *tuiApp) showSound(name string) {
 	a.view, a.ripOpen, a.rv.src = viewRip, true, hearsRecording
 }
 
-// plainKey takes the keys of a recording with no rip that the hearing keys do not
+// plainKey takes the keys of a recording with no rip, or of the notes a file gives of
+// one, that the hearing keys do not
 func (a *tuiApp) plainKey(rp *ripped, ev terminal.Event, r rune) {
 	rv, at := &a.rv, a.rv.at
 	switch {
 	case ev.Key == terminal.KeyEscape && rv.unchoose():
+	case ev.Key == terminal.KeyEscape && rp.given != nil && rv.open:
+		rv.open = false
 	case ev.Key == terminal.KeyEscape:
 		a.ripOpen = false
+	case rp.given != nil && ev.Key == terminal.KeyEnter:
+		a.ripEnter(rp)
+	case a.noteKey(rp, r):
 	case r == '0':
 		a.promptRip(rp.file, "", "")
 	case isDelete(ev):
@@ -355,9 +364,27 @@ func (a *tuiApp) plainKey(rp *ripped, ev terminal.Event, r rune) {
 		if rv.clamp(rp.rip.Meter); rv.at != at {
 			a.seek(rp)
 		}
+	case rp.given != nil && r != 0 && strings.ContainsRune("123456cpfFxy", r):
+		fmt.Fprintf(a.log, "%s is notes a file gives of %s: 0 rips the recording, and then the keys of a rip work on that\n", recordingWord(rv.name), filepath.Base(rp.file))
 	case r != 0 && strings.ContainsRune("123456cpfFxyt", r), ev.Key == terminal.KeyEnter:
 		fmt.Fprintf(a.log, "%s is not ripped: 0 asks for its rip on the line, and then the keys of one work\n", recordingWord(rv.name))
 	}
+}
+
+// noteKey takes the keys of the notes in the lanes: ( and ) step through them, v chooses
+// one; false for any other
+func (a *tuiApp) noteKey(rp *ripped, r rune) bool {
+	switch r {
+	case '(', ')':
+		a.stepNote(rp, r == '(')
+	case 'v':
+		if !a.chooseNote(rp, a.rv.lane, a.rv.at, true) {
+			fmt.Fprintln(a.log, "v chooses the note or the hit under the cursor, in the lanes of the lines or the bars: none is here")
+		}
+	default:
+		return false
+	}
+	return true
 }
 
 // closeShown lets go of the recording opened that Rip shows

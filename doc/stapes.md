@@ -622,6 +622,21 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
 - A recording opened with no rip (`openSound`, `Session.opened`, by its whole path)
   is a rip of no note on a beat a second (`ripped.plain`), so one view shows both:
   its stack is the sound's row, its ruler the seconds.
+- The notes a file gives of a recording (`cmdLabel`, label.go, a row of `noteForms` a
+  kind of file) are a rip too (`ripped.given`, `givenRip`), of the recording's
+  samples, on the bars of the rip they are laid beside, else on the seconds. No verb
+  that works on a rip of the session finds them: they are heard, drawn and given
+  channels under their file's path. A drum keeps the file's name for it and plays on
+  the sound nearest that name (`drumsLike`).
+- What is of one recording stands beside what is shown (`besideOf`, tui_beside.go).
+  Going there (`flip`) keeps the second under the cursor and at the screen's left, and
+  the zoom whose cell holds nearest as long, whatever bars the other has; the deck's
+  clock is the recording's, so the sound goes on. What differs is read by the matching
+  `truth` and `agree` use (`MatchNotes`, `MatchHits`, both timed), which `layBeside`
+  only words and draws: a pair starts apart from 30 ms on (`movedBy`), and is as long
+  within the bounds the `ends` reading has. A pair is another player's only where one of
+  the two lines is named in both, as a melody and a guitar are two names and not two
+  players.
 - A cell holds as many steps as the zoom says, a fraction of one under a step
   (`cellSteps`, tui_wave.go), and the cursor is a step and its share, so the same
   axis serves a bar a cell and 2 ms. From a step a cell up a note is drawn on the

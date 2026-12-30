@@ -95,7 +95,7 @@ func TestTheSongsTracksAddUpToTheSong(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range names {
-		if !slices.Contains(channelsOf(s.rips["take"].rip), n) {
+		if !slices.Contains(channelsOf(s.rips["take"]), n) {
 			t.Errorf("the song has a track %q that is no line or drum of the rip", n)
 		}
 	}
@@ -131,7 +131,7 @@ func TestNotesSoundOnStapesOwnVoicesWithNoRecordedOnes(t *testing.T) {
 			t.Errorf("%s sounds at %.4f", name, level)
 		}
 	}
-	if m.plays["melody"] != "piano" || m.plays["synth"] != "lead" || !s.ownVoices(m) {
+	if m.plays["melody"] != "piano" || m.plays["synth"] != "lead" || !s.ownVoices(s.rips["two"]) {
 		t.Errorf("they play on %v", m.plays)
 	}
 	sampledRoot(t, s)

@@ -400,7 +400,7 @@ var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
 var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true,
-	"render": true, "song": true, "notes": true, "hear": true, "play": true, "channel": true, "compress": true, "fits": true}
+	"render": true, "song": true, "notes": true, "hear": true, "play": true, "label": true, "channel": true, "compress": true, "fits": true}
 
 // ripPlace is where the keys were as a rip started
 type ripPlace struct {
@@ -440,8 +440,11 @@ func (a *tuiApp) isLong(f []string) bool {
 		return false
 	case f[0] == "hear" && len(f) > 1:
 		return a.s.hearWaits(f[1:])
-	case f[0] == "channel": // another sound for a line whose notes are made
-		return len(f) > 4 && a.s.rips[f[1]] != nil && a.s.rips[f[1]].made[hearsNotes].tracks != nil && slices.Contains(f[3:len(f)-1], "plays")
+	case f[0] == "channel" && len(f) > 4: // another sound for a line whose notes are made
+		rp := a.s.heardAs(a.s.heardName(f[1]))
+		return rp != nil && rp.made[hearsNotes].tracks != nil && slices.Contains(f[3:len(f)-1], "plays")
+	case f[0] == "label" && len(f) > 3: // on a recording that is still to be opened
+		return a.s.heardAs(a.s.heardName(f[3])) == nil && a.s.hearWaits(f[3:4])
 	case f[0] == "play" && len(f) > 1 && isSound(f[1]):
 		return a.s.hearWaits(f[1:2])
 	}
@@ -721,6 +724,8 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.songStands(f[1])
 	case f[0] == "hear" && err == nil && len(f) > 1 && isSound(f[1]) && a.s.opened[a.s.heard.name] != nil:
 		a.showSound(a.s.heard.name)
+	case f[0] == "label" && err == nil && len(f) > 3:
+		a.showLabel(a.s.laid)
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:

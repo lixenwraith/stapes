@@ -97,7 +97,8 @@ type Session struct {
 	heard      player  // what hear plays, on the engine's deck
 	loaded     *ripped // whose sounds the deck holds, and loadedOf what they were made of
 	loadedOf   []string
-	opened     map[string]*ripped // the recordings heard with no rip, by their whole path
+	opened     map[string]*ripped // the recordings heard with no rip, by their whole path, and the notes laid on one by their file's
+	laid       string             // which of those a label laid last
 	tuning     float64            // cents off A440 the transport plays at, a rip's or the tuning verb's
 	bed        audio.Binaural     // the binaural bed the binaural verb laid under the music, none at its zero
 	kit        map[string]string  // the sound each drum the transport plays, the last song's matched kit

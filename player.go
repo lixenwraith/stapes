@@ -79,6 +79,15 @@ func (s *Session) heardAs(name string) *ripped {
 	return s.opened[name]
 }
 
+// heardName is the name a rip, a recording opened or the notes laid on one are kept by: a
+// path by the whole of it
+func (s *Session) heardName(name string) string {
+	if at, err := filepath.Abs(s.path(name)); s.rips[name] == nil && err == nil && s.opened[at] != nil {
+		return at
+	}
+	return name
+}
+
 // openSound is a recording's file read to be heard, with no rip of it: a rip of no
 // note on a beat a second, so that the view of one shows it, kept until it is closed
 func (s *Session) openSound(file string) (string, *ripped, error) {
@@ -122,7 +131,7 @@ func (s *Session) hearWaits(a []string) bool {
 		if made && m.of == heardSounds[k].of(s, name, rp, s.notesFolder(w.dir)) {
 			continue
 		}
-		if k != hearsRecording || decoded(rp.file) || rp.seconds() > longSound {
+		if k != hearsRecording || (decoded(rp.file) || rp.seconds() > longSound) && s.madeBeside(rp, k).tracks == nil {
 			return true
 		}
 	}
@@ -174,7 +183,8 @@ func (s *Session) readHear(a []string) (name string, w hearWords, err error) {
 	} else if len(rest)%2 != 0 {
 		return "", w, fmt.Errorf("%q: want recording, song, notes or both", rest[0])
 	}
-	if isSound(name) && s.rips[name] == nil {
+	name = s.heardName(name)
+	if isSound(name) && s.heardAs(name) == nil {
 		if name, err = filepath.Abs(s.path(name)); err != nil {
 			return "", w, err
 		}
@@ -522,9 +532,12 @@ func (s *Session) makeSound(name string, rp *ripped, kind, dir string) error {
 	if m, ok := rp.made[kind]; ok && m.of == of {
 		return nil
 	}
-	m, err := h.make(s, name, rp, dir)
-	if err != nil {
-		return err
+	m := s.madeBeside(rp, kind)
+	if m.sound.Tracks == nil {
+		var err error
+		if m, err = h.make(s, name, rp, dir); err != nil {
+			return err
+		}
 	}
 	if rp.made == nil {
 		rp.made = map[string]madeSound{}
@@ -532,6 +545,21 @@ func (s *Session) makeSound(name string, rp *ripped, kind, dir string) error {
 	m.of = of
 	rp.made[kind] = m
 	return nil
+}
+
+// madeBeside is the recording as it was made for another rip of it, none of its own
+func (s *Session) madeBeside(rp *ripped, kind string) madeSound {
+	if kind != hearsRecording || rp.x == nil {
+		return madeSound{}
+	}
+	for _, of := range []map[string]*ripped{s.rips, s.opened} {
+		for _, o := range of {
+			if m, ok := o.made[kind]; ok && sameRecording(o, rp) {
+				return m
+			}
+		}
+	}
+	return madeSound{}
 }
 
 // oneTrack is a sound of one track of one clip, from a second on

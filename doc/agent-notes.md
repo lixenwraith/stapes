@@ -667,6 +667,14 @@ proves wrong or that a document now states, and link the document instead.
 - **A row of `left` of no line is a drum's unless it names a `midi`.** A tom's and a
   crash's keys are pitches too (45, 49), so a note told by its `key` alone would
   forgive a false note at every tom left out.
+- **A label's `source` does not say what its loop plays.** Of the 41,616 loops of one
+  round 3,228 name only a line made of a sampler's notes and 10,399 no recording at all,
+  so a search of the sources for a recording known to be wrong finds none there and
+  looks clean. What each plays is its corpus's `plays.tsv`'s to say, and a loop it does
+  not name stops the run ([Rip training §3](rip-training.md#what-a-corpus-plays)).
+- **A ride's bell counts as a ride's stroke in `by cymbal`, a truth's and a rip's
+  (`eachCymbal`)**: a rip writes no bell, so a kind of its own would find none and call
+  each one written a false ride.
 - Hold-outs are by source, never by file: GuitarSet's players (00 to 03 train,
   04 validates, 05 tests), VocalSet's singers (f2, f8, m3, m5 and m10 held out),
   E-GMD's split, NSynth's instruments, a generated set's seed. Check every

@@ -358,6 +358,12 @@ def unasked_spans(d: str, loops: int) -> dict:
     return out
 
 
+def unasked_of(d: str) -> dict:
+    """unasked_spans of a corpus by its manifest's count of loops"""
+    with open(os.path.join(d, "corpus.json")) as f:
+        return unasked_spans(d, json.load(f)["loops"])
+
+
 def load_corpus(d: str):
     """a corpus's manifest and its loops, each its frames and its label; a corpus of frames of another layout, or of
     none, is refused by name, and one of placed starts whose manifest states no reach by how to measure it"""
@@ -1542,9 +1548,12 @@ def main() -> None:
                     "trained in pieces, each run with the pass's --steps and carried on by the next from the checkpoint; a multiple of --every under --steps")
     ap.add_argument("--holdout", type=int, default=-1, help="loops held out of training and scored every --every steps; the step that scores best is what --out gets (default a tenth, none under five loops)")
     ap.add_argument("--validate", default="", help="a corpus of recordings (corpus <dir> from <list>) cut into fixed windows and scored every --every steps; the step that scores best on it is what --out gets, in place of the held-out loops' best: by the decoders' loss, a notes model by its strikes' F1 at the decoder's bars")
+    ap.add_argument("--blacklist", default="", help="a list of recordings known to be wrong or doubtful: a corpus that plays one, whole or in seconds its unasked.tsv does not cover, or whose plays.tsv does not say what each loop plays, stops the run before anything is read")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = ap.parse_args()
-    mixes.refused([args.corpus, args.validate] + [x.rpartition(":")[0] for x in (args.mix, args.over, args.sung, *args.extra.split(","))])
+    corpora = [d for d in dict.fromkeys([args.corpus, args.validate] + [x.rpartition(":")[0] for x in (args.mix, args.over, args.sung, *args.extra.split(","))]) if d]
+    mixes.clean(args.blacklist, {d: functools.partial(unasked_of, d) for d in corpora})
+    mixes.refused(corpora)
     RING, STRIKE_POS, STRIKE_AGAIN, SUNG_WEIGHS, DIP, EVEN_GLIDES, PLAYS, FAMILY_UNASKED = args.ring, args.strike_weight, args.again_weight, args.sung_weight, args.dip, args.even_glides, args.plays, args.family_unasked
     FAMILY_HOLDOUT = ripmodels.FAMILIES.index(args.family_holdout) if args.family_holdout else None
 

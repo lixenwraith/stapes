@@ -47,6 +47,7 @@ REDUCE=${REDUCE:-}
 SPAN=${SPAN:-}
 LR=${LR:-}                           # the learning rate; empty for train.py's own
 EXTRA=${EXTRA:-}                     # more corpora and the share of windows each draws, dir:share by commas, such as recorded sets; empty for none
+BLACKLIST=${BLACKLIST:-}             # recordings known to be wrong or doubtful, which no corpus of a run may play; empty for none
 CARRY=${CARRY:-}                     # carry: a pass that carries on from INIT with its optimizer's state; empty for a fresh run
 PROBE=${PROBE:-}                     # heads of INIT's model trained alone, by commas, pieces for a kit's pieces and cymbals, every other weight held; empty for a whole model
 FIT=${FIT:-$CORPUS/fit}              # where a pair's fit goes: its root, rows, sets, logs and table; a new pair takes a new folder
@@ -139,7 +140,7 @@ learn() {
 	shift
 	(cd "$here" && "$PYTHON" train.py --corpus "$(realpath "$CORPUS")" --out "$(realpath -m "$OUT")" --steps "$STEPS" --batch "$BATCH" --every "$EVERY" --holdout "$HOLDOUT" --checkpoint "$(realpath -m "$CHECKPOINT")" \
 		${MIX:+--mix "$MIX"} ${OVER:+--over "$OVER"} ${CHANNEL:+--channel "$CHANNEL"} ${PCEN:+--pcen} ${VALIDATE:+--validate "$(realpath "$VALIDATE")"} \
-		${LR:+--lr "$LR"} ${EXTRA:+--extra "$EXTRA"} ${INIT:+--init "$(realpath "$INIT")"} ${CARRY:+--carry} ${PROBE:+--probe "$PROBE"} "$@")
+		${LR:+--lr "$LR"} ${EXTRA:+--extra "$EXTRA"} ${INIT:+--init "$(realpath "$INIT")"} ${CARRY:+--carry} ${PROBE:+--probe "$PROBE"} ${BLACKLIST:+--blacklist "$(realpath "$BLACKLIST")"} "$@")
 }
 
 train() {

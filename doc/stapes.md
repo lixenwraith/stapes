@@ -84,7 +84,11 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   that names a key only audio's analysis reads (audio's `RipHarnessKeys`) loads
   silently, and no rip with models reads the key;
 - `sampled/`, a folder of NSynth's recorded notes: what `hear <name> notes` plays
-  a transcript on where no `sampled <dir>` names another.
+  a transcript on where no `sampled <dir>` names another; without it, stapes' own
+  voices;
+- `heard/`, what a listener set of a recording, a file each by the recording's
+  checksum (`listened`, channels.go), written whole beside its place and renamed
+  there as each thing is set.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:
@@ -607,6 +611,14 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   first bar lies on the rip's, and its bars stay within 30 ms of the rip's own
   over a take whose beat moves. Two rips of one recording share its clock
   (`sameRecording`).
+- A rip's lines and drums are channels (`ripped.mix`, channels.go), by the names its
+  lanes have. Its notes are made a track each (`noteTracks`): a line on what its
+  channel names, else its player's recorded instrument (`sampledPlayers`), else a
+  voice of stapes' own (`ownPlayers`), so a root with no recorded notes, or a set
+  that lacks an instrument, is heard all the same and says on what. Its song is
+  rendered once a line and a drum (`songTracks`), by the instruments its patterns
+  name for each, and the tracks add up to the song. So a mute, a solo and a level
+  are a track's level on the deck in both, set once and held (`setChannels`).
 - A recording opened with no rip (`openSound`, `Session.opened`, by its whole path)
   is a rip of no note on a beat a second (`ripped.plain`), so one view shows both:
   its stack is the sound's row, its ruler the seconds.

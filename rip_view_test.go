@@ -911,7 +911,7 @@ func TestAStoppedRenderWritesNothing(t *testing.T) {
 	if err := os.Mkdir(notes, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range sampledPlayers {
+	for _, name := range everyPlayer() {
 		if err := writeNSynth(notes, name, 0.5, 24, 108, 12); err != nil {
 			t.Fatal(err)
 		}
@@ -980,7 +980,7 @@ func TestAVerbUnderAStopNobodyAsksWritesTheSameBytes(t *testing.T) {
 	if err := os.Mkdir(notes, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range sampledPlayers {
+	for _, name := range everyPlayer() {
 		if err := writeNSynth(notes, name, 0.5, 24, 108, 12); err != nil {
 			t.Fatal(err)
 		}
@@ -1237,7 +1237,7 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 	cases := []struct{ line, says string }{
 		{"hear wide recording from 8", "from 8.0s: past wide's end at 8.0s"},
 		{"hear wide song", `"wide": no song made of this rip (compress wide makes one)`},
-		{"hear wide notes", "no folder of recorded notes: no root holds a sampled folder (hear wide notes sampled <dir> names one)"},
+		{"hear wide notes sampled nowhere", "no folder of recorded notes: nowhere is not there"},
 		{"hear wide sideways", `"sideways": want recording, song, notes or both`},
 		{"hear speed 2", "speed 2: want 0.125 to 1"},
 		{"hear loop 3 3", "loop 3 to 3: want 0.02 s of it or more"},
@@ -1250,10 +1250,6 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 		if err := Execute(s, c.line); c.says == "" && err != nil || c.says != "" && (err == nil || err.Error() != c.says) {
 			t.Errorf("%s: %v, want %q", c.line, err, c.says)
 		}
-	}
-	s.files.ripTarget = filepath.Join(t.TempDir(), ripFile)
-	if err := Execute(s, "hear wide notes"); err == nil || !strings.HasPrefix(err.Error(), "no folder of recorded notes: "+filepath.Join(filepath.Dir(s.files.ripTarget), "sampled")+" is not there") {
-		t.Errorf("a root with no sampled folder: %v", err)
 	}
 	s.startErr = errors.New("no backend took the stream")
 	defer func() { s.startErr = nil }()

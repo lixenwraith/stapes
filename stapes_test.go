@@ -3079,14 +3079,14 @@ func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf("no %s, which plays the %s line", sampledPlayers[player], player)
+		want := fmt.Sprintf("no %s, which plays the %s line", sampledPlayers[player][0], player)
 		if _, _, err := set.sampledRip(r, 0); err == nil || !strings.HasSuffix(err.Error(), want) {
 			t.Errorf("a set without the %s's instrument: %v, want %q", player, err, want)
 		}
 	}
 	sounds := func(player string) {
 		t.Helper()
-		if err := writeNSynth(dir, sampledPlayers[player], 0.5, 36, 72, 6); err != nil {
+		if err := writeNSynth(dir, sampledPlayers[player][0], 0.5, 36, 72, 6); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -3101,7 +3101,7 @@ func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
 	}
 	x, on, err := set.sampledRip(r, 0)
 	want := fmt.Sprintf("the voice on %s, the piano on %s, the guitar on %s, the melody on %s, the bass on %s, the hits on the kit",
-		sampledPlayers["voice"], sampledPlayers["piano"], sampledPlayers["guitar"], sampledPlayers["melody"], sampledPlayers["bass"])
+		sampledPlayers["voice"][0], sampledPlayers["piano"][0], sampledPlayers["guitar"][0], sampledPlayers["melody"][0], sampledPlayers["bass"][0])
 	if err != nil || on != want || !slices.ContainsFunc(x, func(v float64) bool { return v != 0 }) {
 		t.Errorf("the rip played %q over %d samples (%v), want %q", on, len(x), err, want)
 	}
@@ -3112,7 +3112,7 @@ func TestARipsLinesEachPlayOnTheirPlayersInstrument(t *testing.T) {
 // line where the file sets no program or the family has none
 func TestAScoresNotePlaysOnItsProgramsInstrument(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range sampledPlayers {
+	for _, name := range everyPlayer() {
 		if err := writeNSynth(dir, name, 0.5, 36, 84, 6); err != nil {
 			t.Fatal(err)
 		}
@@ -3144,7 +3144,7 @@ func TestAScoresNotePlaysOnItsProgramsInstrument(t *testing.T) {
 		}
 		out.Reset()
 		runOrFatal(t, s, &out, fmt.Sprintf("rip %s %s\nnotes %[2]s %s sampled %s\n", mid, c.name, filepath.Join(dir, c.name+".wav"), dir))
-		if want := fmt.Sprintf("the %s on %s, the %s on %s, the hits on the kit\n", c.plays[0], sampledPlayers[c.plays[0]], c.plays[1], sampledPlayers[c.plays[1]]); !strings.Contains(out.String(), want) {
+		if want := fmt.Sprintf("the %s on %s, the %s on %s, the hits on the kit\n", c.plays[0], sampledPlayers[c.plays[0]][0], c.plays[1], sampledPlayers[c.plays[1]][0]); !strings.Contains(out.String(), want) {
 			t.Errorf("a score of programs %v does not say %q:\n%s", c.programs, want, out.String())
 		}
 	}
@@ -3163,7 +3163,7 @@ func TestASampledHitSoundsItsOwnLength(t *testing.T) {
 	r.Bars[0].Drums[audio.InstrRide] = []audio.Step{{Pos: 0, Vel: 1}}
 	r.Bars[2].Drums[audio.InstrRide] = []audio.Step{{Pos: 0, Vel: 1, Length: 0.2}}
 	dir := t.TempDir()
-	if err := writeNSynth(dir, sampledPlayers["strings"], 0.5, 36, 72, 6); err != nil { // a set, which no line here asks for
+	if err := writeNSynth(dir, sampledPlayers["strings"][0], 0.5, 36, 72, 6); err != nil { // a set, which no line here asks for
 		t.Fatal(err)
 	}
 	set, err := loadSampleSet(dir)
@@ -6520,7 +6520,7 @@ save sound %s
 	// its transcript on recorded notes, the same bytes at every render
 	nsynth, onceWAV, twiceWAV := filepath.Join(dir, "nsynth"), filepath.Join(dir, "once.wav"), filepath.Join(dir, "twice.wav")
 	os.Mkdir(nsynth, 0o755)
-	for _, name := range sampledPlayers {
+	for _, name := range everyPlayer() {
 		if err := writeNSynth(nsynth, name, 0.5, 24, 108, 6); err != nil {
 			t.Fatal(err)
 		}
@@ -8442,6 +8442,14 @@ func TestTheBanksTextFollowsItsDocumentThroughUndo(t *testing.T) {
 	if moved := linesMoved(own, got); len(got) == 0 || len(moved) != 0 {
 		t.Errorf("undo brought the patterns back without the bank's text: %d bytes for its %d, %d line(s) differ", len(got), len(own), len(moved))
 	}
+}
+
+// everyPlayer is every recorded instrument a line can play on by itself
+func everyPlayer() (names []string) {
+	for _, of := range sampledPlayers {
+		names = append(names, of...)
+	}
+	return names
 }
 
 // writeNSynth writes an instrument's recorded notes as NSynth names them, every

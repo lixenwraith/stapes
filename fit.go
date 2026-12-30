@@ -99,6 +99,8 @@ type ripped struct {
 	voices   string               // how its lines' voices stand: "" as heard, fitted or refined
 	compress bool                 // the song of its name is its own, compress made it of this rip
 	plain    bool                 // a recording opened to be heard, with no rip of it
+	recalled bool                 // what was kept of how it is heard has been read
+	mix      map[string]channel   // how each line and drum is heard, by its lane, none as it is
 	made     map[string]madeSound // its sounds as the deck plays them, by hear's words
 	// wrote is each pattern the rip wrote as it wrote it, which a correction
 	// asks before it rips over a hand edit to

@@ -30,20 +30,42 @@ const (
 )
 
 // sampledPlayers is the recorded instrument of NSynth's training split a line plays
-// on in notes ... sampled, by the line's name: who plays it (a score's note, its
-// program's family), or melody and under where nothing says. NSynth hears no reverb
-// and no distortion in them, every note of each sounds, the winds' reed has each key
-// from 34 to 93, and the piano and the guitar fade as recorded ones do.
-var sampledPlayers = map[string]string{
-	"melody": "keyboard_acoustic_007", "under": "guitar_acoustic_018",
-	"piano": "keyboard_acoustic_007", "guitar": "guitar_acoustic_018", "bass": "bass_electronic_030", "voice": "vocal_synthetic_015",
-	"strings": "string_acoustic_067", "winds": "reed_acoustic_000", "synth": "synth_lead_synthetic_010",
+// on in notes ... sampled, the first of its choices a set holds, by the line's name:
+// who plays it (a score's note, its program's family), or melody and under where
+// nothing says. NSynth hears no reverb and no distortion in them and every note of
+// each sounds; the piano and the guitar fade as recorded ones do.
+var sampledPlayers = map[string][]string{
+	"melody": {"keyboard_acoustic_007"}, "under": {"guitar_acoustic_018"},
+	"piano": {"keyboard_acoustic_007"}, "guitar": {"guitar_acoustic_018"}, "bass": {"bass_electronic_030"}, "voice": {"vocal_synthetic_015"},
+	"strings": {"string_acoustic_067"}, "winds": {"reed_acoustic_000"}, "synth": {"bass_synthetic_022", "keyboard_synthetic_003"},
 }
 
-// sampledLine is a line's notes under its name
+// player is the instrument of a set that plays a line, nil where it holds none of the
+// line's choices
+func (set *sampleSet) player(line string) *sampleInstr {
+	for _, name := range sampledPlayers[line] {
+		if in := set.instrument(name); in != nil {
+			return in
+		}
+	}
+	return nil
+}
+
+// instrument is one of a set's by its name, nil for none
+func (set *sampleSet) instrument(name string) *sampleInstr {
+	for _, of := range [][]*sampleInstr{set.other, set.bass} {
+		if i := slices.IndexFunc(of, func(in *sampleInstr) bool { return in.name == name }); i >= 0 {
+			return of[i]
+		}
+	}
+	return nil
+}
+
+// sampledLine is a line's notes under its name, and what plays them once it is found
 type sampledLine struct {
 	name  string
 	notes []audio.RipEvent
+	on    string
 }
 
 // sampledLines are lines in the order they first sound
@@ -51,7 +73,7 @@ type sampledLines []sampledLine
 
 // add gives line name a note; one sampledPlayers does not hold plays the melody
 func (ls *sampledLines) add(name string, e audio.RipEvent) {
-	if sampledPlayers[name] == "" {
+	if sampledPlayers[name] == nil {
 		name = "melody"
 	}
 	i := slices.IndexFunc(*ls, func(l sampledLine) bool { return l.name == name })
@@ -65,7 +87,7 @@ func (ls *sampledLines) add(name string, e audio.RipEvent) {
 func (ls sampledLines) said() string {
 	var out []string
 	for _, l := range ls {
-		out = append(out, fmt.Sprintf("the %s on %s", l.name, sampledPlayers[l.name]))
+		out = append(out, fmt.Sprintf("the %s on %s", l.name, l.on))
 	}
 	return strings.Join(append(out, "the hits on the kit"), ", ")
 }
@@ -100,16 +122,7 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 	out := make([]float64, span(end))
 	var lines sampledLines
 	for _, n := range notes {
-		name := "melody"
-		switch f := programFamily(n.Program); {
-		case f >= 0 && sampledPlayers[audio.RipFamilies[f]] != "": // a score's note: who its program says plays it
-			name = audio.RipFamilies[f]
-		case n.Bass:
-			name = "bass"
-		case n.Line < len(r.Lines):
-			name = r.Lines[n.Line].Name
-		}
-		lines.add(name, audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
+		lines.add(playerOf(r, n), audio.RipEvent{At: at(n.Start), For: max(at(n.End)-at(n.Start), 1), MIDI: n.MIDI, Vel: n.Vel})
 	}
 	if err := set.playLines(out, lines, r.Tuning); err != nil {
 		return nil, "", err
@@ -133,19 +146,33 @@ func (set *sampleSet) sampledSpan(r *audio.Rip, from, to, seconds float64) ([]fl
 	return out, lines.said(), nil
 }
 
+// playerOf is who plays a note of a rip, by a line's name: whom a score's program says,
+// or else the line it is on
+func playerOf(r *audio.Rip, n audio.RipNote) string {
+	switch f := programFamily(n.Program); {
+	case f >= 0 && sampledPlayers[audio.RipFamilies[f]] != nil:
+		return audio.RipFamilies[f]
+	case n.Bass:
+		return "bass"
+	case n.Line < len(r.Lines):
+		return r.Lines[n.Line].Name
+	}
+	return "melody"
+}
+
 // playLines lays each line's notes into out on its player's instrument, shifted
 // and cut as play does, at the level a corpus lays a recorded part at, cents from
 // A440 and with no bend; a set without one it needs is an error, so no line goes
 // silently missing
 func (set *sampleSet) playLines(out []float64, lines sampledLines, cents float64) error {
-	all := slices.Concat(set.other, set.bass)
-	for _, l := range lines {
-		name := sampledPlayers[l.name]
-		i := slices.IndexFunc(all, func(in *sampleInstr) bool { return in.name == name })
-		if i < 0 {
-			return fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, name, l.name)
+	for i := range lines {
+		l := &lines[i]
+		in := set.player(l.name)
+		if in == nil {
+			return fmt.Errorf("sampled %s: no %s, which plays the %s line", set.dir, strings.Join(sampledPlayers[l.name], " and no "), l.name)
 		}
-		_, x, err := set.play(all[i], l.notes, len(out), cents, map[sampleKey][]float64{}, true)
+		l.on = in.name
+		_, x, err := set.play(in, l.notes, len(out), cents, map[sampleKey][]float64{}, true)
 		if err != nil {
 			return err
 		}
@@ -394,70 +421,101 @@ type sampleKey struct {
 	shift int
 }
 
+// laidNote is a note as an instrument's recordings play it: the recording's own name
+// with its shift, at ratio times its rate, its level, and the samples it holds before
+// it is let go, those of a longer note's end
+type laidNote struct {
+	key   sampleKey
+	ratio float64
+	level float64
+	hold  int
+}
+
+// lay finds the recorded note that plays e: at the layer nearest its velocity, shifted
+// from the nearest recorded pitch, cents off
+func (set *sampleSet) lay(in *sampleInstr, e audio.RipEvent, cents float64) (laidNote, error) {
+	pitch := in.nearest(e.MIDI)
+	l := laidNote{key: sampleKey{in.layer(pitch, e.Vel).file, e.MIDI - pitch}}
+	l.ratio = math.Exp2(float64(l.key.shift)/12 + cents/1200)
+	h, err := set.heard(l.key.file)
+	if err != nil {
+		return l, err
+	}
+	if h.level == 0 {
+		return l, fmt.Errorf("%s: a note that does not sound", l.key.file)
+	}
+	l.level = h.level
+	l.hold = min(int(nsynthHold/l.ratio*audio.AudioSampleRate), shiftedLen(h.n, l.ratio))
+	return l, nil
+}
+
+// sound is a recorded note's samples, shifted, at a level of one
+func (l laidNote) sound() ([]float64, error) {
+	raw, err := readNote(l.key.file)
+	if err != nil {
+		return nil, err
+	}
+	x := shiftNote(raw, l.ratio)
+	for i := range x {
+		x[i] /= l.level
+	}
+	return x, nil
+}
+
+// pieces is a note cut short as it sounds, x its recording: x up to cut, the samples
+// that cross from there into its release, and x from rest on, laid after them; one held
+// to its recording's own end is x whole, cut its length
+func (l laidNote) pieces(x []float64, long int) (cut int, cross []float64, rest int) {
+	fade := int(sampledFade * audio.AudioSampleRate)
+	if long+fade >= l.hold {
+		return len(x), nil, len(x)
+	}
+	cross = make([]float64, max(min(fade, len(x)-l.hold), 0))
+	for i := range cross {
+		g := float64(i) / float64(fade)
+		cross[i] = x[long+i]*(1-g) + x[l.hold+i]*g
+	}
+	return long, cross, l.hold + len(cross)
+}
+
 // play renders a part's notes on an instrument's recordings, each at the layer
 // nearest its velocity, shifted from the nearest recorded pitch, its own level
 // taken out and its velocity put in: a note held past its sample's hold ends
 // there, a shorter one is cut at its note-off into the release. It returns each
 // note's end sample.
 func (set *sampleSet) play(in *sampleInstr, notes []audio.RipEvent, n int, cents float64, cache map[sampleKey][]float64, render bool) ([]int, []float64, error) {
-	sr := float64(audio.AudioSampleRate)
 	var out []float64
 	if render {
 		out = make([]float64, n)
 	}
-	fade := int(sampledFade * sr)
 	ends := make([]int, len(notes))
 	for k, e := range notes {
-		pitch := in.nearest(e.MIDI)
-		key := sampleKey{in.layer(pitch, e.Vel).file, e.MIDI - pitch}
-		ratio := math.Exp2(float64(key.shift)/12 + cents/1200)
-		h, err := set.heard(key.file)
+		l, err := set.lay(in, e, cents)
 		if err != nil {
 			return nil, nil, err
 		}
-		if h.level == 0 {
-			return nil, nil, fmt.Errorf("%s: a note that does not sound", key.file)
-		}
-		hold := min(int(nsynthHold/ratio*sr), shiftedLen(h.n, ratio))
-		cut := e.For
-		ends[k] = e.At + min(cut, hold)
+		ends[k] = e.At + min(e.For, l.hold)
 		if !render {
 			continue
 		}
-		x, ok := cache[key]
+		x, ok := cache[l.key]
 		if !ok {
-			raw, err := readNote(key.file)
-			if err != nil {
+			if x, err = l.sound(); err != nil {
 				return nil, nil, err
 			}
-			x = shiftNote(raw, ratio)
-			for i := range x {
-				x[i] /= h.level
-			}
-			cache[key] = x
+			cache[l.key] = x
 		}
-		put := func(i int, v float64) {
-			if i += e.At; i < n {
-				out[i] += v * e.Vel
-			}
-		}
-		if cut+fade >= hold {
+		put := func(at int, x []float64) {
 			for i, v := range x {
-				put(i, v)
+				if i += at; i < n {
+					out[i] += v * e.Vel
+				}
 			}
-			continue
 		}
-		for i := range cut {
-			put(i, x[i])
-		}
-		for i := range len(x) - hold {
-			v := x[hold+i]
-			if i < fade {
-				g := float64(i) / float64(fade)
-				v = x[cut+i]*(1-g) + v*g
-			}
-			put(cut+i, v)
-		}
+		cut, cross, rest := l.pieces(x, e.For)
+		put(e.At, x[:cut])
+		put(e.At+cut, cross)
+		put(e.At+cut+len(cross), x[rest:])
 	}
 	return ends, out, nil
 }

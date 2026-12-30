@@ -101,10 +101,84 @@ func (a *tuiApp) hearKey(rp *ripped, r rune) bool {
 		a.markEnd(rp, r == 'o')
 	case 'u':
 		a.loopKey(rp)
+	case 'm', 'S', 'J', 'K', 'T':
+		a.channelKey(rp, r)
 	default:
 		return false
 	}
 	return true
+}
+
+// channelHere is the line or the drum the keys are on, in the lines' or the bars' lanes;
+// "" elsewhere
+func (a *tuiApp) channelHere() string {
+	rv := &a.rv
+	if lanes := rv.curLanes(); rv.lane < len(lanes) {
+		if row := rv.rows[rv.rowAt()].name; row == rowLines || row == rowBars {
+			return lanes[rv.lane].name
+		}
+	}
+	return ""
+}
+
+// channelKey sets how the line or the drum the keys are on is heard: m its mute, S its
+// solo, J and K its level, T the sound its notes play on, asked for on the line
+func (a *tuiApp) channelKey(rp *ripped, r rune) {
+	line := a.channelHere()
+	if line == "" {
+		fmt.Fprintf(a.log, "%c is a key of a line or a drum: enter on the lines or the bars opens their lanes\n", r)
+		return
+	}
+	set := func(words string) error { return a.execQ("channel " + a.rv.name + " " + line + " " + words) }
+	onOff := map[bool]string{true: "on", false: "off"}
+	switch c := rp.mix[line]; r {
+	case 'm':
+		set("mute " + onOff[!c.Mute])
+	case 'S':
+		set("solo " + onOff[!c.Solo])
+	case 'J', 'K':
+		d := 3.0
+		if r == 'J' {
+			d = -d
+		}
+		set("level " + strconv.FormatFloat(min(max(c.Level+d, -60), 24), 'g', -1, 64))
+	default:
+		a.askSound(line, c.Plays, a.s.channelSounds(a.rv.name, rp, line), set)
+	}
+}
+
+// askSound asks on the line which sound a line's notes play on: a name, or what one
+// alone of those there are holds, or own for its player's
+func (a *tuiApp) askSound(line, now string, sounds []string, set func(words string) error) {
+	hint := fmt.Sprintf("a name, or enough of one · own · %s", strings.Join(sounds, " "))
+	var ask func(text string)
+	ask = func(text string) {
+		a.openPrompt(line+" plays on: ", text, func(v string) {
+			var with []string
+			for _, n := range append([]string{"own"}, sounds...) {
+				if n == v {
+					with = []string{n}
+					break
+				}
+				if strings.Contains(strings.ToLower(n), strings.ToLower(v)) {
+					with = append(with, n)
+				}
+			}
+			switch len(with) {
+			case 0:
+				fmt.Fprintf(a.log, "error: no sound here is named with %q\n", v)
+			case 1:
+				set("plays " + with[0])
+				return
+			default:
+				fmt.Fprintf(a.log, "%d hold %q: %s\n", len(with), v, strings.Join(with, " "))
+			}
+			ask(v)
+			a.promptHint = ""
+		})
+		a.promptHint = hint
+	}
+	ask(now)
 }
 
 // markEnd puts one end of the chosen stretch at the cursor, dropping the other where
@@ -194,15 +268,18 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 }
 
 // ripSource is what Space plays of what is shown: what was heard last, while the
-// documents hold a song where that was it, else the recording, or a score's song
+// documents hold a song where that was it, else the recording, or a score's song, or its
+// notes until it has one
 func (a *tuiApp) ripSource(name, last string) string {
 	rp := a.s.heardAs(name)
 	song := last == hearsSong || last == hearsBoth && a.s.heard.beside == hearsSong
 	switch {
 	case last != "" && (!song || a.s.songMade(name)):
 		return last
-	case rp.x == nil:
+	case rp.x == nil && a.s.songMade(name):
 		return hearsSong
+	case rp.x == nil:
+		return hearsNotes
 	}
 	return hearsRecording
 }
@@ -230,6 +307,9 @@ func (a *tuiApp) hearHint(rp *ripped) string {
 	parts := []string{"space " + what}
 	if a.playing(rp) {
 		parts[0] = "▶ " + what
+	}
+	if n := rp.made[hearsNotes]; (what == hearsNotes || what == hearsBoth && h.beside == hearsNotes) && n.tracks != nil && a.s.ownVoices(n) {
+		parts = append(parts, "own voices")
 	}
 	if what == hearsBoth && h.beside != "" {
 		p, q := a.s.bothLevels()

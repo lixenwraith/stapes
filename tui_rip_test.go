@@ -438,7 +438,7 @@ func TestARipThatKeepsNothingGivesTheFilesBack(t *testing.T) {
 	}
 }
 
-// TestWhatIsSaidAsARipEndsIsSoOfIt: the line a rip ends on offers a score its song, a
+// TestWhatIsSaidAsARipEndsIsSoOfIt: the line a rip ends on offers a score its notes, a
 // silent recording the way out and any other what goes on from it, whole parts at 60
 // columns, and a pass the new rip could not take stands first on it.
 func TestWhatIsSaidAsARipEndsIsSoOfIt(t *testing.T) {
@@ -449,13 +449,13 @@ func TestWhatIsSaidAsARipEndsIsSoOfIt(t *testing.T) {
 	writeWAV(t, wav, thumpLoop())
 	scoreFile(t, mid)
 	for _, c := range []struct{ file, name, says string }{{quiet, "quiet", "quiet heard nothing · 0 rips it again under other words"},
-		{mid, "tune", "tune: c compresses it into a song · space then plays that"}, {wav, "take", "take: space plays it from the cursor"}} {
+		{mid, "tune", "tune: space plays its notes · c compresses it into a song"}, {wav, "take", "take: space plays it from the cursor"}} {
 		ripIn(t, a, c.file, c.name)
 		shows(t, a, c.name, saidRow, c.says)
 	}
 	a.openRip("tune")
 	a.render()
-	if bar := rowOf(a, -2); strings.Contains(bar, "space play") || !strings.Contains(bar, "c make its song") {
+	if bar := rowOf(a, -2); !strings.Contains(bar, "space play  n s hear") {
 		t.Errorf("a score with no song offers %s", bar)
 	}
 	a.openRip("take")
@@ -680,17 +680,23 @@ func TestARefusedRecordIsNotOfferedAgain(t *testing.T) {
 	}
 }
 
-// TestAScoreWithNoSongOffersNoPlay: on the row of rips and in its title a score whose
-// song is not made is offered no Space, which would sound nothing.
-func TestAScoreWithNoSongOffersNoPlay(t *testing.T) {
+// TestAScoreWithNoSongIsHeardByItsNotes: on the row of rips and in its title a score
+// whose song is not made is offered its notes, and its song once there is one.
+func TestAScoreWithNoSongIsHeardByItsNotes(t *testing.T) {
 	a := newApp(t, 100, 30)
 	a.s.rips["tune"] = &ripped{rip: synthRip(2, []string{"melody"}), file: "tune.mid"}
 	a.showRip("tune")
 	a.view = viewRip
 	press(a, terminal.KeyNone, 0)
-	if scr := screenOf(a); strings.Contains(scr, "space") {
+	if scr := screenOf(a); !strings.Contains(scr, "space play") || !strings.Contains(scr, "space notes") {
 		t.Errorf("with no song made:\n%s", scr)
 	}
+	press(a, terminal.KeyRune, ' ')
+	if settle(t, a); a.s.heard.what != hearsNotes || !a.s.sounding() {
+		t.Errorf("space hears %q:\n%s", a.s.heard.what, logOf(a))
+	}
+	a.exec("hear stop")
+	a.rv.src = ""
 	a.s.rips["tune"].compress = true
 	a.s.songs.put(&audio.SongDef{Name: "tune", BPM: 120, Root: 40, Scale: "major", Bars: [][]string{{"", "", "", ""}}}, true)
 	press(a, terminal.KeyNone, 0)

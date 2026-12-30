@@ -31,6 +31,7 @@ type player struct {
 	speed   float64
 	loop    [2]float64 // the seconds it plays round, equal where it plays on
 	end     float64    // the second it stops at, 0 for the sound's own end
+	dir     string     // the folder of recorded notes asked for by name
 }
 
 // The sounds hear plays, by its words. Both is the recording with the one heard
@@ -46,7 +47,7 @@ const (
 // made again once that is another, and the making
 type heardSound struct {
 	of   func(s *Session, name string, rp *ripped, dir string) string
-	make func(s *Session, name string, rp *ripped, dir string) (audio.DeckSound, error)
+	make func(s *Session, name string, rp *ripped, dir string) (madeSound, error)
 }
 
 var heardSounds map[string]heardSound
@@ -55,15 +56,17 @@ var heardSounds map[string]heardSound
 func init() {
 	heardSounds = map[string]heardSound{
 		hearsRecording: {func(*Session, string, *ripped, string) string { return "" }, (*Session).recordingSound},
-		hearsNotes:     {func(_ *Session, _ string, _ *ripped, dir string) string { return dir }, (*Session).notesSound},
+		hearsNotes:     {(*Session).notesState, (*Session).notesSound},
 		hearsSong:      {(*Session).songState, (*Session).songSound},
 	}
 }
 
 // madeSound is a sound made for the deck, and what it was made of
 type madeSound struct {
-	of    string
-	sound audio.DeckSound
+	of     string
+	sound  audio.DeckSound
+	tracks []string          // the line or the drum each track is, "" for a whole sound
+	plays  map[string]string // of the notes, what each plays on
 }
 
 func frameAt(sec float64) int { return int(math.Round(sec * audio.AudioSampleRate)) }
@@ -366,6 +369,9 @@ func (s *Session) hearOn(name string, rp *ripped, w hearWords) error {
 	case s.eng.IsSfxMuted():
 		return fmt.Errorf("hear %s: sfx is muted, which a recording and its notes are heard under: mute none first", recordingWord(name))
 	}
+	if !rp.recalled {
+		s.recall(name, rp)
+	}
 	kinds := s.heardOf(rp, w.what)
 	for _, k := range kinds {
 		if err := s.makeSound(name, rp, k, w.dir); err != nil {
@@ -390,7 +396,7 @@ func (s *Session) hearOn(name string, rp *ripped, w hearWords) error {
 	if !playing || !same {
 		s.stopHearing()
 	}
-	p.name, p.of, p.what, p.end = name, rp, w.what, w.to
+	p.name, p.of, p.what, p.end, p.dir = name, rp, w.what, w.to, w.dir
 	s.loadDeck()
 	if w.from >= 0 || !same || !playing {
 		s.eng.Deck().Seek(frameAt(at))
@@ -447,6 +453,7 @@ func (s *Session) loadDeck() {
 		d.Load(frameAt(end), sounds...)
 		s.loaded, s.loadedOf = p.of, s.madeOfs(p.of)
 	}
+	s.setChannels()
 	d.SetSpeed(p.speed)
 	d.SetVolume(p.level)
 	d.SetLoop(frameAt(p.loop[0]), frameAt(p.loop[1]))
@@ -515,35 +522,36 @@ func (s *Session) makeSound(name string, rp *ripped, kind, dir string) error {
 	if m, ok := rp.made[kind]; ok && m.of == of {
 		return nil
 	}
-	sound, err := h.make(s, name, rp, dir)
+	m, err := h.make(s, name, rp, dir)
 	if err != nil {
 		return err
 	}
 	if rp.made == nil {
 		rp.made = map[string]madeSound{}
 	}
-	rp.made[kind] = madeSound{of, sound}
+	m.of = of
+	rp.made[kind] = m
 	return nil
 }
 
 // oneTrack is a sound of one track of one clip, from a second on
-func oneTrack(at float64, left, right []float32) audio.DeckSound {
-	return audio.DeckSound{Tracks: []audio.DeckTrack{{Level: 1, Clips: []audio.Clip{{At: frameAt(at), Left: left, Right: right, Gain: 1}}}}}
+func oneTrack(at float64, left, right []float32) madeSound {
+	return madeSound{tracks: []string{""}, sound: audio.DeckSound{Tracks: []audio.DeckTrack{{Level: 1, Clips: []audio.Clip{{At: frameAt(at), Left: left, Right: right, Gain: 1}}}}}}
 }
 
 // recordingSound is a recording in the channels its file holds, two at the most, at
 // the engine's rate: the rip's own samples where it holds one, else the file read
 // again while it is the one ripped
-func (s *Session) recordingSound(name string, rp *ripped, _ string) (audio.DeckSound, error) {
+func (s *Session) recordingSound(name string, rp *ripped, _ string) (madeSound, error) {
 	if rp.x == nil {
-		return audio.DeckSound{}, fmt.Errorf("%w; song or notes play it", errScore(rp))
+		return madeSound{}, fmt.Errorf("%w; song or notes play it", errScore(rp))
 	}
 	ears := [][]float64{rp.x}
 	if rp.channels == 2 {
 		if sum, err := sumOf(s.path(rp.file)); err != nil || sum != rp.sum {
 			fmt.Fprintf(s.out, "%s is no longer the file that was read: it plays as the one channel in hand\n", rp.file)
 		} else if data, _, err := soundWAV(s.stopCtx(), s.path(rp.file)); err != nil {
-			return audio.DeckSound{}, err
+			return madeSound{}, err
 		} else if two, _, err := splitWAV(data); err == nil && len(two) == 2 {
 			ears = two
 		}
@@ -621,26 +629,42 @@ func (s *Session) notesFolder(dir string) string {
 	return ""
 }
 
-// notesSound is a rip's transcript on the recorded notes in dir
-func (s *Session) notesSound(name string, rp *ripped, dir string) (audio.DeckSound, error) {
+// notesState is what a rip's notes play on: the folder, and what its channels name, a
+// voice or a sound by how the documents hold it
+func (s *Session) notesState(_ string, rp *ripped, dir string) string {
+	of := dir
+	for _, line := range slices.Sorted(maps.Keys(rp.mix)) {
+		if on := rp.mix[line].Plays; on != "" {
+			of += fmt.Sprintf(" %s=%s %s", line, on, s.entrySum(on))
+		}
+	}
+	return of
+}
+
+// notesSound is a rip's transcript, a track a line and a drum, on the recorded notes in
+// dir where it is there, else on stapes' own voices, which it says
+func (s *Session) notesSound(name string, rp *ripped, dir string) (madeSound, error) {
+	var set *sampleSet
+	if s.notesFolder("") != dir && !isDir(dir) { // a folder asked for by name
+		return madeSound{}, fmt.Errorf("no folder of recorded notes: %s is not there", dir)
+	}
+	if isDir(dir) {
+		var err error
+		if set, err = loadSampleSet(dir); err != nil {
+			return madeSound{}, err
+		}
+	}
+	sound, tracks, plays, err := s.noteTracks(name, rp, set)
+	if err != nil {
+		return madeSound{}, err
+	}
 	switch {
 	case dir == "":
-		return audio.DeckSound{}, fmt.Errorf("no folder of recorded notes: no root holds a sampled folder (hear %s notes sampled <dir> names one)", name)
-	case !isDir(dir):
-		return audio.DeckSound{}, fmt.Errorf("no folder of recorded notes: %s is not there (hear %s notes sampled <dir> names one)", dir, name)
+		fmt.Fprintf(s.out, "%s's notes play on stapes' own voices: no root holds recorded notes\n", name)
+	case set == nil:
+		fmt.Fprintf(s.out, "%s's notes play on stapes' own voices: no recorded notes in %s\n", name, dir)
 	}
-	set, err := loadSampleSet(dir)
-	if err != nil {
-		return audio.DeckSound{}, err
-	}
-	buf, err := apart(s, func() ([]float64, error) {
-		x, _, err := set.sampledRip(rp.rip, rp.seconds())
-		return x, err
-	})
-	if err != nil {
-		return audio.DeckSound{}, err
-	}
-	return oneTrack(0, atDeckRate(buf, audio.AudioSampleRate), nil), nil
+	return madeSound{sound: sound, tracks: tracks, plays: plays}, nil
 }
 
 // songState is a rip's song as the documents hold it, with what its patterns play on
@@ -673,19 +697,17 @@ func (s *Session) songState(name string, _ *ripped, _ string) string {
 	return of.String()
 }
 
-// songSound is the song made of a rip as it renders, its first bar on the rip's
-func (s *Session) songSound(name string, rp *ripped, _ string) (audio.DeckSound, error) {
+// songSound is the song made of a rip as it renders, a track a line and a drum, its
+// first bar on the rip's
+func (s *Session) songSound(name string, rp *ripped, _ string) (madeSound, error) {
 	d, ok := s.songs.get(name)
 	if !ok || !rp.compress {
-		return audio.DeckSound{}, fmt.Errorf("%q: no song made of this rip (compress %s makes one)", name, name)
-	}
-	buf, err := s.renderSong(d, nil)
-	if err != nil {
-		return audio.DeckSound{}, err
+		return madeSound{}, fmt.Errorf("%q: no song made of this rip (compress %s makes one)", name, name)
 	}
 	at := 0.0
 	if len(rp.rip.Beats) > 0 {
 		at = rp.rip.Beats[0]
 	}
-	return oneTrack(at, atDeckRate(buf, audio.AudioSampleRate), nil), nil
+	sound, tracks, err := s.songTracks(name, rp, d, at)
+	return madeSound{sound: sound, tracks: tracks}, err
 }

@@ -333,6 +333,11 @@ proves wrong or that a document now states, and link the document instead.
   time, so a test waits for the place it wants and compares within what a period and
   a slow machine take. A test that puts a rip in `Session.rips` by hand gives it
   samples at 44.1 kHz and one channel, or `hear` looks for its file.
+- **The sampler lays a note in pieces of its recording** (`laidNote.pieces`), which
+  `play` adds into a corpus's part and a deck's track takes as clips of one shared
+  buffer. A change there is read over a `sampled` corpus before and after, and a
+  container has no NSynth: 16 kHz tones written under its names, a key every six
+  semitones and 4 s each, give one that takes seconds.
 - To see the screen as it is, run the binary in a pty, `-headless -T`, and read it
   with `pyte`: a test's `screenOf` shows the cells and not what a key's bytes are read
   as. `Esc` waits some ms for the rest of a sequence, so a key typed at once after it

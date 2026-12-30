@@ -22,7 +22,7 @@ func sampledRoot(t *testing.T, s *Session) {
 	if err := os.Mkdir(notes, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range sampledPlayers {
+	for _, name := range everyPlayer() {
 		if err := writeNSynth(notes, name, 0.5, 24, 108, 12); err != nil {
 			t.Fatal(err)
 		}

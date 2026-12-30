@@ -69,6 +69,7 @@ type Session struct {
 	frontEnd   *ripmodels.FrontEnd
 	modelFiles []string // the weight files frontEnd loaded, in their order
 	earSum     string   // the checksum of the weight files frontEnd loaded, which names the frames tune truth keeps
+	modelSums  []string // each of those files' own, which says whose half of a pair's frames is whose (halfOf)
 	// judge rules the model's strikes in the installed scores' place: the root's
 	// ripjudge.bin, fitted through the heads its row reads; nil for the installed scores
 	judge *audio.RipJudge
@@ -516,34 +517,35 @@ func (f Files) load() []string {
 
 // loadFrontEnd is the front end of weight files in the order they load, the frame
 // model first, and the checksum of the files, which names the frames tune truth
-// keeps: the frame model's sha256, then each file's after it hashed on
-func loadFrontEnd(files []string) (*ripmodels.FrontEnd, string, error) {
+// keeps: the frame model's sha256, then each file's after it hashed on; and each's
+func loadFrontEnd(files []string) (fe *ripmodels.FrontEnd, ear string, each []string, err error) {
 	var sum [32]byte
 	readers := make([]io.Reader, len(files))
 	for i, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return nil, "", err
+			return nil, "", nil, err
 		}
-		if h := sha256.Sum256(data); i == 0 {
+		h := sha256.Sum256(data)
+		if each = append(each, hex.EncodeToString(h[:])); i == 0 {
 			sum = h
 		} else {
 			sum = sha256.Sum256(append(sum[:], h[:]...))
 		}
 		readers[i] = bytes.NewReader(data)
 	}
-	fe, err := ripmodels.Load(readers[0], readers[1:]...)
-	return fe, hex.EncodeToString(sum[:]), err
+	fe, err = ripmodels.Load(readers[0], readers[1:]...)
+	return fe, hex.EncodeToString(sum[:]), each, err
 }
 
 // loadModels makes weight files, the frame model's first, the front end rip
 // hears with
 func (s *Session) loadModels(files []string) error {
-	fe, sum, err := loadFrontEnd(files)
+	fe, sum, each, err := loadFrontEnd(files)
 	if err != nil {
 		return err
 	}
-	s.frontEnd, s.earSum, s.modelFiles = fe, sum, files
+	s.frontEnd, s.earSum, s.modelSums, s.modelFiles = fe, sum, each, files
 	return nil
 }
 

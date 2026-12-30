@@ -59,6 +59,7 @@ READBACK=${READBACK:-}               # readback: the truth list every set is rea
 MIXES=${MIXES:-}                     # readback, table: a mixes list (mixes.py lists), read under the sets rip rips with, its table first
 BASE=${BASE:-}                       # table: the row the others are set beside, a log's name or [name=]path of another's; empty for models, judge or start
 FRAMES=${FRAMES:-$FIT/frames}        # what the models heard of each recording, kept between runs
+HALF=${HALF:-}                       # rows, readback: frames kept through a pair that shares a model with this one, whose half is taken from there; empty for none
 START=${START:-}                     # fit: the rip.toml every search starts from; empty for the built-in thresholds
 POOL=${POOL:-12}                     # fit: the sets a generation
 GENERATIONS=${GENERATIONS:-5}        # fit: the generations a search runs
@@ -277,7 +278,7 @@ rows() {
 		name=$(basename "$from")
 		name=${name%.*}
 		echo "== rows: $from through the pair, into $FIT/rows/$name"
-		slab "rows-$name" "$FIT/root" "rows $FIT/rows/$name from $(realpath "$from") frames $FRAMES"
+		slab "rows-$name" "$FIT/root" "rows $FIT/rows/$name from $(realpath "$from") frames $FRAMES${HALF:+ half $(realpath "$HALF")}"
 	done
 }
 
@@ -352,7 +353,7 @@ reading() {
 	from=$(cat "$FIT/read"/* "$FIT/lists/$3.tsv" | sha256sum)
 	if [ ! -s "$FIT/logs/$3-$1.log" ] || [ "$from" != "$(cat "$FIT/logs/$3-$1.from" 2> /dev/null)" ]; then
 		echo "== $3: $1"
-		slab "$3-$1" "$FIT/read" "tune 2 0 truth $FIT/lists/$3.tsv frames $FRAMES hold ${HOLD:-0.2}"
+		slab "$3-$1" "$FIT/read" "tune 2 0 truth $FIT/lists/$3.tsv frames $FRAMES${HALF:+ half $(realpath "$HALF")} hold ${HOLD:-0.2}"
 		echo "$from" > "$FIT/logs/$3-$1.from"
 	fi
 	rm -rf "$FIT/read"

@@ -1122,15 +1122,15 @@ func TestTheRootHoldsSettingsAndTheRip(t *testing.T) {
 // them (exported)
 func saveModel(t *testing.T, file string, cfg transformer.Config) {
 	t.Helper()
-	writeFile(t, file, string(exported(t, cfg)))
+	writeFile(t, file, string(exported(t, cfg, 1)))
 }
 
-// exported is random weights of cfg as the trainer's export writes them: a
+// exported is random weights of cfg by a seed as the trainer's export writes them: a
 // notes model's sure head, frameout's last row, zero, and the checksum written
 // again
-func exported(tb testing.TB, cfg transformer.Config) []byte {
+func exported(tb testing.TB, cfg transformer.Config, seed uint64) []byte {
 	tb.Helper()
-	m, err := transformer.NewRandom(cfg, 1)
+	m, err := transformer.NewRandom(cfg, seed)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -1208,7 +1208,7 @@ func TestARootIsLoadedByItsBundle(t *testing.T) {
 	notes.Cells.Reduce, notes.Cells.Wide, notes.Cells.Cell, notes.Cells.Frame = 2, 3, 4, 5
 	saveModel(t, filepath.Join(root, frameFile), frame)
 	saveModel(t, filepath.Join(root, notesFile), notes)
-	fe, _, err := loadFrontEnd([]string{filepath.Join(root, frameFile), filepath.Join(root, notesFile)})
+	fe, _, _, err := loadFrontEnd([]string{filepath.Join(root, frameFile), filepath.Join(root, notesFile)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -4458,6 +4458,132 @@ func TestKeptFramesAreReadBackInPlaceOfHearing(t *testing.T) {
 		if err := Execute(s, line+" frames "+kept); err == nil || !strings.Contains(err.Error(), ".frames: kept by a build that heard a recording whole") {
 			t.Errorf("%s with frames kept without the ear's mark: %v", line, err)
 		}
+	}
+}
+
+// TestAHalfOfAPairsFramesIsTaken: where one model of a pair is another's too, half
+// takes what that one gave from the frames the other pair kept, says so, and keeps
+// the frames the pair hears whole; frames of neither model, of a model by its name
+// alone, of this pair itself or that say nothing of their models are refused, and
+// so are frames to be kept beside another front end's
+func TestAHalfOfAPairsFramesIsTaken(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	shapes := [2]transformer.Config{ripmodels.FrameSpec(), ripmodels.NotesSpec()}
+	shapes[0].Dim, shapes[0].Heads, shapes[0].Layers, shapes[0].FFN = 8, 2, 1, 8
+	shapes[1].Cells.Reduce, shapes[1].Cells.Wide, shapes[1].Cells.Cell, shapes[1].Cells.Frame = 2, 3, 4, 5
+	var files [2][2]string // each model by two seeds
+	for i, cfg := range shapes {
+		for seed := range files[i] {
+			files[i][seed] = string(exported(t, cfg, uint64(1+seed)))
+		}
+	}
+	list, kept := "", t.TempDir()
+	run := func(frame, notes int, words string) (string, error) {
+		t.Helper()
+		var out bytes.Buffer
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, frameFile), files[0][frame])
+		writeFile(t, filepath.Join(root, notesFile), files[1][notes])
+		from, err := ResolveFiles(root, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := NewSession(Options{Backend: "null", Out: &out, Files: from})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer teardown(t, s)
+		if list == "" {
+			dir, _, heard, write := truthFixture(t, s, 1, nil)
+			write("loop.mid", heard(s.rip))
+			list = filepath.Join(dir, "truths.txt")
+			writeFile(t, list, "loop.wav\tloop.mid\t\ttimed\n")
+		}
+		err = Execute(s, "tune 2 0 truth "+list+" "+words)
+		return out.String(), err
+	}
+	in := func(name string) string { return filepath.Join(kept, name) }
+	frames := func(name string) string {
+		t.Helper()
+		found, _ := filepath.Glob(filepath.Join(in(name), "*.frames"))
+		if len(found) != 1 {
+			t.Fatalf("%s holds %d files of frames, want one", name, len(found))
+		}
+		data, err := os.ReadFile(found[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	must := func(frame, notes int, words string) string {
+		t.Helper()
+		said, err := run(frame, notes, words)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return said
+	}
+	must(0, 0, "frames "+in("base"))
+	for _, c := range []struct {
+		name         string
+		frame, notes int
+		says         string
+	}{
+		{"frame-round", 1, 0, "1 of those heard by the frame model alone, the notes model's half taken from " + in("base")},
+		{"notes-round", 0, 1, "1 of those heard by the notes model alone, the frame model's half taken from " + in("base")},
+	} {
+		must(c.frame, c.notes, "frames "+in(c.name+"-whole"))
+		if said := must(c.frame, c.notes, "frames "+in(c.name)+" half "+in("base")); !strings.Contains(said, c.says) {
+			t.Errorf("%s said\n%s\nwant %q", c.name, said, c.says)
+		}
+		if frames(c.name) != frames(c.name+"-whole") {
+			t.Errorf("%s: a half taken keeps other frames than the pair heard whole", c.name)
+		}
+	}
+	refused := func(frame, notes int, from, want string) {
+		t.Helper()
+		if _, err := run(frame, notes, "frames "+filepath.Join(t.TempDir(), "f")+" half "+from); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("half %s: %v, want %q", from, err, want)
+		}
+	}
+	refused(1, 1, in("base"), "its frame model ")
+	refused(0, 0, in("base"), "both of this pair's models'")
+	records, _ := filepath.Glob(filepath.Join(in("base"), "*.json"))
+	if len(records) != 1 {
+		t.Fatalf("%d records of the models beside the frames, want one", len(records))
+	}
+	data, err := os.ReadFile(records[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var said keptPair
+	if err := json.Unmarshal(data, &said); err != nil {
+		t.Fatal(err)
+	}
+	said.Prints[1] = strings.Repeat("0", len(said.Prints[1]))
+	if err := writeJSON(records[0], said); err != nil {
+		t.Fatal(err)
+	}
+	refused(1, 0, in("base"), "another build's front end heard through it")
+	for _, name := range []string{"base", "frame-round"} { // nor are frames kept beside another front end's of this pair
+		files, _ := filepath.Glob(filepath.Join(in(name), "*.frames"))
+		if err := os.Remove(files[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := run(0, 0, "frames "+in("base")); err == nil || !strings.Contains(err.Error(), "another build's front end heard the frames kept there") {
+		t.Errorf("frames kept beside another front end's: %v", err)
+	}
+	must(1, 0, "frames "+in("frame-round"))
+	must(0, 0, "frames "+in("old"))
+	olds, _ := filepath.Glob(filepath.Join(in("old"), "*.json"))
+	if err := os.Remove(olds[0]); err != nil {
+		t.Fatal(err)
+	}
+	refused(1, 0, in("old"), "does not say which models heard its frames")
+	must(0, 0, "frames "+in("old")) // frames a build before the record kept are read back, and stay unnamed
+	if olds, _ = filepath.Glob(filepath.Join(in("old"), "*.json")); len(olds) != 0 {
+		t.Error("a run named the models of frames it did not hear")
 	}
 }
 
@@ -9991,7 +10117,7 @@ func trainedShapes(tb testing.TB) *ripmodels.FrontEnd {
 	var m [2]*transformer.Model
 	for i, cfg := range []transformer.Config{frame, notes} {
 		var err error
-		if m[i], err = transformer.Load(bytes.NewReader(exported(tb, cfg))); err != nil {
+		if m[i], err = transformer.Load(bytes.NewReader(exported(tb, cfg, 1))); err != nil {
 			tb.Fatal(err)
 		}
 	}

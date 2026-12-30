@@ -60,7 +60,7 @@ type rowStrike struct {
 const rowsFile = "rows.json"
 
 func cmdRows(s *Session, a []string) error {
-	usage := errors.New("want rows <dir> from <list|corpus dir> [part k/n] [frames <dir>]")
+	usage := errors.New("want rows <dir> from <list|corpus dir> [part k/n] [frames <dir> [half <dir>]]")
 	if a[1] != "from" {
 		return usage
 	}
@@ -74,6 +74,8 @@ func cmdRows(s *Session, a []string) error {
 			}
 		case len(w) > 1 && w[0] == "frames":
 			o.frames = s.path(w[1])
+		case len(w) > 1 && w[0] == "half" && o.frames != "":
+			o.half = s.path(w[1])
 		default:
 			return usage
 		}
@@ -119,7 +121,12 @@ func (s *Session) rows(dir, from string, o tuneOptions, fe audio.RipFrontEnd, w 
 			return err
 		}
 	}
-	var written, kept, read, strikes, right, given, unanswered int
+	by := s.keptBy(o.frames, fe)
+	half, err := s.halfOf(o.half, by)
+	if err != nil {
+		return err
+	}
+	var written, kept, read, halved, strikes, right, given, unanswered int
 	var failed []string
 	for i, l := range lines {
 		if o.parts > 0 && i%o.parts != o.part {
@@ -139,6 +146,7 @@ func (s *Session) rows(dir, from string, o tuneOptions, fe audio.RipFrontEnd, w 
 		if err != nil {
 			return err
 		}
+		t.by, t.half = by, half
 		snd, err := t.sound()
 		if err != nil {
 			return err
@@ -179,6 +187,9 @@ func (s *Session) rows(dir, from string, o tuneOptions, fe audio.RipFrontEnd, w 
 		if snd.ear.read {
 			read++
 		}
+		if snd.ear.halved {
+			halved++
+		}
 	}
 	what := fmt.Sprintf("wrote the rows of %d recording(s) to %s from %s: %d strike(s), %d of them right, against %d note(s) given, %d of which no strike answers", written, dir, from, strikes, right, given, unanswered)
 	if kept > 0 {
@@ -189,6 +200,9 @@ func (s *Session) rows(dir, from string, o tuneOptions, fe audio.RipFrontEnd, w 
 	}
 	if o.frames != "" {
 		what += fmt.Sprintf("; their frames kept in %s, %d read back from it", o.frames, read)
+		if half != nil {
+			what += "; " + half.says(halved)
+		}
 	}
 	if o.parts > 0 {
 		what += fmt.Sprintf("; part %d of %d", o.part, o.parts)

@@ -54,6 +54,7 @@ type tuneOptions struct {
 	samples                        *sampleSet     // recorded notes some tonal parts play on; none when nil
 	guard                          float64        // the F1 a set tune truth tries may take from any condition's before it is refused
 	frames                         string         // where tune truth keeps each recording's frames between runs; "" hears them every run
+	half                           string         // frames kept through a pair that shares one of the models, whose half is taken from there; "" for none
 	hold                           float64        // the GB of its recordings' samples and frames tune truth holds between rips
 	weigh                          []string       // the readings tune truth weighs beside the F1s and the bars, by their words
 	genes                          []string       // the genes tune truth may move, by their keys in rip.toml; all it knows where nil
@@ -107,7 +108,7 @@ func cmdTune(s *Session, a []string) error {
 		o.generations = n
 		return nil
 	}
-	usage := errors.New("want tune [pool] [generations] truth <list> [guard <x>] [frames <dir>] [hold <GB>] [weigh <reading,...>] [genes <gene,...>]")
+	usage := errors.New("want tune [pool] [generations] truth <list> [guard <x>] [frames <dir> [half <dir>]] [hold <GB>] [weigh <reading,...>] [genes <gene,...>]")
 	if i := slices.Index(a, "truth"); i >= 0 {
 		if i > 2 || i+1 >= len(a) {
 			return usage
@@ -122,6 +123,8 @@ func cmdTune(s *Session, a []string) error {
 				o.guard, w = g, w[2:]
 			case len(w) > 1 && w[0] == "frames":
 				o.frames, w = s.path(w[1]), w[2:]
+			case len(w) > 1 && w[0] == "half" && o.frames != "":
+				o.half, w = s.path(w[1]), w[2:]
 			case len(w) > 1 && w[0] == "hold":
 				g, err := strconv.ParseFloat(w[1], 64)
 				if err != nil || !(g >= 0 && g <= 1024) {
@@ -3202,6 +3205,11 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	if err != nil {
 		return err
 	}
+	by := s.keptBy(o.frames, fe)
+	half, err := s.halfOf(o.half, by)
+	if err != nil {
+		return err
+	}
 	// every phase, the search's candidates and each one's takes, on the threads given
 	ahead := runtime.GOMAXPROCS(0)
 	ctx := genetic.WithWorkers(s.stopCtx(), ahead)
@@ -3218,7 +3226,7 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 			keptBy[i], keeper[t.file] = i, i
 		}
 	}
-	cur, sums, read := s.rip, make([]truthCount, len(conds)), 0
+	cur, sums, read, halved := s.rip, make([]truthCount, len(conds)), 0, 0
 	var sec, inHand float64 // the list's seconds of sound, and those held
 	var held int            // the bytes held
 	var letGo, heard bool   // of the takes let go: any, one its ear heard
@@ -3246,6 +3254,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 		if h.snd.ear.read {
 			read++
 		}
+		if h.snd.ear.halved {
+			halved++
+		}
 		d := float64(len(h.snd.x)) / audio.RipRate
 		sec += d
 		if b := h.snd.bytes(); held+b <= int(o.hold*1e9) {
@@ -3267,7 +3278,7 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 			return
 		}
 		t := takes[i]
-		t.judge, t.kinds = s.judge, s.kinds
+		t.judge, t.kinds, t.by, t.half = s.judge, s.kinds, by, half
 		h := heardTake{}
 		if h.snd, h.err = t.sound(); h.err == nil {
 			h.c, h.err = t.count(h.snd, cur, s.lead)
@@ -3335,6 +3346,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 	}
 	if o.frames != "" {
 		fmt.Fprintf(s.out, "%d recording(s) heard and their frames kept in %s, %d read back from it\n", len(takes)-read, o.frames, read)
+		if half != nil {
+			fmt.Fprintln(s.out, half.says(halved))
+		}
 	}
 	rest := "all held"
 	if letGo {
@@ -3525,10 +3539,14 @@ func guarded(got, start []float64, guard float64) float64 {
 type heardOnce struct {
 	fe   audio.RipFrontEnd
 	file string // where the frames are kept between runs, "" for nowhere
+	by   *keptBy
+	half *halfKept
 	once sync.Once
 	f    *audio.RipFrames
 	read bool // the frames came from file
 	err  error
+	// halved is whether one model alone heard it, the other's half taken from half's
+	halved bool
 }
 
 func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFrames, error) {
@@ -3543,6 +3561,8 @@ func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFr
 		}
 		if h.f = readFrames(h.file); h.f != nil && !lacksPieces(h.f, h.fe) {
 			h.read = true
+		} else if h.f, h.err = h.half.hear(h.file, x, rate); h.f != nil || h.err != nil {
+			h.halved = h.f != nil
 		} else {
 			h.f, h.err = (audio.Ripper{Params: p, FrontEnd: h.fe}).Hear(x, rate)
 		}
@@ -3561,11 +3581,145 @@ func lacksPieces(f *audio.RipFrames, fe audio.RipFrontEnd) bool {
 // framesFile is where dir keeps what models heard of a recording: named by the
 // checksums of its file and of the weight files, with the mark of the ear
 func framesFile(dir string, sum [sha256.Size]byte, weights string) (string, error) {
-	name := filepath.Join(dir, fmt.Sprintf("%x-%.16s", sum[:8], weights))
+	name := filepath.Join(dir, fmt.Sprintf("%x-%s", sum[:8], pairName(weights)))
 	if _, err := os.Stat(name + ".frames"); err == nil { // without the ear's mark: frames heard whole, by Forward
 		return "", fmt.Errorf("%s.frames: kept by a build that heard a recording whole, not by the ear; give frames a folder of its own", name)
 	}
 	return name + "-ear.frames", nil
+}
+
+// keptPair is what a folder of kept frames says of the models that heard them, a
+// file a pair, <the frames' name for it>.json: each weight file's checksum, and what
+// the front end that heard through it says of a fixed sound (ripmodels' Print)
+type keptPair struct {
+	Models, Prints []string
+}
+
+// pairName is how a file of kept frames names the models that heard it
+func pairName(weights string) string { return fmt.Sprintf("%.16s", weights) }
+
+// modelRole says which model of a pair the i-th is
+func modelRole(i int) string { return [...]string{"frame", "notes"}[i] }
+
+// keptBy is the loaded models as they keep frames in a folder
+type keptBy struct {
+	dir, name string
+	pair      func() keptPair // theirs, printed once asked
+	once      sync.Once
+	err       error
+}
+
+// keptBy is s's models keeping frames in dir; nil for no folder or another front end
+func (s *Session) keptBy(dir string, front audio.RipFrontEnd) *keptBy {
+	fe, ok := front.(*ripmodels.FrontEnd)
+	if dir == "" || !ok || fe != s.frontEnd {
+		return nil
+	}
+	return &keptBy{dir: dir, name: pairName(s.earSum), pair: sync.OnceValue(func() keptPair {
+		p := keptPair{Models: s.modelSums}
+		for i := range fe.Models {
+			p.Prints = append(p.Prints, fmt.Sprintf("%x", fe.Print(i)))
+		}
+		return p
+	})}
+}
+
+// record makes the folder say whose frames it is about to hold, once a run: a pair
+// it names already must print as this one does, and frames of this pair it does not
+// name, which a build before the record kept, leave it unnamed
+func (k *keptBy) record() error {
+	if k == nil {
+		return nil
+	}
+	k.once.Do(func() {
+		// the frames first: whoever wrote one had named its pair before
+		was, _ := filepath.Glob(filepath.Join(k.dir, "*-"+k.name+"-ear*.frames"))
+		file := filepath.Join(k.dir, k.name+".json")
+		if data, err := os.ReadFile(file); err == nil {
+			var p keptPair
+			if k.err = json.Unmarshal(data, &p); k.err == nil && !slices.Equal(p.Prints, k.pair().Prints) {
+				k.err = fmt.Errorf("%s: another build's front end heard the frames kept there; give frames a folder of its own", k.dir)
+			}
+			return
+		}
+		if len(was) > 0 {
+			return
+		}
+		part := fmt.Sprintf("%s.%d.part", file, os.Getpid())
+		if k.err = writeJSON(part, k.pair()); k.err == nil {
+			k.err = os.Rename(part, file)
+		}
+	})
+	return k.err
+}
+
+// halfKept is a folder of frames kept through a pair one of whose models is
+// loaded: own alone hears a recording kept there, the other's half taken as it is
+type halfKept struct {
+	fe        *ripmodels.FrontEnd
+	dir, pair string // the folder, and its pair as its files name it
+	mine      string // this pair as they name it
+	own       int
+	sum       string // the checksum of the model the two share
+}
+
+// halfOf is the pair whose frames dir keeps, one of its models by's; nil for no dir.
+// It refuses frames of neither model, of both, of a front end that hears otherwise
+// through the one shared, or that do not say whose they are.
+func (s *Session) halfOf(dir string, by *keptBy) (*halfKept, error) {
+	if dir == "" || by == nil {
+		return nil, nil
+	}
+	if len(s.modelSums) != 2 {
+		return nil, fmt.Errorf("half %s: the root holds %d model(s), and a half is one of two", dir, len(s.modelSums))
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	var why []string
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		var p keptPair
+		if json.Unmarshal(data, &p) != nil || len(p.Models) != 2 || len(p.Prints) != 2 {
+			continue
+		}
+		for i, sum := range p.Models {
+			switch {
+			case sum != s.modelSums[i]:
+				why = append(why, fmt.Sprintf("its %s model %.16s is not %.16s, the one loaded", modelRole(i), sum, s.modelSums[i]))
+			case p.Models[1-i] == s.modelSums[1-i]:
+				return nil, fmt.Errorf("half %s: its frames are both of this pair's models': frames %[1]s reads them", dir)
+			case p.Prints[i] != by.pair().Prints[i]:
+				why = append(why, fmt.Sprintf("its %s model is the one loaded, and another build's front end heard through it", modelRole(i)))
+			default:
+				return &halfKept{fe: s.frontEnd, dir: dir, pair: strings.TrimSuffix(filepath.Base(file), ".json"), mine: by.name, own: 1 - i, sum: sum}, nil
+			}
+		}
+	}
+	if len(why) == 0 {
+		why = []string{"it does not say which models heard its frames"}
+	}
+	return nil, fmt.Errorf("half %s: no half of its frames is this pair's: %s", dir, strings.Join(why, "; "))
+}
+
+// says is what a run took from half's folder, n recordings' halves
+func (k *halfKept) says(n int) string {
+	return fmt.Sprintf("%d of those heard by the %s model alone, the %s model's half taken from %s, where the same model %.16s heard them", n, modelRole(k.own), modelRole(1-k.own), k.dir, k.sum)
+}
+
+// hear is a recording's frames where k's folder keeps them through its pair, the
+// own model hearing it beside the other's half; file is where this pair's are kept.
+// Nil where k is none, the folder keeps none, or what it keeps lacks a kit's pieces
+func (k *halfKept) hear(file string, x []float64, rate int) (*audio.RipFrames, error) {
+	if k == nil {
+		return nil, nil
+	}
+	kept := readFrames(filepath.Join(k.dir, strings.Replace(filepath.Base(file), "-"+k.mine+"-", "-"+k.pair+"-", 1)))
+	if kept == nil || k.own == 1 && lacksPieces(kept, k.fe) {
+		return nil, nil
+	}
+	return k.fe.HearHalf(x, rate, k.own, kept)
 }
 
 // keep writes what h heard to its file, where it has one and the frames did
@@ -3573,6 +3727,9 @@ func framesFile(dir string, sum [sha256.Size]byte, weights string) (string, erro
 func (h *heardOnce) keep() error {
 	if h.file == "" || h.read || h.f == nil {
 		return nil
+	}
+	if err := h.by.record(); err != nil {
+		return err
 	}
 	return writeFrames(h.file, h.f)
 }
@@ -3642,6 +3799,8 @@ type truthTake struct {
 	// first rip read it as (kindOf): one of a kind with a set is ripped under it,
 	// and with no drums where its hits are of a kind no drum plays in (nodrums)
 	kinds   map[string]audio.RipParams
+	by      *keptBy   // the models as they keep its frames, nil where none are kept or no models hear
+	half    *halfKept // a pair's kept frames whose half its ear may take, nil for none
 	kind    *string
 	nodrums bool
 }
@@ -3696,7 +3855,7 @@ func (t *truthTake) sound() (*takeSound, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", t.wav, err)
 	}
-	return &takeSound{x: audio.Resample(x, rate, audio.RipRate), ear: &heardOnce{fe: t.fe, file: t.file}}, nil
+	return &takeSound{x: audio.Resample(x, rate, audio.RipRate), ear: &heardOnce{fe: t.fe, file: t.file, by: t.by, half: t.half}}, nil
 }
 
 // truthLine is a truth list's line: a recording and its truth, relative paths

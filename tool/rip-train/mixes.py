@@ -37,6 +37,7 @@ UNDER = 8.0  # a draw's levels are drawn again while a part but a kit lies this 
 SHORTEST, LONGEST = 20.0, 40.0  # a cut's seconds
 AGREE, TOL = 0.002, 3  # two tempos agree within this share, and a kit's beat lies within this many frames of a guitar's
 BRING, TAPS = 0.02, 16  # a kit is run slower or faster by up to this share, read through this many samples either side
+BLOCK = 8 * HOP  # samples of sound worked on at a time, so that they stay in a core's cache
 FIRST, GAP, LEAST = (0.0, 2.0), (0.5, 2.0), 2.0  # a singer's first take starts, the gap between takes, the shortest laid
 STRUCK = 4  # frames a hit is heard as struck: a cut begins no nearer after one
 # a pitched take's cut begins where its sound over HEARD frames stands within QUIET dB of its floor, the FLOOR percentile of
@@ -73,11 +74,23 @@ def named(combo: str) -> list[str]:
     return [p + (str(n) if (n := combo[:i].count(p) + 1) > 1 else "") for i, p in enumerate(combo)]
 
 
+def mono(b: bytes, channels: int) -> np.ndarray:
+    """16-bit samples as one channel, the channels' mean: added a channel at a time, a mean over each frame's own few
+    samples costing several times as much"""
+    x = np.frombuffer(b, "<i2").reshape(-1, channels)
+    y = x[:, 0].astype(np.float64)
+    for c in range(1, channels):
+        y += x[:, c]
+    y /= channels
+    y /= 32768
+    return y
+
+
 class Take:
     """a recording and its lab label, as a truth list's line names them, and the sound it is where not its own"""
 
     def __init__(self, wav: str, label: str, cond: str = ""):
-        self.wav, self.label, self.sound, self.sounds, self.quiet, self.by = wav, label, None, {}, None, 1.0
+        self.wav, self.label, self.sound, self.sounds, self.quiet, self.time, self.by = wav, label, None, {}, None, None, 1.0
         with open(label) as f:
             self.lab = json.load(f)
         with wave.open(wav) as w:
@@ -90,16 +103,20 @@ class Take:
         """a kit's take run slower or faster, `by` times as long: its hits, those its label leaves out, its beats and
         its bar lines move with its sound, and a drum's pitch as a tape's"""
         t = copy.copy(self)
-        t.by, t.quiet, t.frames = by, None, int(self.frames * by)
+        t.by, t.quiet, t.time, t.frames = by, None, None, int(self.frames * by)
         move = lambda x: min(round(x * by), t.frames - 1)
         t.lab = dict(self.lab, frames=t.frames)
         for key in ("events", "left"):
             if key in self.lab:
                 t.lab[key] = [dict(e, frame=move(e["frame"]), **({"end": move(e["end"])} if "end" in e else {})) for e in self.lab[key]]
-        for key in ("beats", "downbeats"):
-            if key in self.lab:
-                t.lab[key] = [round(x * by) for x in self.lab[key]]
+        t.lab.update(brought_beats(self.lab, by))
         return t
+
+    def grid(self):
+        """its label's grid(), worked out once: a kit is tried under every guitar"""
+        if self.time is None:
+            self.time = (grid(self.lab),)
+        return self.time[0]
 
     def audio(self, src: int, n: int) -> np.ndarray:
         """its n frames from frame src, one channel: a long take is read no further, and a take brought between its
@@ -108,25 +125,30 @@ class Take:
         lo, hi = (src * HOP, (src + n) * HOP) if at is None else (max(int(at[0]) - TAPS, 0), int(at[-1]) + TAPS + 1)
         with wave.open(self.wav) as w:
             w.setpos(lo)
-            x = np.frombuffer(w.readframes(hi - lo), "<i2").astype(np.float64)
-            x = x.reshape(-1, w.getnchannels()).mean(1) / 32768
+            x = mono(w.readframes(hi - lo), w.getnchannels())
         if at is None:
             return x
-        i, y, total = np.floor(at).astype(int), np.zeros(len(at)), np.zeros(len(at))
-        for j in range(1 - TAPS, TAPS + 1):
-            u, k = i + j - at, i + j - lo
-            h = np.sinc(u) * (0.5 + 0.5 * np.cos(np.pi * u / TAPS))
-            y += np.where((k >= 0) & (k < len(x)), x[np.clip(k, 0, len(x) - 1)], 0.0) * h
-            total += h
-        return y / total
+        x = np.concatenate([np.zeros(TAPS), x, np.zeros(max(int(at[-1]) + TAPS + 1 - lo - len(x), 0))])  # silence past either end
+        out = np.empty(len(at))
+        for a in range(0, len(at), BLOCK):
+            s = at[a:a + BLOCK]
+            i = np.floor(s).astype(int)
+            y, total = np.zeros(len(s)), np.zeros(len(s))
+            for j in range(1 - TAPS, TAPS + 1):
+                u = i + j - s
+                h = np.sinc(u) * (0.5 + 0.5 * np.cos(np.pi * u / TAPS))
+                y += x[i + (j - lo + TAPS)] * h
+                total += h
+            out[a:a + BLOCK] = y / total
+        return out
 
     def died(self) -> np.ndarray:
         """whether the HEARD frames from each frame sound within QUIET dB of the take's floor and BELOW dB under its
         loudness (loudness()'s, over its whole), read a block at a time"""
         p = []
         with wave.open(self.wav) as w:
-            while len(b := w.readframes(4096 * HOP)):
-                x = (np.frombuffer(b, "<i2").astype(np.float64).reshape(-1, w.getnchannels()).mean(1) / 32768) ** 2
+            while len(b := w.readframes(8 * BLOCK)):
+                x = mono(b, w.getnchannels()) ** 2
                 p.append(x[:len(x) // HOP * HOP].reshape(-1, HOP).mean(1))
         p = np.concatenate(p)[:self.frames]
         c = np.concatenate([[0.0], np.cumsum(p)])
@@ -361,6 +383,11 @@ def heard(d: "Draw", s: str, p: str = "g") -> "Draw":
     return out
 
 
+def brought_beats(lab: dict, by: float) -> dict:
+    """a label's beats and bar lines with its take run `by` times as long"""
+    return {key: [round(x * by) for x in lab[key]] for key in ("beats", "downbeats") if key in lab}
+
+
 def grid(lab: dict):
     """a label's beats and bar lines in frames, its frames a beat by least squares and its beats a bar, or None for
     too few to tell"""
@@ -371,12 +398,32 @@ def grid(lab: dict):
     return b, d, period, int(round(np.median(np.diff(d)) / period))
 
 
-def laid(g: Take, k: Take, shortest: int, rng: random.Random) -> int | None:
-    """the guitar's frame a kit take's first frame falls on, laid downbeat on downbeat, or None: tempos or meters apart,
-    or no such place keeps every beat and bar line within TOL over a shortest cut; of the places, one that lasts most,
-    moved up to TOL frames to where its beats lie nearest the guitar's: beats rounded to frames give places a frame apart"""
-    gg, kg = grid(g.lab), grid(k.lab)
+def places(gg, g_frames: int, kg, k_frames: int, shortest: int) -> list[int]:
+    """the guitar's frames a kit take's first frame can fall on, downbeat on downbeat, by the two's grids: none where
+    their tempos or meters are apart; of the places that keep every beat and bar line within TOL over a shortest cut,
+    those that last most"""
     if gg is None or kg is None or abs(kg[2] / gg[2] - 1) > AGREE or gg[3] != kg[3]:
+        return []
+    off = np.unique((gg[1][:, None] - kg[1][None, :]).astype(int))
+    lasts = np.minimum(g_frames, off + k_frames) - np.maximum(0, off)
+    off, lasts = off[lasts >= shortest], lasts[lasts >= shortest]
+    for of_kit, of_guitar in ((kg[1], np.sort(gg[1])), (kg[0], np.sort(gg[0]))):  # the bar lines first, being fewer
+        x = off[:, None] + of_kit[None, :]
+        at = np.searchsorted(of_guitar, x)
+        apart = np.minimum(np.abs(x - of_guitar[np.maximum(at - 1, 0)]), np.abs(x - of_guitar[np.minimum(at, len(of_guitar) - 1)]))
+        both = (x >= np.maximum(0, off)[:, None]) & (x < np.minimum(g_frames, off + k_frames)[:, None])
+        keep = ~(both & (apart > TOL)).any(1)
+        off, lasts = off[keep], lasts[keep]
+    return off[lasts == lasts.max()].tolist() if len(off) else []
+
+
+def laid(g: Take, k: Take, shortest: int, rng: random.Random) -> int | None:
+    """the guitar's frame a kit take's first frame falls on, laid downbeat on downbeat, or None where it has no place
+    (places); of its places one drawn, moved up to TOL frames to where its beats lie nearest the guitar's: beats rounded
+    to frames give places a frame apart"""
+    gg, kg = g.grid(), k.grid()
+    at = places(gg, g.frames, kg, k.frames, shortest)
+    if not at:
         return None
 
     def rides(off: int) -> float | None:
@@ -388,10 +435,7 @@ def laid(g: Take, k: Take, shortest: int, rng: random.Random) -> int | None:
             return None
         return float(apart[0].mean()) if len(apart[0]) else 0.0
 
-    best = {off: min(g.frames, off + k.frames) - max(0, off) for off in sorted({int(d - e) for d in gg[1] for e in kg[1]}) if rides(off) is not None}
-    if not best:
-        return None
-    off = rng.choice([off for off, n in best.items() if n == max(best.values())])
+    off = rng.choice(at)
     near = {o: rides(o) for o in range(off - TOL, off + TOL + 1)}
     return min((o for o in near if near[o] is not None), key=lambda o: abs(near[o]))
 
@@ -399,15 +443,15 @@ def laid(g: Take, k: Take, shortest: int, rng: random.Random) -> int | None:
 def fits(g: Take, kits: list[Take], shortest: int, bring: float) -> tuple[list[Take], list[tuple[Take, float]]]:
     """the kits laid() places under a guitar take as recorded, and of the others those of its meter, no further than
     `bring` from its tempo, that laid() places once brought to it, each with the share its length is multiplied by"""
-    asis, moved, gg = [], [], grid(g.lab)
+    asis, moved, gg = [], [], g.grid()
     for k in kits if gg else []:
-        kg = grid(k.lab)
+        kg = k.grid()
         if kg is None or kg[3] != gg[3]:
             continue
         by = round(gg[2] / kg[2], 6)
-        if laid(g, k, shortest, random.Random(0)) is not None:
+        if places(gg, g.frames, kg, k.frames, shortest):
             asis.append(k)
-        elif by != 1 and abs(by - 1) <= bring and laid(g, k.brought(by), shortest, random.Random(0)) is not None:
+        elif by != 1 and abs(by - 1) <= bring and places(gg, g.frames, grid(brought_beats(k.lab, by)), int(k.frames * by), shortest):
             moved.append((k, by))
     return asis, moved
 
@@ -761,7 +805,7 @@ def marked(path: str, own: dict) -> None:
             e.pop("cents", None)
         e["placed"] = bool(mine.get("placed"))
     with open(path, "w") as f:
-        json.dump(lab, f)
+        f.write(json.dumps(lab))  # json.dump writes the same text a piece at a time, several times slower
 
 
 CSV_HEAD = "audio_filename,midi_filename,family,velocity,starts,beats,pitch"
@@ -849,9 +893,9 @@ def corpus(args) -> None:
                 f.write(midi(notes, [e for e in ev if e["drum"] >= 0 or e.get("midi", 0) == 0]))
             j = jams(bars(d, c), notes)
             with open(f"{work}/{d.name}.jams", "w") as f:
-                json.dump(j, f)
+                f.write(json.dumps(j))
             with open(f"{work}/{d.name}.json", "w") as f:  # its own label, which part each event is of, beside what stapes writes
-                json.dump(label(d, c, 1.0), f)
+                f.write(json.dumps(label(d, c, 1.0)))
             pitched = any(a["namespace"] == "pitch_contour" for a in j["annotations"])
             placed = [t for segs in d.parts.values() for t, *_ in segs if t.lab.get("placed")]
             for t in placed:  # a placed take's start is asked within its own corpus's reach, the widest of a corpus's takes

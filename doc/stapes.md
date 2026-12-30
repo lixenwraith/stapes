@@ -407,13 +407,22 @@ Over the library's rip (library
   read, is heard again and kept whole (`lacksPieces`). A recording whose passage the
   ear lifts to its own level (audio's `RipLift`) keeps its frames under the lift's
   checksum too, so none an ear that lifted it otherwise, or not at all, kept is
-  read for it. What a rip reads of a
+  read for it. Beside the frames lies a record of the pair that heard them
+  (`keptPair`): each weight file's checksum, and what the front end says through
+  it of a fixed sound (audio's `FrontEnd.Print`). `half <dir>` takes from such a
+  folder what a model the two pairs share gave, the other alone hearing (audio's
+  `HearHalf`), the frames kept the same to the bit as the pair's heard whole: a
+  round trains one model of two, and the notes model is over four fifths of a
+  hearing. It says how many it took so, which model's and where, and refuses one
+  whose models are neither of the pair's, whose shared model another front end
+  heard through, or that says nothing of them. 54 recordings, 17 minutes of sound,
+  read on six cores took 12.5 s so and 54.5 heard whole. What a rip reads of a
   take (`takeSound`), its samples at the rip's rate and its frames, some 450 kB
   a second of sound, is held after its first rip in the list's order while
   `hold` has room (`truthTake.held`); every other take is read again as each
   candidate rips it (`truthTake.sound`), its recording resampled and its frames
   read back from `frames <dir>` or heard again without it, the bits held, so
-  every candidate scores the same. That costs some 5 ms of a core a second of
+  every candidate scores the same. That costs some 1 ms of a core a second of
   sound where a rip takes some 20, and a model's hearing again many times that;
   a take that cannot be read again ends the search with its error, writing
   nothing. The collector lets the heap grow to twice what is live, so a run

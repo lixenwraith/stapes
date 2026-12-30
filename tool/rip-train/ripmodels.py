@@ -172,18 +172,30 @@ STACK_SHIFTS = tuple(round(36 * math.log2(h)) for h in HARMONICS)
 STACK_BINS = 3 * (PITCHES + 2)  # three a semitone, a cell either side of the pitches
 
 
+FEW = 16  # frames features takes at a time, so that their energies stay in a core's cache
+
+
 def features(frames: np.ndarray, planes: int = 2) -> np.ndarray:
     """The models' input from band frames as the corpus stores them, log1p(100 e): for the fine plane and then the
     sharp one, each band's energy in dB over FLOOR less the plane's mean, and the mean, over 80 dB, so the bands are
     level-free and a plane's loudness is one input; with four planes, each band's PCEN and their mean, the fine
     plane's and then the sharp one's; as lixenwraith/audio/ripmodels' features computes them"""
-    e = np.expm1(frames.astype(np.float64)) / 100
-    out = []
-    for plane in (e[:, :BANDS], e[:, BANDS:]):
-        db = 10 * np.log10(plane + FLOOR)
-        level = db.mean(axis=-1, keepdims=True)
-        out += [(db - level) / 80, (level + 80) / 80]
+    out = np.empty((len(frames), planes * (BANDS + 1)), np.float32)
+
+    def lay(rows: slice, i: int, plane: np.ndarray, level: np.ndarray) -> None:
+        """a plane's bands and its level as the i-th plane of the rows"""
+        out[rows, i * (BANDS + 1):i * (BANDS + 1) + BANDS] = plane
+        out[rows, i * (BANDS + 1) + BANDS] = level[:, 0]
+    for a in range(0, len(frames), FEW):
+        rows = slice(a, a + FEW)
+        db = np.expm1(frames[rows].astype(np.float64)) / 100
+        db = 10 * np.log10(db + FLOOR)
+        for i in range(2):
+            plane = db[:, i * BANDS:(i + 1) * BANDS]
+            level = plane.mean(axis=-1, keepdims=True)
+            lay(rows, i, (plane - level) / 80, (level + 80) / 80)
     if planes == 4:
+        e = np.expm1(frames.astype(np.float64)) / 100
         smooth = 1 - math.exp(-FRAME_SEC / PCEN_TIME)
         # a[t] = (1 - s) a[t-1] + s e[t] from a[0] = e[0], as one running sum over growing weights
         grow = (1 - smooth) ** -np.arange(len(e), dtype=np.float64)
@@ -191,9 +203,10 @@ def features(frames: np.ndarray, planes: int = 2) -> np.ndarray:
         run[0] = e[0] / smooth
         avg = smooth * np.cumsum(run, axis=0) / grow[:, None]
         p = (e / (PCEN_EPS + avg) ** PCEN_GAIN + PCEN_BIAS) ** PCEN_POWER - PCEN_BIAS ** PCEN_POWER
-        for plane in (p[:, :BANDS], p[:, BANDS:]):
-            out += [plane, plane.mean(axis=-1, keepdims=True)]
-    return np.concatenate(out, axis=-1).astype(np.float32)
+        for i in range(2):
+            plane = p[:, i * BANDS:(i + 1) * BANDS]
+            lay(slice(None), 2 + i, plane, plane.mean(axis=-1, keepdims=True))
+    return out
 
 
 @dataclass

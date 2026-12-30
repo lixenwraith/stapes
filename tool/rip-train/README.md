@@ -228,6 +228,7 @@ such change are heard again.
 | `MIXES` | empty | a [mixes](#mixes) list `readback` reads as `rip` rips, its rows the table's first |
 | `BASE` | empty | the row `table` sets the others beside: a log's name, or `name=path` of another fit's log; empty for the start, the judge or the models |
 | `FRAMES` | `$FIT/frames` | what the models heard of each recording, kept between runs |
+| `HALF` | | frames kept through a pair that shares one model with this one, whose half `rows` and `readback` take from there, the other model alone hearing |
 | `START` | empty | the `rip.toml` every search starts from and the read-back reads beside the sets; empty for the built-in thresholds |
 | `POOL`, `GENERATIONS` | 12, 5 | a search's sets a generation and its generations |
 | `GUARD` | the verb's | the score a set may take from a condition |

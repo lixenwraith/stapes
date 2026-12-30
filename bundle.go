@@ -239,7 +239,7 @@ func bundleOf(dir string, o bundleOptions) (*ripBundle, error) {
 	if f := regular(filepath.Join(dir, notesFile)); f != "" {
 		files = append(files, f)
 	}
-	fe, _, err := loadFrontEnd(files)
+	fe, _, _, err := loadFrontEnd(files)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", dir, err)
 	}

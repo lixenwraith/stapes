@@ -682,6 +682,9 @@ func (s *Session) hearSamples(file string, x []float64, rate, channels int, grid
 	var ear *heardOnce
 	if (len(s.kinds) > 0 || kept != "") && ripper.FrontEnd != nil { // a model hears once what both rips read
 		ear = &heardOnce{fe: ripper.FrontEnd, file: kept}
+		if kept != "" {
+			ear.by = s.keptBy(filepath.Dir(kept), ripper.FrontEnd)
+		}
 		ripper.FrontEnd = ear
 	}
 	r, err := apart(s, func() (*audio.Rip, error) { return ripper.Samples(x, rate) })

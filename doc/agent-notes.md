@@ -975,6 +975,14 @@ proves wrong or that a document now states, and link the document instead.
   27 dB under; a synth pad has none. So `Take.died` asks both, near the floor and
   `BELOW` under the loudness (30 dB would refuse the made takes' own silence), and a
   GuitarSet take mostly begins at its first frame.
+- **NumPy pays by the call and by the cache.** A mean over a last axis of two, a
+  stereo take's channels, is a call a frame: the channels added up ran a take's
+  frames several times as fast. A cut of a million samples run through a pass a tap
+  leaves the cache at each: by blocks of 4,096 a kit brought to tempo ran four times
+  as fast. `json.dump` to a file runs Python's encoder, `json.dumps` C's, the same
+  text. With a kit's places under a guitar asked of all of them at once and its grid
+  kept, 50 mixes of a guitar, a piano, a kit and a singer, three such draws side by
+  side, took 61 s where they had taken 133, every file the same to the byte.
 - `TheMixes`' `TODAYS_MIXES` is the digest of what v0.109.5's `mixes.py` drew over
   its fixture with no piano, a list and a corpus whose guitars' and kits' cuts begin
   where nothing of them still sounds, by their labels and a guitar's own sound; a
@@ -1373,10 +1381,10 @@ proves wrong or that a document now states, and link the document instead.
   recording read at 44.1 kHz is garbage beside it. At `hold 2` the 4,994 s
   reading peaked at 4.92 GB resident, under `GOMEMLIMIT=3GiB` at 3.14 in as
   many seconds; at `hold 0` it held 0.17 GB live and 0.32 resident.
-- **A take read again costs its resample.** A second of sound read again for a
-  rip takes 4.7 ms of a core: 4.1 the resample from 44.1 kHz to the rip's rate,
-  which low-passes every sample though it keeps every other, 0.5 `ReadWAV` and
-  0.07 the file; a full-size pair's frames read back from their gob take 1.3.
+- **A take read again costs little beside its rip.** A second of sound read again
+  takes 0.5 ms of a core (0.2 `ReadWAV`, 0.2 the resample from 44.1 kHz to the
+  rip's rate, which sums only the samples it keeps) and 0.7 for a full-size pair's
+  frames read back from their gob, where its rip takes some 20.
   A pair hears it again in 58 ms on four cores, the analysis in 35 on one.
 - A fit over a list of one kind can gain on it at every other's cost: scored
   within lines over a list of guitar alone, a search can silence the bass line

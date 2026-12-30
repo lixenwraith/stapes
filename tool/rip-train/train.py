@@ -598,9 +598,12 @@ def sample(fr, lab: Label, start: int, window: int, planes: int, over=None, rng=
     def take(a, fill=0):
         return np.concatenate([a, np.full((pad,) + a.shape[1:], fill, a.dtype)]) if pad else a
     a = max(start - WARM, 0) if planes == 4 else start
+    stored, rung = take(fr[a:b]), rng is not None and rng.random() < RING
+    if not rung and channel is None and over is None:  # as recorded: its energy's log1p is the stored frame again, to the bit
+        return ripmodels.features(stored, planes)[start - a:], out
     # uncorrelated sounds add in power, and a stored frame is log1p of a hundred times it
-    e = np.expm1(take(fr[a:b]).astype(np.float64))
-    if rng is not None and rng.random() < RING:
+    e = np.expm1(stored.astype(np.float64))
+    if rung:
         ringing(e, rng)
     loud = e[:len(e) - pad].mean() if pad < len(e) else 0.0
     through = 1.0
@@ -656,8 +659,12 @@ def ringing(e, rng):
 
 def asks(tgs) -> dict:
     """windows' targets as a model is asked them, stacked, the yes-or-no ones floats"""
-    out = {k: torch.from_numpy(np.stack([t[k] for t in tgs])) for k in tgs[0]}
-    return {k: v if v.dtype in (torch.int8, torch.int32, torch.int64) else v.float() for k, v in out.items()}
+    out = {}
+    for k, a in tgs[0].items():
+        out[k] = np.empty((len(tgs), *a.shape), a.dtype if a.dtype in (np.int8, np.int32, np.int64) else np.float32)
+        for row, t in zip(out[k], tgs):
+            row[:] = t[k]
+    return {k: torch.from_numpy(v) for k, v in out.items()}
 
 
 def stack(samples):

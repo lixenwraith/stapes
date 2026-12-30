@@ -30,6 +30,7 @@ type player struct {
 	level   float64
 	speed   float64
 	loop    [2]float64 // the seconds it plays round, equal where it plays on
+	band    [2]float64 // the hertz it is heard between, 0 and 0 for all of it
 	end     float64    // the second it stops at, 0 for the sound's own end
 	dir     string     // the folder of recorded notes asked for by name
 }
@@ -202,13 +203,13 @@ func (s *Session) readHear(a []string) (name string, w hearWords, err error) {
 		vals := make([]float64, len(a)-1)
 		for i, v := range a[1:] {
 			if vals[i], err = strconv.ParseFloat(v, 64); err != nil || math.IsNaN(vals[i]) || math.IsInf(vals[i], 0) {
-				if !(a[0] == "loop" && v == "off" && len(a) == 2) {
+				if !(c.off && v == "off" && len(a) == 2) {
 					return "", w, fmt.Errorf("%s %q: want a number", a[0], v)
 				}
 				vals = nil
 			}
 		}
-		if len(vals) != c.takes && !(a[0] == "loop" && vals == nil) {
+		if len(vals) != c.takes && !(c.off && vals == nil) {
 			return "", w, usage
 		}
 		w.does = func() error { return c.do(s, vals) }
@@ -272,18 +273,19 @@ func (s *Session) readHear(a []string) (name string, w hearWords, err error) {
 	return name, w, nil
 }
 
-// hearDoes is what hear does to what sounds, by its word: the numbers it takes, and
-// the doing
+// hearDoes is what hear does to what sounds, by its word: the numbers it takes, whether
+// off stands in their place, given as none, and the doing
 var hearDoes = map[string]struct {
 	takes int
+	off   bool
 	do    func(s *Session, v []float64) error
 }{
-	"stop": {0, func(s *Session, _ []float64) error {
+	"stop": {0, false, func(s *Session, _ []float64) error {
 		s.stopHearing()
 		fmt.Fprintln(s.out, "hear: stopped")
 		return nil
 	}},
-	"on": {0, func(s *Session, _ []float64) error {
+	"on": {0, false, func(s *Session, _ []float64) error {
 		if s.heard.of == nil {
 			return errors.New("nothing was heard to go on with: hear <name> plays a rip or a recording")
 		}
@@ -293,14 +295,14 @@ var hearDoes = map[string]struct {
 		fmt.Fprintf(s.out, "hearing goes on at %s\n", stamp(at))
 		return nil
 	}},
-	"at": {1, func(s *Session, v []float64) error {
+	"at": {1, false, func(s *Session, v []float64) error {
 		if s.heard.of == nil || v[0] < 0 {
 			return errors.New("hear at takes a second of what was heard last")
 		}
 		s.eng.Deck().Seek(frameAt(v[0]))
 		return nil
 	}},
-	"speed": {1, func(s *Session, v []float64) error {
+	"speed": {1, false, func(s *Session, v []float64) error {
 		if v[0] < audio.MinDeckSpeed || v[0] > 1 {
 			return fmt.Errorf("speed %g: want %g to 1", v[0], audio.MinDeckSpeed)
 		}
@@ -310,7 +312,7 @@ var hearDoes = map[string]struct {
 		fmt.Fprintf(s.out, "heard at %s, the pitch kept\n", speedWords(v[0]))
 		return nil
 	}},
-	"loop": {2, func(s *Session, v []float64) error {
+	"loop": {2, true, func(s *Session, v []float64) error {
 		if v == nil {
 			s.heard.loop = [2]float64{}
 			s.eng.Deck().SetLoop(0, 0)
@@ -332,7 +334,22 @@ var hearDoes = map[string]struct {
 		fmt.Fprintf(s.out, "loops %s to %s\n", stamp(a), stamp(b))
 		return nil
 	}},
-	"level": {1, func(s *Session, v []float64) error {
+	"band": {2, true, func(s *Session, v []float64) error {
+		if v == nil {
+			s.heard.band = [2]float64{}
+			s.eng.Deck().SetBand(0, 0)
+			fmt.Fprintln(s.out, "heard whole: no band")
+			return nil
+		}
+		if !(v[0] >= 0 && v[1] > v[0] && v[1] <= audio.AudioSampleRate/2) {
+			return fmt.Errorf("band %g to %g: want hertz, from under to over, %d at the most", v[0], v[1], audio.AudioSampleRate/2)
+		}
+		s.heard.band = [2]float64{v[0], v[1]}
+		s.eng.Deck().SetBand(v[0], v[1])
+		fmt.Fprintf(s.out, "heard from %s to %s alone\n", hertz(v[0]), hertz(v[1]))
+		return nil
+	}},
+	"level": {1, false, func(s *Session, v []float64) error {
 		if v[0] < 0 || v[0] > mostLevel {
 			return fmt.Errorf("level %g: want 0 to %g", v[0], mostLevel)
 		}
@@ -341,7 +358,7 @@ var hearDoes = map[string]struct {
 		fmt.Fprintf(s.out, "heard at %s\n", levelWords(v[0]))
 		return nil
 	}},
-	"balance": {1, func(s *Session, v []float64) error {
+	"balance": {1, false, func(s *Session, v []float64) error {
 		if v[0] < -1 || v[0] > 1 {
 			return fmt.Errorf("balance %g: want -1, the recording alone, to 1, what is beside it alone", v[0])
 		}

@@ -947,6 +947,16 @@ shifted span on 1 of 18, so it wants a listen on real rips too (`doubts`,
 below). A rip's record is kept as its patterns are saved and brings it back
 whole, but not the undo of the session that made it.
 
+### Lay notes on a recording they are not timed to
+
+- Priority: P3
+- Affected files: `label.go`
+
+`label` takes a file's seconds as the recording's. A score in a tempo of its own lies
+apart from what is played, where `truth` fits a time map and a transposition before it
+counts (`MatchNotes`). Close: `label ... fitted`, the notes placed by the map a rip of
+the recording gives them (`Agreement.At`), refused where no rip is in hand.
+
 ### Read the doubts on real rips
 
 - Priority: P2

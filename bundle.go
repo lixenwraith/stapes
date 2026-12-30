@@ -97,11 +97,10 @@ func (b *ripBundle) files(root string) []string {
 
 // fileSum is the sha256 of a file, in hex
 func fileSum(file string) (string, error) {
-	data, err := os.ReadFile(file)
+	sum, err := sumOf(file)
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:]), nil
 }
 

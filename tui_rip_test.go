@@ -31,11 +31,11 @@ func madeUp(t *testing.T, a *tuiApp, name, file string, r *audio.Rip) *ripped {
 	if _, err := os.Stat(file); err != nil {
 		writeWAV(t, file, make([]float64, 44100*6))
 	}
-	x, rate, channels, sum, err := a.s.readRecording(file)
+	rec, err := a.s.readRecording(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rp := &ripped{x: x, rate: rate, channels: channels, sum: sum, file: file, rip: r}
+	rp := &ripped{x: rec.x, rate: rec.rate, channels: rec.channels, sum: rec.sum, by: rec.by, file: file, rip: r}
 	if err := a.s.takeRip(file, name, rp, rp.opts.patternBars(), false); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestWhatAHandEditedIsAskedAboutTheNextDay(t *testing.T) {
 	a := rooted(t, 100, 30, root)
 	a.s.files.musicTarget, a.s.files.soundsTarget = doc, filepath.Join(dir, "sounds.toml")
 	ripIn(t, a, wav, "take")
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	runs(t, a, "new voice take_melody_voice", "save sound "+a.s.files.soundsTarget)
 	a.noteMade([]string{"fit", "take"}, false) // as a fit leaves it
@@ -183,7 +183,7 @@ func TestWhatAHandEditedIsAskedAboutTheNextDay(t *testing.T) {
 		for _, c := range []struct {
 			key  rune
 			says string
-		}{{'6', "6 again rips over the edits · "}, {'c', song + " was edited since it was made · enter makes the song anew over the edits"},
+		}{{'6', " since the rip · enter rips it with no drums over them"}, {'c', song + " was edited since it was made · enter makes the song anew over the edits"},
 			{'f', "take_melody_voice was edited since it was made · enter fits the voices over the edits"}} {
 			press(b, terminal.KeyRune, c.key)
 			if scr := screenOf(b); b.busy != "" || !strings.Contains(scr, c.says) {
@@ -252,7 +252,7 @@ func TestUndoTellsHowTheSongAndTheVoicesStand(t *testing.T) {
 	a := newApp(t, 100, 30)
 	ripIn(t, a, wav, "take")
 	rp := a.s.rips["take"]
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	press(a, terminal.KeyCtrlZ, 0)
 	if rp.compress || !strings.Contains(screenOf(a), "none yet: c compresses the rip into one") {
@@ -269,7 +269,7 @@ func TestUndoTellsHowTheSongAndTheVoicesStand(t *testing.T) {
 		s.rips["take"].voices = "fitted"
 		return nil
 	}}
-	press(a, terminal.KeyRune, 'f')
+	starts(a, 'f')
 	settle(t, a)
 	shows(t, a, "f over a song made before", lineRow, "voices fitted: c puts them in the song")
 	press(a, terminal.KeyCtrlZ, 0)
@@ -464,7 +464,7 @@ func TestWhatIsSaidAsARipEndsIsSoOfIt(t *testing.T) {
 	rp := a.s.rips["take"]
 	rp.passes = []ripPass{{what: doubtBeat, from: 0, to: 2, line: "pass take beat 1 2 1 2", says: "the beat as tapped", at: []float64{0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4}}}
 	press(a, terminal.KeyRune, '2')
-	press(a, terminal.KeyRune, '1')
+	starts(a, '1')
 	settle(t, a)
 	if len(a.s.rips["take"].passes) == 0 {
 		shows(t, a, "a pass dropped", saidRow, "take's pass over bars 1 to 2 is not kept: ")
@@ -616,7 +616,7 @@ func TestAScriptsRipIsReadAgain(t *testing.T) {
 	a.exec("run " + filepath.Join(dir, "go.slab"))
 	settle(t, a)
 	press(a, terminal.KeyTab, 0)
-	press(a, terminal.KeyRune, '6')
+	starts(a, '6')
 	settle(t, a)
 	if rp := a.s.rips["tune"]; rp == nil || !rp.opts.nodrums || strings.Contains(logOf(a), "error:") {
 		t.Errorf("6 on a script's rip:\n%s", logOf(a))
@@ -630,7 +630,7 @@ func TestASongStandsThoughItsScoreFails(t *testing.T) {
 	a := newApp(t, 100, 30)
 	runs(t, a, "bpm 200", "new pattern p", "set p.steps 32", "add p.track.0.event", "set p.track.0.event.1.pos 16", "write p "+mid)
 	ripIn(t, a, mid, "riff")
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	log := logOf(a)
 	if !strings.Contains(log, "error: rip: the recording is shorter than four seconds") || !a.s.songs.has("riff") {
@@ -955,7 +955,7 @@ func TestACopyNamedAsTheSongsAreIsAskedAbout(t *testing.T) {
 	a := newApp(t, 100, 30)
 	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
 	a.openRip("take")
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	runs(t, a, "cp take_melody_a take_melody_z")
 	press(a, terminal.KeyRune, 'c')
@@ -1320,7 +1320,7 @@ func TestTheRipsSongSaysWhoseSlotsItTook(t *testing.T) {
 		}
 	}
 	offers(false)
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	offers(true)
 	runs(t, a, "new pattern mine", "apply mine", "slot 0 mine")
@@ -1347,7 +1347,7 @@ func TestAFitTakenBackLeavesTheRipsVoicesToo(t *testing.T) {
 		s.rips["take"].voices = "fitted"
 		return nil
 	}}
-	press(a, terminal.KeyRune, 'f')
+	starts(a, 'f')
 	settle(t, a)
 	for _, step := range []struct {
 		key  terminal.Key
@@ -1423,9 +1423,8 @@ func TestCAsksOverASoundOfOnesOwn(t *testing.T) {
 	press(a, terminal.KeyEnter, 0)
 	settle(t, a)
 	press(a, terminal.KeyRune, 'c')
-	if a.mode == modeAsk {
-		t.Errorf("asked over what the song made: %q", rowOf(a, lineRow))
-	}
+	shows(t, a, "c over what the song made", lineRow, "make a song of take")
+	press(a, terminal.KeyEnter, 0)
 	settle(t, a)
 	a.exec("compress take nonsense")
 	settle(t, a)
@@ -2621,12 +2620,12 @@ func TestARecordingIsHeldOnce(t *testing.T) {
 	madeUp(t, a, "take", filepath.Join(dir, "take.wav"), playedRip(3, 1))
 	a.exec("save pattern " + music)
 	for i := range 3 {
-		x, _, _, _, err := a.s.readRecording(a.s.rips["take"].file)
+		rec, err := a.s.readRecording(a.s.rips["take"].file)
 		if err != nil {
 			t.Fatal(err)
 		}
 		was := a.s.rips["take"]
-		ripAgain(t, a, "take", playedRip(4+i, 1)).x = x // read anew, as rip ... again does
+		ripAgain(t, a, "take", playedRip(4+i, 1)).x = rec.x // read anew, as rip ... again does
 		if a.noteDocs(); a.made.docs[was] != music {
 			t.Fatalf("the rip a correction replaced is forgotten as its edit is made: of %q", a.made.docs[was])
 		}

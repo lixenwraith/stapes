@@ -24,17 +24,8 @@ func cmdPlay(s *Session, a []string) error {
 		}
 		vol = v
 	}
-	if strings.EqualFold(filepath.Ext(a[0]), ".wav") { // a recording, played as it is
-		x, rate, err := s.readWAV(a[0])
-		if err != nil {
-			return err
-		}
-		buf := audio.Resample(x, rate, audio.AudioSampleRate)
-		if !s.eng.PlayBuffer(buf, vol) {
-			return fmt.Errorf("play %s: dropped (silent mode, muted, paused, or queue full)", a[0])
-		}
-		fmt.Fprintf(s.out, "playing %s (%.1fs)\n", a[0], float64(len(buf))/audio.AudioSampleRate)
-		return nil
+	if isSound(a[0]) { // a recording, played as it is
+		return s.playSound(a[0], vol)
 	}
 	d, ok := s.resolveSoundDef(a[0])
 	if !ok {
@@ -51,6 +42,22 @@ func cmdPlay(s *Session, a []string) error {
 		return fmt.Errorf("play %q: dropped (silent mode, muted, paused, or queue full)", a[0])
 	}
 	fmt.Fprintf(s.out, "playing %q (%.0fms)\n", a[0], float64(len(buf))*1000/audio.AudioSampleRate)
+	return nil
+}
+
+// playSound plays a recording as it is, in place of what sounds
+func (s *Session) playSound(file string, vol float64) error {
+	rec, err := s.readRecording(file)
+	if err != nil {
+		return stoppedAs("play", err, "what sounds plays on")
+	}
+	buf := audio.Resample(rec.x, rec.rate, audio.AudioSampleRate)
+	s.stopHearing()
+	if !s.eng.PlayBuffer(buf, vol) {
+		return fmt.Errorf("play %s: dropped (silent mode, muted, paused, or queue full)", file)
+	}
+	s.hearingFor(len(buf))
+	fmt.Fprintf(s.out, "playing %s (%.1fs); hear stop ends it\n", file, float64(len(buf))/audio.AudioSampleRate)
 	return nil
 }
 

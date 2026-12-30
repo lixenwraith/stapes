@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"cmp"
 	"crypto/sha256"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"maps"
@@ -627,20 +626,20 @@ func (s *Session) hear(file string, o ripOpts) (*ripped, error) {
 		return nil, err
 	}
 	fmt.Fprintf(s.out, "rip %s: reading the recording\n", file)
-	x, rate, channels, sum, err := s.readRecording(file)
+	rec, err := s.readRecording(file)
 	if err != nil {
 		if strings.HasPrefix(err.Error(), "wav: ") {
-			err = fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples, or a MIDI file)", file, err)
+			err = fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples, any other sound through ffmpeg, or a MIDI file)", file, err)
 		}
 		return nil, err
 	}
-	long := ""
+	x, rate, long := rec.x, rec.rate, ""
 	if len(x) >= longRecording*rate {
 		long = "; a recording this long takes minutes"
 	}
 	kept, back := "", ""
 	if o.frames != "" {
-		if kept, err = s.keptFile(s.path(o.frames), sum, float64(len(x))/float64(rate)); err != nil {
+		if kept, err = s.keptFile(s.path(o.frames), rec.sum, float64(len(x))/float64(rate)); err != nil {
 			return nil, err
 		}
 	}
@@ -652,9 +651,9 @@ func (s *Session) hear(file string, o ripOpts) (*ripped, error) {
 	if o.bpm > 0 { // the tempo the listener knows; the bar line is still decoded
 		grid = &audio.RipGrid{BPM: o.bpm, Downbeat: -1}
 	}
-	rp, err := s.hearSamples(file, x, rate, channels, grid, o.meter, kept)
+	rp, err := s.hearSamples(file, x, rate, rec.channels, grid, o.meter, kept)
 	if rp != nil {
-		rp.sum = sum
+		rp.sum, rp.by = rec.sum, rec.by
 	}
 	return rp, err
 }
@@ -767,13 +766,12 @@ func (s *Session) roomFor(file string) error {
 	if !ok {
 		return nil
 	}
-	rate, sec, err := wavHead(s.path(file))
-	info, serr := os.Stat(s.path(file))
-	if err != nil || serr != nil {
+	rate, _, sec, size, err := soundForm(s.stopCtx(), s.path(file))
+	if err != nil {
 		return nil // the reader says what it is
 	}
 	// the file's bytes and its samples as floats, then what the rip hears of it
-	need := uint64(info.Size()) + uint64(sec*float64(8*rate)) + uint64(min(sec, ripMostSeconds)*ripBytesPerSecond)
+	need := uint64(size) + uint64(sec*float64(8*rate)) + uint64(min(sec, ripMostSeconds)*ripBytesPerSecond)
 	if need <= free {
 		return nil
 	}
@@ -832,10 +830,11 @@ func cmdLive(s *Session, a []string) error {
 			return fmt.Errorf("%q: already exists", vn)
 		}
 	}
-	x, rate, err := s.readWAV(a[0])
+	rec, err := s.readRecording(a[0])
 	if err != nil {
-		return err
+		return stoppedAs("live", err, "nothing of it kept")
 	}
+	x, rate := rec.x, rec.rate
 	st, err := audio.NewRipStream(s.ripper())
 	if err != nil {
 		return err
@@ -958,34 +957,6 @@ func cpuTime() time.Duration {
 		return 0
 	}
 	return time.Duration(ru.Utime.Nano() + ru.Stime.Nano())
-}
-
-// readWAV reads a recording's samples, mono, and its rate
-func (s *Session) readWAV(file string) ([]float64, int, error) {
-	x, rate, _, _, err := s.readRecording(file)
-	return x, rate, err
-}
-
-// readRecording is readWAV, the channels the file held, which hear says it
-// plays as one, as the rip hears them, and the file's checksum
-func (s *Session) readRecording(file string) (x []float64, rate, channels int, sum [sha256.Size]byte, err error) {
-	data, err := os.ReadFile(s.path(file))
-	if err != nil {
-		return nil, 0, 0, sum, err
-	}
-	if x, rate, err = audio.ReadWAV(bytes.NewReader(data)); err != nil {
-		return nil, 0, 0, sum, err
-	}
-	channels = 1
-	for off := 12; off+24 <= len(data); {
-		if string(data[off:off+4]) == "fmt " {
-			channels = int(binary.LittleEndian.Uint16(data[off+10:]))
-			break
-		}
-		size := int64(binary.LittleEndian.Uint32(data[off+4:]))
-		off += int(min(8+size+size&1, int64(len(data))))
-	}
-	return x, rate, channels, sha256.Sum256(data), nil
 }
 
 // readScore reads a MIDI file as a rip with no recording behind it, each line
@@ -1188,15 +1159,15 @@ func (s *Session) patternDef(n string) *audio.PatternDef {
 	return nil
 }
 
-// loadAny loads a file by what it is: a .slab runs as a script, a .wav is for
+// loadAny loads a file by what it is: a .slab runs as a script, a sound is for
 // rip, and a .toml document goes to the sounds or the patterns by its tables,
 // replacing the document or merged into it.
 func (s *Session) loadAny(file string, replace bool) error {
-	switch strings.ToLower(filepath.Ext(file)) {
-	case ".slab":
+	switch {
+	case soundExt(file) == ".slab":
 		return RunScriptFile(s, s.path(file))
-	case ".wav":
-		return fmt.Errorf("%s: a recording; rip <file.wav> <name> hears it", file)
+	case isSound(file):
+		return fmt.Errorf("%s: a recording; rip <file> <name> hears it", file)
 	}
 	kind, err := sniffDocument(s.path(file))
 	if err != nil {

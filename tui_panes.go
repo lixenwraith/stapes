@@ -1514,7 +1514,10 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 		}
 		keys, back, out = []keyHelp{{"enter", does["enter"]}}, does["esc"], out[2:]
 	case a.inFiles():
-		keys = filesBar
+		if keys = filesBar; a.s.sounding() {
+			keys = slices.Clone(keys)
+			keys[1].what = "stop"
+		}
 	case a.view == viewRip:
 		if keys = a.ripBar(); a.ripOpen {
 			back = "rips"

@@ -2,13 +2,13 @@ package stapes
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"math"
 	"math/cmplx"
 	"math/rand/v2"
-	"os"
 	"slices"
 	"sort"
 
@@ -706,15 +706,10 @@ func (u *unmeasured) Error() string { return u.what + ": " + u.why }
 
 // readSound is a recording's samples and rate, or why it gives none (unmeasured)
 func readSound(wav string) ([]float64, int, *unmeasured) {
-	f, err := os.Open(wav)
+	x, rate, err := readMono(context.Background(), wav)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, &unmeasured{unmeasuredWhy[0], wav}
 	} else if err != nil {
-		return nil, 0, &unmeasured{unmeasuredWhy[1], err.Error()}
-	}
-	x, rate, err := audio.ReadWAV(f)
-	f.Close()
-	if err != nil {
 		return nil, 0, &unmeasured{unmeasuredWhy[1], fmt.Sprintf("%s: %v", wav, err)}
 	}
 	return x, rate, nil

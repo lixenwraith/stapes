@@ -136,7 +136,7 @@ is what play loads.
 
 Stapes names its files by path on every host, each verb alike: `load`, `merge`
 and `save` of a document, `write` of an entry (TOML, or a `.mid` for a pattern or
-a song), `rip` and `truth` of a `.wav` or a `.mid`, and `render`, `export` and
+a song), `rip` and `play` of a sound, `rip` and `truth` of a `.mid`, and `render`, `export` and
 `song` to a WAV or a `.mid`. A relative path reads from the working directory, or
 from a running script's own, and a bare `save` writes back to the document's file
 or the search path's first folder, so a terminal, over ssh too, needs no dialog;
@@ -153,6 +153,28 @@ opens the system's picker (`ACTION_OPEN_DOCUMENT`), copies what
 was picked into the search path's first folder and runs the verb on the copy; a
 file to hand back is written there and offered through `ACTION_CREATE_DOCUMENT`
 or a share. The verbs stay as they are, and so does every other host.
+
+### Any sound
+
+A sound is opened one way for every verb and list that reads a recording
+(`sound.go`, a row of `soundFiles` an extension). A WAV is read by the audio module
+and never by anything else, so its samples are the bits they always were and it
+needs nothing installed. Any other goes through `ffmpeg` to a WAV of floats and is
+then read as one:
+
+- `ffmpeg` is a program run, never linked, looked for on the path as a file needs
+  it. Where it is missing the refusal says so and what opens without it.
+- `ffprobe` is asked first for the rate, the channels and the length, from which
+  `roomFor` and the decoder refuse what the system has no memory for before a
+  sample is decoded; a file that says no length stops at half of what is free.
+- Each word is an argument of its own, no shell between; the path is given as
+  `file:<path>` under `-protocol_whitelist file,pipe`, so a name that begins with a
+  dash or looks like an address is a file's name. The first sound stream comes at
+  the file's rate, in one channel or two, through a pipe: no file is left behind.
+- `Esc` ends the program with the verb.
+- A rip's record keeps the file's own checksum and names what decoded it (`By`).
+  Reopened under another `ffmpeg`, which may decode a lossy file otherwise by a
+  hair, the rip comes back and that is said.
 
 ## 3. MIDI
 
@@ -584,11 +606,12 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
 - `rip ... again` rips in the place of its name's rip (`takeRip`): the new
   rip's voices validated before the earlier patterns, voices and rip give way,
   so one that fails or hears nothing leaves the earlier standing and says so.
-  A correction asks its key again over what a hand edited since the rip, a
-  difference from what a verb wrote (`ripEdited`), and `c`, `f` and `F` ask on
-  the line over what they would write anew (`overLost`).
-- The line a rip is asked for on (`promptRip`) reads a WAV's header alone
-  (`ripAbout`, `wavHead`), before it opens and again at Enter, and what is
+  What a stray key could start for minutes asks on the line first and Enter starts
+  it (`askLong`): a correction of a recording, `c`, `f` and `F`. Over what a hand
+  edited since, a difference from what a verb wrote (`ripEdited`), the line says
+  that instead (`overLost`).
+- The line a rip is asked for on (`promptRip`) reads what a sound's file says of
+  itself alone (`ripAbout`, `soundForm`), before it opens and again at Enter, and what is
   typed as `rip` reads it (`ripLineOf`, `readRipWords`), so what `rip` would
   refuse after minutes is refused over the line at once, the line open again on
   what was typed. `rip` refuses a word that is none of its own, where a rip of

@@ -38,6 +38,13 @@ func newApp(t *testing.T, w, h int) *tuiApp {
 	return a
 }
 
+// starts presses a key that starts what takes a while, and Enter on what it asks
+func starts(a *tuiApp, r rune) {
+	if press(a, terminal.KeyRune, r); a.mode == modeAsk {
+		press(a, terminal.KeyEnter, 0)
+	}
+}
+
 // press presses a key and lays the frame out, as RunTUI's loop does
 func press(a *tuiApp, k terminal.Key, r rune) {
 	a.handle(terminal.Event{Type: terminal.EventKey, Key: k, Rune: r})
@@ -248,7 +255,7 @@ func TestAFileRipWouldRefuseIsRefusedBeforeItsLineOpens(t *testing.T) {
 	for _, c := range []struct {
 		file, why string
 	}{
-		{"notes.txt", "notes.txt: a rip reads a .wav recording or a .mid score"},
+		{"notes.txt", "notes.txt: a rip reads " + soundWords + " or a .mid score"},
 		{"text.wav", "text.wav: wav: not a RIFF WAVE stream (a rip reads a WAV of PCM or float samples)"},
 		{"adpcm.wav", "adpcm.wav: wav: format 2 at 4 bits is not PCM or float (a rip reads a WAV of PCM or float samples)"},
 		{"short.wav", "short.wav is 2.00s long: a rip needs four seconds or more"},
@@ -446,12 +453,12 @@ func TestNothingIsWrittenOverUnasked(t *testing.T) {
 	press(a, terminal.KeyEscape, 0)
 	os.Remove(wav)
 	press(a, terminal.KeyRune, '6')
-	if lacks(t, a, "6 over an edit", "6 again rips over the edits · loop_beat_1 was edited since the rip"); a.busy != "" {
+	if lacks(t, a, "6 over an edit", "loop_beat_1 was edited since the rip · enter rips it with no drums over them · esc keeps them"); a.busy != "" {
 		t.Fatalf("6 over an edit ran %q", a.busy)
 	}
-	press(a, terminal.KeyRune, '6')
+	press(a, terminal.KeyEnter, 0)
 	if a.busy != "rip "+wav+" loop nodrums again" {
-		t.Fatalf("6 again ran %q", a.busy)
+		t.Fatalf("enter over 6 ran %q", a.busy)
 	}
 	settle(t, a)
 }
@@ -523,13 +530,13 @@ func TestAnEmptyRipShowsAsEmpty(t *testing.T) {
 	if !strings.Contains(logOf(a), "ripped "+wav+": nothing heard, no note and no drum hit in") || len(a.s.ripWrote("quiet")) != 0 {
 		t.Fatalf("an empty rip wrote %v, said:\n%s", a.s.ripWrote("quiet"), logOf(a))
 	}
-	if scr := screenOf(a); !strings.Contains(scr, " › bars        nothing heard: no note and no drum hit") || !strings.Contains(scr, "space play  0 again") ||
+	if scr := screenOf(a); !strings.Contains(scr, " › bars        nothing heard: no note and no drum hit") || !strings.Contains(scr, "space play  r hear  0 again") ||
 		!strings.Contains(scr, "nothing heard, as a quiet recording rips · 0 rips it again under other words") {
 		t.Errorf("an empty rip's view:\n%s", scr)
 	}
 	typeIn(a, "lhj][gG-=-")
 	was := a.s.rips["quiet"]
-	press(a, terminal.KeyRune, '6')
+	starts(a, '6')
 	settle(t, a)
 	if a.s.rips["quiet"] != was || !strings.HasSuffix(logOf(a), "nothing heard under these words; quiet's earlier rip stands") {
 		t.Errorf("a correction that heard nothing:\n%s", logOf(a))
@@ -546,6 +553,11 @@ func TestACorrectionKeepsTheRipUntilTheNewOneStands(t *testing.T) {
 	ripIn(t, a, wav, "loop")
 	was, lead := a.s.rips["loop"], a.s.lead.String() // the session is the verb's once it runs
 	press(a, terminal.KeyRune, '1')
+	if lacks(t, a, "1", "rip loop again at 60 bpm, a while for 8.0s of sound · enter starts it · esc keeps the rip"); a.busy != "" {
+		t.Fatalf("1 ran %q unasked", a.busy)
+	}
+	press(a, terminal.KeyEscape, 0)
+	starts(a, '1')
 	if a.busy != "rip "+wav+" loop bpm 60 lead "+lead+" again" {
 		t.Fatalf("1 ran %q", a.busy)
 	}
@@ -556,7 +568,7 @@ func TestACorrectionKeepsTheRipUntilTheNewOneStands(t *testing.T) {
 	}
 	beat, _ := a.s.pats.get("loop_beat_1")
 	os.Remove(wav)
-	press(a, terminal.KeyRune, '2')
+	starts(a, '2')
 	settle(t, a)
 	if a.s.rips["loop"] != now || !strings.HasSuffix(logOf(a), "no such file or directory; loop's earlier rip stands") {
 		t.Errorf("a correction that failed:\n%s", logOf(a))
@@ -1368,7 +1380,7 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 	if !strings.HasSuffix(logOf(a), "loop has no song of its own yet: c compresses the rip into one, and then s plays it") || a.ripSource("loop", a.rv.src) != "recording" {
 		t.Errorf("s with no song:\n%s", logOf(a))
 	}
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	if d, _ := a.s.songs.get("loop"); d == nil || d.Desc != ripDesc+wav {
 		t.Fatalf("compress made no song saying what it was ripped from:\n%s", logOf(a))
@@ -1665,7 +1677,7 @@ func TestEnterOnARipsPatternsAndSongGoesToSynth(t *testing.T) {
 	if a.view != viewRip || !strings.HasSuffix(logOf(a), "loop has no song yet: c compresses the rip into one") {
 		t.Errorf("enter on no song: view %d\n%s", a.view, logOf(a))
 	}
-	press(a, terminal.KeyRune, 'c')
+	starts(a, 'c')
 	settle(t, a)
 	lacks(t, a, "on the song made", " › song        4 bars in ", "enter goes to the song loop in Synth's list")
 	press(a, terminal.KeyEnter, 0)

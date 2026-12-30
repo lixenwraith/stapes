@@ -106,8 +106,9 @@ type ripped struct {
 	// a rip again under other words is given those it can take (passAgain)
 	passes []ripPass
 	// sum is the recording's checksum as it was read, which a record of the rip
-	// keeps to know the file again; zero for a score
+	// keeps to know the file again, zero for a score, and by what decoded it
 	sum [32]byte
+	by  string
 }
 
 // seconds is how long the rip runs: its recording's length, or a score's last

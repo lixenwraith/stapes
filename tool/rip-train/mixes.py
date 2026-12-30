@@ -22,6 +22,7 @@ import json
 import math
 import os
 import random
+import re
 import shlex
 import subprocess
 import tempfile
@@ -177,6 +178,150 @@ def refused(paths) -> None:
     said = [(p, r.communicate()[0].strip(), r.returncode) for p, r in runs]
     if any(code for *_, code in said):
         raise SystemExit("\n".join(f"{p}: refused by RIP_CHECK: {out}" for p, out, code in said if code))
+
+
+ENDING = re.compile(r"\.(?:wav|flac|mid|json)$", re.I)  # a recording is the same with its file's ending or without
+NAMED = ("set", "name", "from s", "to s", "wrong or doubtful", "why")  # a blacklist's columns
+PLAYS = ("set", "name", "from s", "to s", "from frame", "to frame")  # a plays table's after its first, the loop or the take
+
+
+def number(x: str) -> float | None:
+    """a table's number, None for a `-`"""
+    if x == "-":
+        return None
+    if not (v := float(x)) >= 0:
+        raise ValueError(f"{x} is under 0")
+    return v
+
+
+def table(path: str, columns: tuple) -> list[tuple]:
+    """a table's rows, each its line's number and its cells by the names its first line gives them, a line that begins with
+    `#` a comment; one that is not there, cannot be read or lacks a column or a cell stops: nothing passes by it"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            rows = [(n, x.split("\t")) for n, x in enumerate(f.read().split("\n"), 1) if x.strip() and x[0] != "#"]
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit(f"{path}: unread, so nothing passes by it: {e}")
+    head = rows[0][1] if rows else []
+    if lacks := [k for k in columns if k not in head]:
+        raise SystemExit(f"{path}: unread, so nothing passes by it: its first line names no {', no '.join(lacks)}")
+    if short := [n for n, x in rows if len(x) != len(head)]:
+        raise SystemExit(f"{path}: line {short[0]}: unread, so nothing passes by it: not the {len(head)} cells of its first line")
+    return [(n, [x[head.index(k)] for k in columns]) for n, x in rows[1:]]
+
+
+class Blacklist:
+    """the recordings a list names as known to be wrong or doubtful, a row each, whole or some seconds of one, set beside
+    what a corpus or a list of takes says it plays in a table of its own: by a set and a name on both sides, a name of the
+    list that ends in `*` every one that begins so. Nothing is followed from a label or a file"""
+
+    def __init__(self, path: str):
+        self.rows: dict[tuple, list] = {}  # by set and name
+        self.starts: dict[tuple, list] = {}  # by set and what a name begins with
+        self.known: dict[tuple, list] = {}
+        self.none: set[str] = set()  # the sets something plays that the list has no row of
+        rows = table(path, NAMED)
+        for n, (s, name, a, z, kind, why) in rows:
+            a, z = self.span(path, n, a, z)
+            if not (s and name.rstrip("*") and why):
+                raise SystemExit(f"{path}: line {n}: unread, so nothing passes by it: no set, name or reason")
+            into, key = (self.starts, name[:-1]) if name[-1] == "*" else (self.rows, ENDING.sub("", name))
+            into.setdefault((s, key), []).append((s, name, a, z, kind, why))
+        if not rows:
+            raise SystemExit(f"{path}: names no recording, so it is no blacklist")
+        self.named, self.sets = len(rows), {s for s, _ in (*self.rows, *self.starts)}
+
+    @staticmethod
+    def span(path: str, n: int, a: str, z: str) -> tuple:
+        """two cells of line n, from and to, or None for both; else the table stops"""
+        try:
+            a, z = number(a), number(z)
+            if (a is None) != (z is None) or a is not None and a >= z:
+                raise ValueError(f"from {a} to {z}")
+        except ValueError as e:
+            raise SystemExit(f"{path}: line {n}: unread, so nothing passes by it: {e}")
+        return a, z
+
+    def met(self, s: str, name: str) -> list:
+        """the rows of a set's recording"""
+        name = ENDING.sub("", name)
+        self.none |= {s} - self.sets - {"-"}
+        if (s, name) not in self.known:
+            self.known[s, name] = self.rows.get((s, name), []) + [r for k in range(1, len(name) + 1) for r in self.starts.get((s, name[:k]), ())]
+        return self.known[s, name]
+
+    def plays(self, path: str, of: str) -> dict:
+        """a plays table by its first column, of: what each loop or take plays, a row a recording, `-` its set and name for
+        one that plays none"""
+        out = {}
+        for n, (x, s, name, a, z, lo, hi) in table(path, (of, *PLAYS)):
+            if not (x and s and name) or (s == "-") != (name == "-"):
+                raise SystemExit(f"{path}: line {n}: unread, so nothing passes by it: no {of}, set or name")
+            out.setdefault(x, []).append((s, name, *self.span(path, n, a, z), *self.span(path, n, lo, hi)))
+        return out
+
+    def corpus(self, d: str, blank: dict) -> list[str]:
+        """what a corpus's loops play that the list names, each but those on its skip.txt: whole, or in seconds that fall on
+        frames blank, the stretches its unasked.tsv names, does not cover; and each loop its plays.tsv says nothing of"""
+        with open(os.path.join(d, "corpus.json")) as f:
+            loops = json.load(f)["loops"]
+        at, out, skip = os.path.join(d, "skip.txt"), [], set()
+        if os.path.exists(at):
+            with open(at) as f:
+                skip = set(f.read().split())
+        plays = self.plays(os.path.join(d, "plays.tsv"), "loop")
+        if strange := sorted(plays.keys() - {f"loop_{i:03d}" for i in range(loops)}):
+            out.append(f"{d}: {strange[0]}: unread: its plays.tsv names it, and it is no loop of the corpus")
+        for loop in (x for i in range(loops) if (x := f"loop_{i:03d}") not in skip):
+            if loop not in plays:
+                out.append(f"{d}: {loop}: unread: no row of its plays.tsv says what it plays")
+            for s, name, a, z, lo, hi in plays.get(loop, ()):
+                for r in self.met(s, name):
+                    if a is not None and r[2] is not None:
+                        if lo is None:
+                            with open(os.path.join(d, loop + ".json")) as g:
+                                lo, hi = 0, json.load(g)["frames"]
+                        x, y = (lo + (t - a) * (hi - lo) / (z - a) for t in r[2:4])  # its seconds as the loop's frames
+                        if x >= hi - 1 or y <= lo + 1:  # a frame at a stretch's edge is none
+                            continue
+                        x, y = max(x, lo), min(y, hi)
+                        x, y = min(x + 1, (x + y) / 2), max(y - 1, (x + y) / 2)
+                        if all(any(u <= t < v for u, v in blank.get(loop, ())) for t in range(math.floor(x), max(math.ceil(y), math.floor(x) + 1))):
+                            continue
+                    out.append(self.said(f"{d}: {loop}", r))
+        return out
+
+    def listed(self, path: str) -> list[str]:
+        """what a list's takes play that the list names, at any second, since a take may be laid at any; and each take the
+        table beside it, its own name before `.plays.tsv`, says nothing of"""
+        plays, out = self.plays(os.path.splitext(path)[0] + ".plays.tsv", "take"), []
+        with open(path) as f:
+            wavs = dict.fromkeys(line.rstrip("\n").split("\t")[0] for line in f if line.strip())
+        for wav in wavs:
+            if wav not in plays:
+                out.append(f"{path}: {wav}: unread: no row of the table beside it says what it plays")
+            out += [self.said(f"{path}: {wav}", r) for s, name, a, z, *_ in plays.get(wav, ()) for r in self.met(s, name)
+                    if r[2] is None or a is None or r[2] < z - FRAME and r[3] > a + FRAME]
+        return out
+
+    @staticmethod
+    def said(where: str, r: tuple) -> str:
+        return f"{where} plays {r[0]} {r[1]}{'' if r[2] is None else f', {r[2]:g} to {r[3]:g} s of it'}, {r[4]}: {r[5]}"
+
+
+def clean(blacklist: str, corpora: dict, lists=()) -> None:
+    """stops before anything else is read where a corpus, given with the stretches it asks nothing of, or a list of takes
+    plays what the blacklist names, or does not say what it plays; without a blacklist says that none was asked"""
+    if not blacklist:
+        print("no blacklist asked: none is given (--blacklist)", flush=True)
+        return
+    b = Blacklist(blacklist)
+    out = [x for d, blank in corpora.items() for x in b.corpus(d, blank())] + [x for p in lists for x in b.listed(p)]
+    if out := list(dict.fromkeys(out)):
+        more = f"\nand {len(out) - 20} more" if len(out) > 20 else ""
+        raise SystemExit(f"refused by {blacklist}:\n" + "\n".join(out[:20]) + more)
+    print(f"{blacklist}: {b.named} rows, and none is met in {len(corpora) + len(lists)} corpora or lists" +
+          (f"; it has no row of {', '.join(sorted(b.none))}" if b.none else ""), flush=True)
 
 
 def takes(path: str | None) -> list[Take]:
@@ -762,6 +907,7 @@ def main() -> None:
             if verb == "corpus" or k not in OTHERS:
                 p.add_argument(f"--{s}", required=verb == "lists" and s == "kit", help=f"{s} takes, a line `wav<TAB>label[...]`" + (", each note of the family its label gives" if k in OTHERS else ""))
         p.add_argument("--sound", action="append", help=f"<name>=<list>: the guitar takes' other recordings, line by line, a name of {', '.join(SOUNDS)}")
+        p.add_argument("--blacklist", default="", help="a list of recordings known to be wrong or doubtful: a list of takes that plays one, or whose table (<list>.plays.tsv) does not say what each plays, stops the draw before anything is read")
         p.add_argument("--seed", type=int, default=1)
         p.add_argument("--spread", type=float, default=SPREAD, help="dB a part's level is drawn either side of equal loudness")
         p.add_argument("--under", type=float, default=UNDER, help="dB under the loudest part at which a part but a kit has the draw's levels drawn again, 0 for never")
@@ -778,7 +924,9 @@ def main() -> None:
                                        help="the parts a mix holds, by commas, one drawn a mix; those with a part none of whose takes is --shortest or longer left out (a singer's: any take); a letter twice is two of a kind, gkvv two singers")
     sub.choices["corpus"].add_argument("--codec", action="store_true", help="a third of the mixes through a lossy codec and back")
     args = ap.parse_args()
-    refused([getattr(args, s, None) for s in PARTS.values()] + [x.partition("=")[2] for x in args.sound or ()])
+    given = [p for p in dict.fromkeys([getattr(args, s, None) for s in PARTS.values()] + [x.partition("=")[2] for x in args.sound or ()]) if p]
+    clean(args.blacklist, {}, given)
+    refused(given)
     lists(args) if args.verb == "lists" else corpus(args)
 
 

@@ -213,7 +213,7 @@ set unused so far says so.
   and mallets.
 - **Swirly Drums**, by Karoryfer Samples, recorded by Drogomir Smolken and Adam
   Sobolewski, <https://github.com/sfzinstruments/karoryfer.swirly-drums>, dedicated to
-  the public domain (CC0 1.0). A kit struck and stirred with brushes. Unused so far.
+  the public domain (CC0 1.0). A kit struck and stirred with brushes.
 - **Karoryfer Samples' basses**, by Karoryfer Samples and D. Smolken: Black And Blue
   Basses, Pastabass, Growlybass, Fashionbass, Swagbass, Big Little Bass, Meatbass and
   Sneakybass, eight repositories of <https://github.com/sfzinstruments>, dedicated to

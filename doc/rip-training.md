@@ -1247,6 +1247,38 @@ A file that cannot be read stops the run by its path and line: a header without 
 the first three names, a row whose loop is none of the corpus's, or one whose frames are
 not two whole numbers, the first under the second.
 
+### What a corpus plays
+
+Recordings known to be wrong or doubtful are listed in one file, the blacklist,
+tab-separated under the header `set`, `name`, `from s`, `to s`, `wrong or doubtful`,
+`why`: a row a recording, `-` for both seconds where the whole of it is meant, a name
+that ends in `*` for every one that begins so. A line that begins `#` is a comment.
+`train.py` and `mixes.py` take it by `--blacklist` and stop before they read anything
+else where a corpus or a list of takes plays what a row names.
+
+A loop's label does not say what it plays: a line made of a sampler's notes names itself,
+a mix its own file, a rendered loop its instruments. So nothing is followed from a label.
+A corpus says it in a `plays.tsv` beside its loops, and a list of takes in a table beside
+the list (`kit.tsv`: `kit.plays.tsv`), a row a recording a loop or a take plays, under the
+header `loop` (a list's `take`, its WAV as the list names it), `set`, `name`, `from s`,
+`to s`, `from frame`, `to frame`:
+
+- The set and the name as the blacklist has them, which whoever writes the two gives one
+  recording once, whatever copy of it is heard; `-` both for a loop that plays none, the
+  engine's own voices alone.
+- The seconds of the recording that sound there, `-` both where that is not known, so
+  that any row of it stops; and the loop's own frames they sound in, `-` both for all of
+  it. The one is laid on the other in a line, so a recording played faster or slower
+  needs no word more.
+
+A recording listed whole stops the run. One listed for some seconds stops it unless the
+corpus's `unasked.tsv` covers the frames they fall on, a frame at an edge aside; in a
+list of takes any second a take holds stops it, since it may be laid at any. What cannot
+be read stops it too and never passes: a table that is not there, a loop it does not name
+or one the corpus does not hold, a row out of form. A run that passes names the sets the
+blacklist has no row of, and one without `--blacklist` says that none was asked. No verb
+or script here writes a table; whoever lays the corpus does.
+
 ### A recording's starts
 
 A `from` list's `starts` column says how its notes' starts were found, a row a word

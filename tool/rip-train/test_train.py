@@ -2913,12 +2913,12 @@ class TheMixesTable(unittest.TestCase):
         self.assertEqual(row("a kit's hits ")[7:9], ["10", "0.800"])
 
     def test_a_kits_cymbals_are_read_by_their_kind(self):
-        """A crash and a ride are each found as what they are, a ride's bell with the ride, and of what is named each the
-        share that is one; a log that counts no kind has no such rows."""
+        """A crash and a ride are each found as what they are, a ride's bell with the ride, in a log that tells it apart
+        too, and of what is named each the share that is one; a log that counts no kind has no such rows."""
         self.assertFalse(any("cymbals by their kind" in x for x in self.tabled({"none": self.read({})})))
         logs = self.read({})
-        for draw in "abc":
-            logs[f"k|{draw}|free"] += ["by cymbal before crash 0.800 of 4 (3 found, 1 false), ride 0.900 of 10 (9 found, 2 false), ridebell 0.000 of 2 (0 found, 1 false); after crash 0.000 of 4 (0 found, 0 false)"]
+        for draw, rides in ("a", "ride 0.750 of 12 (9 found, 3 false)"), ("b", "ride 0.750 of 12 (9 found, 3 false)"), ("c", "ride 0.900 of 10 (9 found, 2 false), ridebell 0.000 of 2 (0 found, 1 false)"):
+            logs[f"k|{draw}|free"] += [f"by cymbal before crash 0.800 of 4 (3 found, 1 false), {rides}; after crash 0.000 of 4 (0 found, 0 false)"]
         lines = self.tabled({"kinds": logs})
         row = lines[lines.index(next(x for x in lines if "cymbals by their kind" in x)) + 1].split()
         self.assertEqual([row[0], row[1], row[2], row[3], row[6], row[9], row[12]], ["alone", "3", "48", "0.750", "0.750", "0.750", "0.750"])
@@ -2932,6 +2932,96 @@ class TheMixesTable(unittest.TestCase):
         lines = self.tabled({"base": base, "fell": fell, "wavers": wavers}, "base")
         self.assertTrue(lines[0].startswith("fell under fell, against base, over twice the interval (a share down or a false rate up): sung notes alone, found: 1.000 ± 0.000 to 0.500 ± 0.000"))
         self.assertNotIn("a guitar's notes", "".join(x for x in lines if x.startswith("fell under wavers")))
+
+
+def listing(path: str, *rows: str) -> str:
+    """a blacklist of rows, each its set, name, from s and to s, and its path"""
+    with open(path, "w") as f:
+        f.write("# a comment\n" + "".join("\t".join(row) + "\n" for row in (mixes.NAMED, *((*row.split(), "wrong", "a known fault") for row in rows))))
+    return path
+
+
+def playing(path: str, of: str, *rows: str) -> None:
+    """a plays table of rows, each a loop or take, its set, name, from s, to s, from frame and to frame"""
+    with open(path, "w") as f:
+        f.write("\t".join((of, *mixes.PLAYS)) + "\n" + "".join("\t".join(row.split()) + "\n" for row in rows))
+
+
+class WhatTheBlacklistNames(unittest.TestCase):
+    """--blacklist: what a corpus or a list of takes says it plays, set beside the recordings known to be wrong"""
+    ROWS = ("drums d1/a_* - -", "tones x-060-100 - -", "tones long 2 3", "voices s 4.0 4.004")
+
+    def asked(self, plays: tuple, dark: tuple = (), rows: tuple = ROWS) -> str | None:
+        """what a run over a corpus of two loops of 600 frames stops with; None where it goes on to read the corpus, whose
+        second loop's frames are not there"""
+        with tempfile.TemporaryDirectory() as d:
+            corpus(d, [{"frames": 600, "events": []}] * 2, 32)
+            os.remove(os.path.join(d, "loop_001.bands"))
+            if plays:
+                playing(os.path.join(d, "plays.tsv"), "loop", *plays)
+            if dark:
+                unasked(d, *(("loop_000", a, b, "in doubt") for a, b in dark))
+            try:
+                run("--corpus", d, "--out", os.path.join(d, "out.bin"), "--blacklist", listing(os.path.join(d, "list.tsv"), *rows))
+            except SystemExit as e:
+                return str(e).replace(d + "/", "").replace(d, "the corpus")
+            except FileNotFoundError as e:
+                self.assertTrue(e.filename.endswith("loop_001.bands"), e)
+                return None
+
+    def test_a_corpus_that_plays_what_it_names_stops_the_run_before_it_reads(self):
+        """A recording named whole stops the run, by its name with a file's ending or none, or by how it begins; one named for
+        some seconds where they fall on frames the corpus asks something of, whatever speed the loop plays it at, however
+        short they are, and where the loop does not say which seconds it plays; a frame at a stretch's edge does not."""
+        clean, sec = "loop_001 - - - - - -", 1 / mixes.FRAME
+        long = "tones long, 2 to 3 s of it"
+        for plays, dark, want in (
+                (("loop_000 tones x-061-100 - - 0 50",), (), None),
+                (("loop_000 strings x-060-100 - - 0 50",), (), None),
+                (("loop_000 tones x-060-100 - - 0 50",), ((0, 600),), "tones x-060-100"),  # whole: nothing covers it
+                (("loop_000 tones x-060-100.wav - - 0 50",), (), "tones x-060-100"),
+                (("loop_000 drums d1/b_1 - - - -", "loop_000 drums d1/a_17 - - - -"), (), "drums d1/a_*"),
+                (("loop_000 tones long 0 2 0 172",), (), None),
+                (("loop_000 tones long - - - -",), ((0, 600),), long),
+                (("loop_000 tones long 1 7.966 - -",), (), long),  # in frames 86.1 to 172.3
+                (("loop_000 tones long 1 7.966 - -",), ((86, 130), (130, 173)), None),
+                (("loop_000 tones long 1 7.966 0 600",), ((86, 130), (135, 173)), long),
+                (("loop_000 tones long 1 7.966 0 300",), ((43, 87),), None),  # played at twice its speed
+                (("loop_000 tones long 1 7.966 0 300",), ((86, 173),), long),
+                (("loop_000 voices s 0 6 - -",), (), "voices s, 4 to 4.004 s of it"),
+                (("loop_000 voices s 0 6 0 517",), ((int(4 * sec), int(4 * sec) + 2),), None)):
+            with self.subTest(plays=plays, dark=dark):
+                self.assertEqual(self.asked((*plays, clean), dark), want and f"refused by list.tsv:\nthe corpus: loop_000 plays {want}, wrong: a known fault")
+
+    def test_what_nobody_can_read_never_passes(self):
+        """A corpus without its table, a loop the table does not name or one the corpus does not hold, a row out of form in
+        either, and a blacklist that is empty or not there each stop the run."""
+        clean = ("loop_000 - - - - - -", "loop_001 - - - - - -")
+        for plays, rows, want in (
+                ((), self.ROWS, "plays.tsv: unread"),
+                (clean[:1], self.ROWS, "the corpus: loop_001: unread"),
+                ((*clean, "loop_002 - - - - - -"), self.ROWS, "the corpus: loop_002: unread"),
+                ((*clean, "loop_000 tones - - - - -"), self.ROWS, "plays.tsv: line 4: unread"),
+                ((*clean, "loop_000 tones x 3 2 - -"), self.ROWS, "plays.tsv: line 4: unread"),
+                ((*clean, "loop_000 tones x 3"), self.ROWS, "plays.tsv: line 4: unread"),
+                (clean, ("tones x 3 -",), "list.tsv: line 3: unread"),
+                (clean, (), "list.tsv: names no recording")):
+            with self.subTest(plays=plays, rows=rows):
+                self.assertIn(want, self.asked(plays, rows=rows) or "it passed")
+        with tempfile.TemporaryDirectory() as d, self.assertRaisesRegex(SystemExit, "gone.tsv: unread"):
+            run("--corpus", d, "--out", f"{d}/out.bin", "--blacklist", f"{d}/gone.tsv")
+
+    def test_a_run_says_what_was_asked_and_trains_the_same(self):
+        """A run without a blacklist says that none was asked, one whose corpora pass that none is met and which sets the list
+        has no row of; the two write one weight file."""
+        with tempfile.TemporaryDirectory() as d:
+            corpus(d, [{"frames": 64, "events": [note(4, 20, 60, "piano")]}] * 2)
+            playing(f"{d}/plays.tsv", "loop", "loop_000 tones fine - - - -", "loop_001 pianos p - - - -")
+            said = {k: run("--corpus", d, "--out", f"{d}/{k}.bin", *words) for k, words in (("none", ()), ("asked", ("--blacklist", listing(f"{d}/list.tsv", *self.ROWS))))}
+            self.assertTrue(said["none"].startswith("no blacklist asked: none is given (--blacklist)\n"), said["none"])
+            self.assertTrue(said["asked"].startswith(f"{d}/list.tsv: 4 rows, and none is met in 1 corpora or lists; it has no row of pianos\n"), said["asked"])
+            with open(f"{d}/none.bin", "rb") as a, open(f"{d}/asked.bin", "rb") as b:
+                self.assertEqual(a.read(), b.read())
 
 
 def take(d: str, name: str, frames: int, events: list, beats: range = range(0), bar: int = 4) -> str:
@@ -3095,6 +3185,33 @@ class TheMixes(unittest.TestCase):
                 "--extra", f"{d}/c6:0.5,{d}/c7:0.2", "--out", f"{d}/refused.bin"]  # none of them is there to be read
         with mock.patch.object(sys, "argv", argv):
             self.assertEqual(under("c7", train.main), (f"{d}/c7: refused by RIP_CHECK: a known fault", [f"c{i}" for i in range(1, 8)]))
+
+    def test_a_list_that_holds_what_the_blacklist_names_stops_the_draw(self):
+        """A take that plays a recording the blacklist names, whole or for any second it holds, stops the draw with nothing
+        written, as does a take no row of the table beside its list tells of; where none does, a list is drawn to the bytes
+        it has without a blacklist."""
+        d = self.dir.name
+        black = listing(os.path.join(d, "black.tsv"), "kits bad - -", "songs one 9 10")
+        told = lambda part, plays: [f"{line.split(chr(9))[0]} {plays}" for line in self.read(f"{d}/{part}.tsv").splitlines()]
+        draw = lambda out: self.run_main("lists", out, "--name", "a", "--blacklist", black)
+        tables = {"guitar": told("guitar", "strums g - - - -"), "kit": told("kit", "kits fine - - - -"), "voice": told("voice", "songs one 2 9 - -")}
+        try:
+            for part, rows in tables.items():
+                playing(f"{d}/{part}.plays.tsv", "take", *rows)
+            self.assertEqual(self.digest(draw("clean")), self.digest(self.run_main("lists", "none", "--name", "a")))
+            self.assertIn("no blacklist asked", self.said)
+            for part, rows, want in (("kit", tables["kit"][:1], f"{d}/k2.wav: unread"), ("kit", told("kit", "kits bad - - - -"), f"{d}/k1.wav plays kits bad, wrong"),
+                                     ("voice", told("voice", "songs one 2 9.5 - -"), "plays songs one, 9 to 10 s of it, wrong")):
+                with self.subTest(part=part, rows=rows[0]):
+                    playing(f"{d}/{part}.plays.tsv", "take", *rows)
+                    with self.assertRaises(SystemExit) as e:
+                        draw("stopped")
+                    self.assertIn(want, str(e.exception))
+                    self.assertFalse(os.path.exists(os.path.join(d, "stopped")))
+                    playing(f"{d}/{part}.plays.tsv", "take", *tables[part])
+        finally:
+            for part in tables:
+                os.remove(f"{d}/{part}.plays.tsv")
 
     def test_a_seed_draws_the_same_mixes(self):
         for piano in (False, True):
@@ -3439,7 +3556,7 @@ class TheMixes(unittest.TestCase):
         laid = {(part, t["wav"]) for _, part, takes in self.parts(corpus) for t in takes}
         self.assertEqual({part for part, _ in laid}, {"guitar", "kit", "other", "voice"})
         self.assertFalse({wav for _, wav in laid} & {f"{d}/brief-kit.wav", f"{d}/brief-other.wav"})
-        self.assertTrue(self.said.startswith("other: 1 of 2 takes under a cut's 4 s left out\nkit: 1 of 3 takes under a cut's 4 s left out\n"))
+        self.assertIn("\nother: 1 of 2 takes under a cut's 4 s left out\nkit: 1 of 3 takes under a cut's 4 s left out\n", self.said)
 
     def test_a_draw_whose_player_enters_late_is_drawn_again(self):
         """A draw is drawn again where a player of a take whose label names who plays each note (an event's voice) enters

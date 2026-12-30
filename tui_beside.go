@@ -21,6 +21,11 @@ func (a *tuiApp) besideOf(rp *ripped) (names []string) {
 	if rp.x == nil {
 		return nil
 	}
+	for i, p := range rp.pictures { // the notes of a cut's other sounds, each once
+		if p.rip != rp.rip && !slices.ContainsFunc(rp.pictures[:i], func(o picture) bool { return o.rip == p.rip }) {
+			names = append(names, filepath.Join(a.rv.name, rp.takes[i].name))
+		}
+	}
 	for _, of := range []map[string]*ripped{a.s.rips, a.s.opened} {
 		for _, n := range slices.Sorted(maps.Keys(of)) {
 			if o := of[n]; o != rp && !o.plain && sameRecording(o, rp) {
@@ -45,6 +50,9 @@ func (a *tuiApp) lay(rp *ripped) {
 		rv.lanesOf = nil
 	}
 	rv.other, rv.others = other, others
+	if rv.lanesOf != rp.rip {
+		rv.marked = a.marksRow(rp)
+	}
 	rv.layout(rp)
 }
 

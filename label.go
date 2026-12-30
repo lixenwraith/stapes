@@ -22,9 +22,10 @@ import (
 type given struct {
 	lines  []givenLine
 	drums  []givenDrum
-	tuning *float64 // cents off A440, nil where the file says none
-	cut    string   // of a set, which cut's they are
-	barred bool     // laid on the bars of a rip of the recording
+	tuning *float64          // cents off A440, nil where the file says none
+	cut    string            // of a set, which cut's they are
+	words  map[string]string // what the file says of a note or a hit, by wordsKey
+	barred bool              // laid on the bars of a rip of the recording
 }
 
 type givenLine struct {
@@ -41,11 +42,34 @@ type givenDrum struct {
 // ParseTranscript has a note's
 const givenLoud = 0.8
 
-func (g *given) note(line string, start, end float64, midi int, vel float64) {
-	i := slices.IndexFunc(g.lines, func(l givenLine) bool { return l.name == line })
+// line and drum are the places of a line and a drum of a name, one there from now on
+func (g *given) line(name string) int {
+	i := slices.IndexFunc(g.lines, func(l givenLine) bool { return l.name == name })
 	if i < 0 {
-		i, g.lines = len(g.lines), append(g.lines, givenLine{name: line})
+		i, g.lines = len(g.lines), append(g.lines, givenLine{name: name})
 	}
+	return i
+}
+
+func (g *given) drum(name string) int {
+	i := slices.IndexFunc(g.drums, func(d givenDrum) bool { return d.name == name })
+	if i < 0 {
+		i, g.drums = len(g.drums), append(g.drums, givenDrum{name: name})
+	}
+	return i
+}
+
+func (g *given) say(line string, key int, start float64, words string) {
+	if g.words == nil {
+		g.words = map[string]string{}
+	}
+	if words != "" {
+		g.words[wordsKey(line, key, start)] = words
+	}
+}
+
+func (g *given) note(line string, start, end float64, midi int, vel float64) {
+	i := g.line(line)
 	if vel <= 0 {
 		vel = givenLoud
 	}
@@ -53,10 +77,7 @@ func (g *given) note(line string, start, end float64, midi int, vel float64) {
 }
 
 func (g *given) hit(drum string, h audio.RipHit) {
-	i := slices.IndexFunc(g.drums, func(d givenDrum) bool { return d.name == drum })
-	if i < 0 {
-		i, g.drums = len(g.drums), append(g.drums, givenDrum{name: drum})
-	}
+	i := g.drum(drum)
 	if h.Vel <= 0 {
 		h.Vel = givenLoud
 	}

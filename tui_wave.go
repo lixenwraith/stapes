@@ -151,18 +151,19 @@ func (a *tuiApp) waveLanes(rp *ripped) []ripLane {
 		return rp.waves[key]
 	}
 	lane := func(name string, parts ...wavePart) ripLane { return ripLane{name: name, level: true, wave: parts} }
-	recording := func(both bool) []ripLane {
-		m, made := rp.made[hearsRecording]
+	// a sound of one track, the recording or a cut's own, an ear each
+	ears := func(kind string, both bool) []ripLane {
+		m, made := rp.made[kind]
 		if !made || both {
-			return []ripLane{lane("recording", wavePart{kept("x", func() []float32 { return samplePeaks(rp.x, rp.rate) }), 1})}
+			return []ripLane{lane(kind, wavePart{kept("x", func() []float32 { return samplePeaks(rp.x, rp.rate) }), 1})}
 		}
 		t := m.sound.Tracks[0]
-		left := lane("left", wavePart{kept("left", func() []float32 { return peaksOf(t, frames, false) }), 1})
+		left := lane("left", wavePart{kept("left "+kind, func() []float32 { return peaksOf(t, frames, false) }), 1})
 		if t.Clips[0].Right == nil {
-			left.name = "recording"
+			left.name = kind
 			return []ripLane{left}
 		}
-		return []ripLane{left, lane("right", wavePart{kept("right", func() []float32 { return peaksOf(t, frames, true) }), 1})}
+		return []ripLane{left, lane("right", wavePart{kept("right "+kind, func() []float32 { return peaksOf(t, frames, true) }), 1})}
 	}
 	tracks := func(kind string) []ripLane {
 		m := rp.made[kind]
@@ -178,14 +179,16 @@ func (a *tuiApp) waveLanes(rp *ripped) []ripLane {
 	}
 	what, beside := a.ripSource(a.rv.name, a.rv.src), a.s.heard.beside
 	switch {
-	case what == hearsBoth && rp.made[beside].tracks != nil:
-		return append(recording(true), tracks(beside)...)
+	case rp.mixes(what) && rp.made[beside].tracks != nil:
+		return append(ears(rp.base(), true), tracks(beside)...)
+	case rp.takeAt(what) >= 0:
+		return ears(what, false)
 	case what != hearsRecording && rp.made[what].tracks != nil:
 		return tracks(what)
 	case rp.x == nil:
 		return nil
 	}
-	return recording(false)
+	return ears(rp.base(), false)
 }
 
 // peak is a level lane's peak between two seconds, or of a live rip's between two steps
@@ -388,7 +391,7 @@ func (a *tuiApp) chooseNote(rp *ripped, lane int, at float64, more bool) bool {
 func (a *tuiApp) stepNote(rp *ripped, back bool) {
 	rv := &a.rv
 	lanes := rv.curLanes()
-	if !rv.noteLanes() && rv.rows[rv.rowAt()].name != rowBeside || rv.lane >= len(lanes) {
+	if row := rv.rows[rv.rowAt()].name; !rv.noteLanes() && row != rowBeside && row != rowMarks || rv.lane >= len(lanes) {
 		fmt.Fprintln(a.log, "( and ) step through a line's notes, or what differs: enter on their row opens its lanes")
 		return
 	}

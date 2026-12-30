@@ -109,6 +109,7 @@
 11 TestEveryMeasuredLevelIsFinite
 11 TestTabBringsARipBackFromItsRecord
 10 TestALoadSaysWhatItLostHoweverItRan
+10 TestAMarkIsWrittenAsItIsMade
 10 TestARipComesBackThoughEachPatternWasEdited
 10 TestASaveGoesOverItsOwnRecordAlone
 10 TestAScriptsSaveLeavesTheRecordOfAnotherRip

@@ -341,6 +341,9 @@ proves wrong or that a document now states, and link the document instead.
 - A test of the mouse sends an `EventMouse` at a cell the last frame drew
   (`ripView.drawn`, `pointer`), so it draws before each. Reports typed into a pty are
   SGR's, `ESC [ < button ; column ; row M`, counted from 1.
+- A test of a set of cuts opens it as the screen does, `a.exec` and `settle`
+  (`inSet`), not by `runs`: what the screen does after a line, and the line that
+  follows it (`goOn`), come only that way.
 - To see the screen as it is, run the binary in a pty, `-headless -T`, and read it
   with `pyte`: a test's `screenOf` shows the cells and not what a key's bytes are read
   as. `Esc` waits some ms for the rest of a sequence, so a key typed at once after it

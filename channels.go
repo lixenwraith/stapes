@@ -586,11 +586,14 @@ func (s *Session) channelWords(name string, rp *ripped, line string) string {
 
 // --- what the listener set, kept ---
 
-// listened is what a listener set of a recording, kept in the root's folder heard under
-// the recording's checksum, whatever it was opened as: each rip's channels by its name
+// listened is what a listener set and said of a recording, kept in the root's folder
+// heard under the recording's checksum, whatever it was opened as: each rip's channels
+// and marks by its name
 type listened struct {
 	File string
 	Mix  map[string]map[string]channel `json:",omitempty"`
+	Said map[string]*told              `json:",omitempty"` // what was said of each, "" the recording itself
+	At   string                        `json:",omitempty"` // of a set, the cut looked at last
 }
 
 func (l *listened) setMix(rip string, mix map[string]channel) {
@@ -641,20 +644,26 @@ func (s *Session) readListened(rp *ripped) (listened, error) {
 	return l, nil
 }
 
-// recall gives a rip the channels kept of it, once, before it is heard or shown
+// recall gives a rip the channels and the marks kept of it, once, before it is heard or
+// shown
 func (s *Session) recall(name string, rp *ripped) {
 	rp.recalled = true
-	if rp.plain || len(rp.mix) > 0 || s.files.ripTarget == "" {
+	if s.files.ripTarget == "" {
 		return
 	}
 	l, err := s.readListened(rp)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) { // of a score whose file is gone
-			fmt.Fprintf(s.out, "how %s's lines were heard is not known: %v\n", name, err)
+			fmt.Fprintf(s.out, "how %s's lines were heard and what was marked is not known: %v\n", name, err)
 		}
 		return
 	}
-	rp.mix = maps.Clone(l.Mix[recordingWord(name)])
+	if len(rp.mix) == 0 {
+		rp.mix = maps.Clone(l.Mix[recordingWord(name)])
+	}
+	if rp.told == nil {
+		rp.told = l.Said[rp.keptAs(name)]
+	}
 }
 
 // keepListened changes what is kept of a recording, written whole beside it and put in

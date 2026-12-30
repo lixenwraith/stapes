@@ -65,7 +65,7 @@ func (a *tuiApp) mouse(ev terminal.Event) {
 		x := axisOf(rp.rip)
 		from, to := x.at(min(rv.pressAt, at)), x.at(max(rv.pressAt, at)+cs)
 		if rv.dragged = rv.dragged || at != rv.pressAt; rv.dragged {
-			rv.stretch = [2]float64{max(from, 0), min(to, rp.seconds())}
+			rv.stretch, rv.stretchBy = [2]float64{max(from, 0), min(to, rp.seconds())}, "drag"
 		}
 	case ev.MouseAction == terminal.MouseActionRelease:
 		if rv.pressed && rv.dragged { // the line at the stretch's start, where space then plays from
@@ -77,9 +77,11 @@ func (a *tuiApp) mouse(ev terminal.Event) {
 		a.pressName(rp, d.lines[line])
 	case ev.MouseAction == terminal.MouseActionPress && col >= 0 && col < d.w && ev.MouseY >= d.ruler && line < len(d.lines):
 		a.ripOpen, a.ripNew = true, false
-		rv.pressed, rv.dragged, rv.pressAt = true, false, at
+		rv.pressed, rv.dragged, rv.pressAt, rv.about = true, false, at, ""
 		if line >= 0 && d.lines[line].lane >= 0 {
-			rv.lane = d.lines[line].lane
+			if rv.lane = d.lines[line].lane; rv.noteLanes() && rv.lane < len(rv.curLanes()) { // the line a drag from here is about
+				rv.about = rv.curLanes()[rv.lane].name
+			}
 			if more := ev.Modifiers&terminal.ModCtrl != 0; !a.chooseNote(rp, rv.lane, at, more) && !more {
 				rv.notes = nil
 			}

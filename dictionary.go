@@ -603,6 +603,7 @@ func (s *Session) playSong(d *audio.SongDef, from int) error {
 		return err
 	}
 	s.kit = maps.Clone(d.Kit)
+	s.eng.Deck().Pause() // by turns with what hear plays
 	// stopped first: a running transport holds a tempo for the next beat and a
 	// meter for the next bar line, and the reset would drop them
 	s.eng.StopMusic()

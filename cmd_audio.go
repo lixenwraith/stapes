@@ -2,11 +2,9 @@ package stapes
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,20 +43,17 @@ func cmdPlay(s *Session, a []string) error {
 	return nil
 }
 
-// playSound plays a recording as it is, in place of what sounds
+// playSound plays a recording from its start, as hear does
 func (s *Session) playSound(file string, vol float64) error {
-	rec, err := s.readRecording(file)
+	if vol < 0 || vol > mostLevel {
+		return fmt.Errorf("vol %g: want 0 to %g", vol, mostLevel)
+	}
+	name, rp, err := s.openSound(file)
 	if err != nil {
-		return stoppedAs("play", err, "what sounds plays on")
+		return err
 	}
-	buf := audio.Resample(rec.x, rec.rate, audio.AudioSampleRate)
-	s.stopHearing()
-	if !s.eng.PlayBuffer(buf, vol) {
-		return fmt.Errorf("play %s: dropped (silent mode, muted, paused, or queue full)", file)
-	}
-	s.hearingFor(len(buf))
-	fmt.Fprintf(s.out, "playing %s (%.1fs); hear stop ends it\n", file, float64(len(buf))/audio.AudioSampleRate)
-	return nil
+	s.heard.level = vol
+	return s.hearOn(name, rp, hearWords{what: hearsRecording})
 }
 
 // alonePlay is a pattern sounding by itself: a buffer the mixer plays while the
@@ -677,168 +672,20 @@ func cmdWait(s *Session, a []string) error {
 	return nil
 }
 
-// hearSpan is the most of a recording or a transcript hear plays at once, in
-// seconds: a buffer the mixer holds whole, which hear stop or the next hear ends
-const hearSpan = 30.0
-
-// cmdHear plays a rip by turns from a time, never two at once: its recording,
-// the song compress made of it from the bar that holds the time, or its
-// transcript on recorded notes. Everything is checked before anything stops, so
-// a refused hear leaves what sounds sounding.
-func cmdHear(s *Session, a []string) error {
-	if len(a) == 1 && a[0] == "stop" {
-		s.stopHearing()
-		fmt.Fprintln(s.out, "hear: stopped")
-		return nil
-	}
-	usage := fmt.Errorf("usage: %s", commands["hear"].usage)
-	if len(a) < 2 || len(a)%2 != 0 {
-		return usage
-	}
-	name, what := a[0], a[1]
-	if what != "recording" && what != "song" && what != "notes" {
-		return fmt.Errorf("%q: want recording, song or notes", what)
-	}
-	rp, ok := s.rips[name]
-	if !ok {
-		return fmt.Errorf("%q: nothing ripped under that name this session (rip first)", name)
-	}
-	from, to, dir := 0.0, 0.0, ""
-	for w := a[2:]; len(w) > 0; w = w[2:] {
-		switch w[0] {
-		case "from", "to":
-			f, err := strconv.ParseFloat(w[1], 64)
-			if err != nil || !(f >= 0) || math.IsInf(f, 1) {
-				return fmt.Errorf("%s %q: want seconds, 0 or more", w[0], w[1])
-			}
-			if w[0] == "to" {
-				if what != "recording" {
-					return fmt.Errorf("to bounds a recording heard; hear %s %s plays %s", name, what, map[string]string{"song": "the song's bars", "notes": "30 s of notes"}[what])
-				}
-				to = f
-				continue
-			}
-			from = f
-		case "sampled":
-			if what != "notes" {
-				return fmt.Errorf("sampled names the recorded notes a transcript plays on; hear %s %s plays no notes", name, what)
-			}
-			dir = w[1]
-		default:
-			return usage
-		}
-	}
-	if end := rp.seconds(); from >= end {
-		return fmt.Errorf("from %s: past %s's end at %s", clock(from), name, clock(end))
-	}
-	if to != 0 && to <= from {
-		return fmt.Errorf("to %s: not after from %s", clock(to), clock(from))
-	}
-	switch what {
-	case "recording":
-		return s.hearRecording(name, rp, from, to)
-	case "song":
-		return s.hearSong(name, rp, from)
-	}
-	return s.hearNotes(name, rp, from, dir)
-}
-
-// stopHearing ends whatever sounds: every buffer the mixer plays, a recording,
-// a transcript or an audition, and the transport with the song it conducts
+// stopHearing ends whatever sounds, the deck where it stands and hear on goes on
+// from: every buffer the mixer plays, an audition, and the transport with the song it
+// conducts
 func (s *Session) stopHearing() {
+	s.eng.Deck().Pause()
 	s.eng.StopBuffers()
 	s.eng.StopMusic()
-	s.song, s.alone, s.heardTo = nil, nil, time.Time{}
+	s.song, s.alone = nil, nil
 }
 
-// hearingFor notes how long the span just handed to the engine sounds, which the
-// engine does not tell
-func (s *Session) hearingFor(samples int) {
-	s.heardTo = time.Now().Add(time.Duration(float64(samples) / audio.AudioSampleRate * float64(time.Second)))
-}
-
-// sounding says whether something a key started still plays to its end: a span
-// of a recording or of its notes, a song, or a pattern alone
+// sounding says whether something a key started still plays to its end: what hear
+// plays, a song, or a pattern alone
 func (s *Session) sounding() bool {
-	return s.song != nil || s.alone != nil || time.Now().Before(s.heardTo)
-}
-
-// hearRecording plays the rip's recording from a second, to another where to
-// is not 0, else for hearSpan
-func (s *Session) hearRecording(name string, rp *ripped, from, to float64) error {
-	if rp.x == nil {
-		return fmt.Errorf("%w; song or notes play it", errScore(rp))
-	}
-	if s.startErr != nil {
-		return fmt.Errorf("no audio device to hear %s on: %v", rp.file, s.startErr)
-	}
-	i := min(int(from*float64(rp.rate)), len(rp.x))
-	j := min(i+int(hearSpan*float64(rp.rate)), len(rp.x))
-	if to > 0 {
-		j = min(int(to*float64(rp.rate)), len(rp.x))
-	}
-	buf := rp.x[i:j:j] // the rip's own samples, which nothing writes
-	if rp.rate != audio.AudioSampleRate {
-		buf = audio.Resample(buf, rp.rate, audio.AudioSampleRate)
-	}
-	s.stopHearing()
-	if !s.eng.PlayBuffer(buf, 1) {
-		return fmt.Errorf("hear %s: dropped (silent mode, muted, paused, or queue full)", name)
-	}
-	s.hearingFor(len(buf))
-	if !rp.toldForm && (rp.rate != audio.AudioSampleRate || rp.channels > 1) {
-		rp.toldForm = true
-		fmt.Fprintf(s.out, "%s is %d channel(s) at %d Hz: it plays as one channel at %d Hz, the channels mixed as rip hears them\n", rp.file, max(rp.channels, 1), rp.rate, audio.AudioSampleRate)
-	}
-	fmt.Fprintf(s.out, "hearing %s's recording from %s, %s of it; hear stop ends it\n", name, clock(from), clock(float64(j-i)/float64(rp.rate)))
-	return nil
-}
-
-func (s *Session) hearSong(name string, rp *ripped, from float64) error {
-	d, ok := s.songs.get(name)
-	switch {
-	case !ok || !rp.compress:
-		return fmt.Errorf("%q: no song made of this rip (compress %s makes one)", name, name)
-	case s.startErr != nil:
-		return fmt.Errorf("no audio device: song %s <file.wav> renders it instead", name)
-	case s.eng.IsMusicMuted():
-		return errors.New("music is muted: mute none first")
-	}
-	bar := min(rp.barAt(from), len(d.Bars)-1)
-	s.eng.StopBuffers()
-	return s.playSong(d, bar)
-}
-
-func (s *Session) hearNotes(name string, rp *ripped, from float64, dir string) error {
-	if dir != "" {
-		dir = s.path(dir)
-	} else if t := s.files.ripTarget; t == "" {
-		return fmt.Errorf("no folder of recorded notes: no root holds a sampled folder (hear %s notes sampled <dir> names one)", name)
-	} else if dir = filepath.Join(filepath.Dir(t), "sampled"); !isDir(dir) {
-		return fmt.Errorf("no folder of recorded notes: %s is not there (hear %s notes sampled <dir> names one)", dir, name)
-	}
-	if s.startErr != nil {
-		return fmt.Errorf("no audio device: notes %s <file.wav> sampled %s writes them instead", name, dir)
-	}
-	set, err := loadSampleSet(dir)
-	if err != nil {
-		return err
-	}
-	to := min(from+hearSpan, rp.seconds())
-	buf, err := apart(s, func() ([]float64, error) {
-		x, _, err := set.sampledSpan(rp.rip, from, to, to-from)
-		return x, err
-	})
-	if err != nil {
-		return stoppedAs("hear", err, "none of the notes played, and what sounds plays on")
-	}
-	s.stopHearing()
-	if !s.eng.PlayBuffer(buf, 1) {
-		return fmt.Errorf("hear %s: dropped (silent mode, muted, paused, or queue full)", name)
-	}
-	s.hearingFor(len(buf))
-	fmt.Fprintf(s.out, "hearing %s's notes from %s to %s on the recorded notes in %s; hear stop ends it\n", name, clock(from), clock(to), dir)
-	return nil
+	return s.song != nil || s.alone != nil || s.eng.Deck().State().Playing
 }
 
 func isDir(p string) bool {

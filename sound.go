@@ -140,18 +140,12 @@ func (s *Session) readRecording(file string) (*recording, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &recording{by: by, channels: 1}
+	r := &recording{by: by}
 	if r.x, r.rate, err = audio.ReadWAV(bytes.NewReader(data)); err != nil {
 		return nil, err
 	}
-	for off := 12; off+24 <= len(data); {
-		if string(data[off:off+4]) == "fmt " {
-			r.channels = int(binary.LittleEndian.Uint16(data[off+10:]))
-			break
-		}
-		size := int64(binary.LittleEndian.Uint32(data[off+4:]))
-		off += int(min(8+size+size&1, int64(len(data))))
-	}
+	r.channels, _ = wavChannels(data)
+	r.channels = max(r.channels, 1)
 	if by != "" { // the record knows the file, not what a decoder made of it
 		if r.sum, err = sumOf(s.path(file)); err != nil {
 			return nil, err
@@ -160,6 +154,19 @@ func (s *Session) readRecording(file string) (*recording, error) {
 	}
 	r.sum = sha256.Sum256(data)
 	return r, nil
+}
+
+// wavChannels is the channels a WAV's header states, and where it states them, 0 where
+// it does not
+func wavChannels(data []byte) (n, at int) {
+	for off := 12; off+24 <= len(data); {
+		if string(data[off:off+4]) == "fmt " {
+			return int(binary.LittleEndian.Uint16(data[off+10:])), off + 10
+		}
+		size := int64(binary.LittleEndian.Uint32(data[off+4:]))
+		off += int(min(8+size+size&1, int64(len(data))))
+	}
+	return 0, 0
 }
 
 // sumOf is a file's checksum

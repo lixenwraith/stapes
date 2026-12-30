@@ -6863,7 +6863,7 @@ func TestFilesLoadRipAndSaveHere(t *testing.T) {
 	}
 	key(terminal.KeyCtrlO, 0)
 	a.files.cur = slices.Index(names(), "loop.wav")
-	key(terminal.KeyEnter, 0)
+	key(terminal.KeyRune, 'r')
 	if a.mode != modePrompt || !strings.HasPrefix(a.promptLabel, "rip loop.wav (") || a.editField.Value() != "loop" {
 		t.Fatalf("enter on a recording asked %q on %q", a.promptLabel, a.editField.Value())
 	}
@@ -8201,7 +8201,7 @@ func TestLoadTellsAFileByWhatItIs(t *testing.T) {
 	if err := Execute(s, "run "+pat); err == nil || !strings.Contains(err.Error(), "load or merge") {
 		t.Errorf("run of a document: %v", err)
 	}
-	if !strings.Contains(out.String(), "playing "+wav) {
+	if !strings.Contains(out.String(), "hearing clip.wav's recording from 0.0s") {
 		t.Errorf("play of a recording:\n%s", out.String())
 	}
 }

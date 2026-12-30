@@ -915,7 +915,7 @@ func cmdLive(s *Session, a []string) error {
 		return stoppedAs("live", err, "nothing of it kept")
 	}
 	offlineCPU := cpuTime() - cpu
-	if err := s.takeRip(a[0], name, &ripped{rip: final, x: x, rate: rate, file: a[0]}, audio.MaxPatternLen/audio.StepsPerBar, false); err != nil {
+	if err := s.takeRip(a[0], name, &ripped{rip: final, x: x, rate: rate, channels: rec.channels, sum: rec.sum, by: rec.by, file: a[0]}, audio.MaxPatternLen/audio.StepsPerBar, false); err != nil {
 		return err
 	}
 	paced := ""

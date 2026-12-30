@@ -226,9 +226,9 @@ func TestARipThatCannotRunIsSaidBeforeAFileIsPicked(t *testing.T) {
 			t.Errorf("the files say nothing of the rip that cannot run:\n%s", screenOf(a))
 		}
 		a.files.cur = slices.IndexFunc(a.files.rows, func(r fileRow) bool { return r.name == "loop.wav" })
-		press(a, terminal.KeyEnter, 0)
+		press(a, terminal.KeyRune, 'r')
 		if a.mode == modePrompt || !strings.Contains(logOf(a), c.why) {
-			t.Errorf("enter on a recording: asked for its rip %v, said:\n%s\nwant %q", a.mode == modePrompt, logOf(a), c.why)
+			t.Errorf("r on a recording: asked for its rip %v, said:\n%s\nwant %q", a.mode == modePrompt, logOf(a), c.why)
 		}
 		if err := Execute(c.s, "rip "+filepath.Join(dir, "nowhere.wav")+" x"); err == nil || !strings.Contains(err.Error(), c.why) {
 			t.Errorf("rip read the file before it refused: %v", err)
@@ -1221,16 +1221,16 @@ func TestAnEarlierSessionsRipIsShownAndRippedAgainInItsPlace(t *testing.T) {
 	}
 }
 
-// TestHearingSaysWhyItCannot: hear says once how a recording of another rate or
-// more channels plays, and in words why it cannot hear: from past the end, no
-// song made, the sound muted, no recorded notes in the root, no audio device.
+// TestHearingSaysWhyItCannot: hear says in words why it cannot hear: from past the
+// end, no song made, the sound muted, no recorded notes in the root, no audio device;
+// and that a file gone since plays as the one channel in hand.
 func TestHearingSaysWhyItCannot(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
 	s.rips["wide"] = &ripped{rip: synthRip(4, []string{"melody"}), x: make([]float64, 8*22050), rate: 22050, channels: 2, file: "wide.wav"}
 	runOrFatal(t, s, &out, "hear wide recording from 1\nhear wide recording from 2\nhear stop\n")
-	if n := strings.Count(out.String(), "wide.wav is 2 channel(s) at 22050 Hz: it plays as one channel at 44100 Hz, the channels mixed as rip hears them"); n != 1 {
+	if n := strings.Count(out.String(), "wide.wav is no longer the file that was read: it plays as the one channel in hand"); n != 1 {
 		t.Errorf("said %d times how it plays:\n%s", n, out.String())
 	}
 	sampled := t.TempDir()
@@ -1238,8 +1238,12 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 		{"hear wide recording from 8", "from 8.0s: past wide's end at 8.0s"},
 		{"hear wide song", `"wide": no song made of this rip (compress wide makes one)`},
 		{"hear wide notes", "no folder of recorded notes: no root holds a sampled folder (hear wide notes sampled <dir> names one)"},
+		{"hear wide sideways", `"sideways": want recording, song, notes or both`},
+		{"hear speed 2", "speed 2: want 0.125 to 1"},
+		{"hear loop 3 3", "loop 3 to 3: want 0.02 s of it or more"},
+		{"hear nothing", `"nothing": nothing ripped under that name this session (rip first)`},
 		{"mute sfx", ""},
-		{"hear wide recording", "hear wide: dropped (silent mode, muted, paused, or queue full)"},
+		{"hear wide recording", "hear wide: sfx is muted, which a recording and its notes are heard under: mute none first"},
 		{"mute none", ""},
 	}
 	for _, c := range cases {
@@ -1251,80 +1255,12 @@ func TestHearingSaysWhyItCannot(t *testing.T) {
 	if err := Execute(s, "hear wide notes"); err == nil || !strings.HasPrefix(err.Error(), "no folder of recorded notes: "+filepath.Join(filepath.Dir(s.files.ripTarget), "sampled")+" is not there") {
 		t.Errorf("a root with no sampled folder: %v", err)
 	}
-	s.songs.put(&audio.SongDef{Name: "wide", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"", "", "", ""}}}, true)
-	s.rips["wide"].compress = true
-	runOrFatal(t, s, &out, "mute music\n")
-	if err := Execute(s, "hear wide song"); err == nil || err.Error() != "music is muted: mute none first" {
-		t.Errorf("hear wide song, the music muted: %v", err)
-	}
-	runOrFatal(t, s, &out, "mute none\n")
 	s.startErr = errors.New("no backend took the stream")
 	defer func() { s.startErr = nil }()
-	for _, c := range []struct{ line, says string }{
-		{"hear wide recording", "no audio device to hear wide.wav on: no backend took the stream"},
-		{"hear wide song", "no audio device: song wide <file.wav> renders it instead"},
-		{"hear wide notes sampled " + sampled, "no audio device: notes wide <file.wav> sampled " + sampled + " writes them instead"},
-	} {
-		if err := Execute(s, c.line); err == nil || err.Error() != c.says {
-			t.Errorf("%s with no device: %v, want %q", c.line, err, c.says)
+	for _, line := range []string{"hear wide recording", "hear wide song", "hear wide notes sampled " + sampled} {
+		if err := Execute(s, line); err == nil || err.Error() != "no audio device to hear wide on: no backend took the stream" {
+			t.Errorf("%s with no device: %v", line, err)
 		}
-	}
-}
-
-// TestSpacePlaysARipFromTheCursorAndStopsIt: Space on a rip plays it from the
-// cursor, its recording until r s n hear something else, which Space plays
-// after, and Space while it sounds stops it; the rip's line and the keys say
-// which. On the row of rips Space plays the cursor's from its start.
-func TestSpacePlaysARipFromTheCursorAndStopsIt(t *testing.T) {
-	a := newApp(t, 100, 30)
-	s := a.s
-	s.rips["wide"] = &ripped{rip: synthRip(4, []string{"melody"}), x: make([]float64, 8*22050), rate: 22050, channels: 2, file: "wide.wav"}
-	s.songs.put(&audio.SongDef{Name: "wide", BPM: 120, Root: audio.DefaultRootNote, Scale: "phrygian", Bars: [][]string{{"", "", "", ""}, {"", "", "", ""}}}, true)
-	s.rips["wide"].compress = true
-	press(a, terminal.KeyTab, 0) // on the rip's song the list opens on, so into the rip
-	press(a, terminal.KeyEscape, 0)
-	press(a, terminal.KeyEscape, 0)
-	press(a, terminal.KeyRune, ' ')
-	if scr := screenOf(a); a.ripOpen || !s.sounding() || !strings.Contains(logOf(a), "hearing wide's recording from 0.0s") || !strings.Contains(scr, "space stop") {
-		t.Fatalf("space on the row: sounding %v\n%s", s.sounding(), scr)
-	}
-	press(a, terminal.KeyRune, ' ')
-	if scr := screenOf(a); s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") || !strings.Contains(scr, "space play") {
-		t.Fatalf("space while it sounds: sounding %v\n%s", s.sounding(), scr)
-	}
-	press(a, terminal.KeyEnter, 0)
-	typeIn(a, "]")
-	if scr := screenOf(a); !strings.Contains(scr, " space recording · step ") {
-		t.Fatalf("the rip's border must say what space plays:\n%s", scr)
-	}
-	from := fmt.Sprintf("from %.1fs", axisOf(s.rips["wide"].rip).at(float64(a.rv.at)))
-	press(a, terminal.KeyRune, ' ')
-	if !s.sounding() || !strings.Contains(logOf(a), "hearing wide's recording "+from) {
-		t.Fatalf("space in the rip: want the recording %s, sounding %v:\n%s", from, s.sounding(), logOf(a))
-	}
-	press(a, terminal.KeyRune, ' ')
-	if s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") {
-		t.Fatalf("space while the recording sounds: sounding %v:\n%s", s.sounding(), logOf(a))
-	}
-	press(a, terminal.KeyRune, 's')
-	if scr := screenOf(a); s.song == nil || !strings.Contains(scr, " space song · step ") || !strings.Contains(scr, "space stop") {
-		t.Fatalf("s: want the song playing and space named for it:\n%s", scr)
-	}
-	press(a, terminal.KeyRune, ' ')
-	if s.song != nil || s.sounding() {
-		t.Fatalf("space while the song plays: sounding %v:\n%s", s.sounding(), logOf(a))
-	}
-	press(a, terminal.KeyRune, ' ')
-	if s.song == nil || !strings.Contains(logOf(a), "playing wide from bar 2: ") {
-		t.Fatalf("space after s: want the song from the cursor's bar:\n%s", logOf(a))
-	}
-	press(a, terminal.KeyRune, ' ')
-	press(a, terminal.KeyRune, 'r')
-	heard := strings.Count(logOf(a), "hearing wide's recording ")
-	s.heardTo = time.Now().Add(-time.Second) // the span has run out
-	press(a, terminal.KeyRune, ' ')
-	if !s.sounding() || strings.Count(logOf(a), "hearing wide's recording ") != heard+1 {
-		t.Fatalf("space once the span has run out must play it again:\n%s", logOf(a))
 	}
 }
 
@@ -1338,7 +1274,7 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 	writeWAV(t, wav, thumpLoop())
 	a := newApp(t, 100, 30)
 	press(a, terminal.KeyTab, 0)
-	if scr := screenOf(a); a.view != viewRip || a.ripOpen || !strings.Contains(scr, "rips  › "+ripPlus) || !strings.Contains(scr, "enter picks a recording or a score to rip, in the files") {
+	if scr := screenOf(a); a.view != viewRip || a.ripOpen || !strings.Contains(scr, "rips  › "+ripPlus) || !strings.Contains(scr, "enter picks a recording or a score, in the files") {
 		t.Errorf("tab with no rip: view %d\n%s", a.view, scr)
 	}
 	press(a, terminal.KeyTab, 0)
@@ -1386,15 +1322,16 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 		t.Fatalf("compress made no song saying what it was ripped from:\n%s", logOf(a))
 	}
 	press(a, terminal.KeyRune, 's')
-	if a.s.song == nil || !strings.Contains(logOf(a), "playing loop from bar 2: ") {
-		t.Errorf("s played no song from the cursor's bar:\n%s", logOf(a))
+	settle(t, a)
+	if at := a.s.heardAt(); a.s.heard.what != hearsSong || !a.s.sounding() || at < 2 {
+		t.Errorf("s plays no song from the cursor, at %.2f:\n%s", at, logOf(a))
 	}
 	press(a, terminal.KeyRune, ' ')
-	if a.s.song != nil || !strings.HasSuffix(logOf(a), "hear: stopped") {
+	if a.s.sounding() || !strings.HasSuffix(logOf(a), "hear: stopped") {
 		t.Errorf("space left the song running:\n%s", logOf(a))
 	}
 	press(a, terminal.KeyRune, '?')
-	if !strings.Contains(screenOf(a), "rip it again at half, at double the tempo") {
+	if !strings.Contains(screenOf(a), "hear the recording, the notes, the song") {
 		t.Errorf("? in the rip view:\n%s", screenOf(a))
 	}
 	press(a, terminal.KeyEscape, 0)
@@ -1466,7 +1403,7 @@ func TestTheRipsAreARowOverTheRipItsCursorIsOn(t *testing.T) {
 	}
 	press(a, terminal.KeyEnd, 0)
 	if scr := screenOf(a); !a.ripNew || row() != " rips …  bravo ●   early › "+ripPlus || !strings.Contains(scr, "enter opens the files, in Synth.") ||
-		!strings.Contains(scr, "enter picks a recording or a score to rip, in the files") {
+		!strings.Contains(scr, "enter picks a recording or a score, in the files") {
 		t.Errorf("end: on the plus %v\n%s", a.ripNew, scr)
 	}
 	press(a, terminal.KeyLeft, 0)
@@ -1621,7 +1558,7 @@ func TestEnterOpensARowIntoItsLanes(t *testing.T) {
 	if scr := screenOf(a); a.rv.open || !a.ripOpen || strings.Contains(scr, "     melody ") {
 		t.Fatalf("esc in the bars' lanes: a row open %v, in the rip %v\n%s", a.rv.open, a.ripOpen, scr)
 	}
-	lacks(t, a, "esc in the bars' lanes", "enter draws bars: each line's notes and each drum's hits on their steps", "↑↓ rows  enter open", "esc rips")
+	lacks(t, a, "esc in the bars' lanes", "enter draws bars: each line's notes and each drum's hits on their steps", "enter open  ←→ time", "esc rips")
 	for range 3 {
 		press(a, terminal.KeyUp, 0)
 	}

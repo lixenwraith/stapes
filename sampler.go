@@ -471,10 +471,22 @@ func shiftedLen(n int, ratio float64) int {
 // Kaiser-windowed sinc, its cutoff under sampledTop in the output and under
 // the source's Nyquist, where audio.Resample's linear upsampling would image
 func shiftNote(x []float64, ratio float64) []float64 {
-	step := ratio * nsynthRate / audio.AudioSampleRate     // source samples an output sample
-	fc := float64(sampledTop) / nsynthRate / max(ratio, 1) // cycles a source sample
-	const beta = 5.65                                      // a Kaiser window of 60 dB
-	table := make([]float64, 2*sampledHalf*sampledPhases+2)
+	step := ratio * nsynthRate / audio.AudioSampleRate                   // source samples an output sample
+	table := sincTable(float64(sampledTop) / nsynthRate / max(ratio, 1)) // cycles a source sample
+	y := make([]float64, shiftedLen(len(x), ratio))
+	for i := range y {
+		y[i] = table.at(x, float64(i)*step)
+	}
+	return y
+}
+
+// sinc is a low-pass between samples, sampledPhases steps a sample
+type sinc []float64
+
+// sincTable is a Kaiser-windowed sinc that passes up to fc cycles a sample
+func sincTable(fc float64) sinc {
+	const beta = 5.65 // a Kaiser window of 60 dB
+	table := make(sinc, 2*sampledHalf*sampledPhases+2)
 	i0 := func(v float64) float64 { // the modified Bessel function of order zero
 		sum, term := 1.0, 1.0
 		for k := 1; k < 32; k++ {
@@ -495,17 +507,17 @@ func shiftNote(x []float64, ratio float64) []float64 {
 		}
 		table[j] = s * w
 	}
-	y := make([]float64, shiftedLen(len(x), ratio))
-	for i := range y {
-		t := float64(i) * step
-		c := int(t)
-		var acc float64
-		for j := max(c-sampledHalf+1, 0); j <= min(c+sampledHalf, len(x)-1); j++ {
-			pos := (float64(j) - t + sampledHalf) * sampledPhases
-			k := int(pos)
-			acc += x[j] * (table[k] + (pos-float64(k))*(table[k+1]-table[k]))
-		}
-		y[i] = acc
+	return table
+}
+
+// at is x at sample t, between two where it is not whole
+func (table sinc) at(x []float64, t float64) float64 {
+	c := int(t)
+	var acc float64
+	for j := max(c-sampledHalf+1, 0); j <= min(c+sampledHalf, len(x)-1); j++ {
+		pos := (float64(j) - t + sampledHalf) * sampledPhases
+		k := int(pos)
+		acc += x[j] * (table[k] + (pos-float64(k))*(table[k+1]-table[k]))
 	}
-	return y
+	return acc
 }

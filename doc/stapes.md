@@ -595,14 +595,27 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   `ripView.move`); the patterns and the song wait for the whole recording. The
   cursor follows the newest frozen bar's end, or in the sound's row the sound
   heard last, until a key moves it (`ripView.follow`), and `G` follows again.
-- `hear` stops what sounds before it plays, the engine's buffers
-  (`StopBuffers`) and the transport, so the recording, the song and the notes
-  sound by turns, never mixed; a recording is the rip's own samples, 30 s of
-  them, and the notes `sampledSpan`'s render of the transcript's span.
-- Space plays from the cursor what `r s n` heard last (`ripView.src`), the
-  recording before any, and stops what sounds. The engine does not say whether
-  a buffer still plays, so the session keeps when the span it handed over ends
-  (`heardTo`, `sounding`): one that has run out is played again, not stopped.
+- `hear` plays on the engine's deck (`player.go`, library
+  [§6](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#the-deck)),
+  which keeps the time: `Session.heard` holds what is set, which sound, the
+  balance, the level, the speed and the loop, and `heardAt` reads the moment. A
+  rip's sounds are made once each, a row of `heardSounds`, and kept on the rip
+  (`ripped.made`) with what they were made of, so an edited song or another folder
+  of notes is made again and nothing else is; those made are all on the deck, so a
+  switch is a change of levels. A recording is its file's two channels, read again
+  while its checksum is the one ripped, else the one channel in hand; the song's
+  first bar lies on the rip's, and its bars stay within 30 ms of the rip's own
+  over a take whose beat moves. Two rips of one recording share its clock
+  (`sameRecording`).
+- A recording opened with no rip (`openSound`, `Session.opened`, by its whole path)
+  is a rip of no note on a beat a second (`ripped.plain`), so one view shows both:
+  its stack is the sound's row, its ruler the seconds.
+- The cursor is the deck's place while the deck holds what is shown
+  (`followSound`, tui_hear.go), read at each frame drawn, and a key that moves the
+  cursor seeks (`hear at`). A tick comes three times as often while the deck plays,
+  so the line moves; a frame that changes nothing sends nothing.
+- Space plays what was heard last (`ripView.src`), the recording before any, stops
+  what sounds, and goes on from there (`hear on`).
 - `rip ... again` rips in the place of its name's rip (`takeRip`): the new
   rip's voices validated before the earlier patterns, voices and rip give way,
   so one that fails or hears nothing leaves the earlier standing and says so.

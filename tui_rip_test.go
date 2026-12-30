@@ -303,15 +303,13 @@ func TestSpaceGoesOnWithWhatWasHeard(t *testing.T) {
 	a.s.songs.put(&audio.SongDef{Name: "take", BPM: 120, Root: 40, Scale: "major", Bars: slices.Repeat([][]string{{"one", "", "", ""}}, 9)}, true)
 	for bar := range 9 {
 		a.rv.at = bar * 16
+		a.s.heard.of = nil // nothing heard yet, so from the cursor
 		press(a, terminal.KeyRune, 's')
-		from := fmt.Sprintf("playing take from bar %d: ", bar+1)
-		if bar == 0 {
-			from = "playing take: 9 bar(s)"
-		}
-		if got := logOf(a); !strings.Contains(got[strings.LastIndex(got, "> "):], from) {
-			t.Errorf("s on bar %d's first step: %s", bar+1, got[strings.LastIndex(got, "> "):])
-		}
+		settle(t, a)
 		a.exec("hear stop")
+		if at, from := a.s.heardAt(), rp.rip.Beats[4*bar]; at < from-0.001 || at > from+1 || a.s.heard.what != hearsSong {
+			t.Errorf("s on bar %d's first step plays %s from %.3f, not %.3f", bar+1, a.s.heard.what, at, from)
+		}
 	}
 }
 
@@ -424,7 +422,7 @@ func TestARipThatKeepsNothingGivesTheFilesBack(t *testing.T) {
 	a.files.dir = filepath.Dir(wav)
 	press(a, terminal.KeyCtrlO, 0)
 	press(a, terminal.KeyEnd, 0)
-	press(a, terminal.KeyEnter, 0)
+	press(a, terminal.KeyRune, 'r')
 	press(a, terminal.KeyEnter, 0)
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyEnter, 0)
@@ -644,7 +642,7 @@ func TestASongStandsThoughItsScoreFails(t *testing.T) {
 // TestASoundsLineSaysWhatIsKnown: a stream's recording, whose channels came mixed, is
 // said to have no number of them.
 func TestASoundsLineSaysWhatIsKnown(t *testing.T) {
-	for channels, want := range map[int]string{0: "1.0s · 44.1 kHz", 1: "1.0s · 44.1 kHz · one channel", 2: "1.0s · 44.1 kHz · two channels heard as one", 6: "1.0s · 44.1 kHz · 6 channels heard as one"} {
+	for channels, want := range map[int]string{0: "1.0s · 44.1 kHz", 1: "1.0s · 44.1 kHz · one channel", 2: "1.0s · 44.1 kHz · two channels, ripped as one", 6: "1.0s · 44.1 kHz · 6 channels, ripped as one"} {
 		if got := soundLine(&ripped{x: make([]float64, 44100), rate: 44100, channels: channels}); got != want {
 			t.Errorf("%d channels: %q, want %q", channels, got, want)
 		}
@@ -1307,9 +1305,9 @@ func TestALoadLetsGoOfAnotherSongsRipOfTheName(t *testing.T) {
 	}
 }
 
-// TestTheRipsSongSaysWhoseSlotsItTook: s over a mix of one's own says that the song has
-// the slots, and what it put out of them; F is a key once there is a song to refine.
-func TestTheRipsSongSaysWhoseSlotsItTook(t *testing.T) {
+// TestTheRipsSongLeavesTheMixAsItIs: s hears the song on the recording's clock, and a
+// mix of one's own keeps its slots; F is a key once there is a song to refine.
+func TestTheRipsSongLeavesTheMixAsItIs(t *testing.T) {
 	a := newApp(t, 140, 30)
 	madeUp(t, a, "take", filepath.Join(t.TempDir(), "take.wav"), playedRip(3, 1))
 	a.openRip("take")
@@ -1325,7 +1323,10 @@ func TestTheRipsSongSaysWhoseSlotsItTook(t *testing.T) {
 	offers(true)
 	runs(t, a, "new pattern mine", "apply mine", "slot 0 mine")
 	press(a, terminal.KeyRune, 's')
-	shows(t, a, "s", saidRow, "mine is out of the mix, whose slots the song has")
+	settle(t, a)
+	if a.s.heard.what != hearsSong || !a.s.sounding() || patName(a.s.slots[0]) != "mine" {
+		t.Errorf("s hears %q with %s in slot 0", a.s.heard.what, patName(a.s.slots[0]))
+	}
 }
 
 // TestAFitTakenBackLeavesTheRipsVoicesToo: a song made after ^Z took a fit back is on the

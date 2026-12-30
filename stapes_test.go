@@ -4034,17 +4034,17 @@ func TestATruthNamesAKitsPiecesByTheirKeys(t *testing.T) {
 
 // TestACountTellsTheCymbalsApart: against a truth that names its keys a crash heard
 // as one is the crash's, one heard as a ride a ride too many and a crash missed, a
-// ride's bell given and heard as a ride both; every one a cymbal found all the same
+// ride's bell heard as a ride a ride found; every one a cymbal found all the same
 func TestACountTellsTheCymbalsApart(t *testing.T) {
 	given := []audio.RipHit{{Start: 1, Drum: countedCymbal, Key: 49}, {Start: 2, Drum: countedCymbal, Key: 57}, {Start: 3, Drum: countedCymbal, Key: 51}, {Start: 4, Drum: countedCymbal, Key: 53}, {Start: 5, Drum: audio.InstrKick, Key: 36}}
 	heard := []audio.RipHit{{Start: 1, Drum: audio.InstrCrash}, {Start: 2, Drum: audio.InstrRide}, {Start: 3, Drum: audio.InstrRide}, {Start: 4, Drum: audio.InstrRide}, {Start: 5, Drum: audio.InstrKick}}
-	apart := audio.MatchHits(heard, eachCymbal(given), 0.05, true)
+	apart := audio.MatchHits(eachCymbal(heard), eachCymbal(given), 0.05, true)
 	var by [audio.DrumCount]noteCount
 	for d := range cymbalKeys {
 		l := apart.Drums[d]
 		by[d] = noteCount{l.Matched, l.B, l.A}
 	}
-	if got, want := drumFigures(by, audio.InstrumentName), "crash 0.667 of 2 (1 found, 0 false), ride 0.500 of 1 (1 found, 2 false), ridebell 0.000 of 1 (0 found, 0 false)"; got != want {
+	if got, want := drumFigures(by, audio.InstrumentName), "crash 0.667 of 2 (1 found, 0 false), ride 0.800 of 2 (2 found, 1 false)"; got != want {
 		t.Errorf("by cymbal %s, want %s", got, want)
 	}
 	if given[0].Drum != countedCymbal {

@@ -2913,12 +2913,12 @@ class TheMixesTable(unittest.TestCase):
         self.assertEqual(row("a kit's hits ")[7:9], ["10", "0.800"])
 
     def test_a_kits_cymbals_are_read_by_their_kind(self):
-        """A crash and a ride are each found as what they are, a ride's bell with the ride, and of what is named each the
-        share that is one; a log that counts no kind has no such rows."""
+        """A crash and a ride are each found as what they are, a ride's bell with the ride, in a log that tells it apart
+        too, and of what is named each the share that is one; a log that counts no kind has no such rows."""
         self.assertFalse(any("cymbals by their kind" in x for x in self.tabled({"none": self.read({})})))
         logs = self.read({})
-        for draw in "abc":
-            logs[f"k|{draw}|free"] += ["by cymbal before crash 0.800 of 4 (3 found, 1 false), ride 0.900 of 10 (9 found, 2 false), ridebell 0.000 of 2 (0 found, 1 false); after crash 0.000 of 4 (0 found, 0 false)"]
+        for draw, rides in ("a", "ride 0.750 of 12 (9 found, 3 false)"), ("b", "ride 0.750 of 12 (9 found, 3 false)"), ("c", "ride 0.900 of 10 (9 found, 2 false), ridebell 0.000 of 2 (0 found, 1 false)"):
+            logs[f"k|{draw}|free"] += [f"by cymbal before crash 0.800 of 4 (3 found, 1 false), {rides}; after crash 0.000 of 4 (0 found, 0 false)"]
         lines = self.tabled({"kinds": logs})
         row = lines[lines.index(next(x for x in lines if "cymbals by their kind" in x)) + 1].split()
         self.assertEqual([row[0], row[1], row[2], row[3], row[6], row[9], row[12]], ["alone", "3", "48", "0.750", "0.750", "0.750", "0.750"])

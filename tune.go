@@ -3917,8 +3917,8 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 			c.drums, c.byDrum[d] = c.drums.plus(noteCount{l.Matched, l.B, l.A}), noteCount{l.Matched, l.B, l.A}
 		}
 		if t.pieces {
-			apart := t.open.hits(audio.MatchHits(r.Hits(), eachCymbal(t.hits), tol, t.timed), eachCymbal(t.open.left(true)), tol)
-			for d := range cymbalKeys {
+			apart := t.open.hits(audio.MatchHits(eachCymbal(r.Hits()), eachCymbal(t.hits), tol, t.timed), eachCymbal(t.open.left(true)), tol)
+			for _, d := range []audio.InstrumentType{audio.InstrCrash, audio.InstrRide} {
 				l := apart.Drums[d]
 				c.byCymbal[d] = noteCount{l.Matched, l.B, l.A}
 			}
@@ -3962,7 +3962,7 @@ type truthCount struct {
 	stages                      audio.StageReading       // what each stage of the decoders lost and added
 	paths                       [audio.PathJoint + 1]int // the rips whose grid each path decoded
 	byDrum                      [audio.DrumCount]noteCount
-	byCymbal                    [audio.DrumCount]noteCount // the cymbals', each by which it is
+	byCymbal                    [audio.DrumCount]noteCount // the cymbals', a crash's and a ride's apart (eachCymbal)
 	unsaid                      [len(unsaidKinds)]int      // the notes heard and not given, by what each sounds beside (unsaid)
 	byLoud                      [len(loudBands)]noteCount  // the notes given a velocity, by how far under the loudest given (byLoudness)
 	sounding                    noteCount                  // the notes by the pitch that sounds, where cents move one (corpusLoop.sounding)
@@ -4279,15 +4279,16 @@ var cymbalKeys = map[audio.InstrumentType][]int{
 
 const countedCymbal = audio.InstrRide
 
-// eachCymbal is a truth's hits with every cymbal the drum its key names, as a rip
-// whose model tells them apart names it
+// eachCymbal is a truth's hits or a rip's with every cymbal a crash or a ride, a
+// truth's by its key: a ride's bell is a stroke of the ride, as a rip writes it
 func eachCymbal(hits []audio.RipHit) []audio.RipHit {
 	hits = slices.Clone(hits)
 	for i, h := range hits {
-		for d, keys := range cymbalKeys {
-			if h.Drum == countedCymbal && slices.Contains(keys, h.Key) {
-				hits[i].Drum = d
-			}
+		switch {
+		case h.Drum == audio.InstrRideBell:
+			hits[i].Drum = audio.InstrRide
+		case h.Drum == countedCymbal && slices.Contains(cymbalKeys[audio.InstrCrash], h.Key):
+			hits[i].Drum = audio.InstrCrash
 		}
 	}
 	return hits

@@ -55,7 +55,7 @@ DRAWS, SEED = 1000, 0  # a mix's figure's interval: its recordings drawn again t
 UNSAID_KINDS = ("a harmonic", "rung again", "beside", "at C6 or over", "the rest")  # stapes' unsaidKinds
 LOUD_BANDS = ("0 to 6 dB", "6 to 12 dB", "12 to 18 dB", "18 or more dB")  # stapes' loudBands
 DRUMS = ("kick", "snare", "hihat", "tom", "cymbal")
-CYMBALS = {"crash": ("crash",), "ride": ("ride", "ridebell")}  # a kind of cymbal and the log's names of it: a bell is its ride's
+CYMBALS = {"crash": ("crash",), "ride": ("ride", "ridebell")}  # a kind of cymbal and a log's names of it: a bell, where one tells it apart, is its ride's
 PLAYERS = ("guitar", "piano", "bass", "voice", "winds", "strings", "synth")  # who a label's notes may be, as its parts are named
 # a mixes list's blocks: a title, what its counts are over, its figures, and a row each: its name, the condition its part
 # is read on (the part's own label) and the one its whole mix is (the label of every part), as mixes.py names them; a row

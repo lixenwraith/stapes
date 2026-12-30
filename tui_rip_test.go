@@ -302,7 +302,7 @@ func TestSpaceGoesOnWithWhatWasHeard(t *testing.T) {
 	runs(t, a, "new pattern one", "apply one")
 	a.s.songs.put(&audio.SongDef{Name: "take", BPM: 120, Root: 40, Scale: "major", Bars: slices.Repeat([][]string{{"one", "", "", ""}}, 9)}, true)
 	for bar := range 9 {
-		a.rv.at = bar * 16
+		a.rv.at = float64(bar * 16)
 		a.s.heard.of = nil // nothing heard yet, so from the cursor
 		press(a, terminal.KeyRune, 's')
 		settle(t, a)
@@ -337,7 +337,7 @@ func TestACellIsReadWholeAndSpelledRight(t *testing.T) {
 		t.Errorf("a sharp a cell wide:\n%s", scr)
 	}
 	for at := range 32 {
-		a.rv.at = at
+		a.rv.at = float64(at)
 		if at%4 == 1 {
 			shows(t, a, fmt.Sprintf("at step %d", at), -5, "melody C#4")
 		}
@@ -351,7 +351,7 @@ func TestABeatIsCountedAsTheBarIsFelt(t *testing.T) {
 	six := audio.Meter{Num: 6, Den: 8}
 	rv := ripView{zoom: 1}
 	if got := rv.cellSteps(six); got != 6 {
-		t.Errorf("a beat of 6/8 is %d steps wide", got)
+		t.Errorf("a beat of 6/8 is %g steps wide", got)
 	}
 	r := synthRip(4, []string{"melody"})
 	r.Meter, r.Beats, r.Downbeat = six, nil, 0

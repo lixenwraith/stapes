@@ -39,7 +39,7 @@ func (a *tuiApp) moment(rp *ripped) float64 {
 	if a.onDeck(rp) {
 		return a.s.heardAt()
 	}
-	return max(axisOf(rp.rip).at(float64(a.rv.at)), 0)
+	return max(axisOf(rp.rip).at(a.rv.at), 0)
 }
 
 // followSound puts the cursor where the sound is, and turns the page where it leaves
@@ -49,9 +49,9 @@ func (a *tuiApp) followSound(rp *ripped) {
 		return
 	}
 	rv := &a.rv
-	rv.at = min(max(int(math.Floor(axisOf(rp.rip).step(a.s.heardAt())+1e-3)), rv.lo), rv.hi-1)
 	cs := rv.cellSteps(rp.rip.Meter)
-	if c := floorDiv(rv.at, cs); a.playing(rp) && rv.pageW > 0 && c >= rv.left+rv.pageW {
+	rv.at = min(max(axisOf(rp.rip).step(a.s.heardAt())+1e-4, float64(rv.lo)), float64(rv.hi)-min(cs, 1))
+	if c := cellOf(rv.at, cs); a.playing(rp) && rv.pageW > 0 && c >= rv.left+rv.pageW {
 		rv.left = c - rv.pageW/8
 	}
 }
@@ -59,7 +59,7 @@ func (a *tuiApp) followSound(rp *ripped) {
 // seek takes the sound to the cursor, playing or not, once a key has moved it
 func (a *tuiApp) seek(rp *ripped) {
 	if a.onDeck(rp) {
-		a.execQ("hear at " + secs(max(axisOf(rp.rip).at(float64(a.rv.at)), 0)))
+		a.execQ("hear at " + secs(max(axisOf(rp.rip).at(a.rv.at), 0)))
 	}
 }
 
@@ -201,6 +201,13 @@ func (a *tuiApp) markEnd(rp *ripped, end bool) {
 // chosen is whether a stretch is chosen
 func (rv *ripView) chosen() bool { return rv.stretch[1] > rv.stretch[0] }
 
+// unchoose lets go of the stretch and the notes chosen; false where none is
+func (rv *ripView) unchoose() bool {
+	was := rv.chosen() || len(rv.notes) > 0
+	rv.stretch, rv.notes = [2]float64{}, nil
+	return was
+}
+
 // loopKey is u: what loops plays on, and what does not goes round the stretch chosen,
 // or with none round what is in view, sounding if it did not
 func (a *tuiApp) loopKey(rp *ripped) {
@@ -211,8 +218,8 @@ func (a *tuiApp) loopKey(rp *ripped) {
 	}
 	if !a.rv.chosen() {
 		x, cs := axisOf(rp.rip), a.rv.cellSteps(rp.rip.Meter)
-		st[0] = min(max(x.at(float64(a.rv.left*cs)), 0), rp.seconds())
-		st[1] = min(x.at(float64((a.rv.left+max(a.rv.pageW, 1))*cs)), rp.seconds())
+		st[0] = min(max(x.at(float64(a.rv.left)*cs), 0), rp.seconds())
+		st[1] = min(x.at(float64(a.rv.left+max(a.rv.pageW, 1))*cs), rp.seconds())
 	}
 	line := "hear loop " + secs(st[0]) + " " + secs(st[1])
 	if !a.playing(rp) {
@@ -335,10 +342,9 @@ func (a *tuiApp) showSound(name string) {
 
 // plainKey takes the keys of a recording with no rip that the hearing keys do not
 func (a *tuiApp) plainKey(rp *ripped, ev terminal.Event, r rune) {
-	rv := &a.rv
+	rv, at := &a.rv, a.rv.at
 	switch {
-	case ev.Key == terminal.KeyEscape && rv.chosen():
-		rv.stretch = [2]float64{}
+	case ev.Key == terminal.KeyEscape && rv.unchoose():
 	case ev.Key == terminal.KeyEscape:
 		a.ripOpen = false
 	case r == '0':
@@ -346,8 +352,9 @@ func (a *tuiApp) plainKey(rp *ripped, ev terminal.Event, r rune) {
 	case isDelete(ev):
 		a.closeShown()
 	case rv.move(ev, r, rp.rip.Meter):
-		rv.clamp(rp.rip.Meter)
-		a.seek(rp)
+		if rv.clamp(rp.rip.Meter); rv.at != at {
+			a.seek(rp)
+		}
 	case r != 0 && strings.ContainsRune("123456cpfFxyt", r), ev.Key == terminal.KeyEnter:
 		fmt.Fprintf(a.log, "%s is not ripped: 0 asks for its rip on the line, and then the keys of one work\n", recordingWord(rv.name))
 	}
@@ -357,7 +364,7 @@ func (a *tuiApp) plainKey(rp *ripped, ev terminal.Event, r rune) {
 func (a *tuiApp) closeShown() {
 	name := a.rv.name
 	if a.exec("close "+quotePath(name)) == nil {
-		a.ripOpen, a.rv = false, ripView{zoom: a.rv.zoom}
+		a.ripOpen, a.rv = false, ripView{}
 	}
 }
 
@@ -379,6 +386,3 @@ func cmdClose(s *Session, a []string) error {
 	fmt.Fprintf(s.out, "%s is closed\n", recordingWord(at))
 	return nil
 }
-
-// sounds is whether a mark of a lane sounds with the cursor on step at
-func (m ripMark) sounds(at int) bool { return m.from <= at && at < m.to }

@@ -52,8 +52,8 @@ engine exports (`corpus`), the frame model and the notes model, their trainer
    drum velocity in the labels, its list saying `none` till a kit's law is
    decided, the lag's and the silent hit's constants read back on E-GMD itself
    (by drummer and session, whether a performance's kits agree, `left.tsv`'s
-   hits by key and kit; the fit's rise lies at its rounding edge, -3.51 steps, so
-   a drum's norm moved alone by 2 dB moves it or the bound a step, and a kit's
+   hits by key and kit; the fit's rise lies between two steps, -3.50, and is no
+   surer than a step or two from draw to draw, and a kit's
    balance drawn as its level is moves the reach to the whole gap and `lagClear`
    to 1), a lag past half the usual gap between strikes, which reads as a
    nearer one, and a check that drops a render whose hits draw no onset; NSynth's notes play in `corpus ... sampled`, lacking the tempo-synced

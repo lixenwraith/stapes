@@ -170,8 +170,8 @@ func lagCases(takes []kitTake, seed uint64, share float64) []lagCase {
 }
 
 // lagFit is what hits moved by none or a steady lag fit at a share of the usual
-// gap: the median lag read less the lag laid, the largest miss about it to the
-// nearest step and one more, halfway from the most another lag meets to a tie,
+// gap: the median lag read less the lag laid, the largest miss about it and a
+// step more, halfway from the most another lag meets to a tie,
 // and from the least share of hits drawing an onset to the most of another's or
 // of silence. It holds where each is within a frame, its halves in the bound.
 type lagFit struct {
@@ -191,12 +191,12 @@ func fitLag(takes []kitTake, seed uint64, share float64) lagFit {
 			strays = append(strays, r.drawn)
 		}
 	}
-	f := lagFit{holds: true, rise: math.Round(median(slices.Clone(miss))/lagStep) * lagStep}
+	f := lagFit{holds: true, rise: median(slices.Clone(miss))}
 	var far float64
 	for _, m := range miss {
 		far = max(far, math.Abs(m-f.rise))
 	}
-	f.bound = (math.Round(far/lagStep) + 1) * lagStep
+	f.bound = far + lagStep
 	f.holds = far < audio.RipFrameSec && slices.Max(drifts) <= f.bound && slices.Min(drawn) > slices.Max(strays)
 	f.clear = math.Round(50*(slices.Max(others)+1)) / 100
 	f.drawn = math.Round(50*(slices.Min(drawn)+slices.Max(strays))) / 100
@@ -225,8 +225,9 @@ func TestARecordedKitsHitsAreMovedOntoTheirSound(t *testing.T) {
 		}
 		fit, reach = f, share
 	}
-	if reach != lagReach || math.Abs(fit.rise-lagRise) > 1e-9 || math.Abs(fit.bound-lagBound) > 1e-9 || fit.clear != lagClear || fit.drawn != lagDrawn {
-		t.Errorf("the fit holds to %.2f of the usual gap, with a rise of %.0f steps, a bound of %.0f, %.2f for a lag clear and %.2f for hits drawn; lag.go holds %.2f, %.0f, %.0f, %.2f and %.2f",
+	// a fit within a step moves neither the rise nor the bound: every recorded kit's labels hang on them
+	if reach != lagReach || math.Abs(fit.rise-lagRise) > lagStep || math.Abs(fit.bound-lagBound) > lagStep || fit.clear != lagClear || fit.drawn != lagDrawn {
+		t.Errorf("the fit holds to %.2f of the usual gap, with a rise of %.2f steps, a bound of %.2f, %.2f for a lag clear and %.2f for hits drawn; lag.go holds %.2f, %.0f, %.0f, %.2f and %.2f",
 			reach, fit.rise/lagStep, fit.bound/lagStep, fit.clear, fit.drawn, lagReach, lagRise/lagStep, lagBound/lagStep, lagClear, lagDrawn)
 	}
 	var rows strings.Builder

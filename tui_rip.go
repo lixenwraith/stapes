@@ -62,6 +62,10 @@ type ripView struct {
 	other   *ripped
 	others  []string
 	marked  *ripRow // the listener's marks, nil for none
+	// spectrum is the sound's row drawn as one, its bands as read, and midway that the
+	// keys go to the middle of them as they are first drawn
+	spectrum, midway bool
+	bands            *spectra
 	// held is the seconds a cell held before the last flip took it to another's bars, which
 	// zoomed heldAt come nearest to it
 	held   float64
@@ -80,8 +84,11 @@ type ripView struct {
 type ripLane struct {
 	name  string
 	drum  bool
-	tally bool      // what a stage did, a mark each
-	level bool      // the sound's level, a live rip's a mark a step
+	tally bool       // what a stage did, a mark each
+	level bool       // the sound's level, a live rip's a mark a step
+	band  [2]float64 // of a spectrogram, the hertz of its at-th band, whose cells heat reads
+	at    int
+	heat  *spectra
 	said  bool      // the listener's marks, each its words
 	marks []ripMark // by their start
 	there []ripMark // what the rip it is drawn against has and it lacks
@@ -137,7 +144,7 @@ const ripLaid = "laid"
 
 // ripStageSays is each row in a line, a decoder's stage as the library says it
 var ripStageSays = map[string]string{
-	rowSound:      "the recording's level, a step's peak a cell",
+	rowSound:      "the wave of what is heard, or after z its bands, Z hearing one alone",
 	rowBeside:     "what the other has and this lacks, a lane a kind",
 	rowGiven:      "the notes of each line and the hits of each drum, as the file gives them",
 	rowMarks:      "what you marked, a kind of fault and words each",
@@ -1123,7 +1130,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	case r == ' ':
 		a.ripSpace(rp)
 		return
-	case rp != nil && r != 0 && strings.ContainsRune("ra<>,.iou", r): // of a rip that heard nothing
+	case rp != nil && r != 0 && strings.ContainsRune("ra<>,.iouzZ", r): // of a rip that heard nothing
 		a.hearKey(rp, r)
 		return
 	case r == 'p' && !a.s.songs.has(rv.name) && rp == nil:
@@ -1145,7 +1152,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		return
 	}
 	if rp == nil {
-		if strings.ContainsRune("hl[]jkgG=+-rsnba123456cfFty<>,.{}ioumSJKTwv()edN!W", r) || ev.Key != terminal.KeyRune {
+		if strings.ContainsRune("hl[]jkgG=+-rsnba123456cfFty<>,.{}ioumSJKTwv()edN!WzZ", r) || ev.Key != terminal.KeyRune {
 			fmt.Fprintf(a.log, "%s was ripped in an earlier session: %s, and then the keys work\n", rv.name, a.ripWayBack())
 		}
 		return
@@ -1701,7 +1708,12 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 	a.lay(rp)
 	a.followSound(rp)
 	if i := slices.IndexFunc(rv.rows, func(r ripRow) bool { return r.name == rowSound }); i >= 0 {
-		rv.rows[i].lanes = a.waveLanes(rp)
+		if rv.rows[i].lanes = a.waveLanes(rp); rv.spectrum {
+			rv.rows[i].lanes = a.bandLanes(rp, frame.H-3-rulers(rp, frame.H-1)-len(rv.rows))
+			if rv.midway {
+				rv.lane, rv.midway = len(rv.rows[i].lanes)/2, false
+			}
+		}
 		rv.lane = min(rv.lane, max(len(rv.curLanes())-1, 0))
 	}
 	if rv.fit {
@@ -1739,10 +1751,7 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 	rv.pageW = w
 	cs := rv.cellSteps(m)
 	// the bars, or for a recording with no rip the seconds, and where there is room both
-	head := 1
-	if rp.barred() && c.H >= 14 {
-		head = 2
-	}
+	head := rulers(rp, c.H)
 	rows := c.H - 1 - head
 	// the cursor's cell kept on screen, the screen kept on the rip
 	cc := cellOf(rv.at, cs)
@@ -1816,6 +1825,14 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 			if ln.lane == rv.lane {
 				fg, attr = th.HeaderFg, terminal.AttrBold
 			}
+			if lane.heat != nil {
+				if b := a.s.heard.band; b[1] > 0 && lane.band[0] >= b[0]-1 && lane.band[1] <= b[1]+1 {
+					c.Cell(3, 1+y, '●', th.Selected, th.Bg, terminal.AttrBold)
+				}
+				c.Text(4, 1+y, fitEnd(lane.name, ripLabW-5), fg, th.Bg, attr)
+				a.drawBand(c.Sub(ripLabW, 1+y, along, 1), lane, x, cs, cc, ln.lane == rv.lane)
+				continue
+			}
 			if lane.level {
 				if ln.part == 0 || y == 0 {
 					c.Text(4, 1+y, fitEnd(lane.name, ripLabW-5), fg, th.Bg, attr)
@@ -1864,6 +1881,15 @@ func (a *tuiApp) drawStack(frame tui.Region, rp *ripped, title func(room int) st
 		c.Text(ripLabW, 1+y, fitParts(text, room), tfg, th.Bg, terminal.AttrNone)
 	}
 	a.drawRipCursor(c.Sub(0, 1+min(rows, len(lines)), c.W, 1), rp, ripLabW, cc-rv.left)
+}
+
+// rulers are how many a rip is drawn under with rows of the screen: its bars and its
+// seconds, or one of them
+func rulers(rp *ripped, rows int) int {
+	if rp.barred() && rows >= 14 {
+		return 2
+	}
+	return 1
 }
 
 // ripRowText is a row's line: what it holds of the whole rip, or at the cursor
@@ -1986,7 +2012,7 @@ func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs float64) string {
 	}
 	switch row.name {
 	case rowSound:
-		if len(row.lanes) == 0 {
+		if len(row.lanes) == 0 || rv.spectrum {
 			return ""
 		}
 		return levelAt(&row.lanes[0], axisOf(r), cs, cell)
@@ -2400,6 +2426,8 @@ func (rv *ripView) under(x ripAxis, cs float64) string {
 	lane := &lanes[rv.lane]
 	c := cellOf(rv.at, cs)
 	switch {
+	case lane.heat != nil:
+		return lane.bandAt(x, cs, c)
 	case lane.level:
 		return lane.name + ", " + levelAt(lane, x, cs, c)
 	case lane.said:
@@ -2939,7 +2967,7 @@ func (a *tuiApp) besideBar(rp *ripped) []keyHelp {
 }
 
 // hearBar is the keys that hear what is shown otherwise
-var hearBar = []keyHelp{{"< >", "speed"}, {"u", "loop"}, {"i o", "stretch"}, {", .", "level"}}
+var hearBar = []keyHelp{{"< >", "speed"}, {"u", "loop"}, {"i o", "stretch"}, {", .", "level"}, {"z", "bands"}}
 
 // --- a rip asked for ---
 

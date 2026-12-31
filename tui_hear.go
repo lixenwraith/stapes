@@ -101,6 +101,8 @@ func (a *tuiApp) hearKey(rp *ripped, r rune) bool {
 		a.markEnd(rp, r == 'o')
 	case 'u':
 		a.loopKey(rp)
+	case 'z', 'Z':
+		a.bandKey(rp, r)
 	case 'm', 'S', 'J', 'K', 'T':
 		a.channelKey(rp, r)
 	default:
@@ -344,6 +346,9 @@ func (a *tuiApp) hearHint(rp *ripped) string {
 	}
 	if h.level != 1 {
 		parts = append(parts, levelWords(h.level))
+	}
+	if h.band[1] > 0 {
+		parts = append(parts, hertz(h.band[0])+" to "+hertz(h.band[1]))
 	}
 	if a.onDeck(rp) && h.loop[1] > h.loop[0] {
 		parts = append(parts, fmt.Sprintf("loop %s to %s", stamp(h.loop[0]), stamp(h.loop[1])))

@@ -693,6 +693,13 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   frames, 1.5 ms, of the recording's channels and of each line's track, added up as
   the lines are heard, so a mute shows. The wave is as high as each cell's peak is of
   the loudest.
+- The sound's row is a spectrogram instead while `ripView.spectrum` holds (`bandLanes`,
+  tui_band.go): bands of one width in pitch from 40 Hz to 16 kHz, as many as the
+  screen has rows left for, a lane each, so the keys that go from lane to lane go from
+  band to band. A cell is the loudest its band is over it, read through a window of 93
+  ms, or as short as 23 where a cell is shorter than a quarter of that, and drawn from
+  56 dB under the loudest of the sound on. A band heard alone is the deck's filter
+  (`SetBand`), kept until it is lifted, whatever is heard next.
 - The mouse is asked of the terminal while Rip shows a rip and given back elsewhere
   (`mouseMode`, tui_mouse.go), for a terminal that reports it takes its own selection
   away. An event is read against where the last frame drew its lines (`ripDrawn`),
@@ -792,6 +799,6 @@ What a host forces, the verbs and keys the same on each:
   FreeBSD; elsewhere a rip runs unchecked. A build with cgo off differs in
   nothing here.
 - On a raw tty the marks are glyphs a console's font holds: box drawing,
-  `▲ ▶ ▼ ↑ ↓ › ‹ · • ○ ● × … —` and a running verb's `-\|/`; hits are velocity
-  blocks. A terminal of 16 colors, or of none, shows in reverse video what a
+  `▲ ▶ ▼ ↑ ↓ › ‹ · • ○ ● × … —`, the shades `░ ▒ ▓ █` and a running verb's `-\|/`;
+  hits are velocity blocks. A terminal of 16 colors, or of none, shows in reverse video what a
   background alone would mark (`unlit`, tui_cells.go).

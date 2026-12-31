@@ -279,4 +279,4 @@ an entry here that names one links there.
 
 ## W
 
-**wave** (also: `waveLanes`, `wavePart`, `samplePeaks`, zoom, `cellSteps`, `finest`, `whole`, seconds, the mouse, `ripDrawn`, `chosenNote`) — The peaks of what is heard of a **rip**, or of a recording with none, drawn in its sound's row at any zoom from the whole to some 2 ms a cell, over a ruler of seconds; the zoom, the stretch and the note chosen are the keys' and the mouse's alike. [Stapes §5](stapes.md#5-the-rip-view) · `stapes` tui_wave.go, tui_mouse.go
+**wave** (also: `waveLanes`, `wavePart`, `samplePeaks`, zoom, `cellSteps`, `finest`, `whole`, seconds, the mouse, `ripDrawn`, `chosenNote`) — The peaks of what is heard of a **rip**, or of a recording with none, drawn in its sound's row at any zoom from the whole to some 2 ms a cell, over a ruler of seconds, or in its place the spectrogram, its bands high over low (`bandLanes`, `spectra`, `hear band`); the zoom, the stretch and the note chosen are the keys' and the mouse's alike. [Stapes §5](stapes.md#5-the-rip-view) · `stapes` tui_wave.go, tui_band.go, tui_mouse.go

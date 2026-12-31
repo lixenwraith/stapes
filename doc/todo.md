@@ -493,15 +493,6 @@ by notes of a ringing pitch written again. Where the reading asks for a ring's
 frames (sounding past the end, its release at `rings`), the trainer reads the
 field; unread by 2027-02-28, it goes, its count in `corpuscount.py` with it.
 
-### Hear a loop beside its label in the app
-
-- Priority: P2
-- Affected files: `tui_hear.go`, `player.go`, a GUI when there is one
-
-A loop is put to the ear beside its label on a page outside the app. `hear` plays a
-recording with the notes of its rip on one clock, slowed and looped, and not yet with
-a label's: the notes a file gives, drawn and heard as a rip's are.
-
 ### Hear what is struck
 
 - Priority: P1

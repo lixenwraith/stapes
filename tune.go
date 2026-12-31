@@ -2326,15 +2326,7 @@ func readPitch(file string) ([]pitchTrack, error) {
 			}
 		}
 	} else {
-		var jam struct {
-			Annotations []struct {
-				Namespace string
-				Data      json.RawMessage
-				Meta      struct {
-					Source string `json:"data_source"`
-				} `json:"annotation_metadata"`
-			}
-		}
+		var jam jamsFile
 		if err := json.Unmarshal(data, &jam); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
 		}
@@ -2388,6 +2380,18 @@ func readPitch(file string) ([]pitchTrack, error) {
 		return nil, fmt.Errorf("%s: no pitch track: want a CSV of seconds and Hz, or a JAMS file's pitch_contour annotations", file)
 	}
 	return tracks, nil
+}
+
+// jamsFile is what is read of a JAMS file: its annotations, each by its namespace and
+// the source it names
+type jamsFile struct {
+	Annotations []struct {
+		Namespace string
+		Data      json.RawMessage
+		Meta      struct {
+			Source string `json:"data_source"`
+		} `json:"annotation_metadata"`
+	}
 }
 
 // jamsObservation is one of a JAMS annotation's observations

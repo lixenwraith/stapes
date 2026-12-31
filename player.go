@@ -52,6 +52,19 @@ type heardSound struct {
 
 var heardSounds map[string]heardSound
 
+// soundOf is how a sound of a rip is made, by its word: a cut's own before the table's
+func (rp *ripped) soundOf(kind string) (heardSound, bool) {
+	if i := rp.takeAt(kind); i >= 0 {
+		t := &rp.takes[i]
+		return heardSound{func(s *Session, _ string, rp *ripped, _ string) string { return s.takeState(rp, t) },
+			func(s *Session, _ string, rp *ripped, _ string) (madeSound, error) {
+				return s.takeSound(rp, t, s.takeState(rp, t))
+			}}, true
+	}
+	h, ok := heardSounds[kind]
+	return h, ok && (kind != hearsRecording || len(rp.takes) == 0)
+}
+
 // init, not a literal: a sound's making reads the table of verbs, which reads this
 func init() {
 	heardSounds = map[string]heardSound{
@@ -67,6 +80,13 @@ type madeSound struct {
 	sound  audio.DeckSound
 	tracks []string          // the line or the drum each track is, "" for a whole sound
 	plays  map[string]string // of the notes, what each plays on
+	says   []string          // what is said of the making, once
+}
+
+func (s *Session) sayMade(m madeSound) {
+	for _, l := range m.says {
+		fmt.Fprintln(s.out, l)
+	}
 }
 
 func frameAt(sec float64) int { return int(math.Round(sec * audio.AudioSampleRate)) }
@@ -76,7 +96,10 @@ func (s *Session) heardAs(name string) *ripped {
 	if rp := s.rips[name]; rp != nil {
 		return rp
 	}
-	return s.opened[name]
+	if rp := s.opened[name]; rp != nil {
+		return rp
+	}
+	return s.pictureNamed(name)
 }
 
 // heardName is the name a rip, a recording opened or the notes laid on one are kept by: a
@@ -102,16 +125,21 @@ func (s *Session) openSound(file string) (string, *ripped, error) {
 	if err != nil {
 		return "", nil, stoppedAs("hear", err, "what sounds plays on")
 	}
-	rp := &ripped{x: rec.x, rate: rec.rate, channels: rec.channels, sum: rec.sum, by: rec.by, file: at, plain: true}
-	rp.rip = &audio.Rip{BPM: 60, Meter: audio.Meter{Num: 4, Den: 4}, Tuning: 0}
-	for t := range int(rp.seconds()) + 2 {
-		rp.rip.Beats = append(rp.rip.Beats, float64(t))
-	}
 	if s.opened == nil {
 		s.opened = map[string]*ripped{}
 	}
-	s.opened[at] = rp
-	return at, rp, nil
+	s.opened[at] = rec.rip(at)
+	return at, s.opened[at], nil
+}
+
+// rip is a recording as a rip of no note, on a beat a second
+func (r *recording) rip(file string) *ripped {
+	rp := &ripped{x: r.x, rate: r.rate, channels: r.channels, sum: r.sum, by: r.by, file: file, plain: true}
+	rp.rip = &audio.Rip{BPM: 60, Meter: audio.Meter{Num: 4, Den: 4}}
+	for t := range int(rp.seconds()) + 2 {
+		rp.rip.Beats = append(rp.rip.Beats, float64(t))
+	}
+	return rp
 }
 
 // hearWaits is whether a hear makes something first that takes a while: a recording
@@ -128,7 +156,8 @@ func (s *Session) hearWaits(a []string) bool {
 	}
 	for _, k := range s.heardOf(rp, w.what) {
 		m, made := rp.made[k]
-		if made && m.of == heardSounds[k].of(s, name, rp, s.notesFolder(w.dir)) {
+		h, _ := rp.soundOf(k)
+		if made && m.of == h.of(s, name, rp, s.notesFolder(w.dir)) {
 			continue
 		}
 		if k != hearsRecording || (decoded(rp.file) || rp.seconds() > longSound) && s.madeBeside(rp, k).tracks == nil {
@@ -143,10 +172,19 @@ const longSound = 60
 
 // heardOf are the sounds what names of a rip, the recording before what is beside it
 func (s *Session) heardOf(rp *ripped, what string) []string {
-	if what != hearsBoth {
+	if !rp.mixes(what) {
 		return []string{what}
 	}
-	return []string{hearsRecording, cmp.Or(s.heard.beside, hearsNotes)}
+	return []string{rp.base(), s.besideIn(rp)}
+}
+
+// besideIn is the sound that both sets beside a rip's recording: its notes, or its song
+// where that was heard last and it can have one
+func (s *Session) besideIn(rp *ripped) string {
+	if rp.given != nil {
+		return hearsNotes
+	}
+	return cmp.Or(s.heard.beside, hearsNotes)
 }
 
 // hearWords is a hear as read: what is heard and from when, or what else it does
@@ -176,22 +214,27 @@ func (s *Session) readHear(a []string) (name string, w hearWords, err error) {
 		w.does = func() error { return c.do(s, vals) }
 		return "", w, nil
 	}
-	name, w.from = a[0], -1
+	name, w.from = s.heardName(a[0]), -1
 	rest := a[1:]
-	if len(rest) > 0 && (heardSounds[rest[0]].make != nil || rest[0] == hearsBoth) {
-		w.what, rest = rest[0], rest[1:]
-	} else if len(rest)%2 != 0 {
-		return "", w, fmt.Errorf("%q: want recording, song, notes or both", rest[0])
-	}
-	name = s.heardName(name)
 	if isSound(name) && s.heardAs(name) == nil {
 		if name, err = filepath.Abs(s.path(name)); err != nil {
 			return "", w, err
 		}
 	}
 	rp := s.heardAs(name)
+	of := cmp.Or(rp, &ripped{})
+	switch _, sound := of.soundOf(cmp.Or(slices.Concat(rest, []string{""})[0])); {
+	case len(rest) > 0 && (sound || rest[0] == hearsBoth):
+		w.what, rest = rest[0], rest[1:]
+	case len(rest) > 0 && rest[0] == hearsRecording: // a cut's first
+		w.what, rest = of.base(), rest[1:]
+	case len(rest)%2 != 0 && len(of.takes) > 0:
+		return "", w, fmt.Errorf("%q: want %s, notes or both", rest[0], strings.Join(of.takeNames(), ", "))
+	case len(rest)%2 != 0:
+		return "", w, fmt.Errorf("%q: want recording, song, notes or both", rest[0])
+	}
 	if w.what == "" {
-		w.what = hearsRecording
+		w.what = of.base()
 		switch {
 		case s.heard.name == name && s.heard.what != "":
 			w.what = s.heard.what
@@ -263,6 +306,7 @@ var hearDoes = map[string]struct {
 		}
 		s.heard.speed = v[0]
 		s.eng.Deck().SetSpeed(v[0])
+		s.readyTakes()
 		fmt.Fprintf(s.out, "heard at %s, the pitch kept\n", speedWords(v[0]))
 		return nil
 	}},
@@ -399,9 +443,10 @@ func (s *Session) hearOn(name string, rp *ripped, w hearWords) error {
 	if !same {
 		p.loop = [2]float64{}
 	}
-	if w.what != hearsRecording {
+	if rp.mixes(w.what) || rp.takeAt(w.what) < 0 && w.what != hearsRecording {
 		p.beside = kinds[len(kinds)-1]
 	}
+	rp.show(rp.takeAt(w.what))
 	playing := s.eng.Deck().State().Playing
 	if !playing || !same {
 		s.stopHearing()
@@ -426,8 +471,8 @@ func recordingWord(name string) string { return filepath.Base(name) }
 
 func (s *Session) sayHearing(name string, rp *ripped, w hearWords, at float64) {
 	what := w.what
-	if what == hearsBoth {
-		what = "recording and " + s.heard.beside
+	if rp.mixes(what) {
+		what = rp.base() + " and " + s.heard.beside
 	}
 	if s.eng.Deck().State().Speed != 1 {
 		what += " at " + speedWords(s.heard.speed)
@@ -483,9 +528,9 @@ func (s *Session) soundLevels() []float64 {
 	out := make([]float64, len(p.holds))
 	for i, k := range p.holds {
 		switch {
-		case p.what == hearsBoth && k == hearsRecording:
+		case p.of.mixes(p.what) && k == p.of.base():
 			out[i], _ = s.bothLevels()
-		case p.what == hearsBoth && k == p.beside:
+		case p.of.mixes(p.what) && k == p.beside:
 			_, out[i] = s.bothLevels()
 		case p.what == k:
 			out[i] = 1
@@ -524,7 +569,7 @@ func (s *Session) closeSound(name string) {
 // makeSound makes one sound of a rip for the deck where it is not made, or was made
 // of what is no more
 func (s *Session) makeSound(name string, rp *ripped, kind, dir string) error {
-	h := heardSounds[kind]
+	h, _ := rp.soundOf(kind)
 	if kind == hearsNotes {
 		dir = s.notesFolder(dir)
 	}
@@ -544,6 +589,7 @@ func (s *Session) makeSound(name string, rp *ripped, kind, dir string) error {
 	}
 	m.of = of
 	rp.made[kind] = m
+	s.sayMade(m)
 	return nil
 }
 
@@ -661,6 +707,9 @@ func (s *Session) notesFolder(dir string) string {
 // voice or a sound by how the documents hold it
 func (s *Session) notesState(_ string, rp *ripped, dir string) string {
 	of := dir
+	if rp.picture > 0 { // another sound's of the cut
+		of += fmt.Sprintf(" %d", rp.picture)
+	}
 	for _, line := range slices.Sorted(maps.Keys(rp.mix)) {
 		if on := rp.mix[line].Plays; on != "" {
 			of += fmt.Sprintf(" %s=%s %s", line, on, s.entrySum(on))

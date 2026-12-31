@@ -185,6 +185,10 @@ func (a *tuiApp) askSound(line, now string, sounds []string, set func(words stri
 // they would cross
 func (a *tuiApp) markEnd(rp *ripped, end bool) {
 	st, at := &a.rv.stretch, a.moment(rp)
+	a.rv.stretchBy, a.rv.about = "drag", ""
+	if a.playing(rp) {
+		a.rv.stretchBy = "key"
+	}
 	if end {
 		if st[1] = at; st[0] >= at {
 			st[0] = 0
@@ -216,7 +220,9 @@ func (a *tuiApp) loopKey(rp *ripped) {
 		a.execQ("hear loop off")
 		return
 	}
-	if !a.rv.chosen() {
+	if m := a.markHere(rp); !a.rv.chosen() && m != nil { // what a mark is of is short: with what is around it
+		st = [2]float64{max(m.start-roundMark, 0), min(m.start+m.dur+roundMark, rp.seconds())}
+	} else if !a.rv.chosen() {
 		x, cs := axisOf(rp.rip), a.rv.cellSteps(rp.rip.Meter)
 		st[0] = min(max(x.at(float64(a.rv.left)*cs), 0), rp.seconds())
 		st[1] = min(x.at(float64(a.rv.left+max(a.rv.pageW, 1))*cs), rp.seconds())
@@ -239,7 +245,7 @@ func (a *tuiApp) hearFrom(rp *ripped, what string, from float64) {
 	if from >= rp.seconds() {
 		from = 0
 	}
-	if a.exec(fmt.Sprintf("hear %s %s from %s", a.hearName(), what, secs(from))) == nil {
+	if a.exec(fmt.Sprintf("hear %s %s from %s", a.hearName(), quotePath(what), secs(from))) == nil {
 		a.rv.src, a.rv.began = what, from
 	}
 }
@@ -248,12 +254,15 @@ func (a *tuiApp) hearFrom(rp *ripped, what string, from float64) {
 // had reached where the deck holds it, else from the cursor; and makes it the one
 // Space plays, where it can be heard
 func (a *tuiApp) ripHear(rp *ripped, what string) {
+	if what == hearsRecording {
+		what = rp.base()
+	}
 	switch name := recordingWord(a.rv.name); {
 	case rp.plain && what != hearsRecording:
 		fmt.Fprintf(a.log, "%s is not ripped, and a recording alone is all there is to hear: 0 rips it\n", name)
 		return
 	case rp.given != nil && what == hearsSong:
-		fmt.Fprintf(a.log, "%s is notes a file gives, which no song is made of: n plays them\n", name)
+		fmt.Fprintf(a.log, "no song is made of the notes a file gives, as %s's: n plays them\n", name)
 		return
 	case rp.x == nil && (what == hearsRecording || what == hearsBoth):
 		fmt.Fprintf(a.log, "%s is a score: no recording to hear; s plays the song, n the notes\n", name)
@@ -272,7 +281,7 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 	if !a.playing(rp) {
 		a.rv.began = a.moment(rp)
 	}
-	if a.exec("hear "+a.hearName()+" "+what) == nil {
+	if a.exec("hear "+a.hearName()+" "+quotePath(what)) == nil {
 		a.rv.src = what
 	}
 }
@@ -284,6 +293,10 @@ func (a *tuiApp) ripSource(name, last string) string {
 	rp := a.s.heardAs(name)
 	song := last == hearsSong || last == hearsBoth && a.s.heard.beside == hearsSong
 	switch {
+	case len(rp.takes) > 0 && last != hearsNotes && !rp.mixes(last) && rp.takeAt(last) < 0: // no sound of this cut's
+		return rp.base()
+	case rp.given != nil && last == hearsBoth && len(rp.takes) == 0:
+		return last
 	case last != "" && (!song || a.s.songMade(name)):
 		return last
 	case rp.x == nil && a.s.songMade(name):
@@ -318,12 +331,13 @@ func (a *tuiApp) hearHint(rp *ripped) string {
 	if a.playing(rp) {
 		parts[0] = "▶ " + what
 	}
-	if n := rp.made[hearsNotes]; (what == hearsNotes || what == hearsBoth && h.beside == hearsNotes) && n.tracks != nil && a.s.ownVoices(rp) {
+	mixes := rp.mixes(what)
+	if n := rp.made[hearsNotes]; (what == hearsNotes || mixes && h.beside == hearsNotes) && n.tracks != nil && a.s.ownVoices(rp) {
 		parts = append(parts, "own voices")
 	}
-	if what == hearsBoth && h.beside != "" {
+	if mixes && h.beside != "" {
 		p, q := a.s.bothLevels()
-		parts[0] = strings.TrimSuffix(parts[0], what) + fmt.Sprintf("recording %.0f + %s %.0f", 100*p, h.beside, 100*q)
+		parts[0] = strings.TrimSuffix(parts[0], what) + fmt.Sprintf("%s %.0f + %s %.0f", rp.base(), 100*p, h.beside, 100*q)
 	}
 	if h.speed != 1 {
 		parts = append(parts, speedWords(h.speed))
@@ -349,12 +363,14 @@ func (a *tuiApp) plainKey(rp *ripped, ev terminal.Event, r rune) {
 	rv, at := &a.rv, a.rv.at
 	switch {
 	case ev.Key == terminal.KeyEscape && rv.unchoose():
-	case ev.Key == terminal.KeyEscape && rp.given != nil && rv.open:
+	case ev.Key == terminal.KeyEscape && rv.open && (rp.given != nil || len(rv.rows) > 1):
 		rv.open = false
 	case ev.Key == terminal.KeyEscape:
 		a.ripOpen = false
-	case rp.given != nil && ev.Key == terminal.KeyEnter:
+	case (rp.given != nil || len(rv.rows) > 1) && ev.Key == terminal.KeyEnter:
 		a.ripEnter(rp)
+	case isDelete(ev) && a.onMark():
+		a.delMark(rp)
 	case a.noteKey(rp, r):
 	case r == '0':
 		a.promptRip(rp.file, "", "")

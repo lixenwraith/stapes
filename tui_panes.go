@@ -1140,6 +1140,10 @@ func (a *tuiApp) renderMessage(r tui.Region) {
 	if a.mode == modeCommand {
 		return // the log itself is over the command line
 	}
+	if a.mode == modePick {
+		r.Text(1, 0, fitParts(a.asks, r.W-2), a.theme.Warning, a.theme.Bg, terminal.AttrBold)
+		return
+	}
 	if a.mode == modePrompt && a.promptHint != "" {
 		r.Text(1, 0, fitParts(a.promptHint, r.W-2), a.theme.HintFg, a.theme.Bg, terminal.AttrNone)
 		return
@@ -1362,6 +1366,8 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 			pre = fitStart(a.editPath, room-3) + " = " // the field's name is the path's end
 		}
 		typedField(line, a.editField, tui.TextFieldOpts{Prefix: pre, Focused: true, Theme: th.widgets()})
+	case modePick: // under what is asked, the picks from here on
+		line.Fill(th.HeaderBg)
 	case modeAsk:
 		line.Fill(th.FocusBg)
 		line.Text(1, 0, fitParts(a.asks, line.W-2), th.Warning, th.FocusBg, terminal.AttrBold)
@@ -1371,20 +1377,29 @@ func (a *tuiApp) renderFoot(r tui.Region) {
 		line.Text(1, 0, fitParts(s, line.W-2), fg, th.FocusBg, terminal.AttrNone)
 	}
 	keys, exits := a.barKeys()
+	for x := 1; a.mode == modePick && len(keys) > 0 && x+keys[0].width() <= line.W-1; keys = keys[1:] {
+		x = a.putKey(line, x, 0, keys[0])
+	}
 	a.renderBar(r.Sub(0, 2, r.W, 2), keys, exits)
+}
+
+func (k keyHelp) width() int { return columns(k.keys) + 1 + columns(k.what) }
+
+// putKey draws a key and what it does on a row of keys, and gives the column after
+func (a *tuiApp) putKey(bar tui.Region, x, y int, k keyHelp) int {
+	th := &a.theme
+	bar.Text(x, y, k.keys, th.HeaderFg, th.HeaderBg, terminal.AttrNone)
+	x += columns(k.keys) + 1
+	bar.Text(x, y, k.what, th.HintFg, th.HeaderBg, terminal.AttrNone)
+	return x + columns(k.what) + 2
 }
 
 // renderBar draws the two rows of keys
 func (a *tuiApp) renderBar(bar tui.Region, keys, exits []keyHelp) {
 	th := &a.theme
 	bar.Fill(th.HeaderBg)
-	width := func(k keyHelp) int { return columns(k.keys) + 1 + columns(k.what) }
-	put := func(x, y int, k keyHelp) int {
-		bar.Text(x, y, k.keys, th.HeaderFg, th.HeaderBg, terminal.AttrNone)
-		x += columns(k.keys) + 1
-		bar.Text(x, y, k.what, th.HintFg, th.HeaderBg, terminal.AttrNone)
-		return x + columns(k.what) + 2
-	}
+	width := keyHelp.width
+	put := func(x, y int, k keyHelp) int { return a.putKey(bar, x, y, k) }
 	// The ways out stand at the second row's right end; the keys pack into the
 	// first row and what the second has left, in order, and ? has the rest
 	out := bar.W + 1
@@ -1513,6 +1528,8 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 			}
 		}
 		keys, back, out = []keyHelp{{"enter", does["enter"]}}, does["esc"], out[2:]
+	case a.mode == modePick:
+		keys, back, out = append(slices.Clone(a.picks), keyHelp{"enter", "none"}), "leave it", out[2:]
 	case a.inFiles():
 		if keys = filesBar; a.s.sounding() {
 			keys = slices.Clone(keys)
@@ -1521,10 +1538,10 @@ func (a *tuiApp) barKeys() (keys, exits []keyHelp) {
 	case a.view == viewRip:
 		if keys = a.ripBar(); a.ripOpen {
 			back = "rips"
-			switch rp := a.s.rips[a.rv.name]; {
+			switch rp := a.shown(); {
 			case rp != nil && a.rv.tap != nil:
 				back = "drop"
-			case rp != nil && a.rv.open:
+			case rp != nil && a.rv.open && !(rp.plain && len(a.rv.rows) < 2):
 				back = "rows"
 			}
 		}

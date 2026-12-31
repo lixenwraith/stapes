@@ -46,10 +46,12 @@ type ripView struct {
 	// start, and began the second the last hearing began at
 	stretch [2]float64
 	began   float64
-	notes   []chosenNote // the notes and hits chosen, by their start
-	was     int          // the zoom before w showed the whole
-	fit     bool         // the whole is shown as it is next drawn
-	drawn   ripDrawn     // where the last frame drew what the mouse points at
+	// stretchBy is how it was chosen, and about the line it was drawn on, as a mark says
+	stretchBy, about string
+	notes            []chosenNote // the notes and hits chosen, by their start
+	was              int          // the zoom before w showed the whole
+	fit              bool         // the whole is shown as it is next drawn
+	drawn            ripDrawn     // where the last frame drew what the mouse points at
 	// pressed is a button held since it was pressed at step pressAt, dragged since it
 	// moved, and wheeled that the wheel has moved the cells shown from the cursor
 	pressed, dragged, wheeled bool
@@ -59,6 +61,7 @@ type ripView struct {
 	against string
 	other   *ripped
 	others  []string
+	marked  *ripRow // the listener's marks, nil for none
 	// held is the seconds a cell held before the last flip took it to another's bars, which
 	// zoomed heldAt come nearest to it
 	held   float64
@@ -79,6 +82,7 @@ type ripLane struct {
 	drum  bool
 	tally bool      // what a stage did, a mark each
 	level bool      // the sound's level, a live rip's a mark a step
+	said  bool      // the listener's marks, each its words
 	marks []ripMark // by their start
 	there []ripMark // what the rip it is drawn against has and it lacks
 	wave  []wavePart
@@ -95,6 +99,7 @@ type ripMark struct {
 	midi     int
 	unlike   string // how it lies against the other's, in words, "" as that has it
 	extra    bool   // which that has not
+	id       string // of a listener's mark
 }
 
 // ripRow is a row of the stack: a stage of the rip, what it holds of the whole
@@ -135,6 +140,7 @@ var ripStageSays = map[string]string{
 	rowSound:      "the recording's level, a step's peak a cell",
 	rowBeside:     "what the other has and this lacks, a lane a kind",
 	rowGiven:      "the notes of each line and the hits of each drum, as the file gives them",
+	rowMarks:      "what you marked, a kind of fault and words each",
 	rowYou:        "the passes you gave the rip, each in the place of what it heard there",
 	rowGrid:       "the beats and bars the notes are laid on, drawn as the ruler",
 	"strikes":     "a note a strike starts, to its end",
@@ -216,7 +222,7 @@ func ripLanes(rp *ripped, seconds float64) (lanes []ripLane, lo, hi int) {
 	}
 	byStart := func(a, b ripMark) int { return cmp.Compare(a.from, b.from) }
 	for _, l := range lines {
-		if len(l.marks) > 0 {
+		if len(l.marks) > 0 || rp.given != nil && slices.ContainsFunc(rp.given.lines, func(g givenLine) bool { return g.name == l.name }) {
 			slices.SortStableFunc(l.marks, byStart)
 			lanes = append(lanes, l)
 		}
@@ -235,7 +241,9 @@ func ripLanes(rp *ripped, seconds float64) (lanes []ripLane, lo, hi int) {
 				at := x.step(h.Start)
 				lane.marks = append(lane.marks, ripMark{from: int(math.Round(at)), to: int(math.Round(at)) + 1, vel: h.Vel, start: h.Start, t0: at, t1: at + 1})
 			}
-			add(lane)
+			if add(lane); len(lane.marks) == 0 {
+				lanes = append(lanes, lane)
+			}
 		}
 		return lanes, lo, hi
 	}
@@ -298,6 +306,13 @@ func (rv *ripView) layout(rp *ripped) {
 	rv.rows, rv.notes = ripRows(rp, rv.name, rv.lanes, ripLane{name: "recording", level: true}), chosen
 	if len(rv.others) > 0 && !rp.plain { // under the sound both are of
 		rv.rows = slices.Insert(rv.rows, 1, beside)
+	}
+	if rv.marked != nil {
+		at := 0
+		for at < len(rv.rows) && (rv.rows[at].name == rowSound || rv.rows[at].name == rowBeside) {
+			at++
+		}
+		rv.rows = slices.Insert(rv.rows, at, *rv.marked)
 	}
 	if !rv.cursorPlaced { // a rip comes up on its bars, opened where it heard anything
 		rv.at, rv.cursorPlaced = 0, true
@@ -576,7 +591,7 @@ func mostWhy(marks []ripMark) string {
 func soundLine(rp *ripped) string {
 	ch := ""
 	switch {
-	case rp.plain && rp.channels > 1: // which nothing mixed yet
+	case (rp.plain || rp.given != nil) && rp.channels > 1: // which nothing mixed yet
 		ch = fmt.Sprintf(" · %d channels", rp.channels)
 	case rp.channels == 1:
 		ch = " · one channel"
@@ -938,7 +953,8 @@ func (a *tuiApp) ripSel() (names []string, at int) {
 }
 
 // ripNames are the rips Rip lists, by name, this session's and those the documents'
-// patterns and songs are named as of, then the recordings opened with none
+// patterns and songs are named as of, then the recordings opened with none, and the cuts
+// of the set opened
 func (a *tuiApp) ripNames() []string {
 	seen := map[string]bool{}
 	if a.busyRip != "" {
@@ -964,7 +980,13 @@ func (a *tuiApp) ripNames() []string {
 	opened := slices.SortedFunc(maps.Keys(a.s.opened), func(x, y string) int {
 		return cmp.Or(cmp.Compare(filepath.Base(x), filepath.Base(y)), cmp.Compare(x, y))
 	})
-	return append(slices.Sorted(maps.Keys(seen)), opened...)
+	names := append(slices.Sorted(maps.Keys(seen)), slices.DeleteFunc(opened, func(n string) bool { return a.s.review.cut(n) >= 0 })...)
+	if r := a.s.review; r != nil { // whose order is its own
+		for i := range r.set.Clips {
+			names = append(names, r.name(i))
+		}
+	}
+	return names
 }
 
 // ripsKey takes the keys of the row of rips: the cursor, which the rip under
@@ -976,6 +998,22 @@ func (a *tuiApp) ripsKey(ev terminal.Event, r rune, names []string, at int) {
 	if rp := a.shown(); rp != nil && r != 0 && strings.ContainsRune("<>,.", r) {
 		a.hearKey(rp, r)
 		return
+	}
+	if at < len(names) && a.s.review.cut(names[at]) >= 0 {
+		switch {
+		case space && a.s.sounding():
+			a.exec("hear stop")
+			return
+		case space, ev.Key == terminal.KeyEnter:
+			a.exec("review go " + quotePath(recordingWord(names[at])))
+			return
+		case isDelete(ev):
+			a.exec("review close")
+			return
+		case r != 0 && !strings.ContainsRune("hlgG<>,.", r):
+			fmt.Fprintf(a.log, "enter takes %s in hand, and %c works there\n", recordingWord(names[at]), r)
+			return
+		}
 	}
 	switch {
 	case at < len(names) && a.s.opened[names[at]] != nil && (ev.Key == terminal.KeyEnter || isDelete(ev) || r == '0'):
@@ -1058,9 +1096,14 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	}
 	rv.tap = nil
 	switch {
+	case rp != nil && len(rp.takes) > 0 && a.cutKey(rp, ev, r):
+		return
 	case rp != nil && (rp.plain || !heardNothing(rp)) && a.hearKey(rp, r):
 		return
-	case rp != nil && a.besideKey(rp, r):
+	case rp != nil && (a.besideKey(rp, r) || a.saidKey(rp, r)):
+		return
+	case rp != nil && isDelete(ev) && a.onMark():
+		a.delMark(rp)
 		return
 	case rp != nil && (rp.plain || rp.given != nil):
 		a.plainKey(rp, ev, r)
@@ -1102,7 +1145,7 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		return
 	}
 	if rp == nil {
-		if strings.ContainsRune("hl[]jkgG=+-rsnba123456cfFty<>,.{}ioumSJKTwv()edN", r) || ev.Key != terminal.KeyRune {
+		if strings.ContainsRune("hl[]jkgG=+-rsnba123456cfFty<>,.{}ioumSJKTwv()edN!W", r) || ev.Key != terminal.KeyRune {
 			fmt.Fprintf(a.log, "%s was ripped in an earlier session: %s, and then the keys work\n", rv.name, a.ripWayBack())
 		}
 		return
@@ -1270,6 +1313,10 @@ func (a *tuiApp) ripEnter(rp *ripped) {
 	rv := &a.rv
 	row := &rv.rows[rv.rowAt()]
 	switch {
+	case rv.open && row.name == rowMarks:
+		if m := a.markHere(rp); m != nil {
+			a.askFault(rp, m.id, "")
+		}
 	case rv.open:
 	case len(row.lanes) > 0:
 		rv.open, rv.lane = true, 0
@@ -1641,6 +1688,9 @@ func (a *tuiApp) renderRip(frame tui.Region) {
 	case rv.name == a.busyRip && a.busyRip != "":
 		a.renderRipBusy(frame)
 		return
+	case rp == nil && a.cutShown() >= 0:
+		a.renderCut(frame, a.cutShown())
+		return
 	case rp == nil:
 		a.renderRipGone(frame)
 		return
@@ -1957,6 +2007,13 @@ func (a *tuiApp) ripHere(rp *ripped, row *ripRow, cs float64) string {
 				parts = append(parts, p.says)
 			}
 		}
+	case rowMarks:
+		for _, l := range row.lanes {
+			if s := l.marksAt(rv.at, cs); s != "" {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, " | ")
 	case rowLines, rowGiven:
 		for _, l := range row.lanes {
 			if m := noteIn(&l, rv.at, cs); m != nil {
@@ -2002,6 +2059,8 @@ func (a *tuiApp) ripTitle(rp *ripped, room int) string {
 	switch {
 	case rp.plain:
 		return fitParts(plainTitle(rp), room)
+	case a.cutShown() >= 0:
+		return a.cutTitle(a.cutShown(), room)
 	case rp.given != nil:
 		return fitParts(recordingWord(a.rv.name)+" · notes given of "+filepath.Base(rp.file)+" · "+clock(rp.seconds()), room)
 	}
@@ -2343,6 +2402,8 @@ func (rv *ripView) under(x ripAxis, cs float64) string {
 	switch {
 	case lane.level:
 		return lane.name + ", " + levelAt(lane, x, cs, c)
+	case lane.said:
+		return cmp.Or(lane.marksAt(rv.at, cs), "no mark here")
 	case lane.tally:
 		var names []string
 		for _, m := range lane.marks {
@@ -2477,7 +2538,7 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 			n += " ○"
 		case a.s.rips[n] != nil:
 			n += " ●"
-		case a.s.opened[n] != nil:
+		case a.s.opened[n] != nil || a.s.review.cut(n) >= 0:
 			n = filepath.Base(n)
 		}
 		items = append(items, n)
@@ -2504,21 +2565,26 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 			r.Text(x+lead, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
 			return
 		}
-		text := fitEnd(items[i], room)
+		sign, sfg := "", th.Fg
+		if i < len(names) && a.s.review.cut(names[i]) >= 0 {
+			sign, sfg = a.cutSign(a.s.review.cut(names[i]))
+		}
+		text := fitEnd(items[i], room-columns(sign))
 		fg, bg, attr := th.HintFg, th.Bg, terminal.AttrNone
 		switch {
 		case i == at && !a.ripOpen:
 			fg, bg, attr = th.HeaderFg, th.CursorBg, terminal.AttrBold
 		case i == at:
 			fg, attr = th.HeaderFg, terminal.AttrBold
-		case i < len(names) && (a.s.heardAs(names[i]) != nil || names[i] == a.busyRip):
+		case i < len(names) && (a.s.heardAs(names[i]) != nil || names[i] == a.busyRip || a.s.review.cut(names[i]) >= 0):
 			fg = th.Fg
 		}
 		if i == at {
 			r.Text(x, 0, "› ", th.Selected, bg, terminal.AttrBold)
 		}
 		r.Text(x+lead, 0, text, fg, bg, attr)
-		x += lead + columns(text) + 1
+		r.Text(x+lead+columns(text), 0, sign, sfg, bg, terminal.AttrBold)
+		x += lead + columns(text) + columns(sign) + 1
 		if i < len(items)-1 && x+lead >= r.W-1 { // more follow
 			r.Text(r.W-1, 0, "…", th.HintFg, th.Bg, terminal.AttrNone)
 		}
@@ -2648,6 +2714,12 @@ func (a *tuiApp) ripLine() (string, color.RGB) {
 	switch rp := a.shown(); {
 	case at == len(names):
 		return "enter picks a recording or a score, in the files", th.Fg
+	case a.cutShown() >= 0 && rp != nil && a.ripOpen && (len(a.rv.rows) == 0 || a.rv.rows[a.rv.rowAt()].name != rowBeside):
+		return a.cutLine(rp, a.cutShown())
+	case a.cutShown() >= 0 && !a.ripOpen:
+		return "enter takes " + recordingWord(name) + " in hand, and hears it · del closes the set, what was said of it kept", th.Fg
+	case rp != nil && rp.plain && a.ripOpen && a.chosenLine(rp) != "":
+		return a.chosenLine(rp), th.Fg
 	case rp != nil && rp.plain && a.ripOpen && len(a.besideOf(rp)) > 0:
 		return "a recording with no rip of its own here: e goes to those beside it · 0 asks for one on the line", th.Fg
 	case rp != nil && rp.plain && a.ripOpen:
@@ -2688,8 +2760,8 @@ func (a *tuiApp) ripStackLine(rp *ripped) (string, color.RGB) {
 	switch {
 	case rv.tap != nil:
 		return a.tapLine(rp), th.Warning
-	case len(rv.notes) > 0:
-		return rv.chosenWords() + " · esc lets go", th.Fg
+	case a.chosenLine(rp) != "":
+		return a.chosenLine(rp), th.Fg
 	case unsure && !rv.open:
 		line := row.name + " is " + d.says()
 		if d.what == doubtBeat {
@@ -2759,6 +2831,10 @@ func (a *tuiApp) ripBar() []keyHelp {
 	switch {
 	case at == len(names):
 		return []keyHelp{{"←→", "move"}, {"enter", "pick a file"}}
+	case a.cutShown() >= 0 && !a.ripOpen:
+		return []keyHelp{space, {"←→", "move"}, {"enter", "open"}, {"del", "close the set"}, {"^O", "files"}}
+	case a.cutShown() >= 0 && rp != nil:
+		return a.cutBar(rp)
 	case !a.ripOpen && rp == nil:
 		return []keyHelp{{"←→", "move"}, {"enter", "open"}, {"^O", "files"}}
 	case !a.ripOpen && (rp.plain || rp.given != nil):
@@ -2770,7 +2846,7 @@ func (a *tuiApp) ripBar() []keyHelp {
 		if rp.given != nil {
 			keys = []keyHelp{space, {"r n b", "hear"}, {"←→", "time"}, {"- = w", "zoom"}}
 		}
-		keys = append(append(keys, a.besideBar(rp)...), hearBar...)
+		keys = append(append(append(keys, a.besideBar(rp)...), keyHelp{"N", "notes of a file"}), hearBar...)
 		if rp.given != nil && a.channelHere() != "" {
 			keys = append(keys, laneBar...)
 		}
@@ -2827,13 +2903,13 @@ func (a *tuiApp) ripBar() []keyHelp {
 		keys, stack = slices.Insert(keys, 2, stack[i]), slices.Delete(stack, i, i+1)
 	}
 	keys = append(keys, stack...)
-	keys = append(keys, a.besideBar(rp)...)
 	if a.channelHere() != "" {
 		keys = append(keys, laneBar...)
 	}
 	if a.passesHere(rp) {
 		keys = append(keys, keyHelp{"^Z", "undo"})
 	}
+	keys = append(keys, a.besideBar(rp)...)
 	if rp.x != nil {
 		keys = append(keys, keyHelp{"c", "compress"}, keyHelp{"1-6", "correct"}, keyHelp{"0", "again"}, keyHelp{"f", "fit"})
 	} else {
@@ -2842,23 +2918,24 @@ func (a *tuiApp) ripBar() []keyHelp {
 	if rp.x != nil && own { // the song it refines
 		keys = append(keys, keyHelp{"F", "refine"})
 	}
-	return append(keys, keyHelp{"x", "export"})
+	if keys = append(keys, keyHelp{"x", "export"}); rp.x != nil {
+		keys = append(keys, keyHelp{"N", "notes of a file"})
+	}
+	return keys
 }
 
 // laneBar is the keys of a line's or a drum's lane
 var laneBar = []keyHelp{{"( )", "notes"}, {"v", "choose"}, {"m S", "mute, solo"}, {"J K", "its level"}, {"T", "its sound"}}
 
-// besideBar is the keys of what stands beside what is shown, or that lays notes there
+// besideBar is the keys that mark what is shown, and those of what stands beside it
 func (a *tuiApp) besideBar(rp *ripped) []keyHelp {
-	switch {
-	case rp.x == nil:
-		return nil
-	case len(a.besideOf(rp)) == 0:
-		return []keyHelp{{"N", "notes of a file"}}
-	case rp.plain:
-		return []keyHelp{{"e", "the other"}, {"N", "notes of a file"}}
+	keys := []keyHelp{{"!", "mark"}}
+	if len(a.besideOf(rp)) > 0 {
+		if keys = append(keys, keyHelp{"e", "the other"}); !rp.plain {
+			keys = append(keys, keyHelp{"d", "differences"})
+		}
 	}
-	return []keyHelp{{"e", "the other"}, {"d", "differences"}, {"N", "notes of a file"}}
+	return keys
 }
 
 // hearBar is the keys that hear what is shown otherwise

@@ -98,6 +98,7 @@ type Session struct {
 	loaded     *ripped // whose sounds the deck holds, and loadedOf what they were made of
 	loadedOf   []string
 	opened     map[string]*ripped // the recordings heard with no rip, by their whole path, and the notes laid on one by their file's
+	review     *review            // the set of cuts in hand, nil for none
 	laid       string             // which of those a label laid last
 	tuning     float64            // cents off A440 the transport plays at, a rip's or the tuning verb's
 	bed        audio.Binaural     // the binaural bed the binaural verb laid under the music, none at its zero

@@ -234,6 +234,8 @@ func (a *tuiApp) filesEnter(merge bool) {
 	}
 	refuse := func(err error) { fmt.Fprintf(a.log, "error: %s: %v\n", row.name, err) }
 	switch ext := soundExt(row.name); {
+	case row.name == reviewFile && !merge:
+		a.exec("review " + quotePath(path))
 	case isSound(row.name):
 		if merge {
 			fmt.Fprintln(a.log, "a recording is heard or ripped, not merged — enter opens it, r rips it")
@@ -479,6 +481,9 @@ func (a *tuiApp) filesLine() string {
 		return does("enter loads ", " in the document's place · m merges it in")
 	case ext == ".slab":
 		return does("enter runs ", "")
+	}
+	if row.name == reviewFile {
+		return does("enter opens the set of cuts ", ", to judge them by ear"+a.laysOn())
 	}
 	if on := a.laysOn(); givesNotes(row.name) && on != "" {
 		return does("", on)

@@ -568,6 +568,9 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 		return err
 	}
 	s.noteRip(name)
+	if was := s.rips[name]; was != nil && rp.told == nil {
+		rp.told = was.told
+	}
 	if was := s.rips[name]; was != nil && rp.mix == nil { // heard as the one in its place was
 		rp.mix, rp.recalled = maps.Clone(was.mix), was.recalled
 	}

@@ -92,14 +92,18 @@ type ripped struct {
 	rate     int
 	channels int // the file's, which hear plays as one
 	file     string
-	kind     string               // the kind of sound it is read as (kindOf), "" where none is read
-	sound    *audio.RipSound      // the recording as Fidelity hears it, heard on first use
-	heard    []*audio.VoiceDef    // each line's voice as the models heard it, before the fit, in ripLines' order
-	opts     ripOpts              // the words it was ripped with, the lead it was ripped under named
-	voices   string               // how its lines' voices stand: "" as heard, fitted or refined
-	compress bool                 // the song of its name is its own, compress made it of this rip
-	plain    bool                 // a recording opened to be heard, with no rip of it
-	given    *given               // the notes are a file's, not heard: nil for a rip
+	kind     string            // the kind of sound it is read as (kindOf), "" where none is read
+	sound    *audio.RipSound   // the recording as Fidelity hears it, heard on first use
+	heard    []*audio.VoiceDef // each line's voice as the models heard it, before the fit, in ripLines' order
+	opts     ripOpts           // the words it was ripped with, the lead it was ripped under named
+	voices   string            // how its lines' voices stand: "" as heard, fitted or refined
+	compress bool              // the song of its name is its own, compress made it of this rip
+	plain    bool              // a recording opened to be heard, with no rip of it
+	given    *given            // the notes are a file's, not heard: nil for a rip
+	takes    []take            // a cut's own sounds, whole files each, and the notes of each
+	pictures []picture
+	picture  int                  // whose notes are shown
+	told     *told                // what the listener said of it, nil for nothing; a cut's is its set's
 	recalled bool                 // what was kept of how it is heard has been read
 	mix      map[string]channel   // how each line and drum is heard, by its lane, none as it is
 	waves    map[string][]float32 // the peaks of what is drawn of it

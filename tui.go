@@ -51,6 +51,7 @@ const (
 	modeEdit
 	modePrompt // one-shot named-input line for n/c/w/+ and first saves
 	modeAsk    // a question Enter answers yes and Esc no
+	modePick   // a few to pick one of, a key each
 )
 
 const (
@@ -167,7 +168,11 @@ type tuiApp struct {
 	promptLabel  string
 	promptCommit func(string) // one-shot; consumed by promptKey
 	promptBare   bool         // it takes an empty line too, which closes any other
-	promptHint   string       // what the row over a prompt says it takes; "" leaves the row to the log
+	picks        []keyHelp    // what is picked from, each by its key, and what is done with the pick
+	pickDo       func(int)
+	askAt        int    // which of a set\'s questions is asked next, once each has its answer
+	next         string // the line to run once the one running has ended and what it brought is shown
+	promptHint   string // what the row over a prompt says it takes; "" leaves the row to the log
 
 	// asks is the question on the line, askYes what Enter does and askNo what Esc
 	// goes back to, nil for the place
@@ -400,7 +405,7 @@ var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
 var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true,
-	"render": true, "song": true, "notes": true, "hear": true, "play": true, "label": true, "channel": true, "compress": true, "fits": true}
+	"render": true, "song": true, "notes": true, "hear": true, "play": true, "label": true, "review": true, "channel": true, "compress": true, "fits": true}
 
 // ripPlace is where the keys were as a rip started
 type ripPlace struct {
@@ -443,6 +448,8 @@ func (a *tuiApp) isLong(f []string) bool {
 	case f[0] == "channel" && len(f) > 4: // another sound for a line whose notes are made
 		rp := a.s.heardAs(a.s.heardName(f[1]))
 		return rp != nil && rp.made[hearsNotes].tracks != nil && slices.Contains(f[3:len(f)-1], "plays")
+	case f[0] == "review" && len(f) > 1: // a cut's sounds are read as it is taken in hand
+		return !slices.Contains([]string{"note", "answer", "done", "close"}, f[1])
 	case f[0] == "label" && len(f) > 3: // on a recording that is still to be opened
 		return a.s.heardAs(a.s.heardName(f[3])) == nil && a.s.hearWaits(f[3:4])
 	case f[0] == "play" && len(f) > 1 && isSound(f[1]):
@@ -726,6 +733,10 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.showSound(a.s.heard.name)
 	case f[0] == "label" && err == nil && len(f) > 3:
 		a.showLabel(a.s.laid)
+	case f[0] == "review" && err == nil && len(f) > 1 && (f[1] == "close" || a.isLong(f)):
+		a.showCut()
+	case f[0] == "mark": // its row is laid out again
+		a.rv.lanesOf = nil
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
@@ -1398,6 +1409,7 @@ func (a *tuiApp) promptMix() {
 }
 
 func (a *tuiApp) handle(ev terminal.Event) {
+	defer a.goOn()
 	switch ev.Type {
 	case terminal.EventResize:
 		a.w, a.h = ev.Width, ev.Height
@@ -1477,6 +1489,8 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.promptKey(ev)
 	case modeAsk:
 		a.askKey(ev)
+	case modePick:
+		a.pickKey(ev)
 	default:
 		if a.globalKey(ev) || a.view != viewRip && a.undoKey(ev) {
 			return
@@ -1494,6 +1508,15 @@ func (a *tuiApp) handle(ev terminal.Event) {
 			return
 		}
 		a.normalKey(ev)
+	}
+}
+
+// goOn runs the line that was to follow the one before, once nothing runs
+func (a *tuiApp) goOn() {
+	if line := a.next; line != "" && a.busy == "" && !a.quit {
+		a.next = ""
+		a.execQ(line)
+		a.dirty = true
 	}
 }
 

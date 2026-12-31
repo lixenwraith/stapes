@@ -86,9 +86,10 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
 - `sampled/`, a folder of NSynth's recorded notes: what `hear <name> notes` plays
   a transcript on where no `sampled <dir>` names another; without it, stapes' own
   voices;
-- `heard/`, what a listener set of a recording, a file each by the recording's
-  checksum (`listened`, channels.go), written whole beside its place and renamed
-  there as each thing is set.
+- `heard/`, what a listener set and said of a recording, its rips' channels, marks and
+  words, a file each by the recording's checksum (`listened`, channels.go), written
+  whole beside its place and renamed there as each thing is said. Of a set of cuts it
+  holds which was looked at last, by the set file's checksum.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:
@@ -179,6 +180,40 @@ then read as one:
 - A rip's record keeps the file's own checksum and names what decoded it (`By`).
   Reopened under another `ffmpeg`, which may decode a lossy file otherwise by a
   hair, the rip comes back and that is said.
+
+### A set of cuts
+
+A set is a folder with a `review.json` and its sounds beside it, made by another
+program for a listener to judge (`review`, review.go). Stapes reads it as it is and
+never writes it; a key it does not know is passed over.
+
+- `title`, `question` and `info` (lines) say what it is and what is asked.
+- `choices` are the answers a cut takes: a `key`, a `name`, a `mood` (`ok`, `no`,
+  `unsure`, `other`, `same`) that gives it its key and color, a row of `moods`, and
+  `tell` where words are wanted. Without them `ok`, `no` and `unsure` stand.
+- `faults` are the kinds a mark takes, each its key, its short name, its whole name and
+  its group; one of the group `old` is shown where it was given and offered no more.
+  Without them stapes' own stand (`ownFaults`), and three are always there: `sound`,
+  `other` and `right`.
+- `asks` are questions of the whole set, or of the cuts `of` names.
+- `clips` are the cuts: `key`, `title`, `facts`, `secs`, `group`, `groupWords`, `made`,
+  and
+  - `sounds`, whole files of one length in the set's folder, each a `name`, a `what`
+    and its files by speed in `src`, `"1"` its own and any other made ahead;
+  - `lanes`, a line each, a note `[start, end, key, strength, words]`, and `hits`, a
+    drum each, a hit `[second, strength, words]`, in the cut's seconds, a strength 0
+    to 100;
+  - `by`, the notes and hits that are a sound's own, by its place in `sounds` from 0,
+    on the same rows; a sound not in it shows the cut's.
+
+What is said goes to `stapes-notes.json` beside it (`saidSet`, marks.go) at once, a
+file beside its place and a rename, times in UTC: the `page` (`note`, `answers`,
+`done`), and of each cut spoken of its `verdict`, the key of a choice, its `note`, when
+each was `updated`, and its `marks`. A mark is a stretch, `t0` to `t1`, a `fault` or
+none, `text`, and how it came: `by` a `note`, whose `notes` say which, a hit's with no
+`key` and a length of 0; `drag`, drawn; or `key`, made as it played. A stretch may hold
+notes too, or say which line it is `about`. A file of it that does not read is refused
+and stays. A `notes.json` there is another program's, and never written.
 
 ## 3. MIDI
 
@@ -628,6 +663,19 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   that works on a rip of the session finds them: they are heard, drawn and given
   channels under their file's path. A drum keeps the file's name for it and plays on
   the sound nearest that name (`drumsLike`).
+- A cut of a set is notes on a recording too (`openCut`, review.go), its sounds the
+  deck's by their names (`ripped.takes`) in the place of a rip's recording and song, and
+  the notes of each its picture (`ripped.pictures`), shown as that sound is heard. One
+  cut is held at a time, its sounds read side by side as it is taken in hand; the rest
+  of the row of rips is names. The cut's own pictures stand beside it as rips do
+  (`pictureNamed`), so one model's notes are drawn against another's.
+- What is said of a cut, a rip or a recording is one kind of record (`told`, marks.go),
+  a mark made whole and kept before its kind and words are asked for, so that leaving
+  the line loses nothing. A mark on nothing chosen is the 0.3 s just heard, in the
+  recording's time and so shorter when slowed. The `marks` row has a lane more for each
+  mark another lies over, so that each can be gone to.
+- What follows a line that runs behind the screen, as the cut's sound does `review`, is
+  a line of its own run once that has ended (`tuiApp.next`, `goOn`).
 - What is of one recording stands beside what is shown (`besideOf`, tui_beside.go).
   Going there (`flip`) keeps the second under the cursor and at the screen's left, and
   the zoom whose cell holds nearest as long, whatever bars the other has; the deck's

@@ -1,9 +1,7 @@
 package stapes
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,36 +12,15 @@ import (
 	"github.com/lixenwraith/audio"
 )
 
-// readChannels is a WAV's channels apart, at its rate: audio reads the samples
-// as one channel's once the header says one, and they are dealt out by its count
+// readChannels is a WAV's channels apart, at its rate
 func readChannels(file string) ([][]float64, int, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return nil, 0, err
 	}
-	n := 0
-	for off := 12; off+8 <= len(data); {
-		size := int(binary.LittleEndian.Uint32(data[off+4:]))
-		if string(data[off:off+4]) == "fmt " && off+12 <= len(data) {
-			n = int(binary.LittleEndian.Uint16(data[off+10:]))
-			binary.LittleEndian.PutUint16(data[off+10:], 1)
-			break
-		}
-		off += 8 + size + size&1
-	}
-	if n < 1 {
-		return nil, 0, fmt.Errorf("%s: no channels", file)
-	}
-	x, rate, err := audio.ReadWAV(bytes.NewReader(data))
+	out, rate, err := splitWAV(data)
 	if err != nil {
 		return nil, 0, fmt.Errorf("%s: %w", file, err)
-	}
-	out := make([][]float64, n)
-	for c := range out {
-		out[c] = make([]float64, len(x)/n)
-		for i := range out[c] {
-			out[c][i] = x[i*n+c]
-		}
 	}
 	return out, rate, nil
 }

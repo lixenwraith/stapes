@@ -92,13 +92,16 @@ type ripped struct {
 	rate     int
 	channels int // the file's, which hear plays as one
 	file     string
-	kind     string            // the kind of sound it is read as (kindOf), "" where none is read
-	sound    *audio.RipSound   // the recording as Fidelity hears it, heard on first use
-	heard    []*audio.VoiceDef // each line's voice as the models heard it, before the fit, in ripLines' order
-	opts     ripOpts           // the words it was ripped with, the lead it was ripped under named
-	voices   string            // how its lines' voices stand: "" as heard, fitted or refined
-	compress bool              // the song of its name is its own, compress made it of this rip
-	toldForm bool              // hear said once what of the file it plays otherwise
+	kind     string               // the kind of sound it is read as (kindOf), "" where none is read
+	sound    *audio.RipSound      // the recording as Fidelity hears it, heard on first use
+	heard    []*audio.VoiceDef    // each line's voice as the models heard it, before the fit, in ripLines' order
+	opts     ripOpts              // the words it was ripped with, the lead it was ripped under named
+	voices   string               // how its lines' voices stand: "" as heard, fitted or refined
+	compress bool                 // the song of its name is its own, compress made it of this rip
+	plain    bool                 // a recording opened to be heard, with no rip of it
+	recalled bool                 // what was kept of how it is heard has been read
+	mix      map[string]channel   // how each line and drum is heard, by its lane, none as it is
+	made     map[string]madeSound // its sounds as the deck plays them, by hear's words
 	// wrote is each pattern the rip wrote as it wrote it, which a correction
 	// asks before it rips over a hand edit to
 	wrote map[string]*audio.PatternDef

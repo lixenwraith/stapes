@@ -328,6 +328,20 @@ proves wrong or that a document now states, and link the document instead.
   cells and drops what takes none; a test of a name's columns reads `a.cells`. A
   row is measured by `columns` and cut by `fitEnd`, `fitStart` or `fitName`,
   never by the terminal module's own, which count letters.
+- **What `hear` plays is read off the deck, never the clock on the wall**
+  (`heardAt`, `eng.Deck().State()`): under the `null` backend the mixer runs in real
+  time, so a test waits for the place it wants and compares within what a period and
+  a slow machine take. A test that puts a rip in `Session.rips` by hand gives it
+  samples at 44.1 kHz and one channel, or `hear` looks for its file.
+- **The sampler lays a note in pieces of its recording** (`laidNote.pieces`), which
+  `play` adds into a corpus's part and a deck's track takes as clips of one shared
+  buffer. A change there is read over a `sampled` corpus before and after, and a
+  container has no NSynth: 16 kHz tones written under its names, a key every six
+  semitones and 4 s each, give one that takes seconds.
+- To see the screen as it is, run the binary in a pty, `-headless -T`, and read it
+  with `pyte`: a test's `screenOf` shows the cells and not what a key's bytes are read
+  as. `Esc` waits some ms for the rest of a sequence, so a key typed at once after it
+  is read with Alt.
 - `Session.slots` is what each slot was last asked for, `Engine.SlotPattern` what
   sounds there: they part until the next bar line, and a song asks its next bar
   ahead. A key that shows, gives back or stops one reads both (`waits`, `vacate`,

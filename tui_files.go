@@ -157,6 +157,8 @@ func (a *tuiApp) filesKey(ev terminal.Event) {
 		a.filesEnter(false)
 	case r == ' ':
 		a.filesPlay()
+	case r == 'r':
+		a.filesRip()
 	case r == 'm':
 		a.filesEnter(true)
 	case r == 's':
@@ -194,8 +196,18 @@ func (a *tuiApp) filesPlay() {
 	}
 }
 
+// filesRip is r in the files: a recording or a score ripped, asked for on the line
+func (a *tuiApp) filesRip() {
+	row, ok := a.files.selected()
+	if !ok || row.up || row.dir || row.odd || !isSound(row.name) && !isMIDI(row.name) {
+		fmt.Fprintf(a.log, "r rips a recording or a score: %s\n", a.filesLine())
+		return
+	}
+	a.promptRip(filepath.Join(a.files.dir, row.name), "", "")
+}
+
 // filesEnter descends into a directory, loads or merges a document by the tables
-// it holds, or rips a recording under a name a prompt asks for
+// it holds, opens a recording to hear it in Rip, or asks for a score's rip on the line
 func (a *tuiApp) filesEnter(merge bool) {
 	row, ok := a.files.selected()
 	if !ok {
@@ -222,10 +234,10 @@ func (a *tuiApp) filesEnter(merge bool) {
 	switch ext := soundExt(row.name); {
 	case isSound(row.name):
 		if merge {
-			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter asks its rip's name")
+			fmt.Fprintln(a.log, "a recording is heard or ripped, not merged — enter opens it, r rips it")
 			return
 		}
-		a.promptRip(path, "", "")
+		a.exec("hear " + quotePath(path) + " recording")
 	case isMIDI(row.name):
 		if merge {
 			a.promptMergeMIDI(path)
@@ -433,7 +445,7 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"↑↓", "move"}, {"space", "play"}, {"enter", "open"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+var filesBar = []keyHelp{{"↑↓", "move"}, {"space", "play"}, {"enter", "open"}, {"r", "rip"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
 	{"←→", "lists"}, {"^S", "save"}, {"/", "find"}, {"^Z", "undo"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on, whose name is
@@ -454,11 +466,11 @@ func (a *tuiApp) filesLine() string {
 	case row.odd:
 		return does("", " is no regular file: a pipe or a device")
 	case isSound(row.name) && a.s.ripRefusal() != nil:
-		return does("no model here rips ", " · space plays it")
+		return does("enter opens ", " in Rip, to hear it · space plays it here · no model here rips it")
 	case isSound(row.name) && a.s.sounding():
-		return does("enter rips ", " · space stops what sounds · a rip's name and words are asked for first")
+		return does("enter opens ", " in Rip, to hear it · space stops what sounds · r rips it")
 	case isSound(row.name):
-		return does("enter rips ", " · space plays it · a rip's name and words are asked for first")
+		return does("enter opens ", " in Rip, to hear it · space plays it here · r rips it")
 	case isMIDI(row.name):
 		return does("enter rips ", " · m merges its patterns and song in")
 	case ext == ".toml":

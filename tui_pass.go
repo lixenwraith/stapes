@@ -72,6 +72,9 @@ func (a *tuiApp) hearBefore(rp *ripped, span ripDoubt) (float64, bool) {
 	if a.s.sounding() {
 		a.execQ("hear stop")
 	}
+	if l := a.s.heard.loop; l[1] > l[0] {
+		a.execQ("hear loop off")
+	}
 	err := a.exec(fmt.Sprintf("hear %s recording from %s to %s", a.rv.name, strconv.FormatFloat(at, 'f', 3, 64), strconv.FormatFloat(end, 'f', 3, 64)))
 	return at, err == nil
 }
@@ -134,7 +137,7 @@ func (a *tuiApp) tapKey(ev terminal.Event, r rune, rp *ripped) {
 		}
 		fmt.Fprintf(a.log, "the beat's pass is dropped: %s stands as it was\n", rv.name)
 	case r == 'b': // no earlier than the recording, whose first beat may sound as it starts
-		tp.taps = append(tp.taps, max(tp.lead+(tuiNow().Sub(tp.start)-a.s.tapLate()).Seconds(), 0))
+		tp.taps = append(tp.taps, max(tp.lead+(tuiNow().Sub(tp.start)-a.s.tapLate()).Seconds()*a.s.heard.speed, 0))
 	case r == ' ':
 		a.tapPlay(rp)
 	case ev.Key == terminal.KeyEnter:

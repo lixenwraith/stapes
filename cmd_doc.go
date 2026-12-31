@@ -568,6 +568,9 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 		return err
 	}
 	s.noteRip(name)
+	if was := s.rips[name]; was != nil && rp.mix == nil { // heard as the one in its place was
+		rp.mix, rp.recalled = maps.Clone(was.mix), was.recalled
+	}
 	s.rips[name] = rp
 	s.bpm = r.BPM
 	s.eng.SetMusicBPM(r.BPM)
@@ -915,7 +918,7 @@ func cmdLive(s *Session, a []string) error {
 		return stoppedAs("live", err, "nothing of it kept")
 	}
 	offlineCPU := cpuTime() - cpu
-	if err := s.takeRip(a[0], name, &ripped{rip: final, x: x, rate: rate, file: a[0]}, audio.MaxPatternLen/audio.StepsPerBar, false); err != nil {
+	if err := s.takeRip(a[0], name, &ripped{rip: final, x: x, rate: rate, channels: rec.channels, sum: rec.sum, by: rec.by, file: a[0]}, audio.MaxPatternLen/audio.StepsPerBar, false); err != nil {
 		return err
 	}
 	paced := ""

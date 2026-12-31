@@ -231,7 +231,7 @@ func TestTheFilesFindNameAndRefuse(t *testing.T) {
 		t.Errorf("two takes read alike:\n%s", scr)
 	}
 	a.s.harness = nil
-	shows(t, a, "a recording and no model", lineRow, "no model here rips ")
+	shows(t, a, "a recording and no model", lineRow, "enter opens ")
 	press(a, terminal.KeyRune, '/')
 	answer(a, "broken")
 	press(a, terminal.KeyEnter, 0)

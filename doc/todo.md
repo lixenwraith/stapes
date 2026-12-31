@@ -496,15 +496,11 @@ field; unread by 2027-02-28, it goes, its count in `corpuscount.py` with it.
 ### Hear a loop beside its label in the app
 
 - Priority: P2
-- Affected files: `tui.go`, `cmd_doc.go`, a GUI when there is one
+- Affected files: `tui_hear.go`, `player.go`, a GUI when there is one
 
-A loop is put to the ear beside its label on a page outside the app: the loop and the
-label's own sound by turns on one timeline, a zoom and a pan in time, a stretch looped,
-a half to an eighth of the speed with each hit kept crisp, and a time marked. stapes
-plays a pattern and a song with none of these, so a generated loop, the engine's own
-patterns and voices, is judged in a browser and carried to the bank by hand, until the
-TUI plays a loop and its label so with those controls, and a GUI beside it does the
-same, as vif has both.
+A loop is put to the ear beside its label on a page outside the app. `hear` plays a
+recording with the notes of its rip on one clock, slowed and looped, and not yet with
+a label's: the notes a file gives, drawn and heard as a rip's are.
 
 ### Hear what is struck
 

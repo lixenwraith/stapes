@@ -45,7 +45,9 @@ func init() {
 		"doubts":   {"doubts <name> [all]", "say where a rip of this session could as well have heard its recording another way, a line a span of bars, as the TUI marks them with a ?: player, who plays its notes over the bass, or beat, where the beat falls; its bars from 1, its seconds, how sure the rip is there, from 0 to 1 (the share of the notes whose player the front end named surely, or how far the strong onsets hold to the rip's own phase on the steps of its beats), and what was counted; the first line says what was measured over the whole rip; the bars a listener's pass settled are out; all says every span measured, a bar for the player and two for the beat, those in doubt ending in a ?", 1, 2, cmdDoubts},
 		"reopen":   {"reopen <name>", "bring back a rip of an earlier session whole, its stack, its passes and its keys, from the record the root's rips folder keeps of it, written as the patterns are saved: the recording read again, and refused where it is gone or changed since, known by its checksum; no rip runs, and the documents stay as they are", 1, 1, cmdReopen},
 		"records":  {"records [del <name> ...]", "list the rips' records the root's rips folder keeps, a line each: its name, the bars and the recording it is of and whether that is there, the passes given it, the day it was kept and the document it was saved with, and whether that in hand holds what it made; del removes the ones named, as the list names them, and nothing else does: a save replaces the record of a rip it saves and leaves every other", 0, 100, cmdRecords},
-		"hear":     {"hear <name> recording|song|notes [from <seconds>] [to <seconds>] [sampled <dir>] | hear stop", "hear a rip by turns from a time (0): its recording, to a time where to names one, past 30 s too, the song compress made of it from the bar that holds the time, or its transcript on the recorded notes in dir (the root's sampled/), as notes ... sampled plays it; a recording or a transcript sounds for at most 30 s; each stops what sounds before it plays, and stop stops it", 1, 6, cmdHear},
+		"hear":     {"hear <name|sound> [recording|song|notes|both] [from <seconds>] [to <seconds>] [sampled <dir>] | hear stop | on | at <seconds> | speed <x> | loop <from> <to>|off | level <x> | balance <x>", "hear a rip, or a recording's file with no rip of it, on one clock: the recording, in two channels where it has two, the song compress made of it, its transcript on the recorded notes in dir (the root's sampled/, or stapes' own voices where that is not there), or both, the recording with the last of those beside it; asked for as another sounds, one goes on at the moment that one had reached, and with from at that time, to the end or to the time to names; stop stops it and on goes on from there, at moves it; speed plays it at 0.125 to 1 of its speed, every pitch kept and each strike as it was; loop goes round a stretch until off; level is its loudness, 1 as recorded and up to 4, and balance the two of both, from -1, the recording alone, to 1; it stops the transport as it starts", 1, 8, cmdHear},
+		"channel":  {"channel <name> [<line|drum> [mute on|off] [solo on|off] [level <dB>] [plays [<sound>|own]]]", "how each line and each drum of a rip is heard, in its notes and in its song: muted, alone with any other solo, louder or softer, and what its notes play on, a recorded instrument of the root's sampled/, a voice, heard for the voice the rip has for the line, or for a drum a sound, own for the one it plays on by itself; plays alone lists what it can; with no line, each as it is; kept in the root's heard/ by the recording's checksum", 1, 10, cmdChannel},
+		"close":    {"close <sound>", "let go of a recording hear or play opened with no rip of it", 1, 1, cmdClose},
 		"live":     {"live <sound> <name> [block <ms>] [pace]", "hear a recording as it would play: a stream is fed blocks of ms (50) milliseconds, as fast as it takes them, or with pace each when its last sample would have sounded, and each bar is said as it freezes, with where the sound was and how far that is behind the bar's end; then the offline rip of the recording comes under <name> as rip <sound> <name> brings it, and the stream is measured against it: the offline rip's notes the stream has, counted as agree counts them, its downbeats and beats on the stream's, the tempo and meter each read, when the first bars froze and the worst bar after them, and the process's CPU each spent a second of audio", 2, 5, cmdLive},
 		"render":   {"render <file.wav> [bars]", "write what the slots hold, bars (4) bars at the transport's tempo, meter and key, to a WAV through the engine's offline render", 1, 2, cmdRender},
 		"corpus":   {"corpus <dir> [loops] [bars] [aug] [glide] [meters] [overlaps [share]] [kits] [codec] [nowav] [seed n] [tempos lo-hi|a,b,c] [sampled <dir>] [part k/n] [labels] | corpus <dir> from <list.csv> [split <name>] [hours <h>] [drive] [aug] [codec] [nowav] [seed n] [labels]", "render loops (24) of bars (4) bars, each arranged, into dir, each a WAV, its band frames and the events that sound in it: what tool/rip-train trains the rip's model on; from writes the recordings and MIDI files a CSV lists instead, a new batch numbered after the loops on disk, and where its pitch column names a recording's pitch track, a CSV of seconds and Hz or a JAMS file's pitch_contour annotations, each note lists its cents at every frame as a moving note does, null where the track is unvoiced or a semitone off, and where its beats column names a recording's beats, a JAMS file's beat_position annotation or a MIDI file whose bars are the recording's, the label lists its beats and bar lines in frames, and where its velocity column says none, the recording's MIDI velocities say nothing and each note and hit is labeled at -1, asking the velocity heads nothing; a from line's drive hears each recording through a guitar amplifier's drive, from a light break-up to a full distortion, its notes asking no velocity, and its aug through a rendered loop's room, each drawn by seed n and the loop, the label saying what was drawn and the sound heard written as its WAV unless nowav; aug puts a room, a mix and voices redrawn near the registered ones behind each; every loop is arranged, a line alone to six parts over the whole keyboard, its chords moving by a progression of the key, its melody grown from a motif, played off the grid under a tempo that drifts; glide bends a fifth of the arranged melody, double, counter-line and bass notes into the note that follows, scoops a seventh into their pitch from a semitone or two under and gives three in ten of the oscillator voices a vibrato, each such note labeled with its cents at every frame; meters puts the arranged loops in 4/4, 3/4, 6/8, 12/8, 2/4, 7/8 and 5/4, three in ten starting part-way into a bar, the label naming each meter, a loop in 4/4 from a bar line as without it; overlaps makes a quarter of the loops, or share of them, single notes of one to eight instruments overlapping in no meter, labeled with no beat; kits plays the arranged drums on a kit of two to ten struck sounds drawn from audio's struck genome, each strike labeled with its piece and the loop with each piece's genes and band; codec sends a third through Opus, MP3 or AAC and back, its label naming which and its rate; nowav keeps the frames and the labels only, which is all the trainer reads; tempos lo-hi or a,b,c sets the tempos the loops cycle through; a loop already in dir is kept, so a stopped export run again goes on where it stopped; sampled <dir> plays half the tonal parts on the NSynth notes in dir, each on an instrument whose recordings reach its notes and speak before each is let go, labeled as they sound with no voice; seed n draws every loop from seed n (1); part k/n renders every n-th loop from the k-th, for n exports at once, and leaves corpus.json to a last run without it; labels renders no loop, hearing only the parts a loop of two sections plays in both, and writes each loop's label over the one on disk as the line's export writes it, and corpus.json when every loop's frames are whole on disk; a from line's recordings are labeled again from the list", 1, 21, cmdCorpus},
@@ -89,7 +91,7 @@ func init() {
 		"undo":     {"undo [n]", "step back over the last n (1) edits, a command that changed a document each (a TUI key's commands one): the entries it changed as they were, their marks and order; not the registry or the transport", 0, 1, cmdUndo},
 		"redo":     {"redo [n]", "make again the last n (1) edits undo took, the last taken first, until an edit is made, which drops them", 0, 1, cmdRedo},
 
-		"play": {"play <name|sound> [vol]", "audition document state, falling back to the registry: a sound's canonical take, middle C on a voice, or a pattern alone, once through at the transport's tempo and key while the transport waits for it (a dirty pattern auto-applies; hear stop ends it); a recording's file, any rip opens, plays as it is in place of what sounds", 1, 2, cmdPlay},
+		"play": {"play <name|sound> [vol]", "audition document state, falling back to the registry: a sound's canonical take, middle C on a voice, or a pattern alone, once through at the transport's tempo and key while the transport waits for it (a dirty pattern auto-applies; hear stop ends it); a recording's file, any rip opens, plays from its start as hear plays it, at vol for a level", 1, 2, cmdPlay},
 		"hit":  {"hit kick|snare|hihat|clap [vol]", "audition a drum", 1, 2, cmdHit},
 		"note": {"note <midi> [vel] [steps] [voice]", "tonal audition via the melody slot (needs music running); a dirty voice auto-applies", 1, 4, cmdNote},
 		"slot": {"slot <0|1|2|3> <pattern|-> [fade_ms] [q]", "assign a pattern (0 rhythm, 1 melody, 2 fill, 3 bass); dirty patterns auto-apply; - = silence", 2, 4, cmdSlot},
@@ -355,7 +357,7 @@ var (
 	helpGlobal = helpSection{"everywhere", []keyHelp{
 		{"tab", "the other place: Synth, where patterns, sounds and voices are written and mixed, and Rip, where a recording becomes patterns"},
 		{"esc", "back a level; while a verb runs, asks to stop it where it can stop, and enter stops it at its next step"},
-		{"< >", "tempo down, up by 5 bpm; :bpm 96 sets one"},
+		{"< >", "tempo down, up by 5 bpm, but in Rip, where they are what is heard's speed; :bpm 96 sets one"},
 		{":", "the command line, the log over it; it stays open, line after line, until esc, and PgUp PgDn move the log; help lists the commands; while a verb runs, the log alone, until : or esc"},
 		{"^O", "the files, Synth's last list: load or merge a document, merge a MIDI file, rip a recording or a score, run a script, save a document into a directory"},
 		{"? / ^Q", "these keys, ↑ ↓ PgUp PgDn moving through them / quit, as ^C does"},
@@ -365,13 +367,33 @@ var (
 	}}
 	helpRips = helpSection{"rips", []keyHelp{
 		{"← →", "move along the row of rips, the rip under it the cursor's; Home End the ends, the last the plus"},
+		{"cut.mp3", "a recording opened to be heard, with no rip of it: enter goes into it, 0 asks for its rip, del closes it"},
 		{"●", "a rip of this session: what it heard is in hand, for its keys to work on. Of an earlier session's the patterns and the song stay, and enter brings it back whole where its record was kept"},
 		{"enter", "go into the rip: what it heard, on its bars; on the plus, to the files, to pick a recording or a score"},
-		{"space", "play the rip from its start, a recording as it is and a score as its song; again stops it"},
-		{"^O", "the files, in Synth: enter on a recording or a score there asks its rip's name on the line"},
+		{"space", "play the rip from its start, a recording as it is and a score as its song, or its notes until it has one; again stops it"},
+		{"^O", "the files, in Synth: enter on a recording there opens it here, r asks for its rip"},
+	}}
+	helpHear = helpSection{"hear", []keyHelp{
+		{"space", "play, and again stop where it is and go on from there: what was heard last, and before any the recording, or a score's song or its notes; the right end of the title says which, and how"},
+		{"r n s", "hear the recording, the notes, the song: as another sounds, at the moment that one had reached. The cursor is the sound's place, and what sounds is lit"},
+		{"b { }", "hear the recording with the last of the others beside it / more of the recording, more of the other"},
+		{"← →", "move, the sound with it: a cell; [ ] a bar, PgUp PgDn a screen, Home End the ends"},
+		{"a", "hear again from where the last hearing began"},
+		{"< >", "slower, faster: 1/8, 1/4, 1/2 of its speed and its own, every pitch kept"},
+		{"i o", "choose a stretch: it begins at the cursor / ends there; esc drops it"},
+		{"u", "loop the stretch chosen, or with none what is in view; again play on"},
+		{", .", "quieter, louder by 3 dB"},
+		{"m S", "in the lanes of the lines or the bars, mute the line or the drum, × beside it, or hear it alone, ●, with any other solo; it holds in the notes and in the song"},
+		{"J K", "the line's level, down or up by 3 dB"},
+		{"T", "the sound the line's notes play on, asked for on the line: a recorded instrument of the root's sampled/, a voice, heard for the voice the rip has for it; own is its player's"},
+	}}
+	helpPlain = helpSection{"a recording with no rip", []keyHelp{
+		{"0", "ask on the line for its rip: " + ripSpec},
+		{"= -", "zoom in, + as =, or out: a cell a quarter second, a second or four"},
+		{"del", "close it"},
+		{"esc", "back to the row of rips"},
 	}}
 	helpRip = helpSection{"rip", []keyHelp{
-		{"← →", "a cell; [ ] a bar, PgUp PgDn a screen, Home End the ends"},
 		{"↑ ↓", "a row of the stack: the sound, the grid, each decoder's stage that did something, the lines, the bars, the patterns, the song; in an opened row a lane of its"},
 		{"enter", "open the row into its lanes, the keys in them: the sound's level, what a stage did, the lines, the bars' notes and hits; on patterns the cursor's bar's pattern in Synth, on song the song in Synth's list"},
 		{"t", "turn every row between what it holds of the whole rip and at the cursor"},
@@ -380,8 +402,6 @@ var (
 		{"y", "help the cursor's row's ?, the recording heard from the bar before: on the lines, name on the line who plays the notes of no sure player; on the grid, b taps each beat, space plays it again, enter gives the taps to pass, esc drops them"},
 		{"= -", "zoom in, + as =, or out: a cell a step, a beat or a bar"},
 		{"G", "while live hears a rip, follow its newest frozen bar again, or in the sound's row the sound heard last; any other move leaves the cursor where it is put"},
-		{"space", "play from the cursor, and again stop: what r s n heard last, and before any the recording, or a score's song; the right end of the rip's title says which"},
-		{"r s n", "hear from the cursor, and have space play it after: the recording, the song from the bar that holds it, the notes on the root's recorded notes; each stops what sounds first"},
 		{"1 2", "rip it again at half, at double the tempo"},
 		{"3 4 5", "rip it again at a tempo, in a meter, under a lead rule asked for"},
 		{"6", "rip it again with the drums off, or on"},
@@ -394,8 +414,9 @@ var (
 	}}
 	helpFiles = helpSection{"files", []keyHelp{
 		{"↑ ↓ PgUp PgDn", "move; Home End the ends"},
-		{"enter", "open the directory; load the document (sounds or patterns by its tables); run a script; on a recording or a MIDI file, ask on the line for its rip: " + ripSpec + ", a refusal said over the line, which stays open"},
-		{"space", "play a recording as it is, unripped, and again stop it; a coded one, an .mp3 or a video's sound, through ffmpeg"},
+		{"enter", "open the directory; open a recording in Rip, to hear it; load the document (sounds or patterns by its tables); run a script; on a MIDI file, ask on the line for its rip"},
+		{"space", "play a recording here, and again stop it; a coded one, an .mp3 or a video's sound, through ffmpeg"},
+		{"r", "ask on the line for the rip of a recording or a MIDI file: " + ripSpec + ", a refusal said over the line, which stays open"},
 		{"bksp / /", "up a directory / find the next name containing a term"},
 		{"m", "merge the document onto the one in hand instead; a MIDI file's patterns and song, under a name asked for"},
 		{"s S", "save the patterns, the sounds into this directory under a name asked for"},
@@ -412,8 +433,10 @@ func (a *tuiApp) helpFor() []helpSection {
 		return []helpSection{helpFiles}
 	case a.view == viewRip && !a.ripOpen:
 		return []helpSection{helpRips}
+	case a.view == viewRip && a.shown() != nil && a.shown().plain:
+		return []helpSection{helpHear, helpPlain}
 	case a.view == viewRip:
-		return []helpSection{helpRip}
+		return []helpSection{helpHear, helpRip}
 	case a.focus == focusFields:
 		return []helpSection{helpFields}
 	case a.focus == focusMix && a.view == viewList:
@@ -428,7 +451,7 @@ func (a *tuiApp) helpFor() []helpSection {
 
 func cmdHelp(s *Session, a []string) error {
 	if len(a) == 1 && a[0] == "keys" {
-		for _, sec := range []helpSection{helpList, helpMix, helpFields, helpGrid, helpEditor, helpKeys, helpNames, helpFiles, helpRips, helpRip, helpGlobal} {
+		for _, sec := range []helpSection{helpList, helpMix, helpFields, helpGrid, helpEditor, helpKeys, helpNames, helpFiles, helpRips, helpHear, helpPlain, helpRip, helpGlobal} {
 			fmt.Fprintln(s.out, sec.title)
 			for _, l := range sec.lines {
 				fmt.Fprintf(s.out, "  %-14s %s\n", l.keys, l.what)

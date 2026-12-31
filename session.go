@@ -94,11 +94,14 @@ type Session struct {
 	// startAsked is when music start last went to the audio thread, which sets the
 	// transport running a moment later: a note in that moment sounds with it
 	startAsked time.Time
-	heardTo    time.Time         // when the span hear handed the engine last ends, zero once stopped
-	tuning     float64           // cents off A440 the transport plays at, a rip's or the tuning verb's
-	bed        audio.Binaural    // the binaural bed the binaural verb laid under the music, none at its zero
-	kit        map[string]string // the sound each drum the transport plays, the last song's matched kit
-	base       string            // the running script's directory, its relative paths read from there; empty outside one
+	heard      player  // what hear plays, on the engine's deck
+	loaded     *ripped // whose sounds the deck holds, and loadedOf what they were made of
+	loadedOf   []string
+	opened     map[string]*ripped // the recordings heard with no rip, by their whole path
+	tuning     float64            // cents off A440 the transport plays at, a rip's or the tuning verb's
+	bed        audio.Binaural     // the binaural bed the binaural verb laid under the music, none at its zero
+	kit        map[string]string  // the sound each drum the transport plays, the last song's matched kit
+	base       string             // the running script's directory, its relative paths read from there; empty outside one
 	ticked     bool
 	hist       history   // what undo steps back over
 	ripEdit    *ripsEdit // the rips the edit in progress changed, as they were
@@ -402,6 +405,7 @@ func NewSession(o Options) (*Session, error) {
 		rips:   map[string]*ripped{},
 		songs:  newSongDoc(),
 		fit:    defaultFit,
+		heard:  player{level: 1, speed: 1},
 	}
 	s.compressOpt, s.refineOpt = defaultCompress, defaultRefine
 	why := "" // why no model loads, where a file the root holds says

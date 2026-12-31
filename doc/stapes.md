@@ -84,7 +84,11 @@ The root is `-config-dir`, or else `os.UserConfigDir()` plus `stapes`
   that names a key only audio's analysis reads (audio's `RipHarnessKeys`) loads
   silently, and no rip with models reads the key;
 - `sampled/`, a folder of NSynth's recorded notes: what `hear <name> notes` plays
-  a transcript on where no `sampled <dir>` names another.
+  a transcript on where no `sampled <dir>` names another; without it, stapes' own
+  voices;
+- `heard/`, what a listener set of a recording, a file each by the recording's
+  checksum (`listened`, channels.go), written whole beside its place and renamed
+  there as each thing is set.
 
 The documents, `music.toml` and `sounds.toml`, are found along a search path,
 whose one folder is vif's audio folder, `os.UserConfigDir()` plus `vif/audio`:
@@ -595,14 +599,35 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
   `ripView.move`); the patterns and the song wait for the whole recording. The
   cursor follows the newest frozen bar's end, or in the sound's row the sound
   heard last, until a key moves it (`ripView.follow`), and `G` follows again.
-- `hear` stops what sounds before it plays, the engine's buffers
-  (`StopBuffers`) and the transport, so the recording, the song and the notes
-  sound by turns, never mixed; a recording is the rip's own samples, 30 s of
-  them, and the notes `sampledSpan`'s render of the transcript's span.
-- Space plays from the cursor what `r s n` heard last (`ripView.src`), the
-  recording before any, and stops what sounds. The engine does not say whether
-  a buffer still plays, so the session keeps when the span it handed over ends
-  (`heardTo`, `sounding`): one that has run out is played again, not stopped.
+- `hear` plays on the engine's deck (`player.go`, library
+  [§6](https://github.com/lixenwraith/audio/blob/main/doc/audio.md#the-deck)),
+  which keeps the time: `Session.heard` holds what is set, which sound, the
+  balance, the level, the speed and the loop, and `heardAt` reads the moment. A
+  rip's sounds are made once each, a row of `heardSounds`, and kept on the rip
+  (`ripped.made`) with what they were made of, so an edited song or another folder
+  of notes is made again and nothing else is; those made are all on the deck, so a
+  switch is a change of levels. A recording is its file's two channels, read again
+  while its checksum is the one ripped, else the one channel in hand; the song's
+  first bar lies on the rip's, and its bars stay within 30 ms of the rip's own
+  over a take whose beat moves. Two rips of one recording share its clock
+  (`sameRecording`).
+- A rip's lines and drums are channels (`ripped.mix`, channels.go), by the names its
+  lanes have. Its notes are made a track each (`noteTracks`): a line on what its
+  channel names, else its player's recorded instrument (`sampledPlayers`), else a
+  voice of stapes' own (`ownPlayers`), so a root with no recorded notes, or a set
+  that lacks an instrument, is heard all the same and says on what. Its song is
+  rendered once a line and a drum (`songTracks`), by the instruments its patterns
+  name for each, and the tracks add up to the song. So a mute, a solo and a level
+  are a track's level on the deck in both, set once and held (`setChannels`).
+- A recording opened with no rip (`openSound`, `Session.opened`, by its whole path)
+  is a rip of no note on a beat a second (`ripped.plain`), so one view shows both:
+  its stack is the sound's row, its ruler the seconds.
+- The cursor is the deck's place while the deck holds what is shown
+  (`followSound`, tui_hear.go), read at each frame drawn, and a key that moves the
+  cursor seeks (`hear at`). A tick comes three times as often while the deck plays,
+  so the line moves; a frame that changes nothing sends nothing.
+- Space plays what was heard last (`ripView.src`), the recording before any, stops
+  what sounds, and goes on from there (`hear on`).
 - `rip ... again` rips in the place of its name's rip (`takeRip`): the new
   rip's voices validated before the earlier patterns, voices and rip give way,
   so one that fails or hears nothing leaves the earlier standing and says so.

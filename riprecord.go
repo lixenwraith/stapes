@@ -476,18 +476,10 @@ func writeRipRecord(path string, rec *ripRecord) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	tmp := path + ".new"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		os.Remove(tmp)
-		return err
-	}
 	recordsRead.Lock() // two writes may fall in one tick of the file's clock
 	delete(recordsRead.of, path)
 	recordsRead.Unlock()
-	return os.Rename(tmp, path)
+	return writeWhole(path, data)
 }
 
 // markEdited notes in a rip's record the entries of it edited by hand, which a later

@@ -298,10 +298,9 @@ func TestAKeptPassIsARowThatUndoTakesBack(t *testing.T) {
 	}
 }
 
-// TestHearPlaysARecordingToASecondPastThirtySeconds: hear ... to bounds a
-// recording heard, past the 30 s it plays alone; a to before from, and a to on
-// a song or notes, are refused.
-func TestHearPlaysARecordingToASecondPastThirtySeconds(t *testing.T) {
+// TestHearPlaysARecordingToASecond: hear ... to ends a recording heard at a second;
+// a to before from is refused.
+func TestHearPlaysARecordingToASecond(t *testing.T) {
 	var out bytes.Buffer
 	s := newTestSession(t, &out)
 	defer teardown(t, s)
@@ -310,7 +309,7 @@ func TestHearPlaysARecordingToASecondPastThirtySeconds(t *testing.T) {
 	if !strings.Contains(out.String(), "hearing long's recording from 2.0s, 45.5s of it") {
 		t.Errorf("hear to said:\n%s", out.String())
 	}
-	for _, bad := range []string{"hear long recording from 10 to 5", "hear long song to 40", "hear long notes from 1 to 2"} {
+	for _, bad := range []string{"hear long recording from 10 to 5", "hear long recording to 0.5x"} {
 		if err := Execute(s, bad); err == nil {
 			t.Errorf("%q taken", bad)
 		}

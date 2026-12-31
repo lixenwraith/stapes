@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"math"
 	"os"
 	"os/exec"
@@ -230,9 +229,9 @@ func TestSpaceInTheFilesPlaysASound(t *testing.T) {
 	press(a, terminal.KeyCtrlO, 0)
 	a.files.goTo("take.wav")
 	a.render()
-	shows(t, a, "on a recording", lineRow, "enter rips take.wav · space plays it")
+	shows(t, a, "on a recording", lineRow, "enter opens take.wav in Rip, to hear it · space plays it here · r rips it")
 	press(a, terminal.KeyRune, ' ')
-	if !a.s.sounding() || len(a.s.rips) != 0 || !strings.Contains(logOf(a), fmt.Sprintf("playing %s (6.0s)", wav)) {
+	if !a.s.sounding() || len(a.s.rips) != 0 || !strings.Contains(logOf(a), "hearing take.wav's recording from 0.0s, 6.0s of it") {
 		t.Fatalf("space played nothing:\n%s", logOf(a))
 	}
 	shows(t, a, "as it plays", lineRow, "space stops what sounds")

@@ -115,7 +115,8 @@ type engineSig struct {
 	silent     bool
 	musicMuted bool
 	alone      string // the pattern sounding by itself, the mix waiting
-	sounding   bool   // a span or a song a key started still plays: Rip's Space stops it
+	sounding   bool   // what a key started still plays: Rip's Space stops it
+	heard      audio.DeckState
 }
 
 // tuiApp is the TUI shell over the dispatch table the REPL uses. Every mutation
@@ -284,17 +285,22 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 
 	// The transport readout animates without input: a ticker wakes the
 	// blocking PollEvent with KeyNone, which unknown escape sequences already
-	// decode to, so the app tolerates it by construction.
+	// decode to, so the app tolerates it by construction. The line that moves with
+	// a sound heard is drawn three times as often.
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
-		t := time.NewTicker(tickEvery)
+		const parts = 3
+		t := time.NewTicker(tickEvery / parts)
 		defer t.Stop()
-		for {
+		for n := 0; ; n++ {
 			select {
 			case <-stop:
 				return
 			case <-t.C:
+				if n%parts != 0 && !s.eng.Deck().State().Playing {
+					continue
+				}
 				term.PostEvent(terminal.Event{Type: terminal.EventKey, Key: terminal.KeyNone})
 			}
 		}
@@ -389,7 +395,7 @@ var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
 var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true,
-	"render": true, "song": true, "notes": true, "hear": true, "play": true, "compress": true, "fits": true}
+	"render": true, "song": true, "notes": true, "hear": true, "play": true, "channel": true, "compress": true, "fits": true}
 
 // ripPlace is where the keys were as a rip started
 type ripPlace struct {
@@ -421,10 +427,20 @@ func loadsScript(f []string) bool {
 }
 
 // isLong is whether a command line runs behind the screen: a long verb, a script
-// loaded, hear of a transcript, which renders it on recorded notes first, or play of a
-// sound ffmpeg decodes
-func isLong(f []string) bool {
-	return len(f) > 0 && (longVerbs[f[0]] || loadsScript(f) || f[0] == "hear" && len(f) > 2 && f[2] == "notes" || f[0] == "play" && len(f) > 1 && decoded(f[1]))
+// loaded, hear and play of what is made first, a transcript, a song or a long or
+// coded recording, or a line's notes made again on another sound
+func (a *tuiApp) isLong(f []string) bool {
+	switch {
+	case len(f) == 0:
+		return false
+	case f[0] == "hear" && len(f) > 1:
+		return a.s.hearWaits(f[1:])
+	case f[0] == "channel": // another sound for a line whose notes are made
+		return len(f) > 4 && a.s.rips[f[1]] != nil && a.s.rips[f[1]].made[hearsNotes].tracks != nil && slices.Contains(f[3:len(f)-1], "plays")
+	case f[0] == "play" && len(f) > 1 && isSound(f[1]):
+		return a.s.hearWaits(f[1:2])
+	}
+	return longVerbs[f[0]] || loadsScript(f)
 }
 
 // canStop is whether Esc can stop a line that runs behind the screen
@@ -460,7 +476,7 @@ func (a *tuiApp) execQ(line string) error {
 	if len(f) > 0 && (givesBack[f[0]] || f[0] == "run") {
 		a.noteMarks()
 	}
-	if isLong(f) {
+	if a.isLong(f) {
 		a.busy, a.busyArgs, a.busySince, a.busyDone, a.busyTold = line, f, time.Now(), make(chan error, 1), false
 		a.busyUnkept = a.unkept() // what a close says, the session the verb's from here
 		a.busyOn, a.busyNames = a.selName(), a.names()
@@ -698,10 +714,8 @@ func (a *tuiApp) settled(f []string, err error) {
 		a.fillOn = f[1] == "on"
 	case f[0] == "compress" && len(f) > 1:
 		a.songStands(f[1])
-	case f[0] == "live" && err == nil && len(f) > 2 && a.s.rips[f[2]] != nil: // which hears its channels mixed
-		if _, n, _, _, err := soundForm(a.s.stopCtx(), a.s.path(f[1])); err == nil {
-			a.s.rips[f[2]].channels = n
-		}
+	case f[0] == "hear" && err == nil && len(f) > 1 && isSound(f[1]) && a.s.opened[a.s.heard.name] != nil:
+		a.showSound(a.s.heard.name)
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
 		a.scriptRips(f[1])
 	case f[0] == "load" && err == nil:
@@ -744,7 +758,7 @@ func (a *tuiApp) settled(f []string, err error) {
 		clear(a.refused)
 	}
 	a.noteDisk(f)
-	if keepVerbs[f[0]] || isLong(f) {
+	if keepVerbs[f[0]] || a.isLong(f) {
 		a.noteKept(f[0])
 	}
 	if a.files.open { // which a line may have written into
@@ -1502,7 +1516,7 @@ func (a *tuiApp) helpKey(ev terminal.Event) {
 
 // globalKey takes the keys that mean one thing in both places: Tab is the other
 // place, ? shows the keys, : opens the command line over the log, ^S saves, ^O
-// is the files, Synth's last list, and < > step the tempo
+// is the files, Synth's last list, and < > step the tempo, or in Rip the speed heard at
 func (a *tuiApp) globalKey(ev terminal.Event) bool {
 	switch {
 	case ev.Key == terminal.KeyTab:
@@ -1515,7 +1529,7 @@ func (a *tuiApp) globalKey(ev terminal.Event) bool {
 		a.help = true
 	case ev.Key == terminal.KeyRune && ev.Rune == ':':
 		a.openCommand()
-	case ev.Key == terminal.KeyRune && (ev.Rune == '<' || ev.Rune == '>'):
+	case ev.Key == terminal.KeyRune && (ev.Rune == '<' || ev.Rune == '>') && a.view != viewRip: // where they are what is heard's
 		d := 5
 		if ev.Rune == '<' {
 			d = -5
@@ -1795,7 +1809,7 @@ func (a *tuiApp) tick() {
 
 func (a *tuiApp) engineSig() engineSig {
 	e := a.s.eng
-	g := engineSig{backend: e.BackendName(), silent: e.IsSilent(), musicMuted: e.IsMusicMuted(), sounding: a.s.sounding()}
+	g := engineSig{backend: e.BackendName(), silent: e.IsSilent(), musicMuted: e.IsMusicMuted(), sounding: a.s.sounding(), heard: e.Deck().State()}
 	if a.s.alone != nil {
 		g.alone = a.s.alone.name
 	}
@@ -1812,8 +1826,9 @@ const busyWord = "only the keys below work until it ends"
 
 // busyKey takes a key while a verb runs, the session its: Esc asks to stop a
 // verb that can stop part way and Enter answers, Esc again letting it run on;
-// : shows the log over the body and hides it, PgUp and PgDn scroll it; of any
-// other key it is said once that it does nothing
+// : shows the log over the body and hides it, PgUp and PgDn scroll it, and Space
+// stops what hear plays and lets it go on; of any other key it is said once that it
+// does nothing
 func (a *tuiApp) busyKey(ev terminal.Event) {
 	verb := a.busyArgs[0]
 	page := max(a.h-6, 1)
@@ -1826,6 +1841,12 @@ func (a *tuiApp) busyKey(ev terminal.Event) {
 		a.stopAsk = false
 	case a.mode == modeCommand && esc: // the log, a level over the screen
 		a.mode = modeNormal
+	case a.mode != modeCommand && ev.Key == terminal.KeyRune && ev.Rune == ' ': // the deck locks itself
+		if d := a.s.eng.Deck(); d.State().Playing {
+			d.Pause()
+		} else {
+			d.Play()
+		}
 	case a.mode != modeCommand && a.liveKey(ev):
 	case esc && canStop(a.busyArgs) && !a.stopSent:
 		a.stopAsk = true

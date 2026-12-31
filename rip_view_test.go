@@ -1287,19 +1287,19 @@ func TestTheRipViewWalksWhatRipHeard(t *testing.T) {
 		zoom string
 		at   int
 	}{
-		{"l", "step", 1}, {"]", "step", 16}, {"h", "step", 15}, {"[", "step", 0}, {"=", "step", 0}, {"-", "beat", 0}, {"l", "beat", 4},
-		{"-", "bar", 0}, {"l", "bar", 16}, {"-", "bar", 16}, {"G", "bar", (hi - 1) / 16 * 16}, {"g", "bar", lo}, {"=", "beat", lo}, {"+", "step", lo},
+		{"l", "step", 1}, {"]", "step", 16}, {"h", "step", 15}, {"[", "step", 0}, {"-", "beat", 0}, {"l", "beat", 4},
+		{"-", "bar", 4}, {"l", "bar", 16}, {"-", "bar", 16}, {"G", "bar", (hi - 1) / 16 * 16}, {"g", "bar", lo}, {"=", "beat", lo}, {"+", "step", lo},
 	} {
 		typeIn(a, c.keys)
-		if a.rv.at != c.at || ripZooms[a.rv.zoom] != c.zoom {
-			t.Errorf("%s: the cursor at %d by the %s, want %d by the %s", c.keys, a.rv.at, ripZooms[a.rv.zoom], c.at, c.zoom)
+		if word := a.rv.zoomWord(a.s.rips["loop"]); a.rv.at != float64(c.at) || word != c.zoom {
+			t.Errorf("%s: the cursor at %g by the %s, want %d by the %s", c.keys, a.rv.at, word, c.at, c.zoom)
 		}
 	}
 	press(a, terminal.KeyRight, 0)
 	press(a, terminal.KeyEnd, 0)
 	press(a, terminal.KeyLeft, 0)
-	if want := hi - 2; a.rv.at != want {
-		t.Errorf("→ End ←: the cursor at %d, want %d", a.rv.at, want)
+	if want := float64(hi - 2); a.rv.at != want {
+		t.Errorf("→ End ←: the cursor at %g, want %g", a.rv.at, want)
 	}
 	press(a, terminal.KeyHome, 0)
 	typeIn(a, "]l")
@@ -1389,7 +1389,7 @@ func TestTheRipsAreARowOverTheRipItsCursorIsOn(t *testing.T) {
 	press(a, terminal.KeyEnter, 0)
 	press(a, terminal.KeyRight, 0)
 	if !a.ripOpen || a.rv.name != "alpha" || a.rv.at != 1 {
-		t.Errorf("enter and → on alpha: in a rip %v, on %q at step %d", a.ripOpen, a.rv.name, a.rv.at)
+		t.Errorf("enter and → on alpha: in a rip %v, on %q at step %g", a.ripOpen, a.rv.name, a.rv.at)
 	}
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyEscape, 0)
@@ -1576,7 +1576,7 @@ func TestEnterOpensARowIntoItsLanes(t *testing.T) {
 	if !a.rv.open || a.rv.row != rowSound {
 		t.Errorf("enter on the sound: on %q, opened %v", a.rv.row, a.rv.open)
 	}
-	lacks(t, a, "the sound opened", "     level ", "▲ 1.2.1 · 1.00s · level, silent")
+	lacks(t, a, "the sound opened", "     recording ", "▲ 1.2.1 · 1.00s · recording, silent")
 	press(a, terminal.KeyEscape, 0)
 	press(a, terminal.KeyEscape, 0)
 	if a.ripOpen || a.view != viewRip {
@@ -1741,27 +1741,27 @@ func TestALiveRipsCursorFollowsWhatItsRowShowsUntilMoved(t *testing.T) {
 	a.exec("live " + quotePath(liveLoop(t, a.s)) + " loop")
 	ls := liveUntil(t, a, func(ls *liveShow) bool { return ls.rp != nil && !ls.closing })
 	rv := &a.rv
-	newest := func() int { return min(rv.hi, len(rv.lanesOf.Bars)*rv.lanesOf.Meter.Steps()) - 1 }
+	newest := func() float64 { return float64(min(rv.hi, len(rv.lanesOf.Bars)*rv.lanesOf.Meter.Steps()) - 1) }
 	if !rv.follow || rv.row != rowBars || rv.at != newest() || !strings.Contains(screenOf(a), "· follows") {
-		t.Errorf("a live rip's cursor at step %d of the newest frozen bar's end %d, following %v, in row %s:\n%s", rv.at, newest(), rv.follow, rv.row, screenOf(a))
+		t.Errorf("a live rip's cursor at step %g of the newest frozen bar's end %g, following %v, in row %s:\n%s", rv.at, newest(), rv.follow, rv.row, screenOf(a))
 	}
 	press(a, terminal.KeyLeft, 0)
 	at := rv.at
 	liveUntil(t, a, func(l *liveShow) bool { return l.rp != ls.rp })
 	if rv.follow || rv.at != at {
-		t.Errorf("a moved cursor at step %d once a later bar froze, not %d, following %v", rv.at, at, rv.follow)
+		t.Errorf("a moved cursor at step %g once a later bar froze, not %g, following %v", rv.at, at, rv.follow)
 	}
 	press(a, terminal.KeyRune, 'G')
 	if !rv.follow || rv.at != newest() {
-		t.Errorf("G put the cursor at step %d, not the newest frozen bar's end %d, following %v", rv.at, newest(), rv.follow)
+		t.Errorf("G put the cursor at step %g, not the newest frozen bar's end %g, following %v", rv.at, newest(), rv.follow)
 	}
 	press(a, terminal.KeyEscape, 0)
 	for range 8 {
 		press(a, terminal.KeyUp, 0)
 	}
 	press(a, terminal.KeyRune, 'G')
-	if rv.row != rowSound || rv.at != rv.hi-1 {
-		t.Errorf("G in row %s put the cursor at step %d, not the sound heard last %d", rv.row, rv.at, rv.hi-1)
+	if rv.row != rowSound || rv.at != float64(rv.hi-1) {
+		t.Errorf("G in row %s put the cursor at step %g, not the sound heard last %d", rv.row, rv.at, rv.hi-1)
 	}
 	settle(t, a)
 }

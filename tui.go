@@ -313,10 +313,15 @@ func RunTUI(s *Session, lb *LogBuffer, term terminal.Terminal) error {
 	s.ticked = true // the tick conducts a playing song, until leave
 	a.seed()
 
+	var pointer terminal.MouseMode
 	for !a.quit {
 		if a.dirty {
 			a.dirty = false
 			a.render()
+		}
+		if m := a.mouseMode(); m != pointer { // the terminal's own but in Rip
+			pointer = m
+			_ = term.SetMouseMode(m)
 		}
 		a.handle(term.PollEvent())
 	}
@@ -1407,6 +1412,10 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		if a.quit = true; a.keys.rec && a.busy == "" {
 			a.finishRecording()
 		}
+		return
+	case terminal.EventMouse:
+		a.mouse(ev)
+		a.dirty = true
 		return
 	case terminal.EventKey:
 	default:

@@ -101,6 +101,7 @@ type ripped struct {
 	plain    bool                 // a recording opened to be heard, with no rip of it
 	recalled bool                 // what was kept of how it is heard has been read
 	mix      map[string]channel   // how each line and drum is heard, by its lane, none as it is
+	waves    map[string][]float32 // the peaks of what is drawn of it
 	made     map[string]madeSound // its sounds as the deck plays them, by hear's words
 	// wrote is each pattern the rip wrote as it wrote it, which a correction
 	// asks before it rips over a hand edit to

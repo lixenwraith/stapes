@@ -622,6 +622,18 @@ rip is asked for on, `rip ... again` for a correction, `compress`, `fit`,
 - A recording opened with no rip (`openSound`, `Session.opened`, by its whole path)
   is a rip of no note on a beat a second (`ripped.plain`), so one view shows both:
   its stack is the sound's row, its ruler the seconds.
+- A cell holds as many steps as the zoom says, a fraction of one under a step
+  (`cellSteps`, tui_wave.go), and the cursor is a step and its share, so the same
+  axis serves a bar a cell and 2 ms. From a step a cell up a note is drawn on the
+  steps it is rounded to, and under that where it was heard (`ripMark.ends`).
+- The sound's row draws the wave of what is heard (`waveLanes`): peaks kept over 64
+  frames, 1.5 ms, of the recording's channels and of each line's track, added up as
+  the lines are heard, so a mute shows. The wave is as high as each cell's peak is of
+  the loudest.
+- The mouse is asked of the terminal while Rip shows a rip and given back elsewhere
+  (`mouseMode`, tui_mouse.go), for a terminal that reports it takes its own selection
+  away. An event is read against where the last frame drew its lines (`ripDrawn`),
+  and does what a key does.
 - The cursor is the deck's place while the deck holds what is shown
   (`followSound`, tui_hear.go), read at each frame drawn, and a key that moves the
   cursor seeks (`hear at`). A tick comes three times as often while the deck plays,

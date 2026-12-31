@@ -145,7 +145,7 @@ func TestARipIsHeardUnderTheCursor(t *testing.T) {
 	}
 	hint("space recording · step")
 	press(a, terminal.KeyRune, ']')
-	from := axisOf(rp.rip).at(float64(a.rv.at))
+	from := axisOf(rp.rip).at(a.rv.at)
 	press(a, terminal.KeyRune, ' ')
 	if at := s.heardAt(); !a.playing(rp) || math.Abs(at-from) > 0.3 {
 		t.Fatalf("space from the cursor at %.2f plays from %.2f:\n%s", from, at, logOf(a))
@@ -217,9 +217,9 @@ func TestASlowedLoopIsSetByKeys(t *testing.T) {
 	}
 	x := axisOf(rp.rip)
 	typeIn(a, "]i")
-	from := x.at(float64(a.rv.at))
+	from := x.at(a.rv.at)
 	typeIn(a, "lllo")
-	to := x.at(float64(a.rv.at))
+	to := x.at(a.rv.at)
 	typeIn(a, "u")
 	l := s.eng.Deck().State().Loop
 	if !a.playing(rp) || math.Abs(float64(l[0])/audio.AudioSampleRate-from) > 0.01 || math.Abs(float64(l[1])/audio.AudioSampleRate-to) > 0.01 {
@@ -269,14 +269,14 @@ func TestARecordingOpensInRipUnripped(t *testing.T) {
 	if a.view != viewRip || !a.ripOpen || rp == nil || !rp.plain || !a.playing(rp) || len(a.s.rips) != 0 {
 		t.Fatalf("enter on a recording: view %d\n%s", a.view, screenOf(a))
 	}
-	lacks(t, a, "a recording opened", " rips  › take.wav", " take.wav · 8.0s · 44.1 kHz · 2 channels · not ripped", "▶ recording · 0.25 s", " second      0")
+	lacks(t, a, "a recording opened", " rips  › take.wav", " take.wav · 8.0s · 44.1 kHz · 2 channels · not ripped", "▶ recording · 125 ms", " second      0")
 	press(a, terminal.KeyRune, ' ')
 	if a.playing(rp) || a.rv.row != rowSound || !a.rv.open {
 		t.Errorf("space on it: playing %v, on %q, opened %v", a.playing(rp), a.rv.row, a.rv.open)
 	}
 	press(a, terminal.KeyHome, 0)
 	typeIn(a, "llll")
-	if at := a.s.heardAt(); at != 1 {
+	if at := a.s.heardAt(); at != 0.5 {
 		t.Errorf("four cells are %.3f s", at)
 	}
 	typeIn(a, "c")

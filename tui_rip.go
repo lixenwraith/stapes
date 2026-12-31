@@ -44,8 +44,6 @@ type ripView struct {
 	top    int      // the first line of the stack shown
 	pageW  int      // the cells the last frame showed, a screen for PgUp and PgDn
 	follow bool     // the cursor on the sound heard last, of a live rip, until it is moved
-	armed  string   // a correction pressed once over hand edits, which the same key again runs
-	ask    string   // its question, on the screen until another key
 	tap    *tapPass // a beat's pass while its taps are given, nil otherwise
 	// the lanes of the rip they were laid out from, laid out again for another
 	lanesOf      *audio.Rip
@@ -947,8 +945,6 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 		a.ripsKey(ev, r, names, at)
 		return
 	}
-	armed := rv.armed
-	rv.armed = ""
 	rp := a.s.rips[rv.name]
 	if rp != nil {
 		rv.layout(rp)
@@ -1009,18 +1005,33 @@ func (a *tuiApp) ripKey(ev terminal.Event) {
 	case r == 'r' || r == 's' || r == 'n':
 		a.ripHear(rp, map[rune]string{'r': "recording", 's': "song", 'n': "notes"}[r])
 	case r >= '1' && r <= '6':
-		a.correct(rp, r, armed)
+		a.correct(rp, r)
 	case r == 'c':
-		a.compressRip()
+		a.compressRip(rp)
 	case r == 'f' || r == 'F':
 		a.fitRip(rp, map[rune]string{'f': "fit", 'F': "refine"}[r])
 	}
 	rv.clamp(m)
 }
 
-// compressRip is c: the song made of what was ripped, asked for first where a hand
-// edited what the last one wrote, or a pattern of the rip, which the song would lack
-func (a *tuiApp) compressRip() {
+// askLong asks before a key starts what takes a while, what it does said first and
+// then how long, as the recording's own length tells it
+func (a *tuiApp) askLong(rp *ripped, does, keeps string, run func()) {
+	a.ask(does+a.takesWords(rp)+" · enter starts it · esc "+keeps, run, nil)
+}
+
+// takesWords is what a search over a rip takes: by its length, as machines differ
+func (a *tuiApp) takesWords(rp *ripped) string {
+	if rp.x == nil {
+		return ""
+	}
+	return ", a while for " + clock(rp.seconds()) + " of sound"
+}
+
+// compressRip is c: the song made of what was ripped, always asked for first, and
+// where a hand edited what the last one wrote, or a pattern of the rip, which the
+// song would lack, saying so
+func (a *tuiApp) compressRip(rp *ripped) {
 	name := a.rv.name
 	run := func() { a.exec("compress " + name) }
 	song := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !writes("compress", name, n) })
@@ -1040,7 +1051,11 @@ func (a *tuiApp) compressRip() {
 			return
 		}
 	}
-	a.overLost(a.editedPats(name), "the rip", "makes the song without the edits", run, nil)
+	if edited := a.editedPats(name); len(edited) > 0 {
+		a.overLost(edited, "the rip", "makes the song without the edits", run, nil)
+		return
+	}
+	a.askLong(rp, "make a song of "+name, "leaves it", run)
 }
 
 // fitRip is f and F: the voices fitted to the recording, and the song refined, which
@@ -1064,7 +1079,11 @@ func (a *tuiApp) fitRip(rp *ripped, verb string) {
 		}
 	}
 	made := slices.DeleteFunc(a.s.ripEntries(name), func(n string) bool { return !writes(verb, name, n) })
-	a.overLost(a.byHand(made), "it was made", map[string]string{"fit": "fits the voices over the edits", "refine": "refines the song over the edits"}[verb], run, nil)
+	if edited := a.byHand(made); len(edited) > 0 {
+		a.overLost(edited, "it was made", map[string]string{"fit": "fits the voices over the edits", "refine": "refines the song over the edits"}[verb], run, nil)
+		return
+	}
+	a.askLong(rp, map[string]string{"fit": "fit " + name + "'s voices to the recording", "refine": "refine the song " + name}[verb], "leaves them", run)
 }
 
 // move takes the keys that move about a rip's stack: t, the cursor in time,
@@ -1306,9 +1325,8 @@ func (a *tuiApp) ripHear(rp *ripped, what string) {
 
 // correct rips the recording again under the rip's words with one changed: half
 // or double the tempo, a tempo, a meter or a lead rule asked for, the drums off
-// or on. The earlier rip stands until the new one does; one whose patterns were
-// edited by hand asks the same key again first.
-func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
+// or on, each on Enter. The earlier rip stands until the new one does.
+func (a *tuiApp) correct(rp *ripped, key rune) {
 	name := a.rv.name
 	if rp.x == nil && key != '6' {
 		fmt.Fprintf(a.log, "%s is a score: its tempo, meter and lead are its own; 6 takes its drums off or on, 0 rips it again under other words\n", name)
@@ -1320,14 +1338,13 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 	lineOf := func(o ripOpts) string {
 		return "rip " + quotePath(rp.file) + " " + name + " " + strings.Join(o.words(), " ")
 	}
-	run := func(o ripOpts) {
-		line := lineOf(o)
-		if edited := a.lost(name); len(edited) > 0 && armed != line {
-			a.rv.armed, a.rv.ask = line, fmt.Sprintf("%c again rips over the edits · %s was edited since the rip · any other key keeps them", key, edited[0])
-			a.logAsk("%s was edited since %s was ripped: %c again rips over the edits", edited[0], name, key)
+	run := func(as string, o ripOpts) {
+		again := func() { a.exec(lineOf(o)) }
+		if edited := a.lost(name); len(edited) > 0 || rp.x == nil { // a score is read again at once
+			a.overLost(edited, "the rip", "rips it "+as+" over them", again, nil)
 			return
 		}
-		a.exec(line)
+		a.askLong(rp, "rip "+name+" again "+as, "keeps the rip", again)
 	}
 	// a word asked for is read as rip reads it; over hand edits, enter is asked again
 	var ask func(takes, text string, read func(string) error)
@@ -1346,6 +1363,7 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		})
 		a.promptHint = takes
 	}
+	as := ""
 	switch key {
 	case '1':
 		if bpm/2 < audio.MinBPM {
@@ -1353,12 +1371,14 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 			return
 		}
 		o.bpm = bpm / 2
+		as = fmt.Sprintf("at %d bpm", o.bpm)
 	case '2':
 		if bpm*2 > audio.MaxBPM {
 			fmt.Fprintf(a.log, "double %d bpm is %d, over %d: the rip stands\n", bpm, bpm*2, audio.MaxBPM)
 			return
 		}
 		o.bpm = bpm * 2
+		as = fmt.Sprintf("at %d bpm", o.bpm)
 	case '3':
 		ask(fmt.Sprintf("a tempo, %d to %d", audio.MinBPM, audio.MaxBPM), strconv.Itoa(bpm), func(v string) error {
 			n, err := ripBPM(v)
@@ -1388,8 +1408,9 @@ func (a *tuiApp) correct(rp *ripped, key rune, armed string) {
 		return
 	case '6':
 		o.nodrums = !o.nodrums
+		as = map[bool]string{true: "with no drums", false: "with its drums"}[o.nodrums]
 	}
-	run(o)
+	run(as, o)
 }
 
 // overEdits runs what would write name's patterns and voices again, at once where
@@ -2258,7 +2279,7 @@ func (a *tuiApp) renderRipRow(r tui.Region, names []string, at int) {
 func (a *tuiApp) renderRipNew(r tui.Region) {
 	th := &a.theme
 	c := r.Sub(1, 1, r.W-2, r.H-1)
-	y := sayWrapped(c, 0, "enter opens the files, in Synth. Enter there on a .wav recording or a .mid score asks its rip's name on the line, and rips it: what it heard comes up here, and its patterns in Synth's list.", th.Fg, th.Bg)
+	y := sayWrapped(c, 0, "enter opens the files, in Synth. Enter there on a recording or a .mid score asks its rip's name on the line, and rips it: what it heard comes up here, and its patterns in Synth's list.", th.Fg, th.Bg)
 	if err := a.s.ripRefusal(); err != nil {
 		sayWrapped(c, y, "a recording cannot be ripped: "+err.Error(), th.Warning, th.Bg)
 	}
@@ -2499,41 +2520,39 @@ func (a *tuiApp) ripBar() []keyHelp {
 	case len(row.lanes) == 0 && row.name != rowPatterns && (row.name != rowSong || !a.s.songs.has(a.rv.name)):
 		stack = []keyHelp{{"↑↓", "rows"}, depth} // enter draws nothing of it
 	}
-	keys := []keyHelp{space, {"r s n", "hear"}, {"1-6", "correct"}}
-	if rp.x == nil {
-		keys = []keyHelp{space, {"s n", "hear"}, {"6", "drums"}}
-		if !a.s.songMade(a.rv.name) { // nothing of it sounds before its song is made
-			keys = []keyHelp{{"c", "make its song"}, {"6", "drums"}}
-		}
+	// what listens first, then what moves about, and last what makes it anew
+	_, song := a.s.songs.get(a.rv.name)
+	own := a.s.songMade(a.rv.name)
+	keys := []keyHelp{space, {"r s n", "hear"}, {"←→", "time"}, {"- =", "zoom"}}
+	switch {
+	case len(a.rv.lanes) == 0:
+		return append([]keyHelp{space, {"r", "hear"}, {"0", "again"}, {"1-6", "correct"}}, stack...)
+	case rp.x == nil && !own: // nothing of a score sounds before its song is made
+		keys = []keyHelp{{"c", "make its song"}, {"←→", "time"}, {"- =", "zoom"}}
+	case rp.x == nil:
+		keys[1].keys = "s n"
 	}
-	again := keyHelp{"0", "again"}
-	if len(a.rv.lanes) == 0 { // a rip that heard nothing: the way out first
-		keys = []keyHelp{space, again, {"1-6", "correct"}, {"r", "hear"}}
+	if song {
+		keys = append(keys, keyHelp{"p", "song"})
 	}
 	if !a.rv.open {
 		if _, ok := doubtAt(a.rv.rows[a.rv.rowAt()].doubts, a.rv.barAt(rp.rip)); ok {
-			keys = append([]keyHelp{{"y", "help it"}}, keys...)
+			keys = append(keys, keyHelp{"y", "help it"})
 		}
 	}
+	keys = append(keys, stack...)
 	if a.passesHere(rp) {
 		keys = append(keys, keyHelp{"^Z", "undo"})
 	}
-	keys = append(keys, stack...)
-	if len(a.rv.lanes) > 0 && (rp.x != nil || a.s.songMade(a.rv.name)) {
-		keys = append(keys, keyHelp{"c", "compress"})
-	}
-	keys = append(keys, keyHelp{"- =", "zoom"})
-	if _, ok := a.s.songs.get(a.rv.name); ok {
-		keys = append(keys, keyHelp{"p", "song"})
-	}
-	if len(a.rv.lanes) == 0 {
-		return keys
-	}
-	keys = append(keys, again)
 	if rp.x != nil {
-		keys = append(keys, keyHelp{"f", "fit"})
+		keys = append(keys, keyHelp{"c", "compress"}, keyHelp{"1-6", "correct"}, keyHelp{"0", "again"}, keyHelp{"f", "fit"})
+	} else {
+		if own {
+			keys = append(keys, keyHelp{"c", "compress"})
+		}
+		keys = append(keys, keyHelp{"6", "drums"}, keyHelp{"0", "again"})
 	}
-	if rp.x != nil && a.s.songMade(a.rv.name) { // the song it refines
+	if rp.x != nil && own { // the song it refines
 		keys = append(keys, keyHelp{"F", "refine"})
 	}
 	return append(keys, keyHelp{"x", "export"})
@@ -2606,8 +2625,8 @@ func (a *tuiApp) askRip(label, hint, file, text, againOf string) {
 // long one's rip costs, or why rip would refuse the file
 func (s *Session) ripAbout(file string) (length, costs string, err error) {
 	base := filepath.Base(file)
-	if !isMIDI(file) && strings.ToLower(filepath.Ext(file)) != ".wav" {
-		return "", "", fmt.Errorf("%s: a rip reads a .wav recording or a .mid score", base)
+	if !isMIDI(file) && !isSound(file) {
+		return "", "", fmt.Errorf("%s: a rip reads %s or a .mid score", base, soundWords)
 	}
 	info, err := os.Stat(s.path(file))
 	switch {
@@ -2623,10 +2642,14 @@ func (s *Session) ripAbout(file string) (length, costs string, err error) {
 	if err := s.ripRefusal(); err != nil {
 		return "", "", err
 	}
-	_, sec, err := wavHead(s.path(file))
+	_, _, sec, _, err := soundForm(s.stopCtx(), s.path(file))
 	switch {
+	case err != nil && decoded(file):
+		return "", "", err
 	case err != nil:
 		return "", "", fmt.Errorf("%s: %w (a rip reads a WAV of PCM or float samples)", base, err)
+	case sec == 0: // its file does not say
+		return "", "", nil
 	case sec < 4:
 		return "", "", fmt.Errorf("%s is %s long: a rip needs four seconds or more", base, stamp(math.Floor(sec*100)/100))
 	}
@@ -2721,12 +2744,6 @@ var maxRipName = func() int {
 // ripMostSeconds is as much of a recording as a rip hears, audio's twenty
 // minutes; the rest is left unheard
 const ripMostSeconds = 20 * 60
-
-// wavHead is a WAV's rate and its seconds, as wavForm reads them
-func wavHead(path string) (rate int, seconds float64, err error) {
-	rate, _, seconds, err = wavForm(path)
-	return rate, seconds, err
-}
 
 // wavForm reads what a WAV's header says without its samples: its rate, its channels
 // and its seconds, refused where ReadWAV would refuse the header

@@ -1855,7 +1855,7 @@ func (s *Session) corpusFrom(dir, list string, a []string) error {
 		}
 		for i := range jobs {
 			if r := perSec(&jobs[i]); r > 0 {
-				if _, sec, err := wavHead(at(jobs[i].row[wav])); err == nil {
+				if _, _, sec, _, err := soundForm(context.Background(), at(jobs[i].row[wav])); err == nil {
 					costs[i] = sec * r
 				}
 			}
@@ -2174,13 +2174,8 @@ func corpusRecording(base, wav, source string, family int, vel func(float64) flo
 	var x []float64 // the recording; under labels none, a drive's and a room's draws needing no sound
 	rate := audio.AudioSampleRate
 	if !labels {
-		f, err := os.Open(wav)
-		if err != nil {
-			return corpusLoop{}, 0, err
-		}
-		x, rate, err = audio.ReadWAV(f)
-		f.Close()
-		if err != nil {
+		var err error
+		if x, rate, err = readMono(context.Background(), wav); err != nil {
 			return corpusLoop{}, 0, fmt.Errorf("%s: %w", wav, err)
 		}
 	}
@@ -3847,11 +3842,7 @@ func (t *truthTake) sound() (*takeSound, error) {
 	if t.held != nil {
 		return t.held, nil
 	}
-	recording, err := os.ReadFile(t.path)
-	if err != nil {
-		return nil, err
-	}
-	x, rate, err := audio.ReadWAV(bytes.NewReader(recording))
+	x, rate, err := readMono(context.Background(), t.path)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", t.wav, err)
 	}

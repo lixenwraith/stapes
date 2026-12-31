@@ -156,6 +156,12 @@ proves wrong or that a document now states, and link the document instead.
   (`cp p.track.0 5` makes the pattern `5`). An index argument goes only where no
   name can stand: `mv`'s second word after a dotted first, `add`'s and `dup`'s
   optional second, never a last word `cp` reads as a new name.
+- **A test's `ffmpeg` is the machine's or a false one.** A test of a coded sound
+  makes its file with `ffmpeg` and skips by name where that is not there (`coded`);
+  the failures are tested by scripts put alone on the path (`falseTools`), whose
+  shell then finds no program but its own words, so a script of one loops and
+  echoes and never sleeps. A FLAC of a 16-bit WAV decodes to the WAV's samples,
+  which holds a decoded rip to the WAV's own.
 - **A document changes only through its methods.** `put`, `del`, `rename`,
   `markDirty` and `replaceAll` record an entry for undo from the document's
   shadow before they change it, since a command mutates an entry in place and

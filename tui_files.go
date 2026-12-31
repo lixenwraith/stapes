@@ -1,7 +1,7 @@
 package stapes
 
 // The files, Synth's last list (^O from anywhere): a directory's entries, newest
-// first, to load or merge a document, rip a recording, or save a document into it
+// first, to load or merge a document, play or rip a recording, or save a document into it
 // under a name. Each action is a command line through Execute, as every key's is,
 // a path with a space quoted.
 
@@ -155,6 +155,8 @@ func (a *tuiApp) filesKey(ev terminal.Event) {
 		b.load(filepath.Dir(b.dir))
 	case ev.Key == terminal.KeyEnter:
 		a.filesEnter(false)
+	case r == ' ':
+		a.filesPlay()
 	case r == 'm':
 		a.filesEnter(true)
 	case r == 's':
@@ -176,6 +178,20 @@ func (a *tuiApp) filesKey(ev terminal.Event) {
 		})
 	}
 	b.cur = min(max(b.cur, 0), max(len(b.rows)-1, 0))
+}
+
+// filesPlay is Space in the files: the recording the cursor is on played from its
+// start, unripped, and what sounds stopped
+func (a *tuiApp) filesPlay() {
+	row, ok := a.files.selected()
+	switch {
+	case a.s.sounding():
+		a.exec("hear stop")
+	case !ok || row.up || row.dir || row.odd || !isSound(row.name):
+		fmt.Fprintf(a.log, "space plays a recording: %s\n", a.filesLine())
+	default:
+		a.exec("play " + quotePath(filepath.Join(a.files.dir, row.name)))
+	}
 }
 
 // filesEnter descends into a directory, loads or merges a document by the tables
@@ -203,20 +219,20 @@ func (a *tuiApp) filesEnter(merge bool) {
 		return
 	}
 	refuse := func(err error) { fmt.Fprintf(a.log, "error: %s: %v\n", row.name, err) }
-	switch strings.ToLower(filepath.Ext(row.name)) {
-	case ".wav":
+	switch ext := soundExt(row.name); {
+	case isSound(row.name):
 		if merge {
 			fmt.Fprintln(a.log, "a recording is ripped, not merged — enter asks its rip's name")
 			return
 		}
 		a.promptRip(path, "", "")
-	case ".mid", ".midi":
+	case isMIDI(row.name):
 		if merge {
 			a.promptMergeMIDI(path)
 			return
 		}
 		a.promptRip(path, "", "")
-	case ".toml":
+	case ext == ".toml":
 		kind, err := sniffDocument(path)
 		if err != nil {
 			refuse(err)
@@ -248,7 +264,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 		default:
 			read("load")
 		}
-	case ".slab":
+	case ext == ".slab":
 		if merge {
 			fmt.Fprintln(a.log, "a script is run, not merged — enter runs it")
 			return
@@ -266,7 +282,7 @@ func (a *tuiApp) filesEnter(merge bool) {
 		}
 		run()
 	default:
-		refuse(errors.New("not a .toml document, a .wav recording, a .mid score or a .slab script"))
+		refuse(errors.New("not a .toml document, a recording, a .mid score or a .slab script"))
 	}
 }
 
@@ -417,7 +433,7 @@ func quotePath(p string) string {
 }
 
 // filesBar is the files' keys as the frame shows them
-var filesBar = []keyHelp{{"↑↓", "move"}, {"enter", "open"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
+var filesBar = []keyHelp{{"↑↓", "move"}, {"space", "play"}, {"enter", "open"}, {"bksp", "up"}, {"m", "merge"}, {"s", "save patterns here"}, {"S", "sounds"},
 	{"←→", "lists"}, {"^S", "save"}, {"/", "find"}, {"^Z", "undo"}}
 
 // filesLine says what Enter does to the entry the files' cursor is on, whose name is
@@ -428,7 +444,7 @@ func (a *tuiApp) filesLine() string {
 		first, _, _ := strings.Cut(then, " · ")
 		return verb + fitName(row.name, max(a.w-2-columns(verb+first), 16)) + then
 	}
-	switch ext := strings.ToLower(filepath.Ext(row.name)); {
+	switch ext := soundExt(row.name); {
 	case !ok:
 		return "nothing here · bksp goes up a directory"
 	case row.up:
@@ -437,11 +453,13 @@ func (a *tuiApp) filesLine() string {
 		return does("enter opens ", "/")
 	case row.odd:
 		return does("", " is no regular file: a pipe or a device")
-	case ext == ".wav" && a.s.ripRefusal() != nil:
-		return does("", " is a recording: no model here rips it")
-	case ext == ".wav":
-		return does("enter rips ", " · its name and words asked for first")
-	case ext == ".mid" || ext == ".midi":
+	case isSound(row.name) && a.s.ripRefusal() != nil:
+		return does("no model here rips ", " · space plays it")
+	case isSound(row.name) && a.s.sounding():
+		return does("enter rips ", " · space stops what sounds · a rip's name and words are asked for first")
+	case isSound(row.name):
+		return does("enter rips ", " · space plays it · a rip's name and words are asked for first")
+	case isMIDI(row.name):
 		return does("enter rips ", " · m merges its patterns and song in")
 	case ext == ".toml":
 		return does("enter loads ", " in the document's place · m merges it in")

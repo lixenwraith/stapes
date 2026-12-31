@@ -4416,7 +4416,7 @@ func TestKeptFramesAreReadBackInPlaceOfHearing(t *testing.T) {
 		return s.rips[name]
 	}
 	wav, other := filepath.Join(dir, "loop.wav"), filepath.Join(dir, "other.wav")
-	x, _, err := s.readWAV(wav)
+	x, _, err := readMono(context.Background(), wav)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -8195,7 +8195,7 @@ func TestLoadTellsAFileByWhatItIs(t *testing.T) {
 	if !s.pats.has("by_tables") || !s.pats.has("by_script") {
 		t.Errorf("by tables %v, by script %v:\n%s", s.pats.has("by_tables"), s.pats.has("by_script"), out.String())
 	}
-	if err := Execute(s, "load "+wav); err == nil || !strings.Contains(err.Error(), "rip <file.wav>") {
+	if err := Execute(s, "load "+wav); err == nil || !strings.Contains(err.Error(), "rip <file>") {
 		t.Errorf("load of a recording: %v", err)
 	}
 	if err := Execute(s, "run "+pat); err == nil || !strings.Contains(err.Error(), "load or merge") {

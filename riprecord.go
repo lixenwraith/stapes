@@ -30,7 +30,7 @@ import (
 
 // ripRecordVersion is the version a record is written in, and those before it are
 // read: a record of a later one is refused by name
-const ripRecordVersion = 2
+const ripRecordVersion = 3
 
 // ripRecordDir is the root's folder of rips' records, a JSON file a rip by its
 // name, and beside it <name>.<checksum>.json where two recordings gave one name
@@ -43,6 +43,7 @@ type ripRecord struct {
 	As       string `json:",omitempty"`
 	Doc      string `json:",omitempty"` // the document it was saved with
 	Sum      string // the file's checksum, hex; "" in a score's of version 1
+	By       string `json:",omitempty"` // what decoded the file, "" for a WAV
 	Rate     int
 	Channels int
 	Kind     string
@@ -356,7 +357,7 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 	if as == file {
 		as = ""
 	}
-	rec := ripRecord{Version: ripRecordVersion, File: file, As: as, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind,
+	rec := ripRecord{Version: ripRecordVersion, File: file, As: as, By: rp.by, Rate: rp.rate, Channels: rp.channels, Kind: rp.kind,
 		Words: splitArgs(strings.Join(rp.opts.words(), " ")), Voices: rp.voices, Compress: s.songMade(name), Heard: rp.heard, Rip: rp.rip}
 	switch {
 	case rp.x == nil:
@@ -367,15 +368,15 @@ func (s *Session) keepRipRecord(name string, rp *ripped) error {
 		sum := sha256.Sum256(data)
 		rec.Sum = hex.EncodeToString(sum[:])
 	case rp.sum == [sha256.Size]byte{}: // heard as a stream, which reads no whole file
-		x, _, channels, sum, err := s.readRecording(file)
+		again, err := s.readRecording(file)
 		if err != nil {
 			return err
 		}
-		if len(x) != len(rp.x) {
+		if len(again.x) != len(rp.x) {
 			return fmt.Errorf("%s changed since it was heard", file)
 		}
-		rp.channels, rp.sum, rec.Channels = channels, sum, channels
-		rec.Sum = hex.EncodeToString(sum[:])
+		rp.channels, rp.sum, rp.by = again.channels, again.sum, again.by
+		rec.Channels, rec.By, rec.Sum = again.channels, again.by, hex.EncodeToString(again.sum[:])
 	default:
 		rec.Sum = hex.EncodeToString(rp.sum[:])
 	}
@@ -763,14 +764,19 @@ func cmdReopen(s *Session, a []string) error {
 			return changed
 		}
 	} else {
-		x, rate, channels, sum, err := s.readRecording(rec.File)
+		if sum, err := sumOf(s.path(rec.File)); err != nil { // before another's file is decoded
+			return err
+		} else if hex.EncodeToString(sum[:]) != rec.Sum {
+			return changed
+		}
+		again, err := s.readRecording(rec.File)
 		if err != nil {
 			return err
 		}
-		if hex.EncodeToString(sum[:]) != rec.Sum {
-			return changed
+		rp.x, rp.rate, rp.channels, rp.sum, rp.by = again.x, again.rate, again.channels, again.sum, again.by
+		if rp.by != rec.By {
+			fmt.Fprintf(s.out, "%s was decoded by %s when %s was ripped and by %s now: its samples may differ by a hair from those the rip heard\n", rec.File, rec.By, name, rp.by)
 		}
-		rp.x, rp.rate, rp.channels, rp.sum = x, rate, channels, sum
 	}
 	rp.passes = rec.passes()
 	rp.wrote = map[string]*audio.PatternDef{}

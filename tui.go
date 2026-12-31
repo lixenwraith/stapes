@@ -389,7 +389,7 @@ var longVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "fit": 
 // stopVerbs end at their next step when Esc asks and Enter answers, the session
 // as they found it or as far as they say; the other long verbs run to their end
 var stopVerbs = map[string]bool{"rip": true, "pass": true, "live": true, "run": true, "fit": true, "refine": true, "tune": true,
-	"render": true, "song": true, "notes": true, "hear": true, "compress": true, "fits": true}
+	"render": true, "song": true, "notes": true, "hear": true, "play": true, "compress": true, "fits": true}
 
 // ripPlace is where the keys were as a rip started
 type ripPlace struct {
@@ -421,9 +421,10 @@ func loadsScript(f []string) bool {
 }
 
 // isLong is whether a command line runs behind the screen: a long verb, a script
-// loaded, or hear of a transcript, which renders it on recorded notes first
+// loaded, hear of a transcript, which renders it on recorded notes first, or play of a
+// sound ffmpeg decodes
 func isLong(f []string) bool {
-	return len(f) > 0 && (longVerbs[f[0]] || loadsScript(f) || f[0] == "hear" && len(f) > 2 && f[2] == "notes")
+	return len(f) > 0 && (longVerbs[f[0]] || loadsScript(f) || f[0] == "hear" && len(f) > 2 && f[2] == "notes" || f[0] == "play" && len(f) > 1 && decoded(f[1]))
 }
 
 // canStop is whether Esc can stop a line that runs behind the screen
@@ -630,7 +631,7 @@ func (a *tuiApp) overKept(f []string) error {
 		}
 	}
 	file := f[len(f)-1]
-	wav, own := strings.EqualFold(filepath.Ext(file), ".wav"), ""
+	sound, own := isSound(file), ""
 	if f[0] != "write" && f[0] != "save" { // a sound or notes
 		if i := slices.IndexFunc(f[1:], func(w string) bool { return a.sameFile(w, a.s.pats.src) || a.sameFile(w, a.s.sounds.src) }); i >= 0 {
 			return fmt.Errorf("%s is a document's own file: name another", filepath.Base(f[i+1]))
@@ -656,7 +657,7 @@ func (a *tuiApp) overKept(f []string) error {
 	case a.sameFile(file, own) || f[0] == "write" && a.sameFile(file, a.s.sounds.src):
 		return fmt.Errorf("%s is a document's own file, which ^S saves whole: name another", filepath.Base(file))
 	case !fileThere(a.s.path(file)):
-	case wav || isMIDI(file) && f[0] == "save":
+	case sound || isMIDI(file) && f[0] == "save":
 		return fmt.Errorf("%s is a recording or a score, and %s would write a document over it: name a .toml", filepath.Base(file), f[0])
 	}
 	return nil
@@ -698,7 +699,7 @@ func (a *tuiApp) settled(f []string, err error) {
 	case f[0] == "compress" && len(f) > 1:
 		a.songStands(f[1])
 	case f[0] == "live" && err == nil && len(f) > 2 && a.s.rips[f[2]] != nil: // which hears its channels mixed
-		if _, n, _, err := wavForm(a.s.path(f[1])); err == nil {
+		if _, n, _, _, err := soundForm(a.s.stopCtx(), a.s.path(f[1])); err == nil {
 			a.s.rips[f[2]].channels = n
 		}
 	case f[0] == "run" && len(f) > 1 || loadsScript(f):
@@ -999,8 +1000,6 @@ func (a *tuiApp) question() string {
 		return a.quitAsk
 	case a.delArmed != "":
 		return a.delAsk
-	case a.rv.armed != "":
-		return a.rv.ask
 	}
 	return ""
 }
@@ -1410,7 +1409,7 @@ func (a *tuiApp) handle(ev terminal.Event) {
 	}
 	if a.tooSmall() { // nothing it would act on is on screen
 		a.dirty = a.dirty || a.quitArmed
-		a.quitArmed, a.delArmed, a.rv.armed = false, "", ""
+		a.quitArmed, a.delArmed = false, ""
 		return
 	}
 	if a.busy != "" {
@@ -1452,7 +1451,6 @@ func (a *tuiApp) handle(ev terminal.Event) {
 		a.askKey(ev)
 	default:
 		if a.globalKey(ev) || a.view != viewRip && a.undoKey(ev) {
-			a.rv.armed = ""
 			return
 		}
 		switch a.view {
@@ -1863,7 +1861,7 @@ type aside struct {
 // plays for itself
 func (a *tuiApp) setAside(f []string) {
 	s := a.s
-	if s.song == nil && s.alone == nil || slices.Contains([]string{"run", "song", "hear"}, f[0]) || loadsScript(f) {
+	if s.song == nil && s.alone == nil || slices.Contains([]string{"run", "song", "hear", "play"}, f[0]) || loadsScript(f) {
 		return
 	}
 	a.aside = &aside{song: s.song, alone: s.alone, bpm: s.bpm, meter: s.meter,

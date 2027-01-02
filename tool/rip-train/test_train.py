@@ -501,12 +501,13 @@ class TheBeatAndTheBarLine(unittest.TestCase):
         shape = dict(dim=8, heads=2, layers=1, ffn=16, window=4)
         x = torch.randn(1, 40, 2 * ripmodels.INPUTS, generator=torch.Generator().manual_seed(1))
         for first, words, trained in (("beat", ["--probe"], {"beat", "downbeat"}), ("struck", ["--probe", "struck,struckvel"], {"struck", "struckvel"}),
-                                      ("tom", ["--probe", "pieces"], set(ripmodels.KIT)), ("crash", ["--probe", "crash,ride,bell"], set(ripmodels.CYMBALS))):
+                                      ("tom", ["--probe", "pieces"], set(ripmodels.KIT)), ("crash", ["--probe", "crash,ride,bell"], set(ripmodels.CYMBALS)),
+                                      ("clap", ["--probe", "clap"], {"clap"})):
             old = ripmodels.Config(**shape, outputs=heads_before(first))
             start = ripmodels.FrameModel(old).eval()
             with tempfile.TemporaryDirectory() as d:
                 at = lambda name: os.path.join(d, name)
-                corpus(d, [{"bpm": 100, "bars": 1, "events": [note(0, 10, 60, "piano"), hit(20, 0, key=36), hit(30, key=45), hit(40, 2, key=46)]}] * 2)
+                corpus(d, [{"bpm": 100, "bars": 1, "events": [note(0, 10, 60, "piano"), hit(20, 0, key=36), hit(26, key=39), hit(33, key=45), hit(40, 2, key=46)]}] * 2)
                 torch.save({"model": start.state_dict(), "layout": ripmodels.LAYOUT, "cfg": asdict(old)}, at("old.pt"))
                 run("--corpus", d, "--out", at("start.bin"), "--init", at("old.pt"), "--lr", "0")  # the start's file, the new rows as grown
                 said = run("--corpus", d, "--out", at("probed.bin"), "--init", at("old.pt"), *words, "--lr", "0.01", "--holdout", "1", "--every", "1", steps=3)
@@ -658,13 +659,13 @@ class AKitsPieces(unittest.TestCase):
 
     def test_a_hits_key_names_its_piece_and_a_label_that_names_none_asks_the_pieces_nothing(self):
         """A recorded kit's hit marks its piece by its key, a frame either side as its strike: a closed, pedaled or open
-        hat the hat's, a ride, its bell or a crash the cymbal's and its own beside it, and a kick, a snare's head, rim or
-        cross-stick and a clap none. Three pieces, as six heads named E-GMD's test takes' open hat 0.183, crash 0.250 and
+        hat the hat's, a ride, its bell or a crash the cymbal's and its own beside it, a clap the clap's, and a kick and a snare's head, rim
+        or cross-stick none. Three pieces, as six heads named E-GMD's test takes' open hat 0.183, crash 0.250 and
         cross-stick 0.204 right on a model never taught them, and three its tom 0.699, hat 0.822 and cymbal 0.729. A label
         that names a key asks them at every frame, one that names none at none."""
         keys = [36, 38, 40, 37, 39, 45, 58, 42, 44, 26, 53, 55, 51]
         t = train.targets(Frames(120), label([hit(10 + 8 * k, key=key) for k, key in enumerate(keys)], 120), 0, 128)
-        named = {45: "tom", 58: "tom", 42: "hat", 44: "hat", 26: "hat", 53: "cymbal", 55: "cymbal", 51: "cymbal"}
+        named = {39: "clap", 45: "tom", 58: "tom", 42: "hat", 44: "hat", 26: "hat", 53: "cymbal", 55: "cymbal", 51: "cymbal"}
         which = {53: "bell", 55: "crash", 51: "ride"}
         want = {p: marks(120, [10 + 8 * keys.index(k) for of in (named, which) for k in of if of[k] == p]) + [0] * 8 for p in ripmodels.KIT}
         self.assertEqual({p: t["pieces"][:, i].tolist() for i, p in enumerate(ripmodels.KIT)}, want)
@@ -693,7 +694,37 @@ class AKitsPieces(unittest.TestCase):
             corpus(d, [{"events": [hit(8, 0, key=36), hit(20, key=45)]}] * 2)
             said = run("--corpus", d, "--out", os.path.join(d, "out.bin"), "--holdout", "1").splitlines()
         held = next(line for line in said if line.startswith("step 1 held-out "))
-        self.assertRegex(held, r"; hits, found, named right, names' F1: kick 1 \d\.\d{3} \d\.\d{3} \d\.\d{3}, tom 1 \d\.\d{3} \d\.\d{3} \d\.\d{3} \(.* tom \d\.\d{3} hat \d\.\d{3} cymbal \d\.\d{3} crash \d\.\d{3} ride \d\.\d{3} bell \d\.\d{3}\)")
+        self.assertRegex(held, r"; hits, found, named right, names' F1: kick 1 \d\.\d{3} \d\.\d{3} \d\.\d{3}, tom 1 \d\.\d{3} \d\.\d{3} \d\.\d{3} \(.* tom \d\.\d{3} hat \d\.\d{3} cymbal \d\.\d{3} crash \d\.\d{3} ride \d\.\d{3} bell \d\.\d{3} clap \d\.\d{3}\)")
+
+
+    def test_a_clap_is_learned_by_its_head_alone(self):
+        """--probe clap on a frame model of none, over made-up loops whose snare and clap are two bursts a third of the
+        bands apart, a clap sometimes on a kick: the head names nine claps in ten of a loop held out and no snare or kick a
+        clap, and every other head's loss is the start's to the last place its line prints."""
+        rng = random.Random(3)
+        def loop():
+            return {"events": [e for at in range(8, 250, 12) for e in rng.choice(
+                ([hit(at, 1, key=38)], [hit(at, key=39)], [hit(at, 0, key=36), hit(at, key=39)], [hit(at, 0, key=36)]))]}
+        def sound(lab):
+            e, rows = np.full((256, ripmodels.VALUES), 1e-4), {36: slice(20, 60), 38: slice(110, 150), 39: slice(210, 250)}
+            for ev in lab["events"]:
+                for plane in (0, ripmodels.BANDS):
+                    e[ev["frame"]:ev["frame"] + 3, plane + rows[ev["key"]].start:plane + rows[ev["key"]].stop] += np.array([1, 0.4, 0.1])[:, None]
+            return np.log1p(100 * e).astype(np.float32)
+        old = ripmodels.Config(dim=32, heads=2, layers=1, ffn=32, window=4, outputs=heads_before("clap"))
+        with tempfile.TemporaryDirectory() as d:
+            at = lambda name: os.path.join(d, name)
+            corpus(d, [loop() for _ in range(9)], 256, sound)
+            torch.manual_seed(1)
+            torch.save({"model": ripmodels.FrameModel(old).state_dict(), "layout": ripmodels.LAYOUT, "cfg": asdict(old)}, at("old.pt"))
+            said = run("--corpus", d, "--out", at("out.bin"), "--init", at("old.pt"), "--probe", "clap", "--holdout", "1", "--dim", "32", "--ffn", "32",
+                       "--window", "64", "--batch", "8", "--lr", "0.02", "--every", "150", steps=300)
+        self.assertIn("its heads but clap, which start fresh", said)
+        held = [line for line in said.splitlines() if " held-out " in line]
+        clap, parts = re.search(r"clap (\d+) [\d.]+ ([\d.]+) ([\d.]+)", held[-1]), [re.search(r"\((onset [^)]*) clap [\d.]+\)", line)[1] for line in held]
+        self.assertGreater(int(clap[1]), 4)
+        self.assertGreater(min(float(clap[2]), float(clap[3])), 0.9)
+        self.assertEqual(len(set(parts)), 1)
 
 
 def sounding(frames, events) -> np.ndarray:
@@ -1647,7 +1678,7 @@ class TheBatches(unittest.TestCase):
     def test_a_run_asks_every_other_head_as_a_model_without_the_struck_heads_and_the_pieces_is_asked(self):
         """Over a run's batches drawn through every share, recorded drums naming their keys among them, a model grown
         the struck heads and a kit's pieces has every other head's loss a model without them has, within what the wider
-        output layer's sums give, and its total is that and theirs, the pieces' mean and the cymbals'; they are asked in some
+        output layer's sums give, and its total is that and theirs, the pieces' mean, the cymbals' and the clap's; they are asked in some
         batches and not in others."""
         old = ripmodels.Config(channels=4, dim=8, heads=2, layers=1, ffn=16, window=4, outputs=heads_before("struck"))
         start = ripmodels.FrameModel(old)
@@ -1661,7 +1692,7 @@ class TheBatches(unittest.TestCase):
             for k, v in was.items():
                 if k != "total":
                     self.assertAlmostEqual(now[k].item(), v.item(), delta=1e-6 * max(1.0, abs(v.item())), msg=k)
-            pieces = sum(sum(now[p] for p in of) / len(of) for of in (ripmodels.PIECES, ripmodels.CYMBALS))
+            pieces = sum(sum(now[p] for p in of) / len(of) for of in (ripmodels.PIECES, ripmodels.CYMBALS, ripmodels.CLAPS))
             want = (was["total"] + now["struck"] + 2.0 * now["struckvel"] + pieces).item()
             self.assertAlmostEqual(now["total"].item(), want, delta=1e-6 * max(1.0, abs(want)))
             asked.add(bool(t["keyed"].any()))

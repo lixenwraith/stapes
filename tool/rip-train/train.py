@@ -64,7 +64,7 @@ def genes() -> np.ndarray:
 
 
 # a recorded hit's key to its piece's column in a window's pieces, in ripmodels.KIT's order, and a cymbal's to its own
-PIECE = {key: ripmodels.KIT.index(p) for p, keys in ripmodels.PIECES.items() for key in keys}
+PIECE = {key: ripmodels.KIT.index(p) for of in (ripmodels.PIECES, ripmodels.CLAPS) for p, keys in of.items() for key in keys}
 CYMBAL = {key: ripmodels.KIT.index(c) for c, keys in ripmodels.CYMBALS.items() for key in keys}
 
 
@@ -1162,13 +1162,13 @@ def losses(model: ripmodels.FrameModel, fr: torch.Tensor, t: dict, y: torch.Tens
 
 def total(out: dict):
     """the heads' losses summed, each at its weight: what plays a cell as what plays the frame is, by PLAYS of it, and a
-    kit's pieces as one head, as its lines are; a head out lacks adds nothing"""
+    kit's pieces as one head, as its lines are, its cymbals as another and its clap; a head out lacks adds nothing"""
     return (out.get("onset", 0.0) + out.get("drums", 0.0) + out.get("pitch", 0.0) + 0.5 * out.get("voicing", 0.0) + out.get("strike", 0.0) + out.get("release", 0.0)
             + 2.0 * out.get("velocity", 0.0) + 0.5 * out.get("wave", 0.0) + 2.0 * out.get("voice", 0.0) + 0.5 * out.get("family", 0.0)
             + out.get("beat", 0.0) + out.get("downbeat", 0.0)
             + 2.0 * out.get("cents", 0.0) + SPREAD * out.get("spread", 0.0)
             + PLAYS * (0.5 * out.get("pitchfamily", 0.0) + 0.5 * out.get("pitchwave", 0.0) + 2.0 * out.get("pitchvoice", 0.0))
-            + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(sum(out.get(p, 0.0) for p in of) / len(of) for of in (ripmodels.PIECES, ripmodels.CYMBALS)))
+            + out.get("struck", 0.0) + 2.0 * out.get("struckvel", 0.0) + sum(sum(out.get(p, 0.0) for p in of) / len(of) for of in (ripmodels.PIECES, ripmodels.CYMBALS, ripmodels.CLAPS)))
 
 
 # A teacher's say of how or what a cell or a frame sounds counts where the teacher hears it sound: by the level of the head named

@@ -2954,6 +2954,26 @@ class TheMixesTable(unittest.TestCase):
         row = lines[lines.index(next(x for x in lines if "cymbals by their kind" in x)) + 1].split()
         self.assertEqual([row[0], row[1], row[2], row[3], row[6], row[9], row[12]], ["alone", "3", "48", "0.750", "0.750", "0.750", "0.750"])
 
+    def test_a_kits_claps_are_read_apart_from_its_hits(self):
+        """A clap is found as one, false a minute by its whole mix's own count with those its kind dropped, and as a snare
+        where it was written so; a log with no such line has no row of claps, and every other line of the table is its own
+        to the byte with them."""
+        plain = self.tabled({"claps": self.read({})})
+        self.assertFalse(any("a kit's claps" in x for x in plain))
+        logs = self.read({})
+        for draw in "abc":
+            logs[f"k|{draw}|free"] += ["by clap before clap 0.500 of 4 (2 found, 2 false), written as kick 1, snare 2; after clap 0.000 of 4 (0 found, 0 false), written as snare 4"]
+            logs[f"g|{draw}|free"] += ["by clap before clap 0.000 of 0 (0 found, 1 false); after clap 0.000 of 0 (0 found, 1 false)",
+                                       "read as guitar 1, 1 and 1 hit(s) dropped by a kind no drum plays in (clap 1 before)"]
+        lines = self.tabled({"claps": logs})
+        at = lines.index(next(x for x in lines if "a kit's claps" in x))
+        kit, guitar = (lines[at + k].split() for k in (1, 2))
+        self.assertEqual(kit[:4] + [kit[6], kit[9]], ["alone", "3", "12", "0.500", "120.00", "0.500"])
+        self.assertEqual(guitar[:7], ["a", "guitar,", "no", "kit", "3", "0", "-"])
+        self.assertEqual(guitar[7], "120.00")
+        rest = [x for x in lines[:at] + lines[at + 3:] if x not in plain]
+        self.assertTrue(all("heard a minute" in x or x.strip().startswith("a guitar ") for x in rest), rest)
+
     def test_a_fall_against_the_base_is_said_only_over_twice_its_interval(self):
         """Against a base, a share found that falls far from recordings that read alike is said first, as fallen; one
         that moves as little as its recordings differ is not said."""

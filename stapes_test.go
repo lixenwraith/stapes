@@ -3372,7 +3372,7 @@ func (e piecesEar) Gives(string) bool { return e.pieces }
 // TestKeptFramesThatLackThePiecesAreHeardAgain: frames a file keeps with no
 // kit's pieces are read for a front end that gives none; for one that gives
 // them the recording is heard again and kept whole, and read from then on; so are
-// frames that hold the pieces and not which cymbal
+// frames that hold the pieces and not which cymbal, or both and no clap
 func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "take-ear.frames")
 	kept := &audio.RipFrames{Flux: []float64{0.1, 0.2}}
@@ -3386,8 +3386,11 @@ func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
 	for k := range heard.Cymbals {
 		heard.Cymbals[k] = []float64{0.7, 0.8}
 	}
-	if some := (&audio.RipFrames{Pieces: heard.Pieces}); !lacksPieces(some, piecesEar{heard, true}) || lacksPieces(some, piecesEar{heard, false}) || lacksPieces(heard, piecesEar{heard, true}) {
-		t.Error("frames that hold the pieces and not which cymbal are read for a front end that gives both, or whole ones heard again")
+	heard.Clap = []float64{0.9, 0.1}
+	for _, some := range []*audio.RipFrames{{Pieces: heard.Pieces}, {Pieces: heard.Pieces, Cymbals: heard.Cymbals}} {
+		if !lacksPieces(some, piecesEar{heard, true}) || lacksPieces(some, piecesEar{heard, false}) || lacksPieces(heard, piecesEar{heard, true}) {
+			t.Error("frames that hold the pieces and not which cymbal, or no clap, are read for a front end that gives them all, or whole ones heard again")
+		}
 	}
 	x := make([]float64, 2*audio.RipHop)
 	for i := range x {
@@ -3402,7 +3405,7 @@ func TestKeptFramesThatLackThePiecesAreHeardAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if h.read != c.read || !slices.Equal(f.Flux, c.want.Flux) || !reflect.DeepEqual(f.Pieces, c.want.Pieces) || !reflect.DeepEqual(f.Cymbals, c.want.Cymbals) {
+		if h.read != c.read || !slices.Equal(f.Flux, c.want.Flux) || !reflect.DeepEqual(f.Pieces, c.want.Pieces) || !reflect.DeepEqual(f.Cymbals, c.want.Cymbals) || !slices.Equal(f.Clap, c.want.Clap) {
 			t.Errorf("%d, a front end giving the pieces %v: read from the file %v, frames %+v; want %v, %+v", i, c.pieces, h.read, f, c.read, c.want)
 		}
 		if err := h.keep(); err != nil {
@@ -4055,8 +4058,39 @@ func TestACountTellsTheCymbalsApart(t *testing.T) {
 	}
 }
 
-// TestAKitsPieceKeysAreTheTrainers: the keys a truth names a kit's pieces and each
-// cymbal by are the trainer's PIECES and CYMBALS, name by name
+// TestACountReadsAClapApart: a clap given and heard as one is found, one heard where
+// none is given false, and one heard as a snare, a kick and a snare, or nothing is
+// missed and said as what it is written; a snare that answers one given is no clap
+// written so, a clap its label leaves open neither found nor false, and the drums'
+// own count holds no clap
+func TestACountReadsAClapApart(t *testing.T) {
+	strike := func(at float64, d audio.InstrumentType, key int) audio.RipHit {
+		return audio.RipHit{Start: at, Drum: d, Key: key}
+	}
+	given := []audio.RipHit{strike(1, -1, 39), strike(2, -1, 39), strike(3, -1, 39), strike(4, -1, 39), strike(5, -1, 39), strike(5, audio.InstrSnare, 38), strike(6, -1, 56)}
+	r := &audio.Rip{Drums: []audio.RipHit{strike(1.01, audio.InstrClap, 0), strike(2, audio.InstrSnare, 0), strike(3, audio.InstrKick, 0), strike(3, audio.InstrSnare, 0),
+		strike(5, audio.InstrSnare, 0), strike(7, audio.InstrClap, 0), strike(8, audio.InstrClap, 0)}}
+	open := &openTruth{strikes: []audio.RipHit{strike(8, -1, 39)}}
+	heard := slices.DeleteFunc(oneCymbal(r.Hits()), isClap)
+	hg := audio.MatchHits(heard, byPiece(given), 0.05, true)
+	c := countClaps(r, given, open, hg, 0.05)
+	if got, want := c.plus(c).words(), "clap 0.286 of 10 (2 found, 2 false), written as kick 2, snare 4"; got != want {
+		t.Errorf("by clap %q, want %q", got, want)
+	}
+	if got := countClaps(&audio.Rip{Drums: heard}, []audio.RipHit{strike(5, audio.InstrSnare, 38)}, nil, hg, 0.05).words(); got != "" {
+		t.Errorf("no clap given and none heard says %q", got)
+	}
+	var drums [audio.DrumCount]noteCount
+	for d, l := range hg.Drums {
+		drums[d] = noteCount{l.Matched, l.B, l.A}
+	}
+	if got, want := drumFigures(drums, countedName), "kick 0.000 of 0 (0 found, 1 false), snare 0.500 of 1 (1 found, 2 false)"; got != want {
+		t.Errorf("by drum %q, want %q", got, want)
+	}
+}
+
+// TestAKitsPieceKeysAreTheTrainers: the keys a truth names a kit's pieces, each
+// cymbal and a clap by are the trainer's PIECES, CYMBALS and CLAPS, name by name
 func TestAKitsPieceKeysAreTheTrainers(t *testing.T) {
 	src, err := os.ReadFile(filepath.Join("tool", "rip-train", "ripmodels.py"))
 	if err != nil {
@@ -4086,6 +4120,9 @@ func TestAKitsPieceKeysAreTheTrainers(t *testing.T) {
 	cymbals := map[string][]int{ripmodels.HeadCrash: cymbalKeys[audio.InstrCrash], ripmodels.HeadRide: cymbalKeys[audio.InstrRide], ripmodels.HeadBell: cymbalKeys[audio.InstrRideBell]}
 	if got := trainers("CYMBALS"); len(cymbals) != len(cymbalKeys) || !reflect.DeepEqual(got, cymbals) {
 		t.Errorf("the trainer's cymbals are keys %v, the truth's %v", got, cymbals)
+	}
+	if got, want := trainers("CLAPS"), map[string][]int{ripmodels.HeadClap: clapKeys}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the trainer's claps are keys %v, the truth's %v", got, want)
 	}
 }
 

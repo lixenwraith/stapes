@@ -3444,6 +3444,9 @@ func (s *Session) tuneTruth(o tuneOptions, list, file string, fe audio.RipFrontE
 			if was := drumFigures(sums[c].byCymbal, audio.InstrumentName); was != "" { // which cymbal, where any is given or heard
 				fmt.Fprintf(s.out, "%s: by cymbal before %s; after %s\n", name, was, drumFigures(after[c].byCymbal, audio.InstrumentName))
 			}
+			if was := sums[c].claps.words(); was != "" {
+				fmt.Fprintf(s.out, "%s: by clap before %s; after %s\n", name, was, after[c].claps.words())
+			}
 		}
 		if k := sums[c].kinds; len(k) > 0 {
 			var read []string
@@ -3571,10 +3574,11 @@ func (h *heardOnce) Hear(x []float64, rate int, p audio.RipParams) (*audio.RipFr
 
 // lacksPieces says whether kept frames lack the kit's pieces fe gives: gob reads a
 // field a file lacks as none, so frames kept before the pieces were read hold no
-// tom and no cymbal, and those kept before the cymbals were told apart not which
+// tom and no cymbal, those kept before the cymbals were told apart not which, and
+// those before a clap was heard none
 func lacksPieces(f *audio.RipFrames, fe audio.RipFrontEnd) bool {
 	g, ok := fe.(interface{ Gives(head string) bool })
-	return ok && (f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom) || f.Cymbals[0] == nil && g.Gives(ripmodels.HeadCrash))
+	return ok && (f.Pieces[0] == nil && g.Gives(ripmodels.HeadTom) || f.Cymbals[0] == nil && g.Gives(ripmodels.HeadCrash) || f.Clap == nil && g.Gives(ripmodels.HeadClap))
 }
 
 // framesFile is where dir keeps what models heard of a recording: named by the
@@ -4023,15 +4027,15 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 	if err != nil {
 		return missed, fmt.Errorf("%s: %w", t.wav, err)
 	}
-	heard := func() []audio.RipHit { // the hits a drum count reads: by a kit's five drums, or its three lines
+	heard := func() []audio.RipHit { // the hits a drum count reads, a clap's in a count of its own: by a kit's five drums, or its three lines
 		if t.pieces {
-			return oneCymbal(r.Hits())
+			return slices.DeleteFunc(oneCymbal(r.Hits()), isClap)
 		}
 		return onLines(r.Hits())
 	}
 	var dropped [audio.DrumCount]int
 	if t.nodrums {
-		for _, h := range heard() {
+		for _, h := range slices.Concat(heard(), claps(r.Hits())) {
 			if h.Drum >= 0 && h.Drum < audio.DrumCount {
 				dropped[h.Drum]++
 			}
@@ -4077,6 +4081,9 @@ func (t *truthTake) count(snd *takeSound, p audio.RipParams, lead audio.LeadRule
 				c.byCymbal[d] = noteCount{l.Matched, l.B, l.A}
 			}
 		}
+		if !slices.ContainsFunc(t.strikes, func(h audio.RipHit) bool { return h.Drum < 0 && h.Key == 0 }) { // a strike of no key may be a clap
+			c.claps = countClaps(r, t.strikes, t.open, *hg, tol)
+		}
 	}
 	if t.drums || len(t.strikes) > 0 {
 		c.struck = countStruck(r, t.strikes, t.open, tol, t.timed, float64(len(snd.x))/audio.RipRate/60)
@@ -4117,6 +4124,7 @@ type truthCount struct {
 	paths                       [audio.PathJoint + 1]int // the rips whose grid each path decoded
 	byDrum                      [audio.DrumCount]noteCount
 	byCymbal                    [audio.DrumCount]noteCount // the cymbals', a crash's and a ride's apart (eachCymbal)
+	claps                       clapCount                  // the claps', apart from the drums' count (countClaps)
 	unsaid                      [len(unsaidKinds)]int      // the notes heard and not given, by what each sounds beside (unsaid)
 	byLoud                      [len(loudBands)]noteCount  // the notes given a velocity, by how far under the loudest given (byLoudness)
 	sounding                    noteCount                  // the notes by the pitch that sounds, where cents move one (corpusLoop.sounding)
@@ -4154,7 +4162,7 @@ func (c truthCount) plus(o truthCount) truthCount {
 		c.keys.plus(o.keys),
 		audio.ChordReading{Given: c.chords.Given + o.chords.Given, Right: c.chords.Right + o.chords.Right},
 		statedCount{c.stated.ends + o.stated.ends, c.stated.loud + o.stated.loud, c.stated.hitLoud + o.stated.hitLoud, c.stated.parts + o.stated.parts, c.stated.keys + o.stated.keys, c.stated.chords + o.stated.chords},
-		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum), addDrums(c.byCymbal, o.byCymbal),
+		addStages(c.stages, o.stages), addPaths(c.paths, o.paths), addDrums(c.byDrum, o.byDrum), addDrums(c.byCymbal, o.byCymbal), c.claps.plus(o.claps),
 		addUnsaid(c.unsaid, o.unsaid), addCounts(c.byLoud, o.byLoud), c.sounding.plus(o.sounding), c.moved + o.moved, addDropped(c.droppedBy, o.droppedBy), addKinds(c.kinds, o.kinds)}
 }
 
@@ -4466,9 +4474,74 @@ func countedName(d audio.InstrumentType) string {
 	return audio.InstrumentName(d)
 }
 
+// clapKeys are the General MIDI keys a recorded kit's hit is read by as a clap, the
+// trainer's CLAPS, and isClap whether a hit is one, a truth's by its key
+var clapKeys = []int{39}
+
+func isClap(h audio.RipHit) bool {
+	return h.Drum == audio.InstrClap || h.Drum < 0 && slices.Contains(clapKeys, h.Key)
+}
+
+// claps is the claps of a truth's strikes or a rip's hits
+func claps(hits []audio.RipHit) []audio.RipHit {
+	hits = slices.DeleteFunc(slices.Clone(hits), func(h audio.RipHit) bool { return !isClap(h) })
+	for i := range hits {
+		hits[i].Drum = audio.InstrClap
+	}
+	return hits
+}
+
+// clapCount is a rip's claps against a truth's, and the claps given and not found
+// that the rip writes as another drum, by drum: a hit of it within the tolerance that
+// answers none given. One written as two drums counts under both.
+type clapCount struct {
+	noteCount
+	as [audio.DrumCount]int
+}
+
+// countClaps counts r's claps against those of strikes on the map the drums' hits
+// are matched under, hg
+func countClaps(r *audio.Rip, strikes []audio.RipHit, open *openTruth, hg audio.HitsAgreement, tol float64) clapCount {
+	given := claps(strikes)
+	for i := range given {
+		given[i].Start = hg.Stretch*given[i].Start + hg.Offset
+	}
+	own := audio.MatchHits(claps(r.Hits()), given, tol, true)
+	own.Stretch, own.Offset = hg.Stretch, hg.Offset
+	l := open.hits(own, claps(open.struck()), tol).Drums[audio.InstrClap]
+	c := clapCount{noteCount: noteCount{l.Matched, l.B, l.A}}
+	for d, other := range hg.Drums {
+		only := slices.Clone(other.OnlyA)
+		for i := range only {
+			only[i].Drum = audio.InstrClap
+		}
+		c.as[d] = audio.MatchHits(only, l.OnlyB, tol, true).Drums[audio.InstrClap].Matched
+	}
+	return c
+}
+
+func (c clapCount) plus(o clapCount) clapCount {
+	return clapCount{c.noteCount.plus(o.noteCount), addDropped(c.as, o.as)}
+}
+
+// words is the count as a reading's line says it, empty where none is given or heard
+func (c clapCount) words() string {
+	out := drumFigures([audio.DrumCount]noteCount{audio.InstrClap: c.noteCount}, audio.InstrumentName)
+	var as []string
+	for d, n := range c.as {
+		if n > 0 {
+			as = append(as, fmt.Sprintf("%s %d", countedName(audio.InstrumentType(d)), n))
+		}
+	}
+	if len(as) > 0 {
+		out += ", written as " + strings.Join(as, ", ")
+	}
+	return out
+}
+
 // byPiece is a truth's strikes as hits of a kit's five drums: one whose key names
 // a piece is that piece's drum, one of another key keeps its line, and one of no
-// line and no piece is left out
+// line and no piece, a clap's too, is left out
 func byPiece(strikes []audio.RipHit) []audio.RipHit {
 	var out []audio.RipHit
 	for _, h := range strikes {
@@ -4485,12 +4558,12 @@ func byPiece(strikes []audio.RipHit) []audio.RipHit {
 }
 
 // onLines is a rip's hits as the drums' three lines name them, for a truth that
-// names no piece: a cymbal is the hihat's, a tom no line's
+// names no piece: a cymbal is the hihat's, a tom and a clap no line's
 func onLines(hits []audio.RipHit) []audio.RipHit {
 	var out []audio.RipHit
 	for _, h := range oneCymbal(hits) {
 		switch h.Drum {
-		case audio.InstrTom:
+		case audio.InstrTom, audio.InstrClap:
 			continue
 		case countedCymbal:
 			h.Drum = audio.InstrHihat

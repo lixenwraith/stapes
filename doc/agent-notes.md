@@ -701,6 +701,13 @@ proves wrong or that a document now states, and link the document instead.
 - **A ride's bell counts as a ride's stroke in `by cymbal`, a truth's and a rip's
   (`eachCymbal`)**: a rip writes no bell, so a kind of its own would find none and call
   each one written a false ride.
+- **A clap has a count of its own, outside the drums' F1** (`countClaps`, the log's `by
+  clap`): a truth gives it as a strike of no line, which the drums' count leaves out, so
+  counted there it would move every older figure. What a clap is written as is a hit of
+  another drum that answers none given, so each such one is a false hit of that drum too.
+- **A MIDI file's seconds hang on its tempo events wherever they stand.** A count of
+  claps read 204 of 996 playings at 120 a minute, as a file without one, and called 176
+  of 1,030 right labels wrong: look one up by a label's own `lag` and frame first.
 - Hold-outs are by source, never by file: GuitarSet's players (00 to 03 train,
   04 validates, 05 tests), VocalSet's singers (f2, f8, m3, m5 and m10 held out),
   E-GMD's split, NSynth's instruments, a generated set's seed. Check every

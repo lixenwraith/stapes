@@ -2101,7 +2101,7 @@ class TheRate(unittest.TestCase):
         scaled to a raise's rate: at the raise's end its rows are not where a run that never moved them has them, and
         every decoders' head is within the noise of its own reading since the raise began of where that run has it."""
         cfg = ripmodels.Config(dim=16, heads=2, layers=1, ffn=32, window=8)
-        torch.manual_seed(3)
+        torch.manual_seed(4)
         with tempfile.TemporaryDirectory() as d:
             at = lambda name: os.path.join(d, name)
             kind(at("kind"), 7, families=("piano", "guitar", "strings", "winds"))

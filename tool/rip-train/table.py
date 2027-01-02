@@ -39,6 +39,7 @@ LOST, ADDED = r"lost (\d+) of the notes given", r"added (\d+), by stage"
 HITS = r"hits (\d+) lost, by stage: .*?; (\d+) added, by stage"
 BY_DRUM = r"by drum before (.*?); after"  # each drum's F1, the hits given of it, those found and those false
 BY_CYMBAL = r"by cymbal before (.*?); after"  # the same of each kind of cymbal
+BY_CLAP = r"by clap before (.*?); after"  # a clap's, then what those not found are written as, by drum
 UNSAID = r"; beside the notes given, (.*?)(?:, before and after| before;)"  # on the added line: the notes added by what each sounds beside, before any search
 SOUNDING = r"by the pitch that sounds F1 [0-9.]+ before, [0-9.]+ after, (\d+) and \d+ found of (\d+) given"
 LOUD = r"found by how far under its recording's loudest note given, (.*?) before;"
@@ -81,6 +82,8 @@ BLOCKS = (
     ("a kit's hits found, by drum", "hits", DRUMS, (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
     ("a kit's cymbals by their kind", "cymbals", tuple(f"{c} found" for c in CYMBALS) + tuple(f"named {c}, right" for c in CYMBALS),
      (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"))),
+    ("a kit's claps", "claps", ("clap found", "clap a minute", "clap as a snare"),
+     (("alone", "k", "k"), ("under a guitar", "gk", "gk"), ("under a guitar and a singer", "gkv", "gkv"), ("a guitar, no kit", "g", "g"), ("a guitar and a singer, no kit", "gv", "gv"))),
     ("false hits a minute, by drum", "minutes", tuple(f"{d} a minute" for d in DRUMS),
      (("a kit alone", "k", "k"), ("a kit under a guitar", "gk", "gk"), ("a kit under a guitar and a singer", "gkv", "gkv"),
       ("a guitar, no kit", "g", "g"), ("a guitar and a singer, no kit", "gv", "gv"))),
@@ -116,9 +119,14 @@ FIGURES |= {f"{d} a minute": ((lambda d: lambda p, w: (w["by drum"].get(d, (0, 0
 FIGURES |= {f"{c} found": ((lambda of: lambda p, w: (sum(p["by cymbal"].get(k, (0, 0, 0))[1] for k in of), sum(p["by cymbal"].get(k, (0, 0, 0))[0] for k in of)))(of), True, 3) for c, of in CYMBALS.items()}
 FIGURES |= {f"named {c}, right": ((lambda of: lambda p, w: (sum(p["by cymbal"].get(k, (0, 0, 0))[1] for k in of), sum(sum(p["by cymbal"].get(k, (0, 0, 0))[1:]) for k in of)))(of), True, 3)
             for c, of in CYMBALS.items()}
+FIGURES |= {
+    "clap found": (lambda p, w: p["by clap"].get("clap", (0, 0, 0))[1::-1], True, 3),
+    "clap a minute": (lambda p, w: (w["by clap"].get("clap", (0, 0, 0))[2] + w["dropped by"].get("clap", 0), w["minutes"]), False, 2),
+    "clap as a snare": (lambda p, w: (p["by clap"].get("as", {}).get("snare", 0), p["by clap"].get("clap", (0, 0, 0))[0]), False, 3),
+}
 FIGURES |= {f"{n}, on its line": ((lambda n: lambda p, w: p["own"].get(n, (0, 0)))(n), True, 3) for n in PLAYERS}
 OVER = {"notes": lambda p: p["given"], "hits": lambda p: p["hits given"], "minutes": lambda p: p["minutes"], "bar lines": lambda p: p["lines"],
-        "cymbals": lambda p: sum(v[0] for v in p["by cymbal"].values()), "found": lambda p: sum(v[1] for v in p["own"].values()),
+        "cymbals": lambda p: sum(v[0] for v in p["by cymbal"].values()), "claps": lambda p: p["by clap"].get("clap", (0,))[0], "found": lambda p: sum(v[1] for v in p["own"].values()),
         "a guitar's found": lambda p: p["own"].get("guitar", (0, 0))[1], "sung found": lambda p: p["own"].get("voice", (0, 0))[1], "pairs": lambda p: p["pairs"]}
 GUITARS = "g" + "".join(mixes.SOUNDS.values())  # a list's letters for a guitar: its own recording, then its sounds
 # a mixes list's condition: its parts in mixes.py's order and the one part a mix is read against, its draw, how laid
@@ -146,7 +154,7 @@ def rows_of(counts) -> tuple:
     whole = tuple((company(c), c, c) for c in bands)
     under = tuple(("under " + company(c.replace("k", "")), c, c) for c in bands if "k" in c)
     beside = tuple(r for r in whole if len(r[1].replace("k", "")) > 1)
-    more = {"a line's next note another player's": beside, "a kit's hits": under, "a kit's hits found, by drum": under, "a kit's cymbals by their kind": under, "false hits a minute, by drum": tuple(("a kit " + n, p, w) for n, p, w in under)}
+    more = {"a line's next note another player's": beside, "a kit's hits": under, "a kit's hits found, by drum": under, "a kit's cymbals by their kind": under, "a kit's claps": under, "false hits a minute, by drum": tuple(("a kit " + n, p, w) for n, p, w in under)}
     return (("a band's notes, every player's", "notes", ("found", "false a minute", "ends right"), whole), ("a band's notes on a line of their player's own", "found", tuple(f"{n}, on its line" for n in PLAYERS), beside),
             *((title, over, figs, rows + more.get(title, ())) for title, over, figs, rows in BLOCKS))
 
@@ -181,6 +189,9 @@ def read(path: str) -> dict[str, dict[str, float]]:
                                   re.findall(r"(\w+) ([0-9.]+) of (\d+) \((\d+) found, (\d+) false\)", m.group(1))}
             elif m := re.match(BY_CYMBAL, rest):
                 row["by cymbal"] = {c: (int(n), int(found), int(false)) for c, n, found, false in re.findall(r"(\w+) [0-9.]+ of (\d+) \((\d+) found, (\d+) false\)", m.group(1))}
+            elif m := re.match(BY_CLAP, rest):
+                row["by clap"] = {d: (int(n), int(found), int(false)) for d, n, found, false in re.findall(r"(\w+) [0-9.]+ of (\d+) \((\d+) found, (\d+) false\)", m.group(1))}
+                row["by clap"]["as"] = {d: int(n) for d, n in re.findall(r"(\w+) (\d+)(?:, |$)", m.group(1).partition("written as ")[2])}
             elif m := re.match(SOUNDING, rest):
                 row["sounding found"], row["sounding given"] = int(m.group(1)), int(m.group(2))
             elif m := re.match(LOUD, rest):
@@ -266,7 +277,7 @@ def recordings(listfile: str, log: str) -> dict[str, dict]:
         for k in ("matched", "wrong", "lost", "added", "hits lost", "hits added", "dropped", "changed", "pairs"):  # a rip that failed says none
             r.setdefault(k, 0)
         r.setdefault("sounding found", r["given"] - r["lost"]), r.setdefault("sounding given", r["given"])  # no note moved
-        for k in ("unsaid", "loud", "by drum", "by cymbal", "kinds", "dropped by", "own"):
+        for k in ("unsaid", "loud", "by drum", "by cymbal", "by clap", "kinds", "dropped by", "own"):
             r.setdefault(k, {})
         for f1, given, lost, added in (("notes", "given", "lost", "added"), ("drums", "hits given", "hits lost", "hits added")):
             if r[given] and f1 in r and abs(2 * (r[given] - r[lost]) / (2 * r[given] - r[lost] + r[added]) - r[f1]) > 6e-4:
@@ -308,7 +319,8 @@ def blocks(counts: dict[str, dict]) -> dict:
         for name, part, whole in rows:
             at = lambda what, d: next((counts[c] for c in counts if c.startswith(f"{what}|{d}|")), None)
             pairs = [(at(part, d), at(whole, d)) for d in draws if (d in timed or not title.startswith("bars")) and at(part, d) and at(whole, d)]
-            if pairs and (over != "cymbals" or any(p["by cymbal"] for p, _ in pairs)):  # a log of before the count by kind says none
+            counted = {"cymbals": "by cymbal", "claps": "by clap"}.get(over)  # a count of its own, which a log of before it, or of no such hit, says none of
+            if pairs and (counted is None or any(p[counted] or w[counted] for p, w in pairs)):
                 rng = np.random.default_rng(SEED)
                 out[(title, name)] = (len(pairs), sum(OVER[over](p) for p, _ in pairs), {f: figure(pairs, FIGURES[f][0], rng) for f in figs})
     return out

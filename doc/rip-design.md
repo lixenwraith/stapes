@@ -70,7 +70,8 @@ flowchart TD
      (`RipFrames.Family`, which `kinds.go` reads for a recording's kind),
      whether a beat and a bar line fall on the frame (`Beat`, `Downbeat`) and,
      where its file holds them, what is struck of no pitch (`Struck`), a kit's
-     tom, hat and cymbal (`Pieces`) and which cymbal (`Cymbals`); alone, each
+     tom, hat and cymbal (`Pieces`), which cymbal (`Cymbals`) and a clap (`Clap`);
+     alone, each
      pitch's salience, strike, release and velocity too;
    - the notes model, `ripnotes.bin` (`ripmodels.NotesSpec`, the trainer's
      PitchNet), read only beside a frame model: a cell net over the harmonic
@@ -112,7 +113,8 @@ flowchart TD
      heads give no reading of is the cues'. The key and each bar's chord come
      from the chroma, the hits from each drum's onsets, a drum the frame model
      is never sure of silent, and a tom's and a cymbal's from what is struck
-     where it names a kit's pieces (`pieceHits`).
+     where it names a kit's pieces, and a clap's in the place of the hit it is taken
+     for where the set names a bar for one (`pieceHits`).
    - **The notes.** Where the front end hears each pitch struck, both
      registers' notes start where a strike peaks over `strike` (`strike_low`
      under E3), as hard as it was struck, and last while the pitch sounds or

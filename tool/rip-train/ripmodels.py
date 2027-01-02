@@ -37,10 +37,12 @@ PIECES = {"tom": (48, 50, 45, 47, 43, 58), "hat": (42, 22, 44, 46, 26), "cymbal"
 # the cymbals told apart beside their piece's head, a head each: a crash, which rings, a ride, and the ride's bell, so a
 # cymbal's key names its piece and which it is
 CYMBALS = {"crash": (49, 55, 57, 52), "ride": (51, 59), "bell": (53,)}
-KIT = (*PIECES, *CYMBALS)  # the heads a recorded hit's key is asked of, a window's pieces' columns in this order
+# a clap, a piece apart: struck beside a snare's place and no other drum's sound, so its key asks a head of its own
+CLAPS = {"clap": (39,)}
+KIT = (*PIECES, *CYMBALS, *CLAPS)  # the heads a recorded hit's key is asked of, a window's pieces' columns in this order
 
 # the frame model's heads, each added after the last; struck says that something of no pitch was struck, of a line or of
-# none, struckvel how hard, a head of PIECES that its piece was and one of CYMBALS which cymbal
+# none, struckvel how hard, a head of PIECES that its piece was, one of CYMBALS which cymbal and CLAPS' that it was a clap
 HEADS = [("onset", 1), ("drums", DRUMS), ("pitch", PITCHES), ("voicing", 1), ("wave", WAVES), ("voice", VOICE_GENES), ("strike", PITCHES),
          ("release", PITCHES), ("velocity", PITCHES), ("family", len(FAMILIES)), ("beat", 1), ("downbeat", 1), ("struck", 1), ("struckvel", 1)] + \
     [(k, 1) for k in KIT]

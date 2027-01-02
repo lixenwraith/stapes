@@ -733,8 +733,8 @@ the run of heads it computes in `ripmodels.HEADS` order: the onset and the drums
 on two layers, the rest on four. `--block-conv 15` puts a Conformer's convolution
 over 15 frames in each block after its attention, 809,984 weights more, and
 `--gate gelu` makes the feed-forward GeGLU, at `--ffn 682` 688 weights fewer,
-each a model trained from no weights; the frame models train with both, 4,237,037
-weights, 4,236,266 without a kit's cymbals and 4,235,495 without its pieces either
+each a model trained from no weights; the frame models train with both, 4,237,294
+weights, 4,236,266 without a clap's head and a kit's cymbals and 4,235,495 without its pieces either
 ([Rip training §11](../../doc/rip-training.md#a-blocks-convolution-and-gate)).
 `--pcen` gives the frame model two more planes of
 316 inputs: each band's PCEN, its energy over its own average of the last 0.4
@@ -866,8 +866,8 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
   - `hat`: 42 22 44 46 26, the hihat closed, pedaled or open, at its bow or its edge
   - `cymbal`: 51 59 53 49 55 57 52, the ride at its bow, edge or bell, or either crash
 
-  A hit of any other key, a kick's, a snare's head, rim or cross-stick, a clap's or a
-  cowbell's, is of none, and asks each head silence. Three and not six, as fewer pieces
+  A hit of any other key, a kick's, a snare's head, rim or cross-stick or a cowbell's, is
+  of none, a clap's is a table's own (`CLAPS`, below), and asks each head silence. Three and not six, as fewer pieces
   told apart beat more that are not: the pass below, named right then F1 on E-GMD's
   test takes at step 6,000:
   - six heads: tom 0.697 0.797, closedhat 0.788 0.764, ride 0.731 0.775, openhat 0.183 0.307 (taken for the closed hat on 66% of its frames), crash 0.250 0.392 (named nothing on 69%), crossstick 0.204 0.340 (its key on the snare's line in every label)
@@ -877,6 +877,12 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
   beside its piece's, asked and scored as the pieces are. That pass's model had never been
   taught a cymbal; one that has tells them apart (`PIECES` and `CYMBALS` together, in that
   order, are `KIT`).
+- **A clap is a piece apart**, by a third table, `CLAPS`: `clap` (39), a head of its own
+  after the cymbals', asked and scored as they are. Its stroke is a strike of no line on
+  every label, so a model without the head is taught that it is none of the others. What
+  trains it is E-GMD's five kits that play one, every one an electronic kit's: some 1,100
+  strokes in its train split, in a hundred playings of more than three thousand, so a run
+  that trains it alone draws those loops by a share of their own (`--extra`).
 - **A label must name its hits' keys**: each of a recorded kit's hits carries `key`,
   its key in its MIDI file, as `corpus <dir> from` writes it from v0.81.0 and the same
   line with `labels` after it writes into a corpus already exported, frames kept. A
@@ -884,20 +890,20 @@ training](../../doc/rip-training.md) §5 and §8 follow the targets and the loss
   nothing, so a corpus on disk trains as it did. A shuffled chunk asks them where both
   its clips name their keys, a window `--over` lays drums under asks them nothing, and a
   hit its label leaves out asks nothing where it falls, as for `struck`.
-- **They join the loss as two heads**, the pieces' mean and the cymbals', beside the
-  drums' three lines in one, a hit weighing 8 against a frame without one, as for
+- **They join the loss as three heads**, the pieces' mean, the cymbals' and the clap's,
+  beside the drums' three lines in one, a hit weighing 8 against a frame without one, as for
   `struck`. They stay out of `decoders`, so they neither pick the step nor steer a pass
   that carries on.
 - **They grow onto a model without them**: `--init` from its checkpoint starts their
   rows of the output layer fresh and carries every other weight, the run's first line
-  saying `its heads but tom, hat, cymbal, crash, ride, bell, which start fresh`, or the
-  cymbals alone on a model with the pieces. Three heads of one value are 771 weights:
-  4,235,495 become 4,236,266 with the pieces and 4,237,037 with the cymbals. `--probe
-  pieces` (`PROBE=pieces`) trains all six alone and `--probe crash,ride,bell` the
-  cymbals, every other weight held to the bit, so its file's other heads say what the
+  saying `its heads but tom, hat, cymbal, crash, ride, bell, clap, which start fresh`, or
+  those alone that a later model lacks. Three heads of one value are 771 weights:
+  4,235,495 become 4,236,266 with the pieces and 4,237,037 with the cymbals; a clap's
+  head is 257 more. `--probe pieces` (`PROBE=pieces`) trains all seven alone, `--probe
+  crash,ride,bell` the cymbals and `--probe clap` the clap's, every other weight held to the bit, so its file's other heads say what the
   start's did, and exports its last step. A notes model has none of them.
 - **The lines** give `hits, found, named right, names' F1:` and, for each of the three
-  lines, the three pieces and the three cymbals asked a hit, its hits, the share of them
+  lines, the three pieces, the three cymbals and the clap asked a hit, its hits, the share of them
   the struck head finds, the share its own head names and its own head's F1: a line on
   every loop but a drawn kit's, the others where a label names its keys ([reading a
   run](#reading-a-run)).
@@ -1122,7 +1128,7 @@ the heads (`layout`, `ripmodels.LAYOUT`) and, for `--pitchnet`'s cell net, no bi
 its regions to pool, and needs audio v0.30.0 (transformer v0.7.0), and a frame model
 with a block's convolution or a gate version 7, which needs transformer v0.9.0; audio
 from v0.34.0 loads a file with a head after its specs' and reads nothing of it, from
-v0.49.0 but the struck heads, from v0.58.1 a kit's pieces and from v0.71.0 its cymbals.
+v0.49.0 but the struck heads, from v0.58.1 a kit's pieces, from v0.71.0 its cymbals and from v0.76.0 its clap.
 Audio refuses a file of another layout or of none, naming its own, and a file without a
 head its specs name but a notes model's cents head, which a probe's file lacks; the
 measure is a frame head of one value whose weights are zero and whose bias is the

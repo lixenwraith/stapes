@@ -512,7 +512,8 @@ read-back of the frame model in use, the two trained alone on it
 lines' hits do, no more strikes a minute than those hold hits on a guitar's and on
 singing, and every reading it had as it was; else they go. A recorded kit's hits are
 labeled with their keys, which name a piece to three heads of the frame model, tom, hat
-and cymbal, by which a rip writes a tom and a cymbal
+and cymbal, by which a rip writes a tom and a cymbal, and a clap to a fourth, by which it
+writes a clap where its set names a bar for one
 ([rip-train](../tool/rip-train/README.md#a-kits-pieces)). Heads of a strike's place and
 genes were built and are in no tree now. What remains, each read before the next:
 

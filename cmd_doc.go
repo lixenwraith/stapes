@@ -603,6 +603,9 @@ func (s *Session) takeRip(file, name string, rp *ripped, bars int, nodrums bool)
 	if hits[audio.InstrTom]+cymbals > 0 {
 		pieces = fmt.Sprintf(" toms %d cymbals %d", hits[audio.InstrTom], cymbals)
 	}
+	if n := hits[audio.InstrClap]; n > 0 {
+		pieces += fmt.Sprintf(" claps %d", n)
+	}
 	if len(defs) == 0 { // shown as heard: empty, not a fault
 		fmt.Fprintf(s.out, "ripped %s: nothing heard, no note and no drum hit in %d bar(s) at %d bpm %s, as a silent or quiet recording rips; no pattern written\n", file, len(r.Bars), r.BPM, r.Meter)
 		return nil
